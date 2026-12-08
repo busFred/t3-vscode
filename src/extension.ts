@@ -75,6 +75,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const config = vscode.workspace.getConfiguration("t3-vscode");
       return config.update("usage.panelAccounts", value, config.inspect("usage.panelAccounts")?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
     },
+    forkFeaturesEnabled: () => vscode.workspace.getConfiguration("t3-vscode").get<boolean>("forkFeatures.enabled", false),
     modelPreferences: () => modelPreferences.read(),
     searchPreferences: context.workspaceState.get("sessionSearchPreferences", {}),
     saveSearchPreferences: (preferences) => context.workspaceState.update("sessionSearchPreferences", preferences),
@@ -185,7 +186,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await bridge.performThreadAction(thread.id, choice.action);
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration("t3-vscode.dateFormat") || event.affectsConfiguration("t3-vscode.timeFormat") || event.affectsConfiguration("t3-vscode.messageNavigation") || event.affectsConfiguration("t3-vscode.scheduledTasks.defaultSpeed") || event.affectsConfiguration("t3-vscode.usage.panelAccounts") || FONT_SIZE_KEYS.some((key) => event.affectsConfiguration(`t3-vscode.${key}`))) hostState?.refreshAppearance();
+      if (event.affectsConfiguration("t3-vscode.forkFeatures.enabled") || event.affectsConfiguration("t3-vscode.dateFormat") || event.affectsConfiguration("t3-vscode.timeFormat") || event.affectsConfiguration("t3-vscode.messageNavigation") || event.affectsConfiguration("t3-vscode.scheduledTasks.defaultSpeed") || event.affectsConfiguration("t3-vscode.usage.panelAccounts") || FONT_SIZE_KEYS.some((key) => event.affectsConfiguration(`t3-vscode.${key}`))) hostState?.refreshAppearance();
       if (event.affectsConfiguration("t3-vscode.usage") || event.affectsConfiguration("t3-vscode.refresh")) meters.update();
       if (event.affectsConfiguration("t3-vscode.refresh.defaultIntervalMinutes") || event.affectsConfiguration("t3-vscode.refresh.worktreeIntervalMinutes")) hostState?.refreshIntervalsChanged();
       if (event.affectsConfiguration("t3-vscode.t3Home")) {

@@ -131,6 +131,7 @@ export interface HostStateOptions {
   readonly saveUsagePanelAccounts?: (value: AccountsDisplay) => PromiseLike<void>;
   readonly favoriteModels?: () => ReadonlyArray<FavoriteModel>;
   readonly saveFavoriteModels?: (favorites: ReadonlyArray<FavoriteModel>) => PromiseLike<void>;
+  readonly forkFeaturesEnabled?: () => boolean;
   readonly modelPreferences?: () => ModelPickerPreferences;
   readonly saveModelPreferences?: (preferences: ModelPickerPreferences) => PromiseLike<void>;
   readonly searchPreferences?: Partial<SearchPreferences>;

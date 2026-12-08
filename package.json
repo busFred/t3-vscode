@@ -443,6 +443,13 @@
             "scope": "machine",
             "description": "T3 home directory (the server's data dir, default ~/.t3 or $T3CODE_HOME). Empty = auto. Change only to point at an isolated/dev server. Machine-scoped: a workspace cannot set it, because it decides which server receives this machine's credential.",
             "order": 1
+          },
+          "t3-vscode.forkFeatures.enabled": {
+            "type": "boolean",
+            "default": false,
+            "scope": "application",
+            "description": "Enable features that only work with the busFred/myt3code fork of T3 Code. Each connected server must support the feature.",
+            "order": 2
           }
         }
       }
