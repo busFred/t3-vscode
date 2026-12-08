@@ -1,7 +1,7 @@
 import { compareT3Versions, parseSemver } from "@t3tools/shared/semver";
 
 const minimumForkVersions = {
-  sharedMachineList: "0.1.14-rev.1",
+  sharedMachineList: "0.1.14-rev.2",
   sharedModelPreferences: "0.1.14-rev.1",
 } as const;
 

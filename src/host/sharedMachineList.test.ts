@@ -8,7 +8,7 @@ import { createSharedMachineList, sharedMachineListSupported } from "./sharedMac
 const id = EnvironmentId.make;
 const local = id("local"), remote = id("remote"), other = id("hand-paired");
 const time = DateTime.makeUnsafe("2026-12-07T00:00:00Z");
-const config = (version = "0.1.14-rev.1") => ({ environment: { environmentId: local, label: "Local", serverVersion: version, capabilities: { peerLinks: true, linkClientPairing: true } }, settings: { linkedEnvironmentsEnabled: true } }) as unknown as ServerConfig;
+const config = (version = "0.1.14-rev.2") => ({ environment: { environmentId: local, label: "Local", serverVersion: version, capabilities: { peerLinks: true, linkClientPairing: true } }, settings: { linkedEnvironmentsEnabled: true } }) as unknown as ServerConfig;
 const link = (environmentId = remote, access: PeerLinkName["access"] = "full-access"): PeerLinkName => ({ environmentId, label: environmentId, access });
 const record = (environmentId = remote, extra: Partial<RemoteEnvironmentRecord> = {}): RemoteEnvironmentRecord => ({ environmentId, label: environmentId, httpBaseUrl: `https://${environmentId}.invalid`, wsBaseUrl: `wss://${environmentId}.invalid`, accessToken: `token-${environmentId}`, expiresAt: Date.now() + 100_000, scopes: [], enabled: true, addedAt: "2026-12-07T00:00:00Z", ...extra });
 function memorySecrets(): SecretBackend {
@@ -47,6 +47,7 @@ test("Shared machine list is gated on a connected local fork and pairing capabil
   assert.equal(sharedMachineListSupported(false, config(), true), false);
   assert.equal(sharedMachineListSupported(true, config("0.1.14"), true), false);
   assert.equal(sharedMachineListSupported(true, config("0.1.14-rev.0"), true), false);
+  assert.equal(sharedMachineListSupported(true, config("0.1.14-rev.1"), true), false);
   assert.equal(sharedMachineListSupported(true, config("0.1.14-rev.2"), false), false);
   assert.equal(sharedMachineListSupported(true, config(), true), true);
   assert.equal(sharedMachineListSupported(true, config("0.1.14-rev.2"), true), true);

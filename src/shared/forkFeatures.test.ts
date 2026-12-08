@@ -11,3 +11,9 @@ test("Fork features require opt-in and a sufficiently recent fork revision", () 
     assert.equal(forkFeatureEnabled("sharedModelPreferences", true, version), true, version);
   }
 });
+
+test("Shared machine list requires the revision with link access and session revocation", () => {
+  assert.equal(forkFeatureEnabled("sharedMachineList", true, "0.1.14-rev.1"), false);
+  assert.equal(forkFeatureEnabled("sharedMachineList", true, "0.1.14-rev.2"), true);
+  assert.equal(forkFeatureEnabled("sharedMachineList", true, "0.1.14-rev.3"), true);
+});
