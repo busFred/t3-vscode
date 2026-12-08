@@ -1,7 +1,7 @@
 /** Key-bound (DPoP) pairings: proofs the T3 server accepts, the shared device key, pairing and renewal. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tryAcquireCatalogLock } from "./environmentCatalogLock.js";
@@ -304,6 +304,20 @@ test("A blocked cross-window catalog lock cannot prevent saving a renewed pairin
     clock.mock.restore();
     assert.equal((await catalog.list())[0]?.accessToken, "renewed");
   } finally { await release(); }
+});
+
+test("A lock acquisition error still allows saving a renewed pairing token", async t => {
+  const root = await mkdtemp(join(tmpdir(), "t3-catalog-locks-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const secrets = memorySecrets(), catalog = new EnvironmentCatalog(secrets, root);
+  const record = keyBound({ accessToken: "old", expiresAt: 100 });
+  await catalog.upsert(record);
+  await rm(root, { recursive: true });
+  await writeFile(root, "lock directory unavailable");
+  await assert.rejects(catalog.setEnabled(record.environmentId, false));
+  assert.equal((await catalog.updateToken(record, { accessToken: "renewed", expiresAt: 200 }))?.accessToken, "renewed");
+  assert.equal((await catalog.list())[0]?.accessToken, "renewed");
+  assert.equal((await catalog.list())[0]?.enabled, true);
 });
 
 test("A renewal racing a removal in another window never brings the machine back", async () => {

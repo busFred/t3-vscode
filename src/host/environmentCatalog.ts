@@ -135,7 +135,12 @@ export class EnvironmentCatalog {
     const run = this.queue.then(async () => {
       const deadline = Date.now() + 10_000;
       for (;;) {
-        const release = await this.tryLock("catalog");
+        let release: (() => Promise<void>) | null;
+        try { release = await this.tryLock("catalog"); }
+        catch (error) {
+          if (allowUnlockedTokenWrite) return operation();
+          throw error;
+        }
         if (release) {
           try { return await operation(); }
           finally { await release(); }

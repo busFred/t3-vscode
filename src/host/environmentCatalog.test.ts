@@ -195,6 +195,58 @@ test("Published locks expire across host changes and inaccessible reused PIDs; p
   const third = await tryAcquireCatalogLock(root, "auto-add:remote"); assert.ok(third); await third();
 });
 
+for (const [name, contents] of [
+  ["empty", ""],
+  ["corrupt JSON", "{broken"],
+  ["malformed token", JSON.stringify({ host: hostname(), pid: process.pid, token: "invalid-token" })],
+] as const) {
+  test(`A ${name} owner is kept while fresh and safely recovered after expiry`, async t => {
+    const root = await mkdtemp(join(tmpdir(), "t3-catalog-locks-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const lock = join(root, createHash("sha256").update("catalog").digest("hex"));
+    await mkdir(lock);
+    const file = join(lock, "owner.json");
+    await writeFile(file, contents);
+    assert.equal(await tryAcquireCatalogLock(root, "catalog"), null);
+    const old = new Date(Date.now() - 60_000);
+    await utimes(file, old, old);
+    const contenders = await Promise.all(Array.from({ length: 4 }, () => tryAcquireCatalogLock(root, "catalog")));
+    const owners = contenders.filter(owner => owner !== null);
+    assert.equal(owners.length, 1);
+    assert.equal(await tryAcquireCatalogLock(root, "catalog"), null);
+    // A recovered owner has its own retirement token, so it can also expire normally.
+    await utimes(file, old, old);
+    const replacement = await tryAcquireCatalogLock(root, "catalog"); assert.ok(replacement);
+    await owners[0]!();
+    assert.equal(await tryAcquireCatalogLock(root, "catalog"), null);
+    await replacement();
+  });
+}
+
+test("An unreadable owner uses its file age; a missing owner uses the directory age", async t => {
+  const root = await mkdtemp(join(tmpdir(), "t3-catalog-locks-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const lock = join(root, createHash("sha256").update("catalog").digest("hex"));
+  const file = join(lock, "owner.json");
+  await mkdir(lock);
+  assert.equal(await tryAcquireCatalogLock(root, "catalog"), null);
+  const old = new Date(Date.now() - 60_000);
+  await utimes(lock, old, old);
+  const release = await tryAcquireCatalogLock(root, "catalog"); assert.ok(release);
+  const open = fs.open.bind(fs);
+  const unreadable = t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
+    if (args[0] === file) throw Object.assign(new Error("cannot read"), { code: "EACCES" });
+    return open(...args);
+  });
+  assert.equal(await tryAcquireCatalogLock(root, "catalog"), null);
+  await utimes(file, old, old);
+  const replacement = await tryAcquireCatalogLock(root, "catalog"); assert.ok(replacement);
+  unreadable.mock.restore();
+  await release();
+  assert.equal(await tryAcquireCatalogLock(root, "catalog"), null);
+  await replacement();
+});
+
 test("A stale rename reporting Windows EPERM is retried and an expired owner cannot release a replacement", async t => {
   const root = await mkdtemp(join(tmpdir(), "t3-catalog-locks-"));
   t.after(() => rm(root, { recursive: true, force: true }));
