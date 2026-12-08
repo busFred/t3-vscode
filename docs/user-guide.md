@@ -24,6 +24,10 @@ A machine paired before it was updated to T3 Code 0.1.11 keeps its old kind of p
 
 Paired machines and their credentials are stored once in VS Code's secret storage and shared by every profile on this computer, so pair each machine only once.
 
+With **Fork Features: Enabled** on a supported local fork server, VS Code automatically adds machines your local T3 server links to with **Full access**, using its own sign-in on each machine. **Manage Environments** labels these connections **Added automatically**. If a full-access link disappears or its access is reduced, VS Code removes its automatic connection and attempts to revoke its own sign-in there. Machines you paired yourself stay in your list. Choosing **Remove** or having your sign-in revoked is remembered across profiles, so automatic addition leaves that machine alone until you pair it again. A linked machine that cannot be automatically added appears as **Linked — Connect** in Manage Environments.
+
+Turn off **Fork Features: Add Linked Machines** (`t3-vscode.forkFeatures.addLinkedMachines`) under Connection to stop automatic additions while keeping link-following removal on. Turning off fork features pauses both automatic additions and removals.
+
 A remote session appears in Sessions only when its project's Git repository (upstream or origin remote) matches a folder in the window. Its row shows the machine name. You can read, reply, queue or steer, approve, rename, archive, pin, fork and use **Edit from here**; file links open in your local checkout. A disconnected machine's sessions stay listed while it reconnects, and commands sent meanwhile report it as disconnected. Each machine uses the single address in its pairing link.
 
 Not yet available for remote sessions: starting new sessions, checkout, branch and worktree actions, saved-turn diffs and **Restore files to this point**. Local sessions are unchanged.

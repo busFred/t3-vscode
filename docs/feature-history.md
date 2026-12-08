@@ -54,7 +54,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Conversation tab titles](#conversation-tab-titles) | Names editor tabs after their active conversations. | v0.0.2 | v0.0.8 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
 | [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.15 |
-| [Remote environments](#remote-environments) | One Machines list separates Conversations and agent access; a green triangle marks missing repositories, with remote chat and cloning actions. | v0.3.0 | v0.3.15 |
+| [Remote environments](#remote-environments) | One Machines list separates Conversations and agent access, with remote chat, cloning and opt-in shared machine lifecycle. | v0.3.0 | Unreleased |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | Unreleased |
@@ -2161,6 +2161,13 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Keep local discovery through the T3 home unchanged. Add pairing of other machines by link; see [Remote environments](#remote-environments).
 
 ### Remote environments
+
+#### Unreleased — shared linked machines on the fork
+
+- With fork features enabled on the local server, add full-access linked machines once using the shared one-step pairing logic and store the extension's own session. A two-minute shared claim coordinates concurrent windows.
+- Persist automatic provenance and remembered removals in the shared SecretStorage catalog. Removing or narrowing a link removes only its automatically added pairing and attempts to revoke that session on the remote machine; manual pairings stay intact.
+- Manage Environments labels automatic connections and offers manual Connect for linked machines without a pairing. A separate setting can pause automatic additions while link-following removal continues.
+- Verification: typecheck, 901 unit tests and production build passed. A disposable fork HEAD server confirmed real self-revocation of the removed session while a separately paired client remained authorized. The full link lifecycle is covered by deterministic tests because production peer links reject same-machine loopback addresses.
 
 #### v0.3.15 — paired machines renew their sign-in
 

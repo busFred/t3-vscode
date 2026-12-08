@@ -450,6 +450,13 @@
             "scope": "application",
             "description": "Enable features that only work with the busFred/myt3code fork of T3 Code. Each connected server must support the feature.",
             "order": 2
+          },
+          "t3-vscode.forkFeatures.addLinkedMachines": {
+            "type": "boolean",
+            "default": true,
+            "scope": "application",
+            "description": "Automatically add machines linked with full access by the local T3 Code fork server when fork features are enabled.",
+            "order": 3
           }
         }
       }

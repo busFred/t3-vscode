@@ -209,6 +209,11 @@ export class T3Client {
     return this.run(this.requireSession().client[WS_METHODS.peerLinksList]({}).pipe(
       Effect.mapError(() => new Error("Could not load linked environments."))));
   }
+  async pairLinkedClient(environmentId: import("@t3tools/contracts").EnvironmentId) {
+    this.requirePeerLinks();
+    try { return await this.run(this.requireSession().client[WS_METHODS.peerLinksPairClient]({ environmentId })); }
+    catch { throw new Error("Could not pair with the linked environment."); }
+  }
   /** Decode and run inside the secret boundary: even a schema defect may quote the code. */
   async linkPeer(input: unknown): Promise<void> {
     this.requirePeerLinks();

@@ -8,9 +8,10 @@ import { AuthAccessTokenType } from "@t3tools/contracts";
 import * as RemoteAuth from "@t3tools/client-runtime/authorization";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";
-import { bearerAuth, dpopAuth, type AccessToken, type ConnectionAuth } from "./connectionAuth.js";
+import { authHeaders, bearerAuth, dpopAuth, type AccessToken, type ConnectionAuth } from "./connectionAuth.js";
 import { createDeviceKey, createDpopProof, importDeviceKey, type DeviceKey } from "./deviceKey.js";
-import type { RemoteBearerSession, RemoteEnvironmentRecord } from "./environmentCatalog.js";
+import { reachesLinkedEnvironment, type RemoteBearerSession, type RemoteEnvironmentRecord } from "./environmentCatalog.js";
+import { makeEnvironmentHttpApiGroupClient } from "@t3tools/client-runtime/rpc/http";
 
 const CLIENT_METADATA = { label: "VS Code", deviceType: "desktop" } as const;
 const tokenUrl = (httpBaseUrl: string) => new URL("/oauth/token", httpBaseUrl).toString();
@@ -18,10 +19,10 @@ const runWithFetch = <A, E>(effect: Effect.Effect<A, E, any>): Promise<A> =>
   Effect.runPromise(Effect.provide(effect, FetchHttpClient.layer) as Effect.Effect<A, E>);
 
 /** Exchanges a pairing link's one-time credential for a session bound to a new key, returned with the session to store with the pairing. */
-export async function bootstrapDpopSession(input: { httpBaseUrl: string; credential: string }): Promise<RemoteBearerSession> {
+export async function bootstrapDpopSession(input: { httpBaseUrl: string; credential: string; requestInit?: RequestInit }): Promise<RemoteBearerSession> {
   const { key, stored } = await createDeviceKey();
   const dpopProof = await createDpopProof(key, { method: "POST", url: tokenUrl(input.httpBaseUrl) });
-  const session = await runWithFetch(RemoteAuth.exchangeRemoteDpopAccessToken({ httpBaseUrl: input.httpBaseUrl, credential: input.credential, clientMetadata: CLIENT_METADATA, dpopProof }));
+  const session = await runWithFetch(RemoteAuth.exchangeRemoteDpopAccessToken({ httpBaseUrl: input.httpBaseUrl, credential: input.credential, clientMetadata: CLIENT_METADATA, dpopProof, ...(input.requestInit ? { requestInit: input.requestInit } : {}) }));
   return { ...session, dpopKey: stored };
 }
 
@@ -31,10 +32,10 @@ export const recordKey = (record: Pick<RemoteEnvironmentRecord, "auth" | "dpopKe
   record.auth === "dpop" && record.dpopKey ? importDeviceKey(record.dpopKey).catch(() => null) : Promise.resolve(null);
 
 /** Renews a key-bound session's token. Fails with the server's error when the session is revoked or idled out. */
-export async function renewDpopToken(record: Pick<RemoteEnvironmentRecord, "httpBaseUrl" | "accessToken">, key: DeviceKey, now: () => number = Date.now): Promise<{ accessToken: string; expiresAt: number }> {
+export async function renewDpopToken(record: Pick<RemoteEnvironmentRecord, "httpBaseUrl" | "accessToken">, key: DeviceKey, now: () => number = Date.now, requestInit?: RequestInit): Promise<{ accessToken: string; expiresAt: number }> {
   const dpopProof = await createDpopProof(key, { method: "POST", url: tokenUrl(record.httpBaseUrl) });
   const access = await runWithFetch(RemoteAuth.exchangeRemoteDpopAccessToken({
-    httpBaseUrl: record.httpBaseUrl, credential: record.accessToken, credentialType: AuthAccessTokenType, dpopProof,
+    httpBaseUrl: record.httpBaseUrl, credential: record.accessToken, credentialType: AuthAccessTokenType, dpopProof, ...(requestInit ? { requestInit } : {}),
   }));
   return { accessToken: access.access_token, expiresAt: now() + access.expires_in * 1000 };
 }
@@ -45,4 +46,23 @@ export function recordAuth(record: RemoteEnvironmentRecord, key: DeviceKey | nul
   // A key-bound token must never travel as a bearer token.
   if (!key) throw new Error("This computer's sign-in key for paired machines is unavailable.");
   return dpopAuth(key, current ?? (async () => ({ token: record.accessToken, expiresAt: record.expiresAt })));
+}
+
+/** Best effort: verify the destination again and revoke only this client's session. */
+export async function revokeRemoteSession(record: RemoteEnvironmentRecord): Promise<void> {
+  try {
+    if (!await reachesLinkedEnvironment(record.httpBaseUrl, record.environmentId)) return;
+    const key = await recordKey(record);
+    const requestInit: RequestInit = { redirect: "error" };
+    let current = record;
+    if (key && record.expiresAt !== null && record.expiresAt <= Date.now()) {
+      current = { ...record, ...await renewDpopToken(record, key, Date.now, requestInit) };
+    }
+    const url = new URL("/api/auth/session/revoke", current.httpBaseUrl).toString();
+    const headers = await authHeaders(recordAuth(current, key), "POST", url);
+    await runWithFetch(Effect.gen(function* () {
+      const client = yield* makeEnvironmentHttpApiGroupClient(current.httpBaseUrl, "auth");
+      yield* client.revokeCurrentSession({ headers });
+    }).pipe(Effect.provideService(FetchHttpClient.RequestInit, requestInit), Effect.timeout("3 seconds")));
+  } catch { /* Older or unreachable servers cannot revoke this session, but the catalog removal is complete. */ }
 }

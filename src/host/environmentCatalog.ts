@@ -7,6 +7,7 @@
  * (last write wins).
  */
 
+import { randomUUID } from "node:crypto";
 import * as RemoteAuth from "@t3tools/client-runtime/authorization";
 import * as RemoteEnvironment from "@t3tools/client-runtime/environment";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
@@ -30,6 +31,7 @@ export interface RemoteEnvironmentRecord {
   readonly enabled: boolean;
   readonly addedAt: string;
   readonly serverVersion?: string;
+  readonly autoAddedVia?: string;
   /** A problem the user chose to ignore; it stays quiet until the machine reconnects or is paired again. */
   readonly ignoredStatus?: IgnorableEnvironmentStatus;
 }
@@ -56,6 +58,9 @@ export const KEY_BOUND_CATALOG_KEY = "t3-vscode.environments.keyBound.v1";
  * cannot rewrite the shared catalog, so it can never bring back a machine another window removed.
  */
 export const ENVIRONMENT_TOKEN_KEY_PREFIX = "t3-vscode.environmentToken.v1.";
+const REMOVED_PREFIX = "t3-vscode.removedLinkedEnvironment.v1.";
+const CLAIM_PREFIX = "t3-vscode.linkedEnvironmentClaim.v1.";
+const CLAIM_DURATION_MS = 120_000;
 /** A pairing's identity: when it was made and the key it signs with, which is unique to it. */
 export const pairingId = (record: Pick<RemoteEnvironmentRecord, "addedAt" | "dpopKey">) => `${record.addedAt}.${record.dpopKey?.x ?? ""}`;
 /** One key per pairing, so a late write for an earlier pairing of the machine never replaces a newer pairing's token. */
@@ -94,6 +99,7 @@ const parseRecord = (raw: unknown): RemoteEnvironmentRecord | null => {
     // bearer token, so such a pairing asks to be paired again instead.
     ...(r.auth === "dpop" ? { auth: "dpop" as const, ...(parseDeviceKey(r.dpopKey) ? { dpopKey: parseDeviceKey(r.dpopKey)! } : {}) } : {}),
     ...(isString(r.serverVersion) ? { serverVersion: r.serverVersion } : {}),
+    ...(isString(r.autoAddedVia) && r.autoAddedVia ? { autoAddedVia: r.autoAddedVia } : {}),
     ...(IGNORABLE.has(r.ignoredStatus) ? { ignoredStatus: r.ignoredStatus as IgnorableEnvironmentStatus } : {}),
   };
 };
@@ -145,6 +151,52 @@ export class EnvironmentCatalog {
     }
   }
 
+  async wasRemoved(environmentId: string): Promise<boolean> {
+    return (await this.secrets.get(REMOVED_PREFIX + environmentId)) === "1";
+  }
+
+  /** Claims are shared between windows. Re-read before pairing and release only our own claim. */
+  async claimAutoAdd(environmentId: string): Promise<(() => Promise<void>) | null> {
+    const key = CLAIM_PREFIX + environmentId;
+    const claim = async () => {
+      try { return JSON.parse(await this.secrets.get(key) ?? "null") as { owner: string; expiresAt: number } | null; }
+      catch { return null; }
+    };
+    const previous = await claim();
+    if (previous && previous.expiresAt > Date.now()) return null;
+    const owner = randomUUID();
+    await this.secrets.store(key, JSON.stringify({ owner, expiresAt: Date.now() + CLAIM_DURATION_MS }));
+    if ((await claim())?.owner !== owner) return null;
+    return async () => { if ((await claim())?.owner === owner) await this.secrets.delete(key); };
+  }
+
+  /** An automatic pairing never replaces an existing or deliberately removed machine. */
+  async upsertAutoAdded(record: RemoteEnvironmentRecord, viaEnvironmentId: string): Promise<boolean> {
+    let added = false;
+    await this.mutate(async all => {
+      if (all.some(entry => entry.environmentId === record.environmentId) || await this.wasRemoved(record.environmentId)) return all;
+      added = true;
+      return [...all, { ...record, autoAddedVia: viaEnvironmentId }];
+    });
+    return added;
+  }
+
+  /** Only the pairing that came from this link can be taken for automatic revocation. */
+  async removeAutoAdded(environmentId: string, viaEnvironmentId: string): Promise<RemoteEnvironmentRecord | undefined> {
+    let removed: RemoteEnvironmentRecord | undefined;
+    await this.mutate(async all => {
+      const entry = all.find(record => record.environmentId === environmentId && record.autoAddedVia === viaEnvironmentId);
+      if (!entry) return all;
+      const current = (await this.list()).find(record => record.environmentId === environmentId);
+      if (!current || current.autoAddedVia !== viaEnvironmentId || !sameRecordPairing(entry, current)) return all;
+      removed = current;
+      return all.filter(record => record !== entry);
+    });
+    const record = removed as RemoteEnvironmentRecord | undefined;
+    if (record) await Promise.resolve(this.secrets.delete(tokenKey(record))).catch(() => undefined);
+    return record;
+  }
+
   async upsert(record: RemoteEnvironmentRecord): Promise<void> {
     let replaced: RemoteEnvironmentRecord | undefined;
     await this.mutate((all) => {
@@ -154,11 +206,16 @@ export class EnvironmentCatalog {
     // A new pairing of the machine leaves the previous pairing's renewed token behind.
     const previous = replaced as RemoteEnvironmentRecord | undefined;
     if (previous && pairingId(previous) !== pairingId(record)) await this.secrets.delete(tokenKey(previous));
+    await this.secrets.delete(REMOVED_PREFIX + record.environmentId);
   }
 
   async remove(environmentId: string): Promise<void> {
     let removed: RemoteEnvironmentRecord | undefined;
-    await this.mutate((all) => { removed = all.find((e) => e.environmentId === environmentId); return all.filter((e) => e.environmentId !== environmentId); });
+    await this.mutate(async (all) => {
+      removed = all.find((e) => e.environmentId === environmentId);
+      if (removed) await this.secrets.store(REMOVED_PREFIX + environmentId, "1");
+      return all.filter((e) => e.environmentId !== environmentId);
+    });
     const record = removed as RemoteEnvironmentRecord | undefined;
     if (record) await this.secrets.delete(tokenKey(record));
   }
@@ -166,8 +223,9 @@ export class EnvironmentCatalog {
   /** Removes a pairing only while it still holds `accessToken`, so a fresh re-pair from another window survives. */
   async removeIfToken(environmentId: string, accessToken: string): Promise<boolean> {
     let removed: RemoteEnvironmentRecord | undefined;
-    await this.mutate((all) => {
+    await this.mutate(async (all) => {
       removed = all.find((e) => e.environmentId === environmentId && e.accessToken === accessToken);
+      if (removed) await this.secrets.store(REMOVED_PREFIX + environmentId, "1");
       return removed ? all.filter((e) => e !== removed) : all;
     });
     const record = removed as RemoteEnvironmentRecord | undefined;
@@ -213,10 +271,10 @@ export class EnvironmentCatalog {
   }
 
   /** Serialized within the process; each run starts from a fresh read. */
-  private mutate(change: (all: ReadonlyArray<RemoteEnvironmentRecord>) => ReadonlyArray<RemoteEnvironmentRecord>): Promise<void> {
+  private mutate(change: (all: ReadonlyArray<RemoteEnvironmentRecord>) => ReadonlyArray<RemoteEnvironmentRecord> | Promise<ReadonlyArray<RemoteEnvironmentRecord>>): Promise<void> {
     const run = this.queue.then(async () => {
       const [bearer, keyBound] = await this.parts();
-      const next = change(merged([bearer, keyBound]));
+      const next = await change(merged([bearer, keyBound]));
       // Each part is written only when it differs from what is stored (a renewal another window already
       // stored, say), so idle writes never race other windows; key-bound pairings never go into v1, and a
       // bearer entry a key-bound pairing replaced leaves v1 with the next write.
@@ -261,10 +319,10 @@ export interface RemoteBearerSession {
 }
 
 export interface EnvironmentPairingDeps {
-  readonly fetchDescriptor: (httpBaseUrl: string) => Promise<RemoteDescriptor>;
-  readonly bootstrap: (input: { httpBaseUrl: string; credential: string }) => Promise<RemoteBearerSession>;
+  readonly fetchDescriptor: (httpBaseUrl: string, requestInit?: RequestInit) => Promise<RemoteDescriptor>;
+  readonly bootstrap: (input: { httpBaseUrl: string; credential: string; requestInit?: RequestInit }) => Promise<RemoteBearerSession>;
   /** Exchanges the link for a session bound to this device's key; absent where no key is available. */
-  readonly bootstrapDpop?: (input: { httpBaseUrl: string; credential: string }) => Promise<RemoteBearerSession>;
+  readonly bootstrapDpop?: (input: { httpBaseUrl: string; credential: string; requestInit?: RequestInit }) => Promise<RemoteBearerSession>;
   readonly now: () => number;
 }
 
@@ -272,16 +330,16 @@ const runWithFetch = <A, E>(effect: Effect.Effect<A, E, never> | Effect.Effect<A
   Effect.runPromise(Effect.provide(effect as Effect.Effect<A, E, any>, FetchHttpClient.layer) as Effect.Effect<A, E>);
 
 const defaultDeps: EnvironmentPairingDeps = {
-  fetchDescriptor: (httpBaseUrl) =>
-    runWithFetch(RemoteEnvironment.fetchRemoteEnvironmentDescriptor({ httpBaseUrl, timeoutMs: 10_000 })).then((descriptor) => ({
+  fetchDescriptor: (httpBaseUrl, requestInit) =>
+    runWithFetch(RemoteEnvironment.fetchRemoteEnvironmentDescriptor({ httpBaseUrl, timeoutMs: 10_000, ...(requestInit ? { requestInit } : {}) })).then((descriptor) => ({
       environmentId: descriptor.environmentId, label: descriptor.label,
       ...(descriptor.serverVersion ? { serverVersion: descriptor.serverVersion } : {}),
       ...(descriptor.orchestrationProtocolVersion !== undefined ? { orchestrationProtocolVersion: descriptor.orchestrationProtocolVersion } : {}),
       ...(descriptor.capabilities.accessTokenRenewal === true ? { accessTokenRenewal: true } : {}),
     })),
-  bootstrap: ({ httpBaseUrl, credential }) =>
+  bootstrap: ({ httpBaseUrl, credential, requestInit }) =>
     runWithFetch(RemoteAuth.bootstrapRemoteBearerSession({
-      httpBaseUrl, credential, clientMetadata: { label: "VS Code", deviceType: "desktop" },
+      httpBaseUrl, credential, clientMetadata: { label: "VS Code", deviceType: "desktop" }, ...(requestInit ? { requestInit } : {}),
     })),
   now: Date.now,
 };
@@ -315,7 +373,7 @@ const isLoopbackHost = (hostname: string): boolean =>
  */
 export async function pairRemoteEnvironment(
   link: string,
-  options: { localEnvironmentId?: string; expectedEnvironmentId?: string; deps?: Partial<EnvironmentPairingDeps> } = {},
+  options: { localEnvironmentId?: string; expectedEnvironmentId?: string; refuseRedirects?: boolean; deps?: Partial<EnvironmentPairingDeps> } = {},
 ): Promise<RemoteEnvironmentRecord> {
   const deps: EnvironmentPairingDeps = { ...defaultDeps, ...options.deps };
 
@@ -330,9 +388,10 @@ export async function pairRemoteEnvironment(
     throw new EnvironmentPairingError("Use an https pairing link; plain http would send the token unencrypted.");
   }
 
+  const requestInit: RequestInit | undefined = options.refuseRedirects ? { redirect: "error" } : undefined;
   let descriptor: RemoteDescriptor;
   try {
-    descriptor = await deps.fetchDescriptor(target.httpBaseUrl);
+    descriptor = await deps.fetchDescriptor(target.httpBaseUrl, requestInit);
   } catch {
     throw new EnvironmentPairingError(`Could not reach a T3 server at ${base.host}. Check the link and that the server is running.`);
   }
@@ -352,7 +411,7 @@ export async function pairRemoteEnvironment(
   // again while it is used; an older machine keeps the fixed 30-day bearer session.
   const keyBound = descriptor.accessTokenRenewal === true && deps.bootstrapDpop !== undefined;
   try {
-    session = await (keyBound ? deps.bootstrapDpop! : deps.bootstrap)({ httpBaseUrl: target.httpBaseUrl, credential: target.credential });
+    session = await (keyBound ? deps.bootstrapDpop! : deps.bootstrap)({ httpBaseUrl: target.httpBaseUrl, credential: target.credential, ...(requestInit ? { requestInit } : {}) });
   } catch (cause) {
     const { status, tag, dpopFailureReason } = classify(cause);
     // A refused proof is not a bad link: a new link would fail the same way.
@@ -378,4 +437,13 @@ export async function pairRemoteEnvironment(
     addedAt: new Date(deps.now()).toISOString(),
     ...(descriptor.serverVersion ? { serverVersion: descriptor.serverVersion } : {}),
   };
+}
+
+/** Probe a linked address without sending credentials or following redirects. */
+export async function reachesLinkedEnvironment(host: string, environmentId: string): Promise<boolean> {
+  try {
+    const url = new URL(host);
+    if (url.username || url.password || url.search || url.hash || (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopbackHost(url.hostname)))) return false;
+    return (await defaultDeps.fetchDescriptor(url.href, { redirect: "error" })).environmentId === environmentId;
+  } catch { return false; }
 }

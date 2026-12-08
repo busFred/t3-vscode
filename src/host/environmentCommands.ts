@@ -14,20 +14,24 @@ const stateLabel = { connecting: "Connecting…", connected: "Connected", error:
 
 export function registerEnvironmentCommands(input: {
   readonly catalog: EnvironmentCatalog; readonly client: MultiEnvironmentClient; readonly localEnvironmentId: () => string | undefined;
+  readonly linkedMachines?: () => ReadonlyArray<Pick<import("@t3tools/contracts").PeerLinkSummary, "environmentId" | "label" | "urls">>;
 }): { readonly addMachine: (input: unknown) => Promise<void>; readonly environmentAction: (action: string, environmentId?: string) => Promise<void>; readonly clearRecoveredIgnores: () => void; readonly disposables: vscode.Disposable[] } {
   const { catalog, client } = input;
   // Machines that renew sessions get one bound to this computer's key; older machines keep 30-day bearer pairings.
   const pairingDeps = { bootstrapDpop: bootstrapDpopSession };
-  const addEnvironment = async () => {
+  const addEnvironment = async (linked?: { environmentId: string; urls: ReadonlyArray<string> }) => {
+    const host = linked?.urls[0];
+    let prefilled: string | undefined;
+    try { if (host) prefilled = new URL("pair", `${host.replace(/\/$/, "")}/`).href + "#token="; } catch { /* A bad address can still be replaced with a fresh link. */ }
     const link = await vscode.window.showInputBox({
       title: "Add T3 Environment",
       prompt: "Paste a pairing link created with \"Create link\" in T3 Code on the other machine.",
-      placeHolder: "https://machine.tailnet.ts.net/pair#token=…", password: true, ignoreFocusOut: true,
+      placeHolder: "https://machine.tailnet.ts.net/pair#token=…", ...(prefilled ? { value: prefilled } : {}), password: true, ignoreFocusOut: true,
     });
     if (!link?.trim()) return;
     try {
       const record = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Pairing with T3 environment…" },
-        () => pairRemoteEnvironment(link.trim(), { deps: pairingDeps, ...(input.localEnvironmentId() ? { localEnvironmentId: input.localEnvironmentId()! } : {}) }));
+        () => pairRemoteEnvironment(link.trim(), { deps: pairingDeps, ...(input.localEnvironmentId() ? { localEnvironmentId: input.localEnvironmentId()! } : {}), ...(linked ? { expectedEnvironmentId: linked.environmentId } : {}) }));
       await catalog.upsert(record);
       void vscode.window.showInformationMessage(`T3 VSCode: paired with ${record.label}. Its sessions for this repository appear in Sessions.`);
     } catch (cause) {
@@ -71,18 +75,21 @@ export function registerEnvironmentCommands(input: {
   const manageEnvironments = async () => {
     const records = await catalog.list();
     const statuses = new Map(client.remoteStatuses().map((status) => [status.environmentId, status] as const));
-    type Item = vscode.QuickPickItem & { readonly environmentId?: string };
+    type Item = vscode.QuickPickItem & { readonly environmentId?: string; readonly linked?: { environmentId: string; urls: ReadonlyArray<string> } };
     const items: Item[] = [
       ...records.map((record): Item => {
         const status = statuses.get(record.environmentId);
-        return { label: record.label, environmentId: record.environmentId, description: new URL(record.httpBaseUrl).host,
+        return { label: record.label, environmentId: record.environmentId, description: `${new URL(record.httpBaseUrl).host}${record.autoAddedVia ? " · Added automatically" : ""}`,
           detail: record.enabled ? `${stateLabel[status?.state ?? "connecting"]}${status?.error ? ` — ${status.error}` : ""}` : stateLabel.disabled };
       }),
+      ...(input.linkedMachines?.() ?? []).filter(link => !records.some(record => record.environmentId === link.environmentId)).map((link): Item => ({
+        label: link.label, description: "Linked — Connect", linked: link, detail: link.urls[0] ?? "Pair with a link from this machine.",
+      })),
       { label: "$(add) Add environment…" },
     ];
     const picked = await vscode.window.showQuickPick(items, { title: "T3 Environments", placeHolder: records.length ? "Choose an environment" : "No paired environments" });
     if (!picked) return;
-    if (!picked.environmentId) { await addEnvironment(); return; }
+    if (!picked.environmentId) { await addEnvironment(picked.linked); return; }
     const record = records.find((entry) => entry.environmentId === picked.environmentId);
     if (!record) return;
     const actions = [record.enabled ? "Disable" : "Enable", ...(record.enabled ? ["Reconnect"] : []), "Remove"];
@@ -123,7 +130,7 @@ export function registerEnvironmentCommands(input: {
     }
   };
   return { addMachine, environmentAction, clearRecoveredIgnores, disposables: [
-    vscode.commands.registerCommand("t3-vscode.addEnvironment", addEnvironment),
+    vscode.commands.registerCommand("t3-vscode.addEnvironment", () => addEnvironment()),
     vscode.commands.registerCommand("t3-vscode.manageEnvironments", manageEnvironments),
   ] };
 }
