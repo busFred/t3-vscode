@@ -13,20 +13,22 @@ const link = (environmentId = remote, access: PeerLinkSummary["access"] = "full-
 const record = (environmentId = remote, extra: Partial<RemoteEnvironmentRecord> = {}): RemoteEnvironmentRecord => ({ environmentId, label: environmentId, httpBaseUrl: `https://${environmentId}.invalid`, wsBaseUrl: `wss://${environmentId}.invalid`, accessToken: `token-${environmentId}`, expiresAt: Date.now() + 100_000, scopes: [], enabled: true, addedAt: "2026-12-07T00:00:00Z", ...extra });
 function memorySecrets(): SecretBackend {
   const data = new Map<string, string>();
-  return { get: async key => data.get(key), store: async (key, value) => { data.set(key, value); }, delete: async key => { data.delete(key); }, onDidChange: () => ({ dispose() {} }) };
+  const listeners = new Set<(event: { key: string }) => unknown>();
+  const fire = (key: string) => { for (const listener of listeners) listener({ key }); };
+  return { get: async key => data.get(key), store: async (key, value) => { data.set(key, value); fire(key); }, delete: async key => { if (data.delete(key)) fire(key); }, onDidChange: listener => { listeners.add(listener); return { dispose: () => { listeners.delete(listener); } }; } };
 }
 function fixture(t: test.TestContext, secrets = memorySecrets()) {
   const catalog = new EnvironmentCatalog(secrets);
   const requests: string[] = [], pairs: string[] = [], revoked: string[] = [];
-  let enabled = true, addLinkedMachines = true, failList = false, revokeFails = false;
+  let enabled = true, addLinkedMachines = true, focused = true, failList = false, revokeFails = false, listCalls = 0;
   let links: PeerLinkSummary[] = [link()];
   const client = { config: config(), connected: true,
-    listPeerLinks: async () => { if (failList) throw new Error("offline"); return { links }; },
+    listPeerLinks: async () => { listCalls += 1; if (failList) throw new Error("offline"); return { links }; },
     pairLinkedClient: async (target: EnvironmentId): Promise<PeerLinkClientPairingResult> => {
       requests.push(target); return { type: "credential", environmentId: target, label: target, urls: [`https://${target}.invalid`], credential: "synthetic-pairing-code", expiresAt: time };
     },
   };
-  const options = { catalog, client, enabled: () => enabled, addLinkedMachines: () => addLinkedMachines,
+  const options = { catalog, client, enabled: () => enabled, addLinkedMachines: () => addLinkedMachines, focused: () => focused,
     reaches: async () => true,
     pair: (async (_url, options) => {
       assert.equal(options?.localEnvironmentId, local);
@@ -37,7 +39,7 @@ function fixture(t: test.TestContext, secrets = memorySecrets()) {
     revoke: async (entry: RemoteEnvironmentRecord) => { revoked.push(entry.environmentId); if (revokeFails) throw new Error("Older server"); },
   };
   const sync = createSharedMachineList(options); t.after(sync.dispose);
-  return { catalog, client, sync, options, requests, pairs, revoked, setLinks: (value: PeerLinkSummary[]) => { links = value; }, setEnabled: (value: boolean) => { enabled = value; }, setAdds: (value: boolean) => { addLinkedMachines = value; }, failList: () => { failList = true; }, failRevoke: () => { revokeFails = true; } };
+  return { catalog, client, sync, options, requests, pairs, revoked, setLinks: (value: PeerLinkSummary[]) => { links = value; }, setEnabled: (value: boolean) => { enabled = value; }, setAdds: (value: boolean) => { addLinkedMachines = value; }, setFocused: (value: boolean) => { focused = value; }, listCalls: () => listCalls, failList: () => { failList = true; }, failRevoke: () => { revokeFails = true; } };
 }
 
 test("Shared machine list is gated on a connected local fork and pairing capability", async t => {
@@ -124,5 +126,62 @@ test("A manual pairing completed during auto-add wins, and only the unused autom
   t.after(sync.dispose);
   await sync.refresh(); f.setLinks([]); await sync.refresh();
   assert.equal((await f.catalog.list())[0]?.accessToken, "manual");
+  assert.deepEqual(f.revoked, [remote]);
+});
+
+
+test("The poll exists only for a focused, enabled and supported local server; focus refreshes once", async t => {
+  const original = globalThis.setInterval;
+  const timers = t.mock.method(globalThis, "setInterval", (...args: Parameters<typeof original>) => original(...args));
+  const clear = t.mock.method(globalThis, "clearInterval", globalThis.clearInterval);
+  const f = fixture(t); f.setEnabled(false);
+  await f.sync.refresh();
+  assert.equal(timers.mock.callCount(), 0); assert.equal(f.listCalls(), 0);
+  f.setEnabled(true); f.client.config = config("0.1.14"); await f.sync.refresh();
+  assert.equal(timers.mock.callCount(), 0); assert.equal(f.listCalls(), 0);
+  f.client.config = config(); f.setFocused(false); await f.sync.refresh();
+  assert.equal(timers.mock.callCount(), 0); assert.equal(f.listCalls(), 0);
+  f.setFocused(true); f.setLinks([]); await f.sync.refresh();
+  assert.equal(timers.mock.callCount(), 1); assert.equal(f.listCalls(), 1);
+  f.setFocused(false); await f.sync.refresh();
+  assert.equal(clear.mock.callCount(), 1); assert.equal(f.listCalls(), 1);
+  f.setFocused(true); await f.sync.refresh();
+  assert.equal(timers.mock.callCount(), 2); assert.equal(f.listCalls(), 2);
+  f.setEnabled(false); await f.sync.refresh();
+  assert.equal(clear.mock.callCount(), 2); assert.equal(f.listCalls(), 2);
+  f.setEnabled(true); f.setAdds(false); await f.sync.refresh();
+  assert.equal(timers.mock.callCount(), 2, "No automatic additions or automatically paired entries to maintain");
+});
+
+test("Unchanged links skip all catalog reads, while changed entries invalidate the cached snapshot", async t => {
+  const f = fixture(t);
+  await f.catalog.upsert(record(remote)); await f.catalog.upsert(record(other));
+  f.setLinks([link(), link(other)]);
+  const list = t.mock.method(f.catalog, "list", f.catalog.list.bind(f.catalog));
+  const removed = t.mock.method(f.catalog, "wasRemoved", f.catalog.wasRemoved.bind(f.catalog));
+  await f.sync.refresh();
+  assert.equal(list.mock.callCount(), 1); assert.equal(removed.mock.callCount(), 2);
+  f.setLinks([link(other), link()]); await f.sync.refresh();
+  assert.equal(list.mock.callCount(), 1); assert.equal(removed.mock.callCount(), 2);
+  f.setLinks([link(other), link(remote, "read-only")]); await f.sync.refresh();
+  assert.equal(list.mock.callCount(), 1); assert.equal(removed.mock.callCount(), 2);
+  await f.catalog.remove(remote); await f.sync.refresh();
+  assert.equal(list.mock.callCount(), 2); assert.equal(removed.mock.callCount(), 4);
+  assert.deepEqual(f.requests, []);
+});
+
+
+test("A failed automatic removal is retried even when the next link list is unchanged", async t => {
+  const f = fixture(t); await f.sync.refresh();
+  const remove = f.catalog.removeAutoAdded.bind(f.catalog);
+  let attempts = 0;
+  t.mock.method(f.catalog, "removeAutoAdded", async (...args: Parameters<typeof remove>) => {
+    if (++attempts === 1) throw new Error("Storage unavailable");
+    return remove(...args);
+  });
+  f.setLinks([]); await f.sync.refresh();
+  assert.equal((await f.catalog.list()).length, 1);
+  await f.sync.refresh();
+  assert.equal((await f.catalog.list()).length, 0);
   assert.deepEqual(f.revoked, [remote]);
 });

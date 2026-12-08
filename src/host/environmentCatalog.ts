@@ -264,9 +264,9 @@ export class EnvironmentCatalog {
     }));
   }
 
-  /** Fires for the catalog and stored renewed tokens only; VS Code also fires it for other windows/profiles. */
+  /** Fires for the catalog, stored renewed tokens and remembered removals; VS Code also fires it for other windows/profiles. */
   onDidChange(listener: () => void): { dispose(): void } {
-    const sub = this.secrets.onDidChange((event) => { if (event.key === ENVIRONMENT_CATALOG_KEY || event.key === KEY_BOUND_CATALOG_KEY || event.key.startsWith(ENVIRONMENT_TOKEN_KEY_PREFIX)) listener(); });
+    const sub = this.secrets.onDidChange((event) => { if (event.key === ENVIRONMENT_CATALOG_KEY || event.key === KEY_BOUND_CATALOG_KEY || event.key.startsWith(ENVIRONMENT_TOKEN_KEY_PREFIX) || event.key.startsWith(REMOVED_PREFIX)) listener(); });
     return { dispose: () => { sub.dispose(); } };
   }
 

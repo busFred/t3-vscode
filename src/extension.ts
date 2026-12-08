@@ -53,7 +53,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       return catalog.updateToken(record, await renewDpopToken(record, key));
     },
   });
-  const sharedMachines = createSharedMachineList({ catalog, client,
+  let windowFocused = vscode.window.state.focused;
+  const sharedMachines = createSharedMachineList({ catalog, client, focused: () => windowFocused,
     enabled: () => vscode.workspace.getConfiguration("t3-vscode").get<boolean>("forkFeatures.enabled", false),
     addLinkedMachines: () => vscode.workspace.getConfiguration("t3-vscode").get<boolean>("forkFeatures.addLinkedMachines", true),
   });
@@ -190,6 +191,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         return;
       }
       await bridge.performThreadAction(thread.id, choice.action);
+    }),
+    vscode.window.onDidChangeWindowState(event => {
+      if (windowFocused === event.focused) return;
+      windowFocused = event.focused; void sharedMachines.refresh();
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("t3-vscode.forkFeatures")) void sharedMachines.refresh();

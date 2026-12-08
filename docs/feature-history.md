@@ -2167,6 +2167,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - With fork features enabled on the local server, add full-access linked machines once using the shared one-step pairing logic and store the extension's own session. A two-minute shared claim coordinates concurrent windows.
 - Persist automatic provenance and remembered removals in the shared SecretStorage catalog. Removing or narrowing a link removes only its automatically added pairing and attempts to revoke that session on the remote machine; manual pairings stay intact.
 - Manage Environments labels automatic connections and offers manual Connect for linked machines without a pairing. A separate setting can pause automatic additions while link-following removal continues.
+- Poll linked machines only while the supported fork feature is active and the VS Code window is focused. Refresh on focus, skip reconciliation for unchanged link IDs, access and status, and cache catalog and removal markers until SecretStorage signals a change. When additions are paused without automatic entries, no background poll is needed.
 - Verification: typecheck, 901 unit tests and production build passed. A disposable fork HEAD server confirmed real self-revocation of the removed session while a separately paired client remained authorized. The full link lifecycle is covered by deterministic tests because production peer links reject same-machine loopback addresses.
 
 #### v0.3.15 — paired machines renew their sign-in
