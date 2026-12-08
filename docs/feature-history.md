@@ -197,6 +197,10 @@ Single-clicking an entry opens a native VS Code preview tab. Another preview rep
 
 ### Scheduled task management
 
+#### Unreleased — clear result-session binding
+
+- Choosing **Post results to: new session** on an existing task explicitly clears its saved result session, preserving the task’s origin.
+
 #### v0.3.10
 
 - Replace the Project dropdown with machine shelves using saved fold state and machine-targeted new-task actions; show project headings only for multi-root machines.

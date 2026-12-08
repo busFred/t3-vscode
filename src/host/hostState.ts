@@ -3461,7 +3461,7 @@ export class HostState {
       const payload = Schema.decodeUnknownSync(ScheduledTaskUpsertInput)({ ...previous, id: input.id,
         requireExisting: input.existing, commandId: `vscode-task-${input.id}-${randomUUID()}`,
         title: input.title, prompt: input.prompt, enabled: input.enabled, schedule: input.schedule, projectId,
-        threadId: target, workspaceStrategy: input.workspaceStrategy ?? previous?.workspaceStrategy ?? { type: "root" },
+        threadId: target, ...(target === null && previous?.threadId ? { unbindThread: true } : {}), workspaceStrategy: input.workspaceStrategy ?? previous?.workspaceStrategy ?? { type: "root" },
         modelSelection: selection, runtimeMode: previous?.runtimeMode ?? this.compatibleRuntimeMode(selection, "full-access"),
         interactionMode: previous?.interactionMode ?? "default", createdBy: previous?.createdBy ?? "user", creationSource: previous?.creationSource ?? "web" });
       const webhookDenial = managedCapabilityDenial(this.client.config?.managedPolicy, "webhookTasks");

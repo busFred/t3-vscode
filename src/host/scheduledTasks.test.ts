@@ -36,8 +36,11 @@ test("Project tasks can be independent; origin stays separate when results move"
   assert.equal(host.snapshot().scheduledTasks?.tasks[0]?.originThreadId, null, "Result binding is not proof of origin");
   await options.saveTaskOrigin({ environmentId: server.descriptor.environmentId, projectId: task.projectId, taskId: task.id, threadId: task.threadId });
   await host.saveScheduledTask({ ...edit(), threadId: null });
+  assert.equal((client.taskSaves[0] as Record<string, unknown>).unbindThread, true);
+  assert.equal(client.scheduledTasks[0]?.threadId, null);
   assert.equal(host.snapshot().scheduledTasks?.tasks[0]?.originThreadId, task.threadId);
   await host.saveScheduledTask({ ...task, existing: false, id: "independent", threadId: null, modelSelection: newTaskModel(client.config.providers), originThreadId: null });
+  assert.equal((client.taskSaves[1] as Record<string, unknown>).unbindThread, undefined);
   const independent = host.snapshot().scheduledTasks?.tasks.find((task) => task.id === "independent");
   assert.equal(independent?.originThreadId, null); assert.equal(independent?.originKnown, true);
   assert.equal(client.taskRuns.length, 0);

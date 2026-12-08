@@ -78,7 +78,7 @@ export class FakeTransport implements HostTransport {
     this.taskSaves.push(payload);
     const task = Schema.decodeUnknownSync(ScheduledTask)({ ...previous, ...payload,
       createdBy: payload.createdBy ?? "user", creationSource: payload.creationSource ?? "web",
-      threadId: payload.threadId ?? null, createdAt: previous?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString(),
+      threadId: payload.threadId ?? (payload.unbindThread === true ? null : previous?.threadId ?? null), createdAt: previous?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString(),
       nextRunAt: null, lastRunAt: previous?.lastRunAt ?? null, lastRunStatus: previous?.lastRunStatus ?? "never", runCount: previous?.runCount ?? 0, lastRunError: null });
     this.scheduledTasks = [...this.scheduledTasks.filter((entry) => entry.id !== task.id), task]; this.scheduledHandler?.(this.scheduledTasks);
     return { task };
