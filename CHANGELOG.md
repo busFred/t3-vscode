@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.16 — Prerelease
+
+- Synced the bundled T3 Code client packages from the busFred/myt3code fork release. The source pin is recorded in `vendor/VERSION.json`; the minimum supported official server is unchanged.
+- Optional fork features are off by default under **Connection → Fork Features: Enabled**. On a supported fork server, shared model preferences keep favorites, visibility and model order in server settings and apply changes across compatible connected machines. Switching the feature off restores the extension's own saved preferences.
+- With fork features enabled, the Machines list can automatically pair full-access linked machines from the local server. Automatically paired machines are labeled and follow the link's lifecycle; manual pairings and remembered removals are respected. Automatic additions can be paused separately.
+- Shared-machine polling runs only in the focused window, reads stored link names without probing machines, and skips unchanged catalog work. Cross-window catalog locks protect pairing and edits, recover expired or damaged owners, and allow renewed tokens to be saved if the lock is unavailable. Failed self-revocation is reported in the T3 VSCode output channel.
+- A split assistant response shows one action footer and timestamp per run. Streaming updates reuse unique transcript rows and unchanged model preferences.
+- Editing a scheduled task to post results to a new session clears its previous result-session binding while preserving its origin.
+
 ## 0.3.15 — Release
 
 - Synced the bundled T3 Code packages with the latest upstream release (v0.1.11). The server floor is unchanged (0.1.5).

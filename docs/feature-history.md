@@ -9,7 +9,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
 | [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf and chat in editor tabs. | v0.0.7 | v0.3.14 |
-| [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.10 |
+| [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.16 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Independent tab drafts with local recovery for text, references and attachments. | v0.0.2 | v0.2.2 |
 | [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | v0.3.15 |
@@ -39,8 +39,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors and an expanded preview. | v0.0.8 | v0.0.8 |
 | [Two-column reading](#two-column-reading) | Removed in v0.1.10 after performance feedback. | v0.0.9 | v0.1.10 |
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions. | v0.0.8 | v0.0.9 |
-| [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | Unreleased |
-| [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | Unreleased |
+| [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | v0.3.16 |
+| [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.16 |
 | [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.7 |
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.9 |
 | [Status bar meters](#status-bar-meters) | Shows pooled provider or per-account usage with configurable providers, accounts, windows and automatic refresh. | v0.0.7 | v0.3.7 |
@@ -48,25 +48,25 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code's editor. | v0.0.1 | v0.3.15 |
 | [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.2.0 |
 | [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | v0.3.15 |
-| [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | Unreleased |
+| [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | v0.3.16 |
 | [Saved turn diffs](#saved-turn-diffs) | Shows agent-only response files, counts, the current checkpoint checkout branch and files merged in from a subagent checkout. | v0.0.6 | v0.3.0 |
 | [Revert and restore](#revert-and-restore) | "Edit from here" rewinds the conversation only; "Restore files to this point" is a separate, guarded extension-owned Git restore that keeps your edits where it can. | v0.2.2 | v0.3.0 |
 | [Conversation tab titles](#conversation-tab-titles) | Names editor tabs after their active conversations. | v0.0.2 | v0.0.8 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
 | [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.15 |
-| [Remote environments](#remote-environments) | One Machines list separates Conversations and agent access, with remote chat, cloning and opt-in shared machine lifecycle. | v0.3.0 | Unreleased |
+| [Remote environments](#remote-environments) | One Machines list separates Conversations and agent access, with remote chat, cloning and opt-in shared machine lifecycle. | v0.3.0 | v0.3.16 |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
-| [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | Unreleased |
+| [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.16 |
 | [Native themes and fonts](#native-themes-and-fonts) | Theme foregrounds and equal chat/search typography. | v0.0.1 | v0.1.13 |
 | [T3 VSCode branding](#t3-vscode-branding) | Extension identity, scannable README listing and a separate user guide for reference detail. | v0.0.7 | v0.1.19 |
-| [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and produces channel-specific VSIX installers. | v0.0.1 | v0.3.15 |
+| [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and produces channel-specific VSIX installers. | v0.0.1 | v0.3.16 |
 | [Release versioning](#release-versioning) | Keeps the owner-selected version, publishes only a specifically authorized version/channel, and tags each published version with a GitHub release. | v0.1.10 | v0.3.7 |
 | [Feature tracking and regression review](#feature-tracking-and-regression-review) | Maintains this history and requires an independent review before packaging. | v0.0.8 | v0.0.8 |
 | [Tab History](#tab-history) | Searchable conversation switching within each editor tab. | v0.1.13 | v0.1.22 |
 | [New chat editor actions](#new-chat-editor-actions) | Fresh chat tabs from the Command Palette, header and sidebar. | v0.1.13 | v0.2.0 |
 | [Markdown composer tools](#markdown-composer-tools) | Literal formatting, selection wrapping, automatic numbering, indentation and undo. | v0.1.13 | v0.1.21 |
-| [Message timestamps](#message-timestamps) | Recorded local date/time beside prompts and run footers; extension-wide Date Format and Time Format settings. | v0.1.22 | Unreleased |
+| [Message timestamps](#message-timestamps) | Recorded local date/time beside prompts and run footers; extension-wide Date Format and Time Format settings. | v0.1.22 | v0.3.16 |
 | [Dense transcript spacing](#dense-transcript-spacing) | Compact gaps, one author per run and unobtrusive message actions. | v0.1.13 | v0.1.22 |
 | [Worktree management](#worktree-management) | Machine-grouped checkouts, creation, import, parallel runs, review, selected-file apply and session branch policies. | v0.2.0 | v0.3.10 |
 | [Worktree environments and settings](#worktree-environments-and-settings) | Service-backed native settings, extension-owned Python environments per checkout and a default session branch policy. | v0.2.0 | v0.3.7 |
@@ -197,7 +197,7 @@ Single-clicking an entry opens a native VS Code preview tab. Another preview rep
 
 ### Scheduled task management
 
-#### Unreleased — clear result-session binding
+#### v0.3.16 — clear result-session binding
 
 - Choosing **Post results to: new session** on an existing task explicitly clears its saved result session, preserving the task’s origin.
 
@@ -1226,7 +1226,7 @@ Ctrl/Cmd+click (or Alt+Enter) on an inline image reference opens an image-captio
 
 ### Message timestamps
 
-#### Unreleased — one timestamp per response run
+#### v0.3.16 — one timestamp per response run
 
 - A run gets one timestamped footer. Intermediate assistant messages retain Copy and Reply in a compact, right-aligned action row. Legacy messages sharing a displayed second within a reply omit the repeated timestamp.
 
@@ -1561,7 +1561,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Models and provider instances
 
-#### Unreleased — shared model preferences on the fork
+#### v0.3.16 — shared model preferences on the fork
 
 - Opt-in model visibility and order come from each conversation's supported fork server. Send targeted changes to all connected, compatible servers with the same provider instance and driver, merging orders to preserve machine-specific models.
 - Disabling the setting restores saved VS Code preferences. The picker also shows local preferences while waiting for server settings. Shared updates leave the local store intact.
@@ -1601,7 +1601,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Model search and favorites
 
-#### Unreleased — shared favorites on the fork
+#### v0.3.16 — shared favorites on the fork
 
 - Opt-in favorites use the same server preference source and cross-machine update rules as visibility and ordering.
 
@@ -1981,7 +1981,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Response forks
 
-#### Unreleased — one action footer per run
+#### v0.3.16 — one action footer per run
 
 - Allocate the response footer to a single display row, preserving the fork after saved changes where supported. Deduplicate repeated transcript item keys before computing display rows. Fold duplicate detection into the checkpoint scan and reuse unique transcripts with one checkpoint per run. A deterministic split-answer fixture with identical start times and an empty checkpoint reproduced two timestamps before the fix and verifies one after it. Typecheck, all 893 tests, production build and the isolated response/streaming layout checks pass.
 
@@ -2167,7 +2167,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Remote environments
 
-#### Unreleased — shared linked machines on the fork
+#### v0.3.16 — shared linked machines on the fork
 
 - Require fork revision 0.1.14-rev.2 for shared machines, which includes link access levels and session self-revocation. Shared model preferences retain their existing minimum.
 
@@ -2305,7 +2305,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Settings organization
 
-#### Unreleased — fork feature opt-in
+#### v0.3.16 — fork feature opt-in
 
 - Add `t3-vscode.forkFeatures.enabled`, disabled by default. Each feature requires the connected server to advertise a sufficient fork revision.
 
@@ -2402,7 +2402,9 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
   (`scripts/verify-native-undo.mjs`, via `verify-edh.mjs --undo-only`) still must be run in real
   VS Code before any VSIX.
 
-#### Unreleased — fork vendor synchronization
+#### v0.3.16 — fork vendor synchronization
+
+- Prepare the owner-authorized prerelease on `t3/fork-sync`, synchronizing the tagged fork source and keeping its provenance in `vendor/VERSION.json`. Final delta review and publication are pending.
 
 - Recreate the pinned source and client dependency closure from the fork with `scripts/sync-vendor.mjs`; provenance lives in `vendor/VERSION.json`.
 - Align Effect and adapt the asynchronous Windows command resolver and attachment-size formatter while preserving the extension's existing adapters.
