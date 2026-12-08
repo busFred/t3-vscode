@@ -4,13 +4,23 @@ import { htmlVisual } from "./chatVisuals.js";
 
 /** A run's final checkpoint already covers its complete baseline-to-end range. */
 export function finalResponseCheckpoints(items: ReadonlyArray<TranscriptItem>): ReadonlyArray<TranscriptItem> {
-  const byKey = new Map<string, TranscriptItem>();
-  for (const row of items) byKey.set(row.key, row);
-  const unique = byKey.size === items.length ? items : [...byKey.values()];
+  const seen = new Set<string>();
   const latest = new Map<string, TranscriptItem>();
   const key = (row: TranscriptItem) => JSON.stringify([row.sourceThreadId, row.item.runId]);
-  for (const row of unique) if (row.item.type === "checkpoint" && row.item.runId) latest.set(key(row), row);
-  return unique.filter(row => row.item.type !== "checkpoint" || !row.item.runId || latest.get(key(row)) === row);
+  let repeatedCheckpoint = false;
+  for (const row of items) {
+    if (seen.has(row.key)) {
+      // A duplicate keeps its first position and last payload; only this rare path needs a second pass.
+      return finalResponseCheckpoints([...new Map(items.map(item => [item.key, item])).values()]);
+    }
+    seen.add(row.key);
+    if (row.item.type === "checkpoint" && row.item.runId) {
+      const run = key(row);
+      repeatedCheckpoint ||= latest.has(run);
+      latest.set(run, row);
+    }
+  }
+  return repeatedCheckpoint ? items.filter(row => row.item.type !== "checkpoint" || !row.item.runId || latest.get(key(row)) === row) : items;
 }
 
 export type AssistantActions = "message" | "part";

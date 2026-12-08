@@ -37,6 +37,9 @@ test("One final changes row per response preserves separate runs and source thre
   };
   const items = [row("prompt", "user_message"), checkpoint("partial", "run1"), row("answer", "assistant_message"), checkpoint("final", "run1"), checkpoint("next", "run2"), checkpoint("inherited", "run1", "parent")];
   assert.deepEqual(finalResponseCheckpoints(items).map(row => row.key), ["prompt", "answer", "final", "next", "inherited"]);
+  const unique = items.filter(item => item.key !== "partial");
+  assert.strictEqual(finalResponseCheckpoints(unique), unique, "A unique transcript with one checkpoint per run needs no filtered array");
+  assert.deepEqual(finalResponseCheckpoints([...items, items[1]!]).map(row => row.key), ["prompt", "answer", "final", "next", "inherited"], "A repeated older checkpoint cannot become the final checkpoint");
 });
 
 test("Preview times count calendar days: Today, Yesterday, N days ago for a week, then the full date", () => {

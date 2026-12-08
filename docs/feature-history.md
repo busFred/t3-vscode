@@ -1979,7 +1979,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 #### Unreleased — one action footer per run
 
-- Allocate the response footer to a single display row, preserving the fork after saved changes where supported. Deduplicate repeated transcript item keys before computing display rows. A deterministic split-answer fixture with identical start times and an empty checkpoint reproduced two timestamps before the fix and verifies one after it. Typecheck, all 893 tests, production build and the isolated response/streaming layout checks pass.
+- Allocate the response footer to a single display row, preserving the fork after saved changes where supported. Deduplicate repeated transcript item keys before computing display rows. Fold duplicate detection into the checkpoint scan and reuse unique transcripts with one checkpoint per run. A deterministic split-answer fixture with identical start times and an empty checkpoint reproduced two timestamps before the fix and verifies one after it. Typecheck, all 893 tests, production build and the isolated response/streaming layout checks pass.
 
 #### v0.0.5
 
