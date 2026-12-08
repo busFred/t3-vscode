@@ -90,6 +90,9 @@ export function createLinkedEnvironmentAutoAdder(
   // A link that does not say its access is kept and added as before, never removed for it.
   const followed = (link: AutoAddLink) =>
     (link.access === undefined || link.access === "full-access") && link.status !== "expired";
+  const forgetTried = (via: EnvironmentId) => {
+    for (const key of tried) if (key.startsWith(`${via}\u0000`)) tried.delete(key);
+  };
   const isLinked = (via: EnvironmentId, environmentId: EnvironmentId) =>
     latest.get(via)?.has(environmentId) === true;
 
@@ -97,6 +100,23 @@ export function createLinkedEnvironmentAutoAdder(
     for (const [environmentId, entry] of input.readEntries()) {
       if (autoAddedVia(entry) !== via || isLinked(via, environmentId)) continue;
       tried.delete(keyFor(via, environmentId));
+      try {
+        await remove(via, environmentId);
+      } catch {
+        // A failed local removal can be retried on the next check.
+      }
+    }
+  });
+
+  // A removed via machine can no longer say what it links to, so the machines added through it
+  // follow it away: each is removed and its own session revoked, as when the link goes.
+  const removeOrphaned = latestPerKey(async (_: "orphaned", input: Pick<Input, "readEntries">) => {
+    const entries = input.readEntries();
+    for (const [environmentId, entry] of entries) {
+      const via = autoAddedVia(entry);
+      if (via === undefined || entries.has(via)) continue;
+      latest.delete(via);
+      forgetTried(via);
       try {
         await remove(via, environmentId);
       } catch {
@@ -128,12 +148,18 @@ export function createLinkedEnvironmentAutoAdder(
     }
   });
 
-  return async (input: Input) => {
+  const follow = async (input: Input) => {
     const via = input.viaEnvironmentId;
-    latest.set(
-      via,
-      new Map(input.links.filter(followed).map((link) => [link.environmentId, link])),
-    );
+    const next = new Map(input.links.filter(followed).map((link) => [link.environmentId, link]));
+    // A link that went away starts over: when it comes back, a failed attempt is tried again.
+    for (const environmentId of latest.get(via)?.keys() ?? []) {
+      if (!next.has(environmentId)) tried.delete(keyFor(via, environmentId));
+    }
+    latest.set(via, next);
     await Promise.all([removeUnlinked(via, input), addLinked(via, input)]);
   };
+  return Object.assign(follow, {
+    removeOrphaned: (readEntries: Input["readEntries"]) =>
+      removeOrphaned("orphaned", { readEntries }),
+  });
 }

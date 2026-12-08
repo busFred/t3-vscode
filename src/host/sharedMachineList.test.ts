@@ -115,14 +115,20 @@ test("Simultaneous windows claim a linked machine before pairing", async t => {
 });
 
 
-test("An unreachable linked machine stays available for manual connection without a retry loop", async t => {
+test("An unreachable machine stays available for manual connection and retries after relinking", async t => {
   const f = fixture(t);
-  const sync = createSharedMachineList({ ...f.options, reaches: async () => false }); t.after(sync.dispose);
+  let reachable = false;
+  const sync = createSharedMachineList({ ...f.options, reaches: async () => reachable }); t.after(sync.dispose);
   await sync.refresh(); await sync.refresh();
   assert.deepEqual(f.requests, [remote]); assert.deepEqual(f.pairs, []);
   assert.equal(sync.linkedMachines()[0]?.environmentId, remote);
   assert.deepEqual(sync.linkedMachines()[0]?.urls, [`https://${remote}.invalid`], "A pairing attempt retains the address for explicit manual Connect");
   assert.deepEqual(await f.catalog.list(), []);
+  f.setLinks([]); await sync.refresh();
+  reachable = true; f.setLinks([link()]); await sync.refresh();
+  assert.deepEqual(f.requests, [remote, remote]);
+  assert.deepEqual(f.pairs, [remote]);
+  assert.equal((await f.catalog.list())[0]?.autoAddedVia, local);
 });
 
 test("A manual pairing completed during auto-add wins, and only the unused automatic session is revoked", async t => {
