@@ -49,9 +49,9 @@ export function recordAuth(record: RemoteEnvironmentRecord, key: DeviceKey | nul
 }
 
 /** Best effort: verify the destination again and revoke only this client's session. */
-export async function revokeRemoteSession(record: RemoteEnvironmentRecord): Promise<void> {
+export async function revokeRemoteSession(record: RemoteEnvironmentRecord, warn: (message: string) => void = console.warn): Promise<void> {
   try {
-    if (!await reachesLinkedEnvironment(record.httpBaseUrl, record.environmentId)) return;
+    if (!await reachesLinkedEnvironment(record.httpBaseUrl, record.environmentId)) throw new Error("Remote destination unavailable");
     const key = await recordKey(record);
     const requestInit: RequestInit = { redirect: "error" };
     let current = record;
@@ -60,9 +60,12 @@ export async function revokeRemoteSession(record: RemoteEnvironmentRecord): Prom
     }
     const url = new URL("/api/auth/session/revoke", current.httpBaseUrl).toString();
     const headers = await authHeaders(recordAuth(current, key), "POST", url);
-    await runWithFetch(Effect.gen(function* () {
+    const result = await runWithFetch(Effect.gen(function* () {
       const client = yield* makeEnvironmentHttpApiGroupClient(current.httpBaseUrl, "auth");
-      yield* client.revokeCurrentSession({ headers });
+      return yield* client.revokeCurrentSession({ headers });
     }).pipe(Effect.provideService(FetchHttpClient.RequestInit, requestInit), Effect.timeout("3 seconds")));
-  } catch { /* Older or unreachable servers cannot revoke this session, but the catalog removal is complete. */ }
+    if (result.revoked) return;
+  } catch { /* The server may be unreachable or lack session revocation. */ }
+  // Remote errors, addresses and labels may contain credentials.
+  warn("Could not revoke an automatically paired machine's session on the remote server. Local catalog removal is unaffected.");
 }

@@ -17,7 +17,7 @@ import { resolveT3Home } from "./host/serverDiscovery.js";
 import { SecretCredentialStore } from "./host/sessionStore.js";
 import { T3Client } from "./host/t3Client.js";
 import { coalescedRun } from "./host/coalescedRun.js";
-import { recordKey, renewDpopToken } from "./host/environmentAuth.js";
+import { recordKey, renewDpopToken, revokeRemoteSession } from "./host/environmentAuth.js";
 import { MultiEnvironmentClient } from "./host/multiEnvironmentClient.js";
 import { EnvironmentCatalog } from "./host/environmentCatalog.js";
 import { createSharedMachineList } from "./host/sharedMachineList.js";
@@ -55,10 +55,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       return catalog.updateToken(record, await renewDpopToken(record, key));
     },
   });
+  const output = vscode.window.createOutputChannel("T3 VSCode", { log: true });
+  context.subscriptions.push(output);
   let windowFocused = vscode.window.state.focused;
   const sharedMachines = createSharedMachineList({ catalog, client, focused: () => windowFocused,
     enabled: () => forkFeaturesEnabled,
     addLinkedMachines: () => addLinkedMachines,
+    revoke: record => revokeRemoteSession(record, message => output.warn(message)),
   });
   const environmentControls = registerEnvironmentCommands({ catalog, client, localEnvironmentId: () => hostState?.snapshot().environment?.environmentId,
     linkedMachines: sharedMachines.linkedMachines });

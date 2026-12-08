@@ -6,7 +6,7 @@ import { v2ShellSnapshot } from "../../vendor/client-runtime/src/state/orchestra
 import { createDeviceKey, createDpopProof, importDeviceKey } from "./deviceKey.js";
 import { authHeaders, bearerAuth, type ConnectionAuth } from "./connectionAuth.js";
 import { EnvironmentCatalog, ENVIRONMENT_CATALOG_KEY, pairRemoteEnvironment, type RemoteEnvironmentRecord, type SecretBackend } from "./environmentCatalog.js";
-import { recordAuth } from "./environmentAuth.js";
+import { recordAuth, revokeRemoteSession } from "./environmentAuth.js";
 import { MultiEnvironmentClient } from "./multiEnvironmentClient.js";
 import type { T3Client } from "./t3Client.js";
 
@@ -53,6 +53,32 @@ test("Request headers: bearer for older pairings, DPoP token plus a fresh proof 
   const headers = await authHeaders(auth, "POST", "https://box.example/api/auth/pairing-token");
   assert.equal(headers.authorization, "DPoP bound");
   assert.equal(verifyDpopProof({ proof: headers.dpop, method: "POST", url: "https://box.example/api/auth/pairing-token", nowEpochSeconds: seconds(), expectedAccessToken: "bound" }).ok, true);
+});
+
+test("Automatic session revocation warns once on failures without exposing credentials", async t => {
+  const entry: RemoteEnvironmentRecord = { environmentId: "remote", label: "private-token", httpBaseUrl: "https://remote.invalid", wsBaseUrl: "wss://remote.invalid", accessToken: "private-token", expiresAt: null, scopes: [], enabled: true, addedAt: "2026-01-01T00:00:00.000Z" };
+  const warnings: string[] = [], requests: string[] = [];
+  let matches = true, status = 200, revoked = true;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    requests.push(new URL(request.url).pathname);
+    if (request.url.endsWith("/.well-known/t3/environment")) return Response.json({ environmentId: matches ? "remote" : "other", label: "Remote", platform: { os: "linux", arch: "x64" }, serverVersion: "0.1.14", capabilities: {} });
+    assert.equal(request.url, "https://remote.invalid/api/auth/session/revoke");
+    assert.equal(request.headers.get("authorization"), "Bearer private-token");
+    return Response.json(status === 200 ? { revoked } : { message: "private-token https://user:password@remote.invalid" }, { status });
+  });
+  const revoke = () => revokeRemoteSession(entry, message => warnings.push(message));
+  await revoke();
+  assert.deepEqual(requests, ["/.well-known/t3/environment", "/api/auth/session/revoke"]);
+  assert.deepEqual(warnings, []);
+  status = 404; await revoke(); assert.equal(warnings.length, 1);
+  status = 200; revoked = false; await revoke(); assert.equal(warnings.length, 2);
+  matches = false; await revoke(); assert.equal(warnings.length, 3);
+  assert.equal(requests.filter(path => path === "/api/auth/session/revoke").length, 3);
+  for (const warning of warnings) {
+    assert.match(warning, /Could not revoke/);
+    assert.doesNotMatch(warning, /private-token|password|https?:|\n/);
+  }
 });
 
 const descriptor = { environmentId: "env-remote", label: "Remote", serverVersion: "0.1.11" };
