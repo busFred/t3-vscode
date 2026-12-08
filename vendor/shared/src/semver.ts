@@ -7,7 +7,7 @@ interface ParsedSemver {
 
 const SEMVER_NUMBER_SEGMENT = /^\d+$/;
 
-export function normalizeSemverVersion(version: string): string {
+function normalizeSemverVersion(version: string): string {
   const [versionWithoutBuildMetadata = ""] = version.trim().split("+", 1);
   const [main, ...prereleaseParts] = versionWithoutBuildMetadata.split("-");
   const prerelease = prereleaseParts.join("-");
@@ -140,12 +140,41 @@ export function compareSemverVersions(left: string, right: string): number {
   return 0;
 }
 
+const FORK_REVISION = /^rev\.(\d+)$/;
+
+/** Where a release sits among builds sharing its X.Y.Z: other prereleases, the release, fork revisions. */
+function t3ReleaseRank(prerelease: ReadonlyArray<string>) {
+  const revision = FORK_REVISION.exec(prerelease.join("."))?.[1];
+  if (revision !== undefined) return { rank: 2, revision: BigInt(revision) };
+  return { rank: prerelease.length === 0 ? 1 : 0, revision: 0n };
+}
+
+/**
+ * Orders T3 Code versions. The fork ships `X.Y.Z-rev.N` builds after upstream's `X.Y.Z`, so unlike
+ * semver, exactly `rev.<digits>` sorts after `X.Y.Z` (by N) and before the next core version.
+ * Any other prerelease and build metadata follow semver. Not for provider CLI versions.
+ */
+export function compareT3Versions(left: string, right: string): number {
+  const parsedLeft = parseSemver(left);
+  const parsedRight = parseSemver(right);
+  if (!parsedLeft || !parsedRight) return compareSemverVersions(left, right);
+  if (parsedLeft.major !== parsedRight.major) return parsedLeft.major - parsedRight.major;
+  if (parsedLeft.minor !== parsedRight.minor) return parsedLeft.minor - parsedRight.minor;
+  if (parsedLeft.patch !== parsedRight.patch) return parsedLeft.patch - parsedRight.patch;
+  const a = t3ReleaseRank(parsedLeft.prerelease);
+  const b = t3ReleaseRank(parsedRight.prerelease);
+  if (a.rank !== b.rank) return a.rank - b.rank;
+  if (a.rank === 2) return a.revision === b.revision ? 0 : a.revision < b.revision ? -1 : 1;
+  if (a.rank === 1) return 0;
+  return compareSemverVersions(left, right);
+}
+
 /** Keep plain JavaScript: SSH startup stringifies this for remote Node versions without known TS support. */
 export const satisfiesSemverRange: (rawVersion: string, range: string) => boolean =
   function satisfiesSemverRange(rawVersion, range) {
     const normalizedVersion = String(rawVersion).trim().replace(/^v/, "");
     const versionMatch = normalizedVersion.match(
-      /^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-[0-9A-Za-z.-]+)?$/,
+      /^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/,
     );
     if (!versionMatch) {
       return false;

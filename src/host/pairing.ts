@@ -42,13 +42,13 @@ interface PairingCommandOptions {
 
 /** Process boundary kept injectable so Windows launches can be checked without a live server. */
 export interface PairingCommandRuntime {
-  readonly resolve: (command: string, args: ReadonlyArray<string>) => ResolvedSpawnCommand;
+  readonly resolve: (command: string, args: ReadonlyArray<string>) => Promise<ResolvedSpawnCommand>;
   readonly shell: (command: string, options: PairingCommandOptions) => Promise<{ stdout: string }>;
   readonly direct: (command: string, args: Array<string>, options: PairingCommandOptions) => Promise<{ stdout: string }>;
 }
 
 const pairingCommandRuntime: PairingCommandRuntime = {
-  resolve: (command, args) => Effect.runSync(resolveSpawnCommand(command, args)),
+  resolve: (command, args) => Effect.runPromise(resolveSpawnCommand(command, args)),
   shell: execAsync,
   direct: execFileAsync,
 };
@@ -56,7 +56,7 @@ const pairingCommandRuntime: PairingCommandRuntime = {
 export const runPairingCommand = async (home: string, runtime = pairingCommandRuntime): Promise<string> => {
   const baseArgs = ["pair", "--label", "VS Code"];
   try {
-    const launch = runtime.resolve("t3", [...baseArgs, "--base-dir", home]);
+    const launch = await runtime.resolve("t3", [...baseArgs, "--base-dir", home]);
     const options = { timeout: PAIR_TIMEOUT_MS, windowsHide: true };
     // The resolver escapes both the command and arguments for Windows batch
     // launchers. Passing one prepared string also avoids Node's deprecated

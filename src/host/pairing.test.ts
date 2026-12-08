@@ -13,7 +13,7 @@ import { pairWithServer, PairingError, runPairingCommand, type PairingCommandRun
 function commandHarness(platform: NodeJS.Platform, executable?: string) {
   const calls: Array<{ kind: "shell" | "direct"; command: string; args?: string[]; timeout: number; windowsHide: boolean }> = [];
   const runtime: PairingCommandRuntime = {
-    resolve: (command, args) => Effect.runSync(resolveSpawnCommand(command, args).pipe(
+    resolve: (command, args) => Effect.runPromise(resolveSpawnCommand(command, args).pipe(
       Effect.provideService(HostProcess.Platform, platform),
       Effect.provideService(SpawnExecutableResolution, (name, os) => {
         assert.equal(name, "t3"); assert.equal(os, "win32");
@@ -44,11 +44,12 @@ test("Windows pairing launches the reported t3.cmd through the shell, with one e
 });
 
 test("Windows lookup honors Path/PATHEXT and resolves the first installed launcher before spawning", async (t) => {
-  const stat = fs.statSync;
+  const stat = fs.promises.stat;
   const files = new Set(["c:\\users\\hung tien\\.t3\\bin\\t3.cmd", "c:\\later\\t3.exe"]);
-  const mocked = t.mock.method(fs, "statSync", (file: Parameters<typeof stat>[0]) => {
+  const mocked = t.mock.method(fs.promises, "stat", async (file: Parameters<typeof stat>[0]) => {
     if (typeof file === "string" && /^[a-z]:\\/i.test(file)) {
-      if (files.has(file.toLowerCase())) return { isFile: () => true } as ReturnType<typeof stat>;
+      if (["c:\\users\\hung tien\\.t3\\bin", "c:\\later"].includes(file.toLowerCase())) return { isDirectory: () => true, mtimeMs: Date.now() } as Awaited<ReturnType<typeof stat>>;
+      if (files.has(file.toLowerCase())) return { isFile: () => true } as Awaited<ReturnType<typeof stat>>;
       throw Object.assign(new Error("Fixture file not found"), { code: "ENOENT" });
     }
     return stat(file);
@@ -57,7 +58,7 @@ test("Windows lookup honors Path/PATHEXT and resolves the first installed launch
   t.after(() => { mocked.mock.restore(); syncBuiltinESMExports(); });
   const { calls, runtime } = commandHarness("win32");
   // T3 caches successful lookups for 30 s; each call gets a fresh cache so the removed launcher is re-resolved.
-  const resolve: PairingCommandRuntime["resolve"] = (command, args) => Effect.runSync(resolveSpawnCommand(command, args).pipe(
+  const resolve: PairingCommandRuntime["resolve"] = (command, args) => Effect.runPromise(resolveSpawnCommand(command, args).pipe(
     Effect.provideService(CommandResolutionCache, new Map()),
     Effect.provideService(HostProcess.Platform, "win32"),
     Effect.provideService(HostProcess.Environment, {

@@ -9,7 +9,7 @@ export function activityFixture(id: string, steer = true): OrchestrationV2Thread
   const queued = [1, 2].map((position) => ({ ...seed, id: RunId.make(`queued-${id}-${position}`), ordinal: 3 + position, queuePosition: position, status: "queued" as const, userMessageId: MessageId.make(`queued-message-${id}-${position}`), completedAt: null }));
   // Session evidence mirrors the focused workflow fixtures in T3 Code's tests.
   const evidence = { providerThreads: [{ id: active.providerThreadId, providerSessionId: `session-${id}`, appThreadId: id }],
-    providerSessions: [{ id: `session-${id}`, status: "running", capabilities: { turns: { supportsQueuedMessages: true, supportsActiveSteering: steer, supportsSteeringByInterruptRestart: false } } }],
+    providerSessions: [{ id: `session-${id}`, status: "running", capabilities: { turns: { supportsQueuedMessages: true, supportsActiveSteering: steer, supportsInterrupt: true, supportsSteeringByInterruptRestart: false } } }],
     providerTurns: [{ id: `native-turn-${id}`, runAttemptId: active.activeAttemptId, status: "running" }] } as unknown as Pick<OrchestrationV2ThreadProjection, "providerThreads" | "providerSessions" | "providerTurns">;
   return { ...projection, ...evidence, runs: [...projection.runs, active, ...queued],
     messages: queued.map((run, index) => ({ id: run.userMessageId, threadId: ThreadId.make(id), runId: run.id, nodeId: null, role: "user", text: `Queued follow-up ${index + 1}`, attachments: [], streaming: false, createdAt: v2Now, updatedAt: v2Now, createdBy: "user", creationSource: "web", context: { version: 1, records: [] } })),

@@ -2365,6 +2365,11 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
   (`scripts/verify-native-undo.mjs`, via `verify-edh.mjs --undo-only`) still must be run in real
   VS Code before any VSIX.
 
+#### Unreleased — fork vendor synchronization
+
+- Recreate the pinned source and client dependency closure from the fork with `scripts/sync-vendor.mjs`; provenance lives in `vendor/VERSION.json`.
+- Align Effect and adapt the asynchronous Windows command resolver and attachment-size formatter while preserving the extension's existing adapters.
+
 #### v0.3.15 — vendored T3 Code pinned to 0.1.11; release verification
 
 - Move the vendored packages from tag `v0.1.10` (`7d32075e37`) to tag `v0.1.11` (`59651c1761`,

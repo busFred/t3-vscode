@@ -73,6 +73,15 @@ export function createSourceControlEnvironmentAtoms<R, E>(
         key: ({ environmentId }) => environmentId,
       },
     }),
+    fetchProjectCloneSubmodules: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:source-control:project-clone-fetch-submodules",
+      tag: WS_METHODS.projectCloneFetchSubmodules,
+      scheduler: commandScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId }) => environmentId,
+      },
+    }),
     // Unscheduled: a pending sign-in waits on the user for minutes and must not hold up clones.
     startSignIn: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:source-control:sign-in-start",
