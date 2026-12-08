@@ -2169,11 +2169,9 @@ export class HostState {
     return { environmentId, config, shared, preferences: this.modelPreferences(config) };
   }
   private readonly sharedPreferences = new WeakMap<ServerSettings, ModelPickerPreferences>();
-  private readonly emptyModelPreferences: ModelPickerPreferences = { favoriteModels: [], providerModelPreferences: {} };
   private modelPreferences(config: HostTransport["config"]): ModelPickerPreferences {
-    if (this.sharedModelPreferencesEnabled(config)) {
-      const settings = config?.settings;
-      if (!settings) return this.emptyModelPreferences;
+    const settings = config?.settings;
+    if (settings && this.sharedModelPreferencesEnabled(config)) {
       const cached = this.sharedPreferences.get(settings);
       if (cached) return cached;
       const preferences = resolveModelPreferences(settings);

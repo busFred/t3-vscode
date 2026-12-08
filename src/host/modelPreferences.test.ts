@@ -87,6 +87,21 @@ test("A failed drag save retains the confirmed order", async (t) => {
   assert.deepEqual(host.snapshot().providerModelPreferences, {});
 });
 
+test("Fork preferences display saved local preferences until the server sends settings", async t => {
+  const { client, options } = fixture();
+  await options.saveModelPreferences({ ...options.modelPreferences(), providerModelPreferences: { kimi: { hiddenModels: ["terra"], modelOrder: ["luna", "terra"] } } });
+  const local = options.modelPreferences();
+  const environment = { environmentId: "audit", label: "Audit", serverVersion: "0.1.14-rev.1", capabilities: {} } as ServerConfig["environment"];
+  client.config = { ...client.config, environment };
+  const { host } = await harness({ ...options, forkFeaturesEnabled: () => true }, client); t.after(() => host.dispose());
+  assert.deepEqual(host.snapshot().favoriteModels, local.favoriteModels);
+  assert.deepEqual(host.snapshot().providerModelPreferences, local.providerModelPreferences);
+  client.config = { ...client.config, settings: { ...DEFAULT_SERVER_SETTINGS, favorites: [], providerModelPreferences: {} } };
+  assert.deepEqual(host.snapshot().favoriteModels, []);
+  assert.deepEqual(host.snapshot().providerModelPreferences, {});
+  assert.deepEqual(options.modelPreferences(), local);
+});
+
 test("Fork preference opt-in reads and writes server settings without changing saved VS Code preferences", async (t) => {
   const { client, options } = fixture();
   const local = options.modelPreferences();
