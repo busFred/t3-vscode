@@ -1,0 +1,71 @@
+--- a/shared/src/shell.ts
++++ b/shared/src/shell.ts
+@@ -1031,3 +1031,5 @@
+   return {
+-    command: [resolvedCommand, ...args].map(escapeWindowsShellArg).join(" "),
++    // Extension adapter: cmd.exe parses the command name separately from forwarded arguments.
++    // Match cross-spawn's command escaping without adding argv-style quotes.
++    command: [resolvedCommand.replace(WINDOWS_SHELL_META_CHARS, "^$1"), ...args.map(escapeWindowsShellArg)].join(" "),
+     args: [],
+--- a/contracts/src/scheduledTask.ts
++++ b/contracts/src/scheduledTask.ts
+@@ -33,3 +33,3 @@
+ 
+-const ScheduledTaskFixedTimeSchedule = Schema.Struct({
++const ScheduledTaskFixedTimeSchedule = Schema.StructWithRest(Schema.Struct({
+   type: Schema.Literal("fixed_time"),
+@@ -45,3 +45,3 @@
+   ),
+-});
++}), [Schema.Record(Schema.String, Schema.Unknown)]);
+ 
+@@ -202,3 +202,3 @@
+ export const ScheduledTaskUpsertSchedule = Schema.Union([
+-  Schema.Struct({
++  Schema.StructWithRest(Schema.Struct({
+     type: Schema.Literal("interval"),
+@@ -209,3 +209,3 @@
+     }),
+-  }),
++  }), [Schema.Record(Schema.String, Schema.Unknown)]),
+   ScheduledTaskFixedTimeSchedule,
+@@ -240,3 +240,4 @@
+ 
+-export const ScheduledTask = Schema.Struct({
++// Extension adapter: retain newer server fields and schedules for safe display/preservation.
++export const ScheduledTask = Schema.StructWithRest(Schema.Struct({
+   id: ScheduledTaskId,
+@@ -245,3 +246,3 @@
+   enabled: Schema.Boolean,
+-  schedule: ScheduledTaskSchedule,
++  schedule: Schema.Unknown,
+   projectId: ProjectId,
+@@ -265,3 +266,3 @@
+   blockedByPolicy: Schema.optionalKey(Schema.String),
+-});
++}), [Schema.Record(Schema.String, Schema.Unknown)]);
+ export type ScheduledTask = typeof ScheduledTask.Type;
+@@ -278,3 +279,3 @@
+ 
+-export const ScheduledTaskUpsertInput = Schema.Struct({
++export const ScheduledTaskUpsertInput = Schema.StructWithRest(Schema.Struct({
+   id: Schema.optional(ScheduledTaskId),
+@@ -298,3 +299,3 @@
+   creationSource: Schema.optional(OrchestrationV2CreationSource),
+-});
++}), [Schema.Record(Schema.String, Schema.Unknown)]);
+ export type ScheduledTaskUpsertInput = typeof ScheduledTaskUpsertInput.Type;
+--- a/client-runtime/src/rpc/session.ts
++++ b/client-runtime/src/rpc/session.ts
+@@ -276,3 +276,10 @@
+           ...protocol,
+-          send: (clientId, request, transferables) =>
++          // Extension adapter: upstream typechecks with @effect/tsgo, which infers these
++          // parameters from the spread `protocol`. Plain `tsc --noEmit` does not, so take
++          // the types from `protocol.send` rather than widening them to `any`.
++          send: (
++            clientId: Parameters<typeof protocol.send>[0],
++            request: Parameters<typeof protocol.send>[1],
++            transferables: Parameters<typeof protocol.send>[2],
++          ) =>
+             request._tag === "Request"
