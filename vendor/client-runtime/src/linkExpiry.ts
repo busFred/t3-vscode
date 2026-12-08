@@ -12,11 +12,7 @@ import * as Result from "effect/Result";
  * `not_found`: that session is gone there. `unsupported`: that server predates renewing.
  */
 export type LinkExpiryOutcome =
-  /**
-   * `sourceUpdated`: the linking side asked for the new expiry. It learns a shorter one only
-   * when asked, so until then it shows the old one; renewing again asks again.
-   */
-  | { readonly kind: "done"; readonly sourceUpdated: boolean }
+  | { readonly kind: "done" }
   | {
       readonly kind: "failed";
       readonly failure: "unknown_session" | "not_found" | "unsupported" | "other";
@@ -38,6 +34,10 @@ export async function renewPeerLink(input: {
     readonly isUnsupported?: (failure: unknown) => boolean;
     /** Has the linking side ask the other when the link now ends. */
     readonly refreshSource: () => Promise<Result.Result<unknown, unknown>>;
+    /** Called once a background retry of `refreshSource` succeeds. */
+    readonly onSourceRefreshed?: () => void;
+    /** Waits before a retry. */
+    readonly sleep: (millis: number) => Promise<void>;
   };
 }): Promise<LinkExpiryOutcome> {
   const { link, ops } = input;
@@ -51,8 +51,8 @@ export async function renewPeerLink(input: {
     });
     if (Result.isSuccess(renewed)) {
       if (!renewed.success.renewed) return { kind: "failed", failure: "not_found" };
-      const refreshed = await ops.refreshSource().catch((cause: unknown) => Result.fail(cause));
-      return { kind: "done", sourceUpdated: Result.isSuccess(refreshed) };
+      if (!(await refreshSourceOnce(ops))) void retryRefreshSource(ops);
+      return { kind: "done" };
     }
     return {
       kind: "failed",
@@ -60,6 +60,31 @@ export async function renewPeerLink(input: {
     };
   } catch {
     return { kind: "failed", failure: "other" };
+  }
+}
+
+const SOURCE_RETRY_DELAYS_MILLIS = [2_000, 10_000, 30_000];
+
+type SourceOps = {
+  readonly refreshSource: () => Promise<Result.Result<unknown, unknown>>;
+  readonly onSourceRefreshed?: () => void;
+  readonly sleep: (millis: number) => Promise<void>;
+};
+
+const refreshSourceOnce = (ops: SourceOps) =>
+  ops.refreshSource().then(
+    (refreshed) => Result.isSuccess(refreshed),
+    () => false,
+  );
+
+/** The linking side learns a shorter expiry only when asked, so a failed ask is retried quietly. */
+async function retryRefreshSource(ops: SourceOps) {
+  for (const delay of SOURCE_RETRY_DELAYS_MILLIS) {
+    await ops.sleep(delay);
+    if (await refreshSourceOnce(ops)) {
+      ops.onSourceRefreshed?.();
+      return;
+    }
   }
 }
 
