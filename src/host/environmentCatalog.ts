@@ -4,10 +4,11 @@
  * pairings (with their signing keys) in their own key, and each key-bound
  * pairing's renewed token in a per-pairing key. SecretStorage is shared across
  * VS Code profiles and windows, so every mutation re-reads, applies, writes
- * (last write wins).
+ * under a shared profile lock.
  */
 
-import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { tryAcquireCatalogLock } from "./environmentCatalogLock.js";
 import * as RemoteAuth from "@t3tools/client-runtime/authorization";
 import * as RemoteEnvironment from "@t3tools/client-runtime/environment";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
@@ -59,8 +60,7 @@ export const KEY_BOUND_CATALOG_KEY = "t3-vscode.environments.keyBound.v1";
  */
 export const ENVIRONMENT_TOKEN_KEY_PREFIX = "t3-vscode.environmentToken.v1.";
 const REMOVED_PREFIX = "t3-vscode.removedLinkedEnvironment.v1.";
-const CLAIM_PREFIX = "t3-vscode.linkedEnvironmentClaim.v1.";
-const CLAIM_DURATION_MS = 120_000;
+const memoryLocks = new WeakMap<SecretBackend, Set<string>>();
 /** A pairing's identity: when it was made and the key it signs with, which is unique to it. */
 export const pairingId = (record: Pick<RemoteEnvironmentRecord, "addedAt" | "dpopKey">) => `${record.addedAt}.${record.dpopKey?.x ?? ""}`;
 /** One key per pairing, so a late write for an earlier pairing of the machine never replaces a newer pairing's token. */
@@ -114,9 +114,38 @@ function merged([bearer, keyBound]: readonly [ReadonlyArray<RemoteEnvironmentRec
 export class EnvironmentCatalog {
   private readonly secrets: SecretBackend;
   private queue: Promise<unknown> = Promise.resolve();
+  private readonly lockRoot: string | undefined;
 
-  constructor(secrets: SecretBackend) {
+  constructor(secrets: SecretBackend, lockRoot?: string) {
     this.secrets = secrets;
+    this.lockRoot = lockRoot;
+  }
+
+  private async tryLock(identity: string): Promise<(() => Promise<void>) | null> {
+    if (this.lockRoot) return tryAcquireCatalogLock(this.lockRoot, identity);
+    // In-memory backends used by tests and verification scripts have no profile storage.
+    let locks = memoryLocks.get(this.secrets);
+    if (!locks) { locks = new Set(); memoryLocks.set(this.secrets, locks); }
+    if (locks.has(identity)) return null;
+    locks.add(identity);
+    return async () => { locks.delete(identity); };
+  }
+
+  private exclusive<T>(operation: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(async () => {
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const release = await this.tryLock("catalog");
+        if (release) {
+          try { return await operation(); }
+          finally { await release(); }
+        }
+        if (Date.now() >= deadline) throw new Error("The environment catalog is busy; retry later.");
+        await delay(25);
+      }
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
   }
 
   /** Re-reads storage on every call; corrupt JSON or malformed entries are dropped. Key-bound records carry their latest renewed token. */
@@ -155,19 +184,15 @@ export class EnvironmentCatalog {
     return (await this.secrets.get(REMOVED_PREFIX + environmentId)) === "1";
   }
 
-  /** Claims are shared between windows. Re-read before pairing and release only our own claim. */
-  async claimAutoAdd(environmentId: string): Promise<(() => Promise<void>) | null> {
-    const key = CLAIM_PREFIX + environmentId;
-    const claim = async () => {
-      try { return JSON.parse(await this.secrets.get(key) ?? "null") as { owner: string; expiresAt: number } | null; }
-      catch { return null; }
-    };
-    const previous = await claim();
-    if (previous && previous.expiresAt > Date.now()) return null;
-    const owner = randomUUID();
-    await this.secrets.store(key, JSON.stringify({ owner, expiresAt: Date.now() + CLAIM_DURATION_MS }));
-    if ((await claim())?.owner !== owner) return null;
-    return async () => { if ((await claim())?.owner === owner) await this.secrets.delete(key); };
+  /** Hold the per-machine lock until pairing and catalog confirmation finish. */
+  claimAutoAdd(environmentId: string): Promise<(() => Promise<void>) | null> {
+    return this.tryLock(`auto-add:${environmentId}`);
+  }
+
+  async ownsAutoAdded(record: RemoteEnvironmentRecord, viaEnvironmentId: string): Promise<boolean> {
+    const current = (await this.list()).find(entry => entry.environmentId === record.environmentId);
+    return !!current && current.autoAddedVia === viaEnvironmentId && current.auth === record.auth
+      && sameRecordPairing(current, record) && (record.auth === "dpop" || current.accessToken === record.accessToken);
   }
 
   /** An automatic pairing never replaces an existing or deliberately removed machine. */
@@ -191,10 +216,10 @@ export class EnvironmentCatalog {
       if (!current || current.autoAddedVia !== viaEnvironmentId || !sameRecordPairing(entry, current)) return all;
       removed = current;
       return all.filter(record => record !== entry);
+    }, async () => {
+      if (removed) await Promise.resolve(this.secrets.delete(tokenKey(removed))).catch(() => undefined);
     });
-    const record = removed as RemoteEnvironmentRecord | undefined;
-    if (record) await Promise.resolve(this.secrets.delete(tokenKey(record))).catch(() => undefined);
-    return record;
+    return removed;
   }
 
   async upsert(record: RemoteEnvironmentRecord): Promise<void> {
@@ -202,11 +227,11 @@ export class EnvironmentCatalog {
     await this.mutate((all) => {
       replaced = all.find((e) => e.environmentId === record.environmentId);
       return replaced ? all.map((e) => (e.environmentId === record.environmentId ? record : e)) : [...all, record];
+    }, async () => {
+      // A new pairing of the machine leaves the previous pairing's renewed token behind.
+      if (replaced && pairingId(replaced) !== pairingId(record)) await this.secrets.delete(tokenKey(replaced));
+      await this.secrets.delete(REMOVED_PREFIX + record.environmentId);
     });
-    // A new pairing of the machine leaves the previous pairing's renewed token behind.
-    const previous = replaced as RemoteEnvironmentRecord | undefined;
-    if (previous && pairingId(previous) !== pairingId(record)) await this.secrets.delete(tokenKey(previous));
-    await this.secrets.delete(REMOVED_PREFIX + record.environmentId);
   }
 
   async remove(environmentId: string): Promise<void> {
@@ -215,9 +240,9 @@ export class EnvironmentCatalog {
       removed = all.find((e) => e.environmentId === environmentId);
       if (removed) await this.secrets.store(REMOVED_PREFIX + environmentId, "1");
       return all.filter((e) => e.environmentId !== environmentId);
+    }, async () => {
+      if (removed) await this.secrets.delete(tokenKey(removed));
     });
-    const record = removed as RemoteEnvironmentRecord | undefined;
-    if (record) await this.secrets.delete(tokenKey(record));
   }
 
   /** Removes a pairing only while it still holds `accessToken`, so a fresh re-pair from another window survives. */
@@ -227,10 +252,10 @@ export class EnvironmentCatalog {
       removed = all.find((e) => e.environmentId === environmentId && e.accessToken === accessToken);
       if (removed) await this.secrets.store(REMOVED_PREFIX + environmentId, "1");
       return removed ? all.filter((e) => e !== removed) : all;
+    }, async () => {
+      if (removed) await this.secrets.delete(tokenKey(removed));
     });
-    const record = removed as RemoteEnvironmentRecord | undefined;
-    if (record) await this.secrets.delete(tokenKey(record));
-    return !!record;
+    return !!removed;
   }
 
   /**
@@ -238,7 +263,7 @@ export class EnvironmentCatalog {
    * and a record that was re-paired or removed meanwhile is left alone.
    */
   async updateToken(previous: Pick<RemoteEnvironmentRecord, "environmentId" | "accessToken" | "addedAt" | "httpBaseUrl" | "dpopKey">, next: { readonly accessToken: string; readonly expiresAt: number }): Promise<RemoteEnvironmentRecord | null> {
-    const run = this.queue.then(async () => {
+    return this.exclusive(async () => {
       // Only the same pairing: a renewal of the old session must not replace a fresh re-pairing,
       // and a machine that was removed is not stored again.
       const record = (await this.list()).find((e) => e.environmentId === previous.environmentId && e.auth === "dpop" && sameRecordPairing(e, previous));
@@ -248,8 +273,6 @@ export class EnvironmentCatalog {
       await this.secrets.store(tokenKey(record), JSON.stringify({ addedAt: record.addedAt, pairing: pairingId(record), httpBaseUrl: record.httpBaseUrl, accessToken: next.accessToken, expiresAt: next.expiresAt }));
       return { ...record, accessToken: next.accessToken, expiresAt: next.expiresAt };
     });
-    this.queue = run.catch(() => undefined);
-    return run;
   }
 
   setEnabled(environmentId: string, enabled: boolean): Promise<void> {
@@ -270,9 +293,9 @@ export class EnvironmentCatalog {
     return { dispose: () => { sub.dispose(); } };
   }
 
-  /** Serialized within the process; each run starts from a fresh read. */
-  private mutate(change: (all: ReadonlyArray<RemoteEnvironmentRecord>) => ReadonlyArray<RemoteEnvironmentRecord> | Promise<ReadonlyArray<RemoteEnvironmentRecord>>): Promise<void> {
-    const run = this.queue.then(async () => {
+  /** Each mutation reads and writes under the same cross-window lock. */
+  private mutate(change: (all: ReadonlyArray<RemoteEnvironmentRecord>) => ReadonlyArray<RemoteEnvironmentRecord> | Promise<ReadonlyArray<RemoteEnvironmentRecord>>, afterWrite?: () => Promise<void>): Promise<void> {
+    return this.exclusive(async () => {
       const [bearer, keyBound] = await this.parts();
       const next = await change(merged([bearer, keyBound]));
       // Each part is written only when it differs from what is stored (a renewal another window already
@@ -290,9 +313,8 @@ export class EnvironmentCatalog {
         if (JSON.stringify(stored) === JSON.stringify(wanted)) continue;
         await this.secrets.store(key, JSON.stringify({ version: 1, environments: wanted }));
       }
+      await afterWrite?.();
     });
-    this.queue = run.catch(() => undefined); // a failed write must not wedge later mutations
-    return run;
   }
 }
 

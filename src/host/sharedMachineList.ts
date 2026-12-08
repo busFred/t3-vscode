@@ -76,7 +76,8 @@ export function createSharedMachineList(input: {
           const record = await pair(target.href, { localEnvironmentId: via, expectedEnvironmentId: link.environmentId, refuseRedirects: true, deps: { bootstrapDpop: bootstrapDpopSession } });
           let saved = false;
           try {
-            saved = source() === via && input.addLinkedMachines() && await catalog.upsertAutoAdded(record, via);
+            saved = source() === via && input.addLinkedMachines() && await catalog.upsertAutoAdded(record, via)
+              && await catalog.ownsAutoAdded(record, via);
             return saved;
           } finally { if (!saved) await revoke(record); }
         },

@@ -265,19 +265,26 @@ test("A renewal racing a removal in another window never brings the machine back
   const windowA = new EnvironmentCatalog(secrets), windowB = new EnvironmentCatalog(secrets);
   const record = keyBound({ environmentId: "race", accessToken: "t1", expiresAt: 100 });
   await windowA.upsert(record);
-  // Window A's renewal has already read the catalog when window B removes the machine.
+  // Pause the renewal after its read starts, then queue removal under the same catalog lock.
   const realGet = secrets.get.bind(secrets);
-  let release!: () => void; const paused = new Promise<void>((resolve) => { release = resolve; });
+  let release!: () => void, entered!: () => void;
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { entered = resolve; });
   let reads = 0;
-  secrets.get = async (key) => { const value = await realGet(key); if (key.startsWith("t3-vscode.environments") && ++reads === 1) await paused; return value; };
+  secrets.get = async (key) => {
+    const value = await realGet(key);
+    if (key.startsWith("t3-vscode.environments") && ++reads === 1) { entered(); await paused; }
+    return value;
+  };
   const renewal = windowA.updateToken(record, { accessToken: "t2", expiresAt: 200 });
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  await started;
   secrets.get = realGet;
-  await windowB.remove("race");
+  const removal = windowB.remove("race");
   release();
-  await renewal;
+  await Promise.all([renewal, removal]);
   assert.deepEqual(await windowA.list(), [], "the catalog never got the machine back");
   assert.deepEqual(await windowB.list(), []);
+  assert.ok(![...secrets.values.keys()].some(key => key.startsWith("t3-vscode.environmentToken.v1.")), "removal also deletes the renewed token");
 });
 
 test("A key-bound pairing whose key is unreadable asks to be paired again and never connects as bearer", async () => {

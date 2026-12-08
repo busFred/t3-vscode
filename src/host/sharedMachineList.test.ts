@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { EnvironmentId, type PeerLinkName, type ServerConfig, type PeerLinkClientPairingResult } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { EnvironmentCatalog, type RemoteEnvironmentRecord, type SecretBackend, type pairRemoteEnvironment } from "./environmentCatalog.js";
@@ -17,8 +20,8 @@ function memorySecrets(): SecretBackend {
   const fire = (key: string) => { for (const listener of listeners) listener({ key }); };
   return { get: async key => data.get(key), store: async (key, value) => { data.set(key, value); fire(key); }, delete: async key => { if (data.delete(key)) fire(key); }, onDidChange: listener => { listeners.add(listener); return { dispose: () => { listeners.delete(listener); } }; } };
 }
-function fixture(t: test.TestContext, secrets = memorySecrets()) {
-  const catalog = new EnvironmentCatalog(secrets);
+function fixture(t: test.TestContext, secrets = memorySecrets(), lockRoot?: string) {
+  const catalog = new EnvironmentCatalog(secrets, lockRoot);
   const requests: string[] = [], pairs: string[] = [], revoked: string[] = [];
   let enabled = true, addLinkedMachines = true, focused = true, failList = false, revokeFails = false, listCalls = 0;
   let links: PeerLinkName[] = [link()];
@@ -102,10 +105,13 @@ test("Removal and revocation are remembered across windows; manual re-pair clear
 });
 
 test("Simultaneous windows claim a linked machine before pairing", async t => {
-  const secrets = memorySecrets(), a = fixture(t, secrets), b = fixture(t, secrets);
+  const root = await mkdtemp(join(tmpdir(), "t3-machine-locks-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const secrets = memorySecrets(), a = fixture(t, secrets, root), b = fixture(t, secrets, root);
   await Promise.all([a.sync.refresh(), b.sync.refresh()]);
   assert.equal(a.requests.length + b.requests.length, 1); assert.equal(a.pairs.length + b.pairs.length, 1);
   assert.equal((await a.catalog.list()).length, 1);
+  assert.deepEqual([...a.revoked, ...b.revoked], []);
 });
 
 
@@ -129,6 +135,27 @@ test("A manual pairing completed during auto-add wins, and only the unused autom
   await sync.refresh(); f.setLinks([]); await sync.refresh();
   assert.equal((await f.catalog.list())[0]?.accessToken, "manual");
   assert.deepEqual(f.revoked, [remote]);
+});
+
+
+test("A pairing replaced by another host after saving is revoked", async t => {
+  const root = await mkdtemp(join(tmpdir(), "t3-machine-locks-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const secrets = memorySecrets(), a = fixture(t, secrets, root), b = fixture(t, secrets, root);
+  const upsert = a.catalog.upsertAutoAdded.bind(a.catalog);
+  t.mock.method(a.catalog, "upsertAutoAdded", async (...args: Parameters<typeof upsert>) => {
+    const saved = await upsert(...args);
+    await b.catalog.upsert(record(remote, { accessToken: "manual" }));
+    return saved;
+  });
+  const sync = createSharedMachineList({ ...a.options, revoke: async entry => {
+    assert.equal(entry.accessToken, `token-${remote}`);
+    a.revoked.push(entry.environmentId);
+  } });
+  t.after(sync.dispose);
+  await sync.refresh();
+  assert.equal((await b.catalog.list())[0]?.accessToken, "manual");
+  assert.deepEqual(a.revoked, [remote]);
 });
 
 

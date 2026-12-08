@@ -1,5 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { hostname, tmpdir } from "node:os";
+import { join } from "node:path";
+import { tryAcquireCatalogLock } from "./environmentCatalogLock.js";
 import {
   ENVIRONMENT_CATALOG_KEY, EnvironmentCatalog, EnvironmentPairingError, pairRemoteEnvironment,
   type EnvironmentPairingDeps, type RemoteEnvironmentRecord, type SecretBackend,
@@ -121,6 +126,44 @@ test("concurrent mutations in one process are serialized", async () => {
   await Promise.all(["a", "b", "c", "d"].map((id) => catalog.upsert(record(id))));
   assert.deepEqual((await catalog.list()).map((e) => e.environmentId), ["a", "b", "c", "d"]);
 });
+
+test("Concurrent hosts sharing a lock directory preserve every catalog write", async t => {
+  const root = await mkdtemp(join(tmpdir(), "t3-catalog-locks-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const s = fakeSecrets();
+  const a = new EnvironmentCatalog(s.backend, root), b = new EnvironmentCatalog(s.backend, root);
+  await Promise.all([a.upsert(record("a")), b.upsert(record("b")), a.upsert(record("c")), b.upsert(record("d"))]);
+  assert.deepEqual((await a.list()).map(entry => entry.environmentId).sort(), ["a", "b", "c", "d"]);
+  await Promise.all([a.remove("a"), b.setEnabled("b", false), a.setIgnored("c", "expired")]);
+  const entries = await b.list();
+  assert.equal(entries.some(entry => entry.environmentId === "a"), false);
+  assert.equal(entries.find(entry => entry.environmentId === "b")?.enabled, false);
+  assert.equal(entries.find(entry => entry.environmentId === "c")?.ignoredStatus, "expired");
+  assert.equal(await b.wasRemoved("a"), true);
+});
+
+test("Catalog locks recover abandoned owners and old empty directories without stealing a live lock", async t => {
+  const root = await mkdtemp(join(tmpdir(), "t3-catalog-locks-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const lock = join(root, createHash("sha256").update("catalog").digest("hex"));
+  await mkdir(lock);
+  await writeFile(join(lock, "owner.json"), JSON.stringify({ host: hostname(), pid: 2_147_483_647, token: "11111111-1111-4111-8111-111111111111" }));
+  const contenders = await Promise.all([tryAcquireCatalogLock(root, "catalog"), tryAcquireCatalogLock(root, "catalog")]);
+  const owners = contenders.filter(owner => owner !== null);
+  assert.equal(owners.length, 1);
+  const old = new Date(Date.now() - 180_000);
+  await utimes(lock, old, old);
+  assert.equal(await tryAcquireCatalogLock(root, "catalog"), null);
+  await owners[0]!();
+  await mkdir(lock);
+  await utimes(lock, old, old);
+  const release = await tryAcquireCatalogLock(root, "catalog");
+  assert.ok(release);
+  await owners[0]!();
+  assert.equal(await tryAcquireCatalogLock(root, "catalog"), null, "releasing an older lease twice cannot remove its replacement");
+  await release();
+});
+
 
 test("a failed write does not wedge later mutations", async () => {
   const s = fakeSecrets();

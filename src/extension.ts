@@ -47,7 +47,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     : undefined;
 
   // Paired remote machines are shared by every profile through SecretStorage.
-  const catalog = new EnvironmentCatalog(context.secrets);
+  const catalog = new EnvironmentCatalog(context.secrets, resolve(context.globalStorageUri.fsPath, "environment-locks"));
   const client = environments = new MultiEnvironmentClient(new T3Client(), {
     renewToken: async (record) => {
       const key = await recordKey(record);
