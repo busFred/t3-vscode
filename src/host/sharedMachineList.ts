@@ -1,4 +1,4 @@
-import { EnvironmentId, type PeerLinkName, type PeerLinkSummary, type ServerConfig } from "@t3tools/contracts";
+import { EnvironmentId, type PeerLinkName, type ServerConfig } from "@t3tools/contracts";
 import { BearerConnectionProfile, BearerConnectionTarget, type ConnectionCatalogEntry } from "@t3tools/client-runtime/connection";
 import { autoAddedVia, createLinkedEnvironmentAutoAdder } from "@t3tools/client-runtime/linked-environment-auto-add";
 import { connectLinkedEnvironment, type LinkedEnvironmentConnection } from "@t3tools/client-runtime/linked-thread";
@@ -11,7 +11,6 @@ import { bootstrapDpopSession, revokeRemoteSession } from "./environmentAuth.js"
 import type { MultiEnvironmentClient } from "./multiEnvironmentClient.js";
 
 const CHECK_INTERVAL_MS = 30_000;
-type Link = Pick<PeerLinkSummary, "environmentId" | "label" | "access" | "status" | "urls">;
 
 function catalogEntry(record: RemoteEnvironmentRecord): ConnectionCatalogEntry {
   const fields = { environmentId: EnvironmentId.make(record.environmentId), label: record.label, connectionId: record.environmentId };
@@ -27,7 +26,7 @@ export function sharedMachineListSupported(enabled: boolean, config: ServerConfi
 /** Reconcile successful link lists from the extension's local server only. */
 export function createSharedMachineList(input: {
   catalog: EnvironmentCatalog;
-  client: Pick<MultiEnvironmentClient, "config" | "connected" | "listPeerLinks" | "pairLinkedClient">;
+  client: Pick<MultiEnvironmentClient, "config" | "connected" | "listPeerLinkNames" | "pairLinkedClient">;
   enabled: () => boolean;
   addLinkedMachines: () => boolean;
   focused?: () => boolean;
@@ -37,8 +36,9 @@ export function createSharedMachineList(input: {
 }) {
   const { catalog, client } = input;
   const pair = input.pair ?? pairRemoteEnvironment, reaches = input.reaches ?? reachesLinkedEnvironment, revoke = input.revoke ?? revokeRemoteSession;
-  let disposed = false, links: ReadonlyArray<Link> = [];
+  let disposed = false, links: ReadonlyArray<PeerLinkName> = [];
   let linksVia: EnvironmentId | undefined;
+  const knownUrls = new Map<EnvironmentId, ReadonlyArray<string>>();
   let interval: ReturnType<typeof setInterval> | undefined;
   let catalogRevision = 0;
   let entriesCache: ReadonlyMap<EnvironmentId, ConnectionCatalogEntry> | undefined;
@@ -62,7 +62,12 @@ export function createSharedMachineList(input: {
       if (!await wanted(via, link.environmentId)) return manual;
       return await connectLinkedEnvironment({
         label: link.label,
-        requestPairing: async () => await wanted(via, link.environmentId) ? client.pairLinkedClient(link.environmentId).catch(() => null) : null,
+        requestPairing: async () => {
+          if (!await wanted(via, link.environmentId)) return null;
+          const result = await client.pairLinkedClient(link.environmentId).catch(() => null);
+          if (result && source() === via && linksVia === via) knownUrls.set(link.environmentId, result.urls);
+          return result;
+        },
         reaches: host => reaches(host, link.environmentId),
         pair: async ({ host, pairingCode }) => {
           if (!await wanted(via, link.environmentId)) return false;
@@ -97,12 +102,15 @@ export function createSharedMachineList(input: {
     // When additions are paused, the catalog tells us whether link-following removal still needs a poll.
     if (!input.addLinkedMachines() && entriesRevision !== catalogRevision) await readEntries(catalogRevision);
     if (source() !== via || !focused()) return;
-    const result = await client.listPeerLinks();
+    const result = await client.listPeerLinkNames();
     if (source() !== via || !focused()) return;
+    if (linksVia !== via) knownUrls.clear();
     links = result.links; linksVia = via;
-    const signature = JSON.stringify(links.map(link => [link.environmentId, link.access, link.status]).sort((a, b) => a[0]!.localeCompare(b[0]!)));
+    const signature = JSON.stringify(links.map(link => [link.environmentId, link.access]).sort((a, b) => a[0]!.localeCompare(b[0]!)));
     const revision = catalogRevision, adds = input.addLinkedMachines();
     if (lastReconciled?.via === via && lastReconciled.signature === signature && lastReconciled.adds === adds && lastReconciled.revision === revision) return;
+    const linkedIds = new Set(links.map(link => link.environmentId));
+    for (const target of knownUrls.keys()) if (!linkedIds.has(target)) knownUrls.delete(target);
     const entries = await readEntries(revision);
     if (!entries) return;
     const missing = links.filter(link => !removedCache.has(link.environmentId));
@@ -127,14 +135,14 @@ export function createSharedMachineList(input: {
   };
   const refresh = async () => {
     updateTimer();
-    if (!source()) { links = []; linksVia = undefined; lastReconciled = undefined; return; }
+    if (!source()) { links = []; linksVia = undefined; knownUrls.clear(); lastReconciled = undefined; return; }
     if (!focused()) return;
     await poll();
     updateTimer();
   };
   return {
     refresh,
-    linkedMachines: () => source() === linksVia ? links.filter(link => link.environmentId !== linksVia && link.status !== "expired") : [],
+    linkedMachines: () => source() === linksVia ? links.filter(link => link.environmentId !== linksVia).map(link => ({ ...link, urls: knownUrls.get(link.environmentId) ?? [] })) : [],
     dispose: () => { disposed = true; catalogChanges.dispose(); updateTimer(); },
   };
 }

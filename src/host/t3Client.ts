@@ -209,6 +209,11 @@ export class T3Client {
     return this.run(this.requireSession().client[WS_METHODS.peerLinksList]({}).pipe(
       Effect.mapError(() => new Error("Could not load linked environments."))));
   }
+  async listPeerLinkNames() {
+    this.requirePeerLinks();
+    return this.run(this.requireSession().client[WS_METHODS.peerLinksNames]({}).pipe(
+      Effect.mapError(() => new Error("Could not load linked environment names."))));
+  }
   async pairLinkedClient(environmentId: import("@t3tools/contracts").EnvironmentId) {
     this.requirePeerLinks();
     try { return await this.run(this.requireSession().client[WS_METHODS.peerLinksPairClient]({ environmentId })); }

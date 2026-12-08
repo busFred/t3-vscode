@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EnvironmentId, type PeerLinkSummary, type ServerConfig, type PeerLinkClientPairingResult } from "@t3tools/contracts";
+import { EnvironmentId, type PeerLinkName, type ServerConfig, type PeerLinkClientPairingResult } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { EnvironmentCatalog, type RemoteEnvironmentRecord, type SecretBackend, type pairRemoteEnvironment } from "./environmentCatalog.js";
 import { createSharedMachineList, sharedMachineListSupported } from "./sharedMachineList.js";
@@ -9,7 +9,7 @@ const id = EnvironmentId.make;
 const local = id("local"), remote = id("remote"), other = id("hand-paired");
 const time = DateTime.makeUnsafe("2026-12-07T00:00:00Z");
 const config = (version = "0.1.14-rev.1") => ({ environment: { environmentId: local, label: "Local", serverVersion: version, capabilities: { peerLinks: true, linkClientPairing: true } }, settings: { linkedEnvironmentsEnabled: true } }) as unknown as ServerConfig;
-const link = (environmentId = remote, access: PeerLinkSummary["access"] = "full-access", status: PeerLinkSummary["status"] = "reachable"): PeerLinkSummary => ({ environmentId, label: environmentId, urls: [`https://${environmentId}.invalid`], access, status, linkedAt: time, expiresAt: time, lastReachedAt: null, lastError: null });
+const link = (environmentId = remote, access: PeerLinkName["access"] = "full-access"): PeerLinkName => ({ environmentId, label: environmentId, access });
 const record = (environmentId = remote, extra: Partial<RemoteEnvironmentRecord> = {}): RemoteEnvironmentRecord => ({ environmentId, label: environmentId, httpBaseUrl: `https://${environmentId}.invalid`, wsBaseUrl: `wss://${environmentId}.invalid`, accessToken: `token-${environmentId}`, expiresAt: Date.now() + 100_000, scopes: [], enabled: true, addedAt: "2026-12-07T00:00:00Z", ...extra });
 function memorySecrets(): SecretBackend {
   const data = new Map<string, string>();
@@ -21,9 +21,9 @@ function fixture(t: test.TestContext, secrets = memorySecrets()) {
   const catalog = new EnvironmentCatalog(secrets);
   const requests: string[] = [], pairs: string[] = [], revoked: string[] = [];
   let enabled = true, addLinkedMachines = true, focused = true, failList = false, revokeFails = false, listCalls = 0;
-  let links: PeerLinkSummary[] = [link()];
+  let links: PeerLinkName[] = [link()];
   const client = { config: config(), connected: true,
-    listPeerLinks: async () => { listCalls += 1; if (failList) throw new Error("offline"); return { links }; },
+    listPeerLinkNames: async () => { listCalls += 1; if (failList) throw new Error("offline"); return { links }; },
     pairLinkedClient: async (target: EnvironmentId): Promise<PeerLinkClientPairingResult> => {
       requests.push(target); return { type: "credential", environmentId: target, label: target, urls: [`https://${target}.invalid`], credential: "synthetic-pairing-code", expiresAt: time };
     },
@@ -39,7 +39,7 @@ function fixture(t: test.TestContext, secrets = memorySecrets()) {
     revoke: async (entry: RemoteEnvironmentRecord) => { revoked.push(entry.environmentId); if (revokeFails) throw new Error("Older server"); },
   };
   const sync = createSharedMachineList(options); t.after(sync.dispose);
-  return { catalog, client, sync, options, requests, pairs, revoked, setLinks: (value: PeerLinkSummary[]) => { links = value; }, setEnabled: (value: boolean) => { enabled = value; }, setAdds: (value: boolean) => { addLinkedMachines = value; }, setFocused: (value: boolean) => { focused = value; }, listCalls: () => listCalls, failList: () => { failList = true; }, failRevoke: () => { revokeFails = true; } };
+  return { catalog, client, sync, options, requests, pairs, revoked, setLinks: (value: PeerLinkName[]) => { links = value; }, setEnabled: (value: boolean) => { enabled = value; }, setAdds: (value: boolean) => { addLinkedMachines = value; }, setFocused: (value: boolean) => { focused = value; }, listCalls: () => listCalls, failList: () => { failList = true; }, failRevoke: () => { revokeFails = true; } };
 }
 
 test("Shared machine list is gated on a connected local fork and pairing capability", async t => {
@@ -56,10 +56,10 @@ test("Shared machine list is gated on a connected local fork and pairing capabil
   f.client.config = config(); f.client.connected = false; await f.sync.refresh(); assert.deepEqual(f.requests, []);
 });
 
-test("Full-access links auto-add once, skipping self, hand-paired, narrow and expired links", async t => {
+test("Full-access links auto-add once, skipping self, hand-paired and narrow links", async t => {
   const f = fixture(t);
   await f.catalog.upsert(record(other));
-  f.setLinks([link(), link(local), link(other), link(id("narrow"), "read-only"), link(id("expired"), "full-access", "expired")]);
+  f.setLinks([link(), link(local), link(other), link(id("narrow"), "read-only")]);
   await f.sync.refresh(); await f.sync.refresh();
   assert.deepEqual(f.requests, [remote]); assert.deepEqual(f.pairs, [remote]);
   const entries = await f.catalog.list();
@@ -114,6 +114,7 @@ test("An unreachable linked machine stays available for manual connection withou
   await sync.refresh(); await sync.refresh();
   assert.deepEqual(f.requests, [remote]); assert.deepEqual(f.pairs, []);
   assert.equal(sync.linkedMachines()[0]?.environmentId, remote);
+  assert.deepEqual(sync.linkedMachines()[0]?.urls, [`https://${remote}.invalid`], "A pairing attempt retains the address for explicit manual Connect");
   assert.deepEqual(await f.catalog.list(), []);
 });
 
@@ -184,4 +185,23 @@ test("A failed automatic removal is retried even when the next link list is unch
   await f.sync.refresh();
   assert.equal((await f.catalog.list()).length, 0);
   assert.deepEqual(f.revoked, [remote]);
+});
+
+
+test("Names with missing access can add and retain machines; known lower access or absence removes them", async t => {
+  const f = fixture(t);
+  const legacy = id("legacy");
+  await f.sync.refresh();
+  f.setLinks([{ environmentId: remote, label: remote }, { environmentId: legacy, label: legacy }]);
+  await f.sync.refresh();
+  assert.deepEqual(f.revoked, []);
+  assert.deepEqual(f.pairs, [remote, legacy], "An older server's unknown access remains eligible for a pairing request");
+  assert.deepEqual((await f.catalog.list()).map(entry => entry.environmentId), [remote, legacy]);
+  f.setLinks([link(remote, "read-only"), { environmentId: legacy, label: legacy }]);
+  await f.sync.refresh();
+  assert.deepEqual(f.revoked, [remote]);
+  assert.deepEqual((await f.catalog.list()).map(entry => entry.environmentId), [legacy]);
+  f.setLinks([]); await f.sync.refresh();
+  assert.deepEqual(f.revoked, [remote, legacy], "An absent name means the link disappeared or expired");
+  assert.deepEqual(await f.catalog.list(), []);
 });

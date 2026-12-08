@@ -229,7 +229,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const config = client.config;
     const signature = JSON.stringify([client.connected, config?.environment.environmentId, config?.environment.serverVersion,
       config?.environment.capabilities.linkClientPairing, config?.settings.linkedEnvironmentsEnabled, state.peerLinks?.denial,
-      state.peerLinks?.links.map(link => [link.environmentId, link.access, link.status])]);
+      state.peerLinks?.links.map(link => [link.environmentId, link.access])]);
     if (signature !== lastLinkState) { lastLinkState = signature; void sharedMachines.refresh(); }
   });
   context.subscriptions.push(catalog.onDidChange(() => { void syncEnvironments(); void sharedMachines.refresh(); }),

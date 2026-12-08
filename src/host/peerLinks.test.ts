@@ -19,12 +19,12 @@ const input = { url: "https://build.example", pairingCode: "private-peer-code", 
 function adapter(failure?: "typed" | "defect" | "sync") {
   const client = new T3Client(), calls: Array<{ method: string; input: unknown }> = [];
   let current = config();
-  const rpc = Object.fromEntries([WS_METHODS.peerLinksList, WS_METHODS.peerLinksLink, WS_METHODS.peerLinksUnlink, WS_METHODS.peerLinksAnswerRequest].map(method => [method, (payload: unknown) => {
+  const rpc = Object.fromEntries([WS_METHODS.peerLinksList, WS_METHODS.peerLinksNames, WS_METHODS.peerLinksLink, WS_METHODS.peerLinksUnlink, WS_METHODS.peerLinksAnswerRequest].map(method => [method, (payload: unknown) => {
     calls.push({ method, input: payload });
     if (failure === "sync") throw new Error(input.pairingCode);
     if (failure === "typed") return Effect.fail(new Error(input.pairingCode));
     if (failure === "defect") return Effect.die(new Error(input.pairingCode));
-    return Effect.succeed(method === WS_METHODS.peerLinksList ? { links: [link] } : { removed: true });
+    return Effect.succeed(method === WS_METHODS.peerLinksList ? { links: [link] } : method === WS_METHODS.peerLinksNames ? { links: [{ environmentId: link.environmentId, label: link.label, access: link.access }] } : { removed: true });
   }]));
   Object.defineProperty(client, "config", { get: () => current });
   Object.assign(client, { session: { client: rpc }, run: (effect: Effect.Effect<unknown>) => Effect.runPromise(effect) });
@@ -126,4 +126,11 @@ test("Known-machine link mints host-only code, masks failures and retains manual
   assert.equal(linked.length, 1);
   await view.request("linkPeer", input); assert.equal(linked.length, 2);
   await assert.rejects(view.request("linkPeer", { environmentId: "audit", access: "read-only" }));
+});
+
+
+test("The non-probing names transport uses the dedicated names RPC and preserves optional access", async () => {
+  const { client, calls } = adapter();
+  assert.deepEqual(await client.listPeerLinkNames(), { links: [{ environmentId: link.environmentId, label: link.label, access: link.access }] });
+  assert.deepEqual(calls, [{ method: WS_METHODS.peerLinksNames, input: {} }]);
 });

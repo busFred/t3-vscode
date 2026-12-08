@@ -520,6 +520,7 @@ export class MultiEnvironmentClient {
   }
 
   // ---- Local-only operations: project setup, checkouts, settings, schedules ----
+  listPeerLinkNames() { return this.primary.listPeerLinkNames(); }
   pairLinkedClient(environmentId: import("@t3tools/contracts").EnvironmentId) { return this.primary.pairLinkedClient(environmentId); }
   listPeerLinks(threadId?: string) {
     const client = threadId ? this.forThread(threadId) : this.primary;
