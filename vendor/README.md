@@ -88,10 +88,12 @@ version; the root also declares Effect because the host adapter imports it.
 ## Syncing from the fork
 
 ```sh
-node scripts/sync-vendor.mjs /path/to/myt3code [fork-release-tag]
+node scripts/sync-vendor.mjs /path/to/myt3code [tag-or-commit]
 ```
 
-The script reads the committed source, computes the client closure (including new
+The script reads the committed source (HEAD by default). For an untagged commit,
+`VERSION.json` records the nearest fork release as its base and marks the source
+unreleased. The script computes the client closure (including new
 entries imported by the whole packages), resolves catalog dependencies, trims
 exports and applies the extension adapters from `scripts/vendor-patches/`.
 It updates `VERSION.json`, removes obsolete package files, and reports new

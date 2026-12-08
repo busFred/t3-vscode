@@ -1,5 +1,13 @@
 import type { EnvironmentId as EnvironmentIdType } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import { HttpClient } from "effect/http";
+import { ConnectionCredentialStore } from "../connection/credentialStore.ts";
+import { connectionRoutes, credentialConnectionId, usableRoutes } from "../connection/routes.ts";
+import { RemoteEnvironmentAuthorization } from "../authorization/service.ts";
+import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
+import { ManagedRelayDpopSigner } from "../relay/managedRelay.ts";
+import { executeAuthenticatedEnvironmentHttpRequest } from "./environmentHttpAuth.ts";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -163,6 +171,81 @@ export function createEnvironmentCatalogAtoms<R, E>(
         Effect.flatMap((registry) => registry.remove(environmentId)),
       ),
   });
+  const removeAutoAdded = createRuntimeCommand(runtime, {
+    label: "environment-catalog:remove-auto-added",
+    scheduler: commandScheduler,
+    concurrency: serial,
+    execute: Effect.fn(function* (input: {
+      readonly environmentId: EnvironmentIdType;
+      readonly viaEnvironmentId: EnvironmentIdType;
+    }) {
+      const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+      const credentials = yield* Effect.serviceOption(ConnectionCredentialStore);
+      const httpClient = yield* Effect.serviceOption(HttpClient.HttpClient);
+      const signer = yield* Effect.serviceOption(ManagedRelayDpopSigner);
+      const remoteAuthorization = yield* Effect.serviceOption(RemoteEnvironmentAuthorization);
+      yield* registry.removeAutoAdded(input.environmentId, input.viaEnvironmentId, (entry) =>
+        Effect.gen(function* () {
+          if (Option.isNone(credentials) || Option.isNone(httpClient)) return;
+          const pairedIds = new Set(
+            connectionRoutes(entry).flatMap((route) => {
+              const profile = Option.getOrNull(route.profile);
+              return profile?._tag === "BearerConnectionProfile" &&
+                profile.autoAddedVia === input.viaEnvironmentId
+                ? [profile.connectionId]
+                : [];
+            }),
+          );
+          for (const route of usableRoutes(entry)) {
+            const profile = Option.getOrNull(route.profile);
+            if (profile?._tag !== "BearerConnectionProfile") continue;
+            const connectionId = credentialConnectionId(profile.connectionId);
+            if (!pairedIds.has(connectionId)) continue;
+            const revoked = yield* Effect.gen(function* () {
+              const credential = yield* credentials.value.get(connectionId);
+              if (Option.isNone(credential)) return false;
+              const descriptor = yield* fetchRemoteEnvironmentDescriptor({
+                httpBaseUrl: profile.httpBaseUrl,
+                requestInit: { redirect: "error" },
+                timeoutMs: 3_000,
+              });
+              if (descriptor.environmentId !== input.environmentId) return false;
+              const value = credential.value;
+              const result = yield* executeAuthenticatedEnvironmentHttpRequest({
+                prepared: {
+                  environmentId: input.environmentId,
+                  target: route.target,
+                  httpBaseUrl: profile.httpBaseUrl,
+                  httpAuthorization:
+                    value._tag === "BearerConnectionCredential"
+                      ? { _tag: "Bearer", token: value.token }
+                      : {
+                          _tag: "Dpop",
+                          accessToken: value.accessToken,
+                          expiresAtEpochMs: value.expiresAtEpochMs,
+                          directConnection: { connectionId, httpBaseUrl: profile.httpBaseUrl },
+                        },
+                },
+                signer,
+                remoteAuthorization,
+                group: "auth",
+                method: "POST",
+                url: (urls) => urls.revokeCurrentSession(),
+                timeoutMs: 3_000,
+                requestInit: { redirect: "error" },
+                request: ({ client, headers }) => client.revokeCurrentSession({ headers }),
+              });
+              return result.revoked;
+            }).pipe(
+              Effect.provideService(HttpClient.HttpClient, httpClient.value),
+              Effect.orElseSucceed(() => false),
+            );
+            if (revoked) break;
+          }
+        }).pipe(Effect.timeoutOption(8_000), Effect.ignoreCause),
+      );
+    }),
+  });
   const removeRelayEnvironments = createRuntimeCommand(runtime, {
     label: "environment-catalog:remove-relay-environments",
     scheduler: commandScheduler,
@@ -233,6 +316,7 @@ export function createEnvironmentCatalogAtoms<R, E>(
     sessionGenerationAtom,
     register,
     remove,
+    removeAutoAdded,
     removeRoute,
     reorderRoutes,
     setLabel,

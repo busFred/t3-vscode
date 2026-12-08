@@ -13,8 +13,9 @@ const git = (...args) => execFileSync("git", ["-C", checkout, ...args], { encodi
 const revision = process.argv[3] ?? "HEAD";
 const commit = git("rev-parse", `${revision}^{commit}`);
 const version = git("tag", "--points-at", commit).split("\n").find(tag => /^v\d+\.\d+\.\d+-rev\.\d+$/.test(tag))?.slice(1);
-if (!version) throw new Error(`Expected a fork release tag at ${commit}.`);
-const upstreamVersion = version.split("-rev.")[0];
+const base = version ?? git("describe", "--tags", "--match", "v[0-9]*-rev.*", "--abbrev=0", commit).slice(1);
+if (!/^\d+\.\d+\.\d+-rev\.\d+$/.test(base)) throw new Error(`No fork release base for ${commit}.`);
+const upstreamVersion = base.split("-rev.")[0];
 const temporary = mkdtempSync(join(tmpdir(), "t3-vendor-"));
 const source = join(temporary, "source");
 const stage = join(temporary, "vendor");
@@ -105,8 +106,8 @@ try {
   }
   for (const pkg of all.keys()) cpSync(join(stage, pkg), join(destination, pkg), { recursive: true });
   cpSync(join(source, "LICENSE"), join(destination, "LICENSE.t3code"));
-  writeJson(join(destination, "VERSION.json"), { commit, version, upstreamVersion });
-  console.log(`Synced ${all.size} packages from ${version} (${commit}).`);
+  writeJson(join(destination, "VERSION.json"), { commit, ...(version ? { version, released: true } : { base, released: false }), upstreamVersion });
+  console.log(`Synced ${all.size} packages from ${version ?? `unreleased source based on ${base}`} (${commit}).`);
   console.log("New external runtime dependencies:", [...external].filter(([name]) => !oldDependencies.has(name)).map(([name, range]) => `${name}@${range}`).join(", ") || "none");
   console.log(`Effect version: ${catalog.effect}`);
 } finally {
