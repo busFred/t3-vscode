@@ -28,7 +28,7 @@ import { TurnChanges } from "./TurnChanges";
 import { MessageNavigator, type RailFrame } from "./MessageNavigator";
 import { messageExchanges } from "../../shared/messageNavigation";
 import { runStatusLabel } from "../../shared/waitingOnSubagents";
-import { finalResponseCheckpoints, foldSettledRounds, foldSideChatHistory, transcriptRows, workSummary, workElapsed, responseBoundaries, isWorkItem, type DisplayRow } from "../../shared/transcriptRows";
+import { finalResponseCheckpoints, foldSettledRounds, foldSideChatHistory, transcriptRows, workSummary, workElapsed, responseBoundaries, isWorkItem, type DisplayRow, type AssistantActions } from "../../shared/transcriptRows";
 import { renderedMessageText, stripRenderedAssistantQuotes } from "../../shared/assistantQuoteText";
 import { splitMessageReferences } from "../../shared/messageReferences";
 import { MessageReferences } from "./MessageReferences";
@@ -176,10 +176,10 @@ const RoundFold = memo(function RoundFold({ steps, rows, threadId, environmentId
   return <section className="work-group round-fold"><button className="work-group-toggle" aria-label={`${label} · ${count}`} aria-expanded={open} onClick={() => setOpen(!open)}><ChevronRightIcon size={13} className={open ? "rotate-90" : ""} /><span>{label}</span><span className="work-group-meta">{count}</span></button>
     {open ? <div className="work-group-items">{steps.map((step) => isWorkItem(step.rows[0]!)
       ? <WorkGroup key={step.key} rows={step.rows} threadId={threadId} environmentId={environmentId} />
-      : <TurnItem key={step.key} row={step.rows[0]!} threadId={threadId} environmentId={environmentId} />)}</div> : null}
+      : <TurnItem key={step.key} row={step.rows[0]!} assistantActions={step.assistantActions} threadId={threadId} environmentId={environmentId} />)}</div> : null}
   </section>;
 });
-const TurnItem = memo(function TurnItem(props: { row: TranscriptItem; threadId: string; environmentId: string }) {
+const TurnItem = memo(function TurnItem(props: { row: TranscriptItem; threadId: string; environmentId: string; assistantActions?: AssistantActions | undefined }) {
   const target = useContext(SearchTargetContext);
   return <div data-search-row={props.row.key} className={target?.rowKey === props.row.key ? "session-match-row" : undefined}><TurnContent {...props} /></div>;
 });
@@ -196,7 +196,7 @@ function ModelSwitchRow({ item }: { item: Extract<TranscriptItem["item"], { type
     <span className="model-switch-to">{change.to}</span>
   </div>;
 }
-const TurnContent = memo(function TurnContent({ row, threadId, environmentId }: { row: TranscriptItem; threadId: string; environmentId: string }) {
+const TurnContent = memo(function TurnContent({ row, threadId, environmentId, assistantActions }: { row: TranscriptItem; threadId: string; environmentId: string; assistantActions?: AssistantActions | undefined }) {
   const { item } = row; const run = useActions();
   // References come out before quotes are stripped: the stripper matches `> ` lines anywhere, so running it
   // first can rewrite a snapshot that repeats a quote, and the section then stops being attributable.
@@ -209,7 +209,7 @@ const TurnContent = memo(function TurnContent({ row, threadId, environmentId }: 
     case "assistant_message": return <article className="message assistant-message" data-item-type={item.type}>
       {!item.runId ? <AssistantHeader /> : null}
       <ChatMarkdown text={item.text} threadId={threadId} source={{ environmentId, threadId: row.sourceThreadId, messageId: item.messageId }} assetSource={assetSource} streaming={item.streaming} />
-      {!row.canFork || !item.runId ? <div className="response-actions message-footer"><CopyButton text={item.text} /><ReplyButton row={row} /><MessageTimestamp value={item.startedAt} /></div> : null}
+      {assistantActions ? <div className={`response-actions ${assistantActions === "message" ? "message-footer" : "message-part-actions"}`}><CopyButton text={item.text} /><ReplyButton row={row} />{assistantActions === "message" ? <MessageTimestamp value={item.startedAt} /> : null}</div> : null}
     </article>;
     case "reasoning": return <Disclosure label={item.streaming ? "Thinking…" : "Thought process"} icon={<BrainIcon size={14} />} row={row} threadId={threadId}>{markdown(item.text)}</Disclosure>;
     case "proposed_plan": return <section className="plan-card"><header><span className="plan-badge">Plan</span><strong>Proposed plan</strong><CopyButton text={item.markdown} /></header>{markdown(item.markdown)}</section>;
@@ -275,16 +275,17 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   const id = state.activeThreadId;
   const list = useRef<LegendListRef>(null);
   const transcript = useMemo(() => finalResponseCheckpoints(state.transcript), [state.transcript]);
+  const boundaries = useMemo(() => responseBoundaries(transcript), [transcript]);
   const displayCache = useRef(new Map<string, DisplayRow>());
   const baseRows = useMemo(() => {
     const next = new Map<string, DisplayRow>();
-    const result = transcriptRows(transcript).map(row => {
+    const result = transcriptRows(transcript, boundaries).map(row => {
       const previous = displayCache.current.get(row.key);
-      const stable = previous && previous.firstIndex === row.firstIndex && previous.rows.length === row.rows.length && previous.rows.every((item, index) => item === row.rows[index]) ? previous : row;
+      const stable = previous && previous.responseFooter === row.responseFooter && previous.assistantActions === row.assistantActions && previous.firstIndex === row.firstIndex && previous.rows.length === row.rows.length && previous.rows.every((item, index) => item === row.rows[index]) ? previous : row;
       next.set(row.key, stable); return stable;
     });
     displayCache.current = next; return result;
-  }, [transcript]);
+  }, [transcript, boundaries]);
   const subagentState = useMemo(() => ({ threads: state.threads, providers: state.providers, ...(state.activeThreadId ? { activeThreadId: state.activeThreadId } : {}) }), [state.threads, state.providers, state.activeThreadId]);
   // Slug to display name for recorded model switches, rebuilt only when the catalog itself changes.
   const modelNames = useMemo(() => {
@@ -292,7 +293,6 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
     for (const provider of state.providers) for (const model of provider.models) if (model.name) names.set(model.slug, model.name);
     return names;
   }, [state.providers]);
-  const boundaries = useMemo(() => responseBoundaries(transcript), [transcript]);
   const thread = state.threads.find(thread => thread.id === id);
   const isSideChat = thread?.relationshipToParent === "side-chat";
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -511,12 +511,12 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
         <ChevronRightIcon size={13} className={open ? "rotate-90" : ""} /><span>{count} earlier {count === 1 ? "message" : "messages"} from the main chat</span>
       </button>{open ? <div className="work-group-items">{item.inheritedHistory.map(row => <Fragment key={row.key}>{renderRow({ item: row })}</Fragment>)}</div> : null}</section>;
     }
-    const first = item.rows[0]!, last = item.rows.at(-1)!;
+    const first = item.rows[0]!;
     const boundary = first.item.runId ? boundaries.get(`${first.sourceThreadId}:${first.item.runId}`) : undefined;
-    const finalAnswer = boundary?.last === last.key && boundary.answer?.canFork ? boundary.answer : undefined;
+    const finalAnswer = item.responseFooter;
     return <div data-message-key={item.key} className={`timeline-row${first.item.type === "checkpoint" ? " checkpoint-row" : ""}`}>
       {boundary?.first === first.key ? <AssistantHeader working={working && first.item.runId === activeRun} headerKey={first.key} status={runStatus} /> : null}
-      {item.fold ? <RoundFold steps={item.fold} rows={item.rows} threadId={id ?? ""} environmentId={state.environment?.environmentId ?? ""} /> : isWorkItem(first) ? <WorkGroup rows={item.rows} threadId={id ?? ""} environmentId={state.environment?.environmentId ?? ""} /> : <TurnItem row={first} threadId={id ?? ""} environmentId={state.environment?.environmentId ?? ""} />}
+      {item.fold ? <RoundFold steps={item.fold} rows={item.rows} threadId={id ?? ""} environmentId={state.environment?.environmentId ?? ""} /> : isWorkItem(first) ? <WorkGroup rows={item.rows} threadId={id ?? ""} environmentId={state.environment?.environmentId ?? ""} /> : <TurnItem row={first} assistantActions={item.assistantActions} threadId={id ?? ""} environmentId={state.environment?.environmentId ?? ""} />}
       {finalAnswer?.item.type === "assistant_message" ? <div className="response-actions response-end"><CopyButton text={finalAnswer.item.text} /><ForkButton row={finalAnswer} threadId={id ?? ""} /><ReplyButton row={finalAnswer} /><MessageTimestamp value={finalAnswer.item.startedAt} /></div> : null}
     </div>;
   }, [id, state.environment?.environmentId, boundaries, working, activeRun, runStatus, historyOpen, revealInherited]);

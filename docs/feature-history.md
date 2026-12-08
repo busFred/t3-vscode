@@ -48,7 +48,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code's editor. | v0.0.1 | v0.3.15 |
 | [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.2.0 |
 | [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | v0.3.15 |
-| [Response forks](#response-forks) | One supported fork at the end of each settled assistant run. | v0.0.5 | v0.1.22 |
+| [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | Unreleased |
 | [Saved turn diffs](#saved-turn-diffs) | Shows agent-only response files, counts, the current checkpoint checkout branch and files merged in from a subagent checkout. | v0.0.6 | v0.3.0 |
 | [Revert and restore](#revert-and-restore) | "Edit from here" rewinds the conversation only; "Restore files to this point" is a separate, guarded extension-owned Git restore that keeps your edits where it can. | v0.2.2 | v0.3.0 |
 | [Conversation tab titles](#conversation-tab-titles) | Names editor tabs after their active conversations. | v0.0.2 | v0.0.8 |
@@ -66,7 +66,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Tab History](#tab-history) | Searchable conversation switching within each editor tab. | v0.1.13 | v0.1.22 |
 | [New chat editor actions](#new-chat-editor-actions) | Fresh chat tabs from the Command Palette, header and sidebar. | v0.1.13 | v0.2.0 |
 | [Markdown composer tools](#markdown-composer-tools) | Literal formatting, selection wrapping, automatic numbering, indentation and undo. | v0.1.13 | v0.1.21 |
-| [Message timestamps](#message-timestamps) | Recorded local date/time beside each message’s footer actions; extension-wide Date Format and Time Format settings. | v0.1.22 | v0.3.3 |
+| [Message timestamps](#message-timestamps) | Recorded local date/time beside prompts and run footers; extension-wide Date Format and Time Format settings. | v0.1.22 | Unreleased |
 | [Dense transcript spacing](#dense-transcript-spacing) | Compact gaps, one author per run and unobtrusive message actions. | v0.1.13 | v0.1.22 |
 | [Worktree management](#worktree-management) | Machine-grouped checkouts, creation, import, parallel runs, review, selected-file apply and session branch policies. | v0.2.0 | v0.3.10 |
 | [Worktree environments and settings](#worktree-environments-and-settings) | Service-backed native settings, extension-owned Python environments per checkout and a default session branch policy. | v0.2.0 | v0.3.7 |
@@ -1222,6 +1222,10 @@ Ctrl/Cmd+click (or Alt+Enter) on an inline image reference opens an image-captio
 
 ### Message timestamps
 
+#### Unreleased — one timestamp per response run
+
+- A run gets one timestamped footer. Intermediate assistant messages retain Copy and Reply in a compact, right-aligned action row. Legacy messages sharing a displayed second within a reply omit the repeated timestamp.
+
 #### v0.1.23 — same-version rebuild
 
 Native Date Format and Time Format settings use dropdowns only: seven short-date examples and two time examples (4:03:22 PM / 16:03:22). Defaults are yyyy-MM-dd and 24-hour; legacy explicit automatic settings remain readable. Changes apply live to message timestamps and date/time tooltips, including search results.
@@ -1971,6 +1975,10 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Extracted the escaping and blank-line-collapsing logic as pure, independently testable helpers (`escapeMarkdownText`, `collapseBlankLines`) in `src/shared/selectionMarkdown.ts`, since `src/webview` has no unit test glob; `selectionMarkdown.ts` keeps the DOM traversal and imports them. Added unit tests for both helpers; the "Copy as plain text" action builds its text from DOM traversal directly (not from the rendered markdown string) and was already free of this inflation.
 
 ### Response forks
+
+#### Unreleased — one action footer per run
+
+- Allocate the response footer to a single display row, preserving the fork after saved changes where supported. Deduplicate repeated transcript item keys before computing display rows. A deterministic split-answer fixture with identical start times and an empty checkpoint reproduced two timestamps before the fix and verifies one after it. Typecheck, all 893 tests, production build and the isolated response/streaming layout checks pass.
 
 #### v0.0.5
 

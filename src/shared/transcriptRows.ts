@@ -4,16 +4,23 @@ import { htmlVisual } from "./chatVisuals.js";
 
 /** A run's final checkpoint already covers its complete baseline-to-end range. */
 export function finalResponseCheckpoints(items: ReadonlyArray<TranscriptItem>): ReadonlyArray<TranscriptItem> {
+  const byKey = new Map<string, TranscriptItem>();
+  for (const row of items) byKey.set(row.key, row);
+  const unique = byKey.size === items.length ? items : [...byKey.values()];
   const latest = new Map<string, TranscriptItem>();
   const key = (row: TranscriptItem) => JSON.stringify([row.sourceThreadId, row.item.runId]);
-  for (const row of items) if (row.item.type === "checkpoint" && row.item.runId) latest.set(key(row), row);
-  return items.filter(row => row.item.type !== "checkpoint" || !row.item.runId || latest.get(key(row)) === row);
+  for (const row of unique) if (row.item.type === "checkpoint" && row.item.runId) latest.set(key(row), row);
+  return unique.filter(row => row.item.type !== "checkpoint" || !row.item.runId || latest.get(key(row)) === row);
 }
+
+export type AssistantActions = "message" | "part";
 
 export interface DisplayRow {
   readonly key: string; readonly rows: ReadonlyArray<TranscriptItem>; readonly firstIndex: number;
   /** Set on a round fold: the display rows it hides, rendered as they would be unfolded once opened. */
   readonly fold?: ReadonlyArray<DisplayRow>;
+  readonly assistantActions?: AssistantActions | undefined;
+  readonly responseFooter?: TranscriptItem | undefined;
   readonly inheritedHistory?: ReadonlyArray<DisplayRow>;
 }
 export function foldSideChatHistory(rows: DisplayRow[]): DisplayRow[] {
@@ -30,7 +37,7 @@ export function isWorkItem(row: TranscriptItem): boolean {
   }
 }
 /** Collapse contiguous activity without swallowing messages, requests or visuals. */
-export function transcriptRows(items: ReadonlyArray<TranscriptItem>): DisplayRow[] {
+export function transcriptRows(items: ReadonlyArray<TranscriptItem>, boundaries = responseBoundaries(items)): DisplayRow[] {
   const rows: DisplayRow[] = [];
   let work: TranscriptItem[] | null = null;
   for (const [index, item] of items.entries()) {
@@ -39,7 +46,30 @@ export function transcriptRows(items: ReadonlyArray<TranscriptItem>): DisplayRow
       else { work = [item]; rows.push({ key: item.key, rows: work, firstIndex: index }); }
     } else { work = null; rows.push({ key: item.key, rows: [item], firstIndex: index }); }
   }
-  return rows;
+  const footers = new Map<string, TranscriptItem>();
+  const finalAnswers = new Set<string>();
+  for (const { last, answer } of boundaries.values()) {
+    if (!answer) continue;
+    finalAnswers.add(answer.key);
+    // Keep the final footer after saved changes when Fork is available, and with the last answer otherwise.
+    footers.set(answer.canFork ? last : answer.key, answer);
+  }
+  let previousLegacyAnswer: TranscriptItem | undefined;
+  return rows.map(row => {
+    const first = row.rows[0]!, responseFooter = footers.get(row.rows.at(-1)!.key);
+    let assistantActions: AssistantActions | undefined;
+    if (first.item.type === "user_message" || first.item.runId) previousLegacyAnswer = undefined;
+    if (first.item.type === "assistant_message") {
+      if (first.item.runId) assistantActions = finalAnswers.has(first.key) ? undefined : "part";
+      else {
+        const previous = previousLegacyAnswer;
+        const sameSecond = Math.floor(Date.parse(first.item.startedAt ?? "") / 1000) === Math.floor(Date.parse(previous?.item.startedAt ?? "") / 1000);
+        assistantActions = previous?.sourceThreadId === first.sourceThreadId && sameSecond ? "part" : "message";
+        previousLegacyAnswer = first;
+      }
+    }
+    return responseFooter || assistantActions ? { ...row, responseFooter, assistantActions } : row;
+  });
 }
 /** What a settled round may hide: work, the agent's running commentary, and images it read on the way. */
 function foldable(row: DisplayRow): boolean {

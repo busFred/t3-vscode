@@ -834,9 +834,9 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .sticky-working .response-header { max-width: 728px; margin: 0 auto; min-height: 25px; }
 .assistant-message { position: relative; }
 .message-footer, .user-message-footer, .response-end { gap: 8px; flex-wrap: wrap; }
-.message-footer .copy-button, .user-message-footer .copy-button, .response-end .copy-button, .response-end .fork-button { margin-top: 0; }
+.message-footer .copy-button, .message-part-actions .copy-button, .user-message-footer .copy-button, .response-end .copy-button, .response-end .fork-button { margin-top: 0; }
 .message-footer, .response-end { justify-content: flex-start; margin: 4px 0 5px; }
-.user-message-footer { justify-content: flex-end; }
+.user-message-footer, .message-part-actions { justify-content: flex-end; }
 .message-timestamp { font-size: .625rem; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
 
 .steer-label { display: block; color: var(--muted-foreground); font-size: .6875rem; margin-bottom: 3px; }

@@ -35,8 +35,9 @@ export async function verifyResponseLayout(page: Page, host: HostState, client: 
   } });
   publish();
   await page.locator('.assistant-message').filter({ hasText: 'The seed is fixed' }).waitFor();
-  assert.equal(await page.locator('.message-timestamp').count(), 4, 'Both user messages and assistant messages have recorded timestamps');
-  for (const footer of await page.locator('.response-actions').all()) {
+  assert.equal(await page.locator('.message-timestamp').count(), 3, 'Both prompts and the run footer have recorded timestamps');
+  assert.equal(await page.locator('.assistant-message .message-part-actions .copy-button').count(), 1, 'The early answer remains independently copyable');
+  for (const footer of await page.locator('.response-actions:has(time)').all()) {
     const user = await footer.evaluate(node => !!node.closest('.user-message'));
     assert.equal(await footer.evaluate(node => getComputedStyle(node).justifyContent), user ? 'flex-end' : 'flex-start');
     assert.equal(await footer.evaluate(node => node.firstElementChild?.tagName), user ? 'TIME' : 'BUTTON');
@@ -103,6 +104,20 @@ export async function verifyResponseLayout(page: Page, host: HostState, client: 
   await expectNoTrailingSpace();
   await page.screenshot({ path: `${evidence}/resized-transcript-end.png` });
   await page.setViewportSize(originalViewport);
+  items = [
+    make('split-question', 'user_message', { text: 'What happened?', messageId: active.userMessageId, attachments: [], context: { version: 1, records: [] }, inputIntent: 'turn_start' }),
+    make('split-first', 'assistant_message', { text: 'First part.', messageId: MessageId.make('split-first'), streaming: false }),
+    make('split-second', 'assistant_message', { text: 'Second part.', messageId: MessageId.make('split-second'), streaming: false }),
+    make('split-checkpoint', 'checkpoint', { files: [] }),
+  ];
+  publish(true);
+  await page.getByText('Second part.', { exact: true }).waitFor();
+  assert.equal(await page.locator('.response-end').count(), 1);
+  assert.equal(await page.locator('.assistant-message .message-part-actions .copy-button').count(), 1);
+  assert.equal(await page.locator('.assistant-message .message-part-actions').evaluate(node => getComputedStyle(node).justifyContent), 'flex-end');
+  assert.equal(await page.locator('.assistant-message .message-timestamp, .response-end .message-timestamp').count(), 1, 'A settled split answer with an empty checkpoint has one timestamped response footer');
+  assert.equal(await page.getByRole('button', { name: 'Fork from this response' }).count(), 1);
+  await page.screenshot({ path: `${evidence}/split-response.png` });
   console.log('PASS: repeated and continuous width changes clear temporary padding; history reading and expanded work survive resizing; Latest reaches the real end.');
   console.log('PASS: accepted-send Working and Stop before output; all early answers visible; three independent thought/tool folds around answers and a steer; late completion stays in its original group; status-only sticky header; stationary Send and one settled-run fork.');
 }

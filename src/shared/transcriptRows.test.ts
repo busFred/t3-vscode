@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TranscriptItem, WireTurnItem } from "./bridge.js";
-import { transcriptRows, responseBoundaries, workElapsed, isWorkItem, foldSettledRounds } from "./transcriptRows.js";
+import { finalResponseCheckpoints, transcriptRows, responseBoundaries, workElapsed, isWorkItem, foldSettledRounds } from "./transcriptRows.js";
 const row = (key: string, type: string, extra: Record<string, unknown> = {}): TranscriptItem => ({ key, sourceThreadId: "thread", toolLabel: null, output: null, needsDetail: false,
   item: { id: key, type, runId: "run", status: "completed", text: key, attachments: [], startedAt: "2026-10-07T12:00:00Z", completedAt: "2026-10-07T12:00:32Z", ...extra } as unknown as WireTurnItem });
 test("Partial answers and steers always separate activity, with one author boundary per run", () => {
@@ -58,4 +58,28 @@ test("Requests and visuals stay in place and split a fold around them", () => {
   const items = [row("q", "user_message"), row("t1", "reasoning"), row("p1", "assistant_message"), row("approval", "approval_request"), row("t2", "reasoning"), row("p2", "assistant_message"),
     row("html", "dynamic_tool", { toolName: "mcp.html_render" }), row("answer", "assistant_message")];
   assert.deepEqual(shape(foldSettledRounds(transcriptRows(items), null)), ["q", { fold: ["t1", "p1"] }, "approval", { fold: ["t2", "p2"] }, "html", "answer"]);
+});
+
+
+test("A split settled answer has one run footer after the checkpoint and keeps intermediate copy actions", () => {
+  const first = row("first", "assistant_message"), second = { ...row("second", "assistant_message"), canFork: true };
+  const checkpoint = row("end", "checkpoint", { files: [] });
+  const items = finalResponseCheckpoints([row("q", "user_message"), first, first, second, checkpoint, checkpoint]);
+  const display = foldSettledRounds(transcriptRows(items), null);
+  assert.deepEqual(display.map(item => item.key), ["q", "first", "second", "end"]);
+  assert.equal(display[1]?.assistantActions, "part");
+  assert.equal(display[2]?.assistantActions, undefined);
+  assert.deepEqual(display.filter(item => item.responseFooter).map(item => [item.key, item.responseFooter?.key]), [["end", "second"]]);
+  const unforkable = transcriptRows([first, { ...second, canFork: false }, checkpoint]);
+  assert.deepEqual(unforkable.filter(item => item.responseFooter).map(item => [item.key, item.responseFooter?.key]), [["second", "second"]]);
+});
+
+test("Adjacent legacy messages coalesce equal displayed seconds without losing their copy actions", () => {
+  const first = row("first", "assistant_message", { runId: null, startedAt: "2026-10-07T12:00:00.001Z" });
+  const sameSecond = row("second", "assistant_message", { runId: null, startedAt: "2026-10-07T12:00:00.999Z" });
+  const nextSecond = row("third", "assistant_message", { runId: null, startedAt: "2026-10-07T12:00:01Z" });
+  const otherThread = { ...sameSecond, key: "other", sourceThreadId: "other-thread" };
+  const items = transcriptRows([first, row("empty-checkpoint", "checkpoint", { runId: null }), sameSecond, nextSecond, otherThread, row("q", "user_message", { runId: null }), { ...sameSecond, key: "after-user" }]);
+  assert.deepEqual(items.map(item => item.assistantActions), ["message", undefined, "part", "message", "message", undefined, "message"]);
+  assert.equal(items.some(item => item.responseFooter), false);
 });
