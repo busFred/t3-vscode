@@ -97,7 +97,7 @@ import { resolveSearchPreferences, type SearchPreferences, type SessionSearchPre
 import { forkFeatureEnabled } from "../shared/forkFeatures.js";
 import { filterModelPreferencesPatch, mergeModelOrder } from "@t3tools/client-runtime/state/shared-settings";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
-import { ProviderInstanceId, type ServerSettingsPatch } from "@t3tools/contracts";
+import { ProviderInstanceId, type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts";
 import { defaultProviderModelPreference, getProviderModelPreference, orderedProviderModels, type ModelPickerPreferences } from "../shared/modelPreferences.js";
 
 export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduledTasks" | "subscribeScheduledTasks" | "upsertScheduledTask" | "setScheduledTaskEnabled" | "runScheduledTask" | "rotateWebhookToken" | "listWebhookDeliveries" | "getWebhookDelivery" | "connected" | "onClose" | "onConfig" | "connect" | "disconnect" | "snapshotShell" | "subscribeShell" | "subscribeThread" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "createProject" | "ensureScratchProject" | "getHistory" | "getTurnItem" | "snapshotArchive" | "searchThreads" | "searchPaths" | "refreshProviders" | "captureTurnBaseline" | "findTurnBaseline" | "getSavedTurnDiff" | "getDiffFileContents" | "forceStopThread" | "answerLinkRequest" | "createGuestShare" | "searchThreadStream" | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext"> & Partial<Pick<T3Client, "subscribePromptSuggestion" | "updateSettings">> & Partial<Pick<T3Client, "linkPeer" | "unlinkPeer">> & { mintPeerPairingCodeOn?: (environmentId: string, access: import("@t3tools/contracts").AuthMcpClientAccess) => Promise<string> } & { listPeerLinks?: (threadId?: string) => ReturnType<T3Client["listPeerLinks"]> } & Partial<WorktreeTransport> & { readonly config: Pick<ServerConfig, "providers" | "scratchWorkspaceRoot" | "usageLimitSources"> & Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy" | "directEndpoints">> | null }
@@ -2168,10 +2168,18 @@ export class HostState {
     const shared = this.sharedModelPreferencesEnabled(config);
     return { environmentId, config, shared, preferences: this.modelPreferences(config) };
   }
+  private readonly sharedPreferences = new WeakMap<ServerSettings, ModelPickerPreferences>();
+  private readonly emptyModelPreferences: ModelPickerPreferences = { favoriteModels: [], providerModelPreferences: {} };
   private modelPreferences(config: HostTransport["config"]): ModelPickerPreferences {
     if (this.sharedModelPreferencesEnabled(config)) {
-      const preferences = config?.settings ? resolveModelPreferences(config.settings) : { favorites: [], providerModelPreferences: {} };
-      return { favoriteModels: preferences.favorites.map(({ provider, model }) => ({ instanceId: provider, model })), providerModelPreferences: preferences.providerModelPreferences };
+      const settings = config?.settings;
+      if (!settings) return this.emptyModelPreferences;
+      const cached = this.sharedPreferences.get(settings);
+      if (cached) return cached;
+      const preferences = resolveModelPreferences(settings);
+      const result = { favoriteModels: preferences.favorites.map(({ provider, model }) => ({ instanceId: provider, model })), providerModelPreferences: preferences.providerModelPreferences };
+      this.sharedPreferences.set(settings, result);
+      return result;
     }
     return this.options.modelPreferences?.() ?? { favoriteModels: this.options.favoriteModels?.() ?? [], providerModelPreferences: {} };
   }

@@ -104,6 +104,10 @@ test("Fork preference opt-in reads and writes server settings without changing s
   assert.deepEqual(host.snapshot().favoriteModels, local.favoriteModels);
   enabled = true;
   assert.deepEqual(host.snapshot().favoriteModels, [{ instanceId: "kimi", model: "luna" }]);
+  host.registerView("preference-tab");
+  const favoriteModels = host.snapshot().favoriteModels;
+  assert.strictEqual(host.snapshot().favoriteModels, favoriteModels);
+  assert.strictEqual(host.snapshot("preference-tab").favoriteModels, favoriteModels, "Views share the mapped array until settings change");
   assert.deepEqual(host.snapshot().providerModelPreferences?.kimi, { hiddenModels: ["terra"], modelOrder: ["luna", "terra"] });
   await host.toggleFavoriteModel("kimi", "luna");
   await host.setModelVisibility("kimi", "terra", true);
@@ -114,6 +118,7 @@ test("Fork preference opt-in reads and writes server settings without changing s
     { setProviderModelOrder: { provider: "kimi", modelOrder: ["terra", "luna", provider.models[0]!.slug] } },
   ]);
   assert.deepEqual(host.snapshot().favoriteModels, []);
+  assert.notStrictEqual(host.snapshot().favoriteModels, favoriteModels);
   assert.deepEqual(host.snapshot().providerModelPreferences?.kimi, { hiddenModels: [], modelOrder: ["terra", "luna", provider.models[0]!.slug] });
   assert.deepEqual(options.modelPreferences(), local);
   enabled = false;

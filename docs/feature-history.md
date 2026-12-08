@@ -1561,6 +1561,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 - Opt-in model visibility and order come from each conversation's supported fork server. Send targeted changes to all connected, compatible servers with the same provider instance and driver, merging orders to preserve machine-specific models.
 - Disabling the setting restores saved VS Code preferences. Shared updates leave the local store intact.
+- Cache fork setting values on configuration changes and reuse mapped server model preferences across views until the settings snapshot changes.
 - Verification: unit tests cover the preference source switch, compatible provider matching across connected machines and machine-specific model order. An isolated live fork server confirmed favorite and visibility updates and local preference restoration with no provider turn.
 
 #### v0.0.1

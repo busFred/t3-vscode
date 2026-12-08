@@ -38,6 +38,8 @@ let environments: MultiEnvironmentClient | null = null;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const config = vscode.workspace.getConfiguration("t3-vscode");
+  let forkFeaturesEnabled = config.get<boolean>("forkFeatures.enabled", false);
+  let addLinkedMachines = config.get<boolean>("forkFeatures.addLinkedMachines", true);
   const home = resolveT3Home(config.get<string>("t3Home"));
   const serverStartupHint = context.extensionMode === vscode.ExtensionMode.Development
     && resolve(home) === `/tmp/t3-vscode-dev-${basename(context.extensionUri.fsPath)}`
@@ -55,8 +57,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   let windowFocused = vscode.window.state.focused;
   const sharedMachines = createSharedMachineList({ catalog, client, focused: () => windowFocused,
-    enabled: () => vscode.workspace.getConfiguration("t3-vscode").get<boolean>("forkFeatures.enabled", false),
-    addLinkedMachines: () => vscode.workspace.getConfiguration("t3-vscode").get<boolean>("forkFeatures.addLinkedMachines", true),
+    enabled: () => forkFeaturesEnabled,
+    addLinkedMachines: () => addLinkedMachines,
   });
   const environmentControls = registerEnvironmentCommands({ catalog, client, localEnvironmentId: () => hostState?.snapshot().environment?.environmentId,
     linkedMachines: sharedMachines.linkedMachines });
@@ -82,7 +84,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const config = vscode.workspace.getConfiguration("t3-vscode");
       return config.update("usage.panelAccounts", value, config.inspect("usage.panelAccounts")?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
     },
-    forkFeaturesEnabled: () => vscode.workspace.getConfiguration("t3-vscode").get<boolean>("forkFeatures.enabled", false),
+    forkFeaturesEnabled: () => forkFeaturesEnabled,
     modelPreferences: () => modelPreferences.read(),
     searchPreferences: context.workspaceState.get("sessionSearchPreferences", {}),
     saveSearchPreferences: (preferences) => context.workspaceState.update("sessionSearchPreferences", preferences),
@@ -197,7 +199,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       windowFocused = event.focused; void sharedMachines.refresh();
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration("t3-vscode.forkFeatures")) void sharedMachines.refresh();
+      if (event.affectsConfiguration("t3-vscode.forkFeatures")) {
+        const settings = vscode.workspace.getConfiguration("t3-vscode");
+        forkFeaturesEnabled = settings.get<boolean>("forkFeatures.enabled", false);
+        addLinkedMachines = settings.get<boolean>("forkFeatures.addLinkedMachines", true);
+        void sharedMachines.refresh();
+      }
       if (event.affectsConfiguration("t3-vscode.forkFeatures.enabled") || event.affectsConfiguration("t3-vscode.dateFormat") || event.affectsConfiguration("t3-vscode.timeFormat") || event.affectsConfiguration("t3-vscode.messageNavigation") || event.affectsConfiguration("t3-vscode.scheduledTasks.defaultSpeed") || event.affectsConfiguration("t3-vscode.usage.panelAccounts") || FONT_SIZE_KEYS.some((key) => event.affectsConfiguration(`t3-vscode.${key}`))) hostState?.refreshAppearance();
       if (event.affectsConfiguration("t3-vscode.usage") || event.affectsConfiguration("t3-vscode.refresh")) meters.update();
       if (event.affectsConfiguration("t3-vscode.refresh.defaultIntervalMinutes") || event.affectsConfiguration("t3-vscode.refresh.worktreeIntervalMinutes")) hostState?.refreshIntervalsChanged();
@@ -218,6 +225,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   client.onRemoteStatus = () => { environmentControls.clearRecoveredIgnores(); hostState?.remoteEnvironmentsChanged(); };
   let lastLinkState = "";
   const watchLinks = hostState.onDidChangeState(state => {
+    if (!forkFeaturesEnabled) { lastLinkState = ""; return; }
     const config = client.config;
     const signature = JSON.stringify([client.connected, config?.environment.environmentId, config?.environment.serverVersion,
       config?.environment.capabilities.linkClientPairing, config?.settings.linkedEnvironmentsEnabled, state.peerLinks?.denial,
