@@ -39,8 +39,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors and an expanded preview. | v0.0.8 | v0.0.8 |
 | [Two-column reading](#two-column-reading) | Removed in v0.1.10 after performance feedback. | v0.0.9 | v0.1.10 |
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions. | v0.0.8 | v0.0.9 |
-| [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering saved in VS Code. | v0.0.1 | v0.1.16 |
-| [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites independently in VS Code. | v0.0.4 | v0.3.15 |
+| [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | Unreleased |
+| [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | Unreleased |
 | [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.7 |
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.9 |
 | [Status bar meters](#status-bar-meters) | Shows pooled provider or per-account usage with configurable providers, accounts, windows and automatic refresh. | v0.0.7 | v0.3.7 |
@@ -57,7 +57,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Remote environments](#remote-environments) | One Machines list separates Conversations and agent access; a green triangle marks missing repositories, with remote chat and cloning actions. | v0.3.0 | v0.3.15 |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
-| [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Usage, Refresh and Connection. | v0.0.9 | v0.2.0 |
+| [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | Unreleased |
 | [Native themes and fonts](#native-themes-and-fonts) | Theme foregrounds and equal chat/search typography. | v0.0.1 | v0.1.13 |
 | [T3 VSCode branding](#t3-vscode-branding) | Extension identity, scannable README listing and a separate user guide for reference detail. | v0.0.7 | v0.1.19 |
 | [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and produces channel-specific VSIX installers. | v0.0.1 | v0.3.15 |
@@ -1553,6 +1553,12 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Models and provider instances
 
+#### Unreleased — shared model preferences on the fork
+
+- Opt-in model visibility and order come from each conversation's supported fork server. Send targeted changes to all connected, compatible servers with the same provider instance and driver, merging orders to preserve machine-specific models.
+- Disabling the setting restores saved VS Code preferences. Shared updates leave the local store intact.
+- Verification: unit tests cover the preference source switch, compatible provider matching across connected machines and machine-specific model order. An isolated live fork server confirmed favorite and visibility updates and local preference restoration with no provider turn.
+
 #### v0.0.1
 
 - Read installed providers and model catalogs from the T3 server, including ACP instances.
@@ -1585,6 +1591,10 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Pass typechecking, deterministic persistence tests and the complete isolated multi-view browser suite, including mouse, touch, keyboard focus, cancellation and search guards.
 
 ### Model search and favorites
+
+#### Unreleased — shared favorites on the fork
+
+- Opt-in favorites use the same server preference source and cross-machine update rules as visibility and ordering.
 
 #### v0.3.15 — T3 Code 0.1.11 fixes
 
@@ -2272,6 +2282,10 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Settings organization
 
+#### Unreleased — fork feature opt-in
+
+- Add `t3-vscode.forkFeatures.enabled`, disabled by default. Each feature requires the connected server to advertise a sufficient fork revision.
+
 #### v0.2.0 — local follow-up
 
 - Add the Refresh category with default, usage and worktree intervals in minutes. Hide the deprecated usage-seconds setting from the Settings UI while retaining explicitly saved values.
@@ -2369,6 +2383,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 - Recreate the pinned source and client dependency closure from the fork with `scripts/sync-vendor.mjs`; provenance lives in `vendor/VERSION.json`.
 - Align Effect and adapt the asynchronous Windows command resolver and attachment-size formatter while preserving the extension's existing adapters.
+- A fresh-directory sync reproduced the complete vendor tree. Typecheck, unit tests and production build passed. Deterministic composer and UI undo tests passed, along with the real VS Code native undo gate on the exact source in a disposable home and private display. The initial run timed out during a new-chat side-reference focus handoff; the unchanged rerun passed both tab surfaces.
 
 #### v0.3.15 — vendored T3 Code pinned to 0.1.11; release verification
 
