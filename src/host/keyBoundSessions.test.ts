@@ -1,6 +1,10 @@
 /** Key-bound (DPoP) pairings: proofs the T3 server accepts, the shared device key, pairing and renewal. */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { tryAcquireCatalogLock } from "./environmentCatalogLock.js";
 import { computeDpopJwkThumbprint, verifyDpopProof } from "@t3tools/shared/dpop";
 import { v2ShellSnapshot } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { createDeviceKey, createDpopProof, importDeviceKey } from "./deviceKey.js";
@@ -284,6 +288,22 @@ test("Re-pairing a key-bound machine reconnects with the new session", async () 
   await until(() => clients.length === 2 && multi.remoteStatuses()[0]?.state === "connected");
   assert.equal((await (clients[1]!.auths[0] as ConnectionAuth).current()).token, "new-session");
   await multi.dispose();
+});
+
+test("A blocked cross-window catalog lock cannot prevent saving a renewed pairing token", async t => {
+  const root = await mkdtemp(join(tmpdir(), "t3-catalog-locks-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const secrets = memorySecrets(), catalog = new EnvironmentCatalog(secrets, root);
+  const record = keyBound({ accessToken: "old", expiresAt: 100 });
+  await catalog.upsert(record);
+  const release = await tryAcquireCatalogLock(root, "catalog"); assert.ok(release);
+  try {
+    const now = Date.now(); let calls = 0;
+    const clock = t.mock.method(Date, "now", () => now + (calls++ === 0 ? 0 : 10_001));
+    assert.equal((await catalog.updateToken(record, { accessToken: "renewed", expiresAt: 200 }))?.accessToken, "renewed");
+    clock.mock.restore();
+    assert.equal((await catalog.list())[0]?.accessToken, "renewed");
+  } finally { await release(); }
 });
 
 test("A renewal racing a removal in another window never brings the machine back", async () => {

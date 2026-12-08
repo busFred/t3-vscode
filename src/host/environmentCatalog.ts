@@ -131,7 +131,7 @@ export class EnvironmentCatalog {
     return async () => { locks.delete(identity); };
   }
 
-  private exclusive<T>(operation: () => Promise<T>): Promise<T> {
+  private exclusive<T>(operation: () => Promise<T>, allowUnlockedTokenWrite = false): Promise<T> {
     const run = this.queue.then(async () => {
       const deadline = Date.now() + 10_000;
       for (;;) {
@@ -140,7 +140,12 @@ export class EnvironmentCatalog {
           try { return await operation(); }
           finally { await release(); }
         }
-        if (Date.now() >= deadline) throw new Error("The environment catalog is busy; retry later.");
+        if (Date.now() >= deadline) {
+          // Renewal writes only a per-pairing token key. Keep sign-in usable even if another
+          // host's catalog lock is stuck; a late token write cannot restore a removed entry.
+          if (allowUnlockedTokenWrite) return operation();
+          throw new Error("The environment catalog is busy; retry later.");
+        }
         await delay(25);
       }
     });
@@ -272,7 +277,7 @@ export class EnvironmentCatalog {
       if (record.accessToken !== previous.accessToken && (record.expiresAt ?? 0) >= next.expiresAt) return record;
       await this.secrets.store(tokenKey(record), JSON.stringify({ addedAt: record.addedAt, pairing: pairingId(record), httpBaseUrl: record.httpBaseUrl, accessToken: next.accessToken, expiresAt: next.expiresAt }));
       return { ...record, accessToken: next.accessToken, expiresAt: next.expiresAt };
-    });
+    }, true);
   }
 
   setEnabled(environmentId: string, enabled: boolean): Promise<void> {

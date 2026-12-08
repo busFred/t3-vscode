@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import fs, { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { tryAcquireCatalogLock } from "./environmentCatalogLock.js";
@@ -162,6 +162,80 @@ test("Catalog locks recover abandoned owners and old empty directories without s
   await owners[0]!();
   assert.equal(await tryAcquireCatalogLock(root, "catalog"), null, "releasing an older lease twice cannot remove its replacement");
   await release();
+});
+
+
+test("Published locks expire across host changes and inaccessible reused PIDs; pairing has a longer lease", async t => {
+  const root = await mkdtemp(join(tmpdir(), "t3-catalog-locks-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const owner = async (identity: string, host: string) => {
+    const lock = join(root, createHash("sha256").update(identity).digest("hex"));
+    await mkdir(lock);
+    const file = join(lock, "owner.json");
+    await writeFile(file, JSON.stringify({ host, pid: 42, token: "11111111-1111-4111-8111-111111111111" }));
+    return file;
+  };
+  const old = new Date(Date.now() - 60_000);
+  const foreign = await owner("catalog", "another-host");
+  assert.equal(await tryAcquireCatalogLock(root, "catalog"), null);
+  await utimes(foreign, old, old);
+  const first = await tryAcquireCatalogLock(root, "catalog"); assert.ok(first); await first();
+  const reused = await owner("catalog", hostname());
+  // A separate token for this lock prevents collision with the prior lock's tombstone.
+  await writeFile(reused, JSON.stringify({ host: hostname(), pid: 42, token: "22222222-2222-4222-8222-222222222222" }));
+  t.mock.method(process, "kill", () => { throw Object.assign(new Error("permission denied"), { code: "EPERM" }); });
+  assert.equal(await tryAcquireCatalogLock(root, "catalog"), null);
+  await utimes(reused, old, old);
+  const second = await tryAcquireCatalogLock(root, "catalog"); assert.ok(second); await second();
+  const pairing = await owner("auto-add:remote", "another-host");
+  await utimes(pairing, old, old);
+  assert.equal(await tryAcquireCatalogLock(root, "auto-add:remote"), null);
+  const muchOlder = new Date(Date.now() - 360_000);
+  await utimes(pairing, muchOlder, muchOlder);
+  const third = await tryAcquireCatalogLock(root, "auto-add:remote"); assert.ok(third); await third();
+});
+
+test("A stale rename reporting Windows EPERM is retried and an expired owner cannot release a replacement", async t => {
+  const root = await mkdtemp(join(tmpdir(), "t3-catalog-locks-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const release = await tryAcquireCatalogLock(root, "catalog"); assert.ok(release);
+  const lock = join(root, createHash("sha256").update("catalog").digest("hex"));
+  const old = new Date(Date.now() - 60_000);
+  await utimes(join(lock, "owner.json"), old, old);
+  const rename = fs.rename.bind(fs);
+  let renamed = false;
+  t.mock.method(fs, "rename", async (...args: Parameters<typeof fs.rename>) => {
+    await rename(...args);
+    if (!renamed) { renamed = true; throw Object.assign(new Error("lost race"), { code: "EPERM" }); }
+  });
+  const replacement = await tryAcquireCatalogLock(root, "catalog"); assert.ok(replacement);
+  await release();
+  assert.equal(await tryAcquireCatalogLock(root, "catalog"), null);
+  await replacement();
+});
+
+test("Release retries transient unlink failures and uses recursive cleanup if unlink remains blocked", async t => {
+  const root = await mkdtemp(join(tmpdir(), "t3-catalog-locks-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const release = await tryAcquireCatalogLock(root, "catalog"); assert.ok(release);
+  const unlink = fs.unlink.bind(fs), remove = fs.rm.bind(fs);
+  let failures = 1, fallback = 0, failRemove = false;
+  t.mock.method(fs, "unlink", async (file: Parameters<typeof fs.unlink>[0]) => {
+    if (String(file).endsWith("owner.json") && failures-- > 0) throw Object.assign(new Error("busy"), { code: "EPERM" });
+    return unlink(file);
+  });
+  t.mock.method(fs, "rm", async (...args: Parameters<typeof fs.rm>) => {
+    fallback++;
+    if (failRemove) throw Object.assign(new Error("busy"), { code: "EPERM" });
+    return remove(...args);
+  });
+  await release(); assert.equal(fallback, 0);
+  const replacement = await tryAcquireCatalogLock(root, "catalog"); assert.ok(replacement);
+  failures = 3; failRemove = true;
+  await assert.rejects(replacement(), /busy/);
+  failures = 3; failRemove = false;
+  await replacement(); assert.equal(fallback, 2);
+  const final = await tryAcquireCatalogLock(root, "catalog"); assert.ok(final); await final();
 });
 
 
