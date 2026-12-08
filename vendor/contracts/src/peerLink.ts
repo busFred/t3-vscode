@@ -41,12 +41,15 @@ export const PeerLinkSummary = Schema.Struct({
 export type PeerLinkSummary = typeof PeerLinkSummary.Type;
 
 /**
- * A link's name only, for a client that may read threads here but not manage access: enough to
- * name and open a linked environment's threads, without its addresses, access or health.
+ * A link's name, for a client that may read threads here but not manage access: enough to name
+ * and open a linked environment's threads, without its addresses or health. `access` is the
+ * stored level, so a client can follow links without probing each peer; servers that predate it
+ * leave it out, which reads as unknown.
  */
 export const PeerLinkName = Schema.Struct({
   environmentId: EnvironmentId,
   label: Schema.String,
+  access: Schema.optionalKey(AuthMcpClientAccess),
 });
 export type PeerLinkName = typeof PeerLinkName.Type;
 

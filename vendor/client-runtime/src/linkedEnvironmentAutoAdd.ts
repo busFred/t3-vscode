@@ -38,9 +38,39 @@ export function autoAddedVia(entry: ConnectionCatalogEntry): EnvironmentId | und
     : undefined;
 }
 
-type AutoAddLink = Pick<PeerLinkSummary, "environmentId" | "label" | "access" | "status">;
+/** `access` and `status` are what the link list knows; link names carry `access` only, and older servers none. */
+type AutoAddLink = Pick<PeerLinkName, "environmentId" | "label" | "access"> &
+  Partial<Pick<PeerLinkSummary, "status">>;
 
-/** Serializes pairing and removal, reading the latest successful link list before each operation. */
+/**
+ * Runs `run` one at a time, in order. A call whose key already waits for its turn replaces that
+ * waiting call's input and shares its result, so a burst of link updates costs one run.
+ */
+function latestPerKey<Key, Input>(run: (key: Key, input: Input) => Promise<void>) {
+  let tail = Promise.resolve();
+  const waiting = new Map<Key, { input: Input; done: Promise<void> }>();
+  return (key: Key, input: Input) => {
+    const queued = waiting.get(key);
+    if (queued !== undefined) {
+      queued.input = input;
+      return queued.done;
+    }
+    const slot = { input, done: Promise.resolve() };
+    slot.done = tail.then(() => {
+      waiting.delete(key);
+      return run(key, slot.input);
+    });
+    tail = slot.done.catch(() => undefined);
+    waiting.set(key, slot);
+    return slot.done;
+  };
+}
+
+/**
+ * Pairs and removes machines as link lists arrive. Pairing and removal each run one at a time, and
+ * only the latest list per environment waits, so slow removals never queue up behind each other
+ * or hold back pairing.
+ */
 export function createLinkedEnvironmentAutoAdder(
   connect: (
     viaEnvironmentId: EnvironmentId,
@@ -48,56 +78,62 @@ export function createLinkedEnvironmentAutoAdder(
   ) => Promise<LinkedEnvironmentConnection>,
   remove: (viaEnvironmentId: EnvironmentId, environmentId: EnvironmentId) => Promise<unknown>,
 ) {
-  const tried = new Set<string>();
-  const latest = new Map<EnvironmentId, ReadonlyMap<EnvironmentId, AutoAddLink>>();
-  let queue = Promise.resolve();
-  const keyFor = (via: EnvironmentId, target: EnvironmentId) => `${via}\u0000${target}`;
-  const fullAccess = (link: AutoAddLink) =>
-    link.access === "full-access" && link.status !== "expired";
-  return (input: {
+  type Input = {
     readonly viaEnvironmentId: EnvironmentId;
     readonly links: ReadonlyArray<AutoAddLink>;
     readonly isWanted: (environmentId: EnvironmentId) => boolean;
     readonly readEntries: () => ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>;
-  }) => {
+  };
+  const tried = new Set<string>();
+  const latest = new Map<EnvironmentId, ReadonlyMap<EnvironmentId, AutoAddLink>>();
+  const keyFor = (via: EnvironmentId, target: EnvironmentId) => `${via}\u0000${target}`;
+  // A link that does not say its access is kept and added as before, never removed for it.
+  const followed = (link: AutoAddLink) =>
+    (link.access === undefined || link.access === "full-access") && link.status !== "expired";
+  const isLinked = (via: EnvironmentId, environmentId: EnvironmentId) =>
+    latest.get(via)?.has(environmentId) === true;
+
+  const removeUnlinked = latestPerKey(async (via: EnvironmentId, input: Input) => {
+    for (const [environmentId, entry] of input.readEntries()) {
+      if (autoAddedVia(entry) !== via || isLinked(via, environmentId)) continue;
+      tried.delete(keyFor(via, environmentId));
+      try {
+        await remove(via, environmentId);
+      } catch {
+        // A failed local removal can be retried on the next check.
+      }
+    }
+  });
+
+  const addLinked = latestPerKey(async (via: EnvironmentId, input: Input) => {
+    for (const link of latest.get(via)?.values() ?? []) {
+      const key = keyFor(via, link.environmentId);
+      if (
+        link.environmentId === via ||
+        tried.has(key) ||
+        !input.isWanted(link.environmentId) ||
+        !isLinked(via, link.environmentId)
+      )
+        continue;
+      tried.add(key);
+      try {
+        const result = await connect(via, link);
+        if (result.type === "connected" && !isLinked(via, link.environmentId)) {
+          tried.delete(key);
+          await remove(via, link.environmentId);
+        }
+      } catch {
+        // A failed pairing must not stop the remaining links.
+      }
+    }
+  });
+
+  return async (input: Input) => {
     const via = input.viaEnvironmentId;
     latest.set(
       via,
-      new Map(input.links.filter(fullAccess).map((link) => [link.environmentId, link])),
+      new Map(input.links.filter(followed).map((link) => [link.environmentId, link])),
     );
-    queue = queue.then(async () => {
-      const isLinked = (environmentId: EnvironmentId) =>
-        latest.get(via)?.has(environmentId) === true;
-      for (const [environmentId, entry] of input.readEntries()) {
-        if (autoAddedVia(entry) !== via || isLinked(environmentId)) continue;
-        tried.delete(keyFor(via, environmentId));
-        try {
-          await remove(via, environmentId);
-        } catch {
-          // A failed local removal can be retried on the next check.
-        }
-      }
-      for (const link of latest.get(via)?.values() ?? []) {
-        const key = keyFor(via, link.environmentId);
-        if (
-          link.environmentId === via ||
-          tried.has(key) ||
-          !input.isWanted(link.environmentId) ||
-          !isLinked(link.environmentId)
-        )
-          continue;
-        tried.add(key);
-        try {
-          const result = await connect(via, link);
-          if (result.type === "connected" && !isLinked(link.environmentId)) {
-            tried.delete(key);
-            await remove(via, link.environmentId);
-          }
-        } catch {
-          // A failed pairing must not stop the remaining links.
-        }
-      }
-    });
-    return queue;
+    await Promise.all([removeUnlinked(via, input), addLinked(via, input)]);
   };
 }
