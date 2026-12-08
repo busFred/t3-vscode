@@ -2408,6 +2408,9 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Align Effect and adapt the asynchronous Windows command resolver and attachment-size formatter while preserving the extension's existing adapters.
 - A fresh-directory sync reproduced the complete vendor tree. Typecheck, unit tests and production build passed. Deterministic composer and UI undo tests passed, along with the real VS Code native undo gate on the exact source in a disposable home and private display. The initial run timed out during a new-chat side-reference focus handoff; the unchanged rerun passed both tab surfaces.
 
+- Fresh-context regression review by Claude Opus 5.5 of `v0.3.15..6f83d3c` concluded **OK to package**. Findings R1–R3 and N1 were fixed, covering catalog lock recovery and token renewal, scheduled task result-session unbinding, and local model preferences while server settings load. The reviewer noted that a failed temporary-owner unlink after acquisition may hold the lock until its 30-second stale timeout, and crash recovery retains small recovery markers and tombstones in `environment-locks/`. Both notes are non-blocking.
+- Final verification on `6f83d3c`: typecheck, 921/921 tests and production build passed. The real VS Code native undo gate passed on both the new-chat panel and existing-session custom-editor tab using an isolated T3 home, VS Code profile and private Xvfb display. The verification stamp matches the final source.
+
 #### v0.3.15 — vendored T3 Code pinned to 0.1.11; release verification
 
 - Move the vendored packages from tag `v0.1.10` (`7d32075e37`) to tag `v0.1.11` (`59651c1761`,
