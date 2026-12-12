@@ -345,6 +345,13 @@ test("Only attachments bound for this computer's server may fall back to a local
   await f.host.selectThread("remote-thread"); assert.equal(f.host.attachmentsAreLocal(), false);
   f.host.registerView("draft-tab"); assert.equal(f.host.attachmentsAreLocal("draft-tab"), true);
   await f.host.chooseMachine("studio", "draft-tab"); assert.equal(f.host.attachmentsAreLocal("draft-tab"), false);
+  // The picker's path fallback also needs Full access, checked by the host itself.
+  f.host.registerView("local-draft");
+  assert.equal(f.host.localFilePathsAllowed("local-draft"), false);
+  await f.host.setModes(undefined, { runtimeMode: "full-access" }, "local-draft");
+  assert.equal(f.host.localFilePathsAllowed("local-draft"), true);
+  await f.host.setModes(undefined, { runtimeMode: "full-access" }, "draft-tab");
+  assert.equal(f.host.localFilePathsAllowed("draft-tab"), false, "a draft on another machine never gets local paths");
 });
 
 test("An attachment uploaded for a remote thread is accepted by that thread's send but refused for a local thread", async (t) => {

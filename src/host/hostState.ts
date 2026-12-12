@@ -90,7 +90,7 @@ import { resolveSendShortcut } from "../shared/sendShortcut.js";
 import { resolveTaskDefaultSpeed } from "../shared/scheduledTasks.js";
 import { resolveAccountsDisplay, type AccountsDisplay } from "../shared/usage.js";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
-import { attachmentMessageContext, attachmentUploadInput, type AttachmentReference, type DraftAttachment } from "../shared/composerAttachments.js";
+import { attachmentMessageContext, attachmentUploadInput, canInsertLocalFilePaths, type AttachmentReference, type DraftAttachment } from "../shared/composerAttachments.js";
 
 import { SessionSearchJob, supportsThreadFindStream, type SearchRow } from "./sessionSearch.js";
 import type { SessionSearchOptions } from "../shared/sessionSearch.js";
@@ -1018,6 +1018,17 @@ export class HostState {
       this.composerDrafts.flush();
       return ready;
     } finally { this.draftUploads.delete(key); releaseLease(); }
+  }
+  /**
+   * Whether a too-large picked file may become its local path here (T3 Code's Full-access rule): the conversation
+   * or draft is on this computer's server, in Full access, and no managed policy denies it.
+   */
+  localFilePathsAllowed(viewId = SIDEBAR_VIEW_ID): boolean {
+    const view = this.requireView(viewId);
+    if (!this.attachmentsAreLocal(viewId)) return false;
+    const thread = this.findThread(view.activeThreadId);
+    const config = thread ? this.configForThread(thread.id) : this.draftConfig(view);
+    return canInsertLocalFilePaths({ runtimeMode: thread?.runtimeMode ?? view.draftRuntimeMode, fullAccessDenied: !!managedRuntimeModeDenial(config?.managedPolicy, "full-access"), local: true });
   }
   /** Whether this view's attachments go to the server on this machine, where a local file path names the same file. */
   attachmentsAreLocal(viewId = SIDEBAR_VIEW_ID): boolean {

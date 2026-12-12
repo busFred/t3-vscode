@@ -276,8 +276,8 @@ export class BridgeHandler {
           const files = await vscode.window.showOpenDialog({ title: "Attach files to T3 VSCode", openLabel: "Attach", canSelectFiles: true, canSelectFolders: false, canSelectMany: true });
           const attachments = []; const errors: string[] = []; const paths: string[] = [];
           const threadId = this.hostState.snapshot(viewId).activeThreadId;
-          // The composer asks for this only in Full access; the path must also name the file on the conversation's machine.
-          const localPaths = params.localPathFallback === true && this.hostState.attachmentsAreLocal(viewId);
+          // The composer asks for this only in Full access; the host checks that and the conversation's machine itself.
+          const localPaths = params.localPathFallback === true && this.hostState.localFilePathsAllowed(viewId);
           for (const file of files ?? []) {
             try {
               if (file.scheme !== "file") throw new Error("Choose a file on this machine.");
@@ -286,6 +286,10 @@ export class BridgeHandler {
               if (!info.isFile() || info.size > PROVIDER_SEND_TURN_MAX_FILE_BYTES) throw new Error("Choose a file of at most 50 MB.");
               attachments.push(await this.hostState.uploadAttachment(basename(file.fsPath), "", await readFile(file.fsPath), viewId, threadId));
             } catch (cause) { errors.push(`${basename(file.fsPath)}: ${cause instanceof Error ? cause.message : String(cause)}`); }
+          }
+          // Uploads take time: a conversation, machine or permission change meanwhile withdraws the paths.
+          if (paths.length && (this.hostState.snapshot(viewId).activeThreadId !== threadId || !this.hostState.localFilePathsAllowed(viewId))) {
+            errors.push(...paths.map((path) => `${basename(path)}: Not added; the chat moved to another machine or left Full access.`)); paths.length = 0;
           }
           return { id: message.id, result: { attachments, errors, paths } };
         }

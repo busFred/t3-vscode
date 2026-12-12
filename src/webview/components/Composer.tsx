@@ -454,7 +454,9 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       if (result.attachments.length || paths.length) {
         markTouched();
         if (mounted.current) { pickedFiles.current = { draftKey, attachments: result.attachments, paths, selection, destination }; setPlacingPicked(true); }
-        else addDraftAttachments(draftKey, result.attachments, selection, undefined, placeablePaths({ paths, destination }));
+        // This composer is gone (a reconnect or thread switch remounted it), so nothing here can re-check the draft's
+        // machine and permissions; the uploaded files still go to the draft, the local paths do not.
+        else addDraftAttachments(draftKey, result.attachments, selection, undefined, []);
       }
       setAttachmentError(result.errors.join("\n") || null);
     })).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); textarea.current?.focus(); });
