@@ -90,6 +90,9 @@ export async function verifyResponseLayout(page: Page, host: HostState, client: 
   for (let width = 1000; width >= 360; width -= 20) await page.setViewportSize({ width, height: 1100 });
   await expectNoTrailingSpace();
   await page.locator('.transcript-list').evaluate(element => { element.scrollTop = 0; });
+  // The list decides whether to keep the end in view from its own scroll handling, which runs a frame later; a resize
+  // before that still counts as "at the end". Latest appears once it has seen the scroll, as after a real one.
+  await page.getByRole('button', { name: 'Jump to latest message', exact: true }).waitFor();
   await page.locator('.work-group-toggle').first().click();
   await page.getByText('cat config.json', { exact: true }).waitFor();
   await page.setViewportSize({ width: 760, height: 1100 });

@@ -48,12 +48,18 @@ export function ModelPicker({ state, selection, anchor, onClose, onSelect, extra
     void run("reorderModel", { instanceId, model, before, order }).then((ok) => {
       const label = providers.find((provider) => provider.instanceId === instanceId)?.models.find((entry) => entry.slug === model)?.name ?? model;
       setAnnouncement(ok ? `${label}, position ${next.indexOf(model) + 1} of ${order.length}.` : "Order could not be saved.");
-    }).finally(() => {
-      setBusy(false);
-      requestAnimationFrame(() => [...(popup.current?.querySelectorAll<HTMLButtonElement>(".model-grip") ?? [])]
-        .find((node) => node.dataset.instanceId === instanceId && node.dataset.slug === model)?.focus());
-    });
+    }).finally(() => { refocusGrip.current = { instanceId, model }; setBusy(false); });
   };
+  // The grips are disabled while a reorder saves, which drops focus; it returns once they are enabled again. A frame
+  // callback could run before React re-enabled them and then left focus on the page.
+  const refocusGrip = useRef<{ instanceId: string; model: string } | null>(null);
+  useLayoutEffect(() => {
+    const target = refocusGrip.current;
+    if (busy || !target) return;
+    refocusGrip.current = null;
+    [...(popup.current?.querySelectorAll<HTMLButtonElement>(".model-grip") ?? [])]
+      .find((node) => node.dataset.instanceId === target.instanceId && node.dataset.slug === target.model)?.focus();
+  }, [busy]);
   const dragSignature = JSON.stringify([managing, search, providerId, state.providers.map((provider) => [provider.instanceId, provider.models.map((model) => model.slug)]), preferences]);
   const { drag, start } = useModelDrag(popup, dragSignature, reorder);
   const entries = useMemo(() => providers.flatMap((provider) => (managing ? orderedProviderModels(provider, getProviderModelPreference(preferences, provider.instanceId))
