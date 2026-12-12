@@ -1,6 +1,7 @@
 import { withRemoteSubagents } from "./remoteSubagents.js";
 import type { ThreadSummary, WireTurnItem } from "./bridge.js";
 import { compareSessions, type SessionSort } from "./sessionSort.js";
+import { filterThreadListTags } from "./threadListTags.js";
 
 export interface SessionTreeNode { readonly thread: ThreadSummary; readonly children: SessionTreeNode[] }
 
@@ -55,6 +56,16 @@ export function sessionShelves(threads: ReadonlyArray<ThreadSummary>, matches: R
     settled: roots.filter(node => !node.thread.archived && node.thread.settled),
     archived: roots.filter(node => node.thread.archived),
   };
+}
+
+/**
+ * The active session after `threadId` in list order, for T3 Code's send-and-next: null past the last
+ * one (T3 Code then opens a new conversation instead of wrapping), undefined when it is not an active row.
+ */
+export function nextActiveSession(threads: ReadonlyArray<ThreadSummary>, threadId: string, sort: SessionSort = "date-desc"): string | null | undefined {
+  const order = sessionShelves(filterThreadListTags(withRemoteSubagents(threads)), undefined, sort).active.map((node) => node.thread.id);
+  const index = order.indexOf(threadId);
+  return index < 0 ? undefined : order[index + 1] ?? null;
 }
 
 /** The card and the sidebar must agree, so every status either reads as working on both or neither. */

@@ -27,9 +27,9 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; native undo/redo in every chat tab. | v0.0.1 | v0.3.14 |
 | [Context window meter](#context-window-meter) | Ring + percent in the composer toolbar showing live provider usage against the model's context window. | v0.2.2 | v0.2.2 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
-| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs. | v0.0.6 | v0.3.17 |
+| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle. | v0.0.6 | v0.3.17 |
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
-| [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups; shows current tasks. | v0.0.6 | v0.3.7 |
+| [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.17 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure. | v0.0.1 | v0.1.23 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure. | v0.0.8 | v0.3.2 |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies, loads older history and keeps rows separate as rich content settles. | v0.0.1 | v0.3.8 |
@@ -1003,6 +1003,11 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 
 ### Queue and steer
 
+#### v0.3.17 (unreleased) — send and open the next session
+
+- In an idle session the opposite shortcut (Ctrl/Cmd+Enter, or Ctrl/Cmd+Shift+Enter when the send shortcut needs Ctrl/Cmd) sends and then opens the next active session in the tab's History order in the same tab, porting T3 Code's send-and-next (#49032). The order is read before sending, since the send can move the session. Past the last session it opens a new chat tab, the extension's counterpart to T3 Code opening a new thread. From a session outside the active list, or a new chat, it only sends. While an agent works the shortcut still steers.
+- Validation: `src/shared/sendShortcut.test.ts` and `src/shared/sessionTree.test.ts`; `scripts/verify-views.ts` checks both the next-session switch and the new-chat tab after the last session.
+
 #### v0.3.17 (unreleased) — follows the send shortcut
 
 - The send key queues while an agent works. When the [send shortcut](#send-shortcut) already needs Ctrl/Cmd, Ctrl/Cmd+Shift+Enter steers, as in T3 Code; otherwise Ctrl/Cmd+Enter still steers. The hint beside Send names the keys for the current message.
@@ -1028,6 +1033,12 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - Enter that inserts a new line continues Markdown lists like Shift+Enter, as one undo step. IME composition, Enter/Tab suggestion picking and Alt+Enter reference opening are unchanged. Alt+Enter away from a reference no longer sends, as in T3 Code.
 
 ### Queue controls and task progress
+
+#### v0.3.17 (unreleased) — Ctrl+Enter sends the first queued message now
+
+- Port T3 Code's Send now shortcut (#49707). The first queued message's **Send now** shows **Ctrl ↵** key caps (hidden in very narrow views with its label), and its tooltip names the shortcut.
+- Ctrl+Enter is Send now when the message box is empty or focus is outside a text field, and always on macOS, where Cmd+Enter is the send modifier. Ctrl/Cmd+Shift+Enter is Send now even while typing, unless the send shortcut needs Ctrl/Cmd; then it steers the typed message, and an empty message box leaves it to the queue, as T3 Code resolves the shared chord. A queued message keeps the chord even when it cannot be sent yet, so the keys never fall through to the composer.
+- Validation: `src/shared/sendShortcut.test.ts`; `scripts/verify-views.ts` checks the key caps and all three ways in, including that a typed draft stays put.
 
 #### Unreleased — background work details
 

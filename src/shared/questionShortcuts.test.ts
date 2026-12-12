@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { digitShortcutQuestion, keepsDigitKeys, questionOptionIndex } from "./questionShortcuts.js";
+import { digitShortcutQuestion, keepsTypedKeys, questionOptionIndex } from "./questionShortcuts.js";
 
 const key = (value: string, modifiers: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; defaultPrevented: boolean }> = {}) => ({ key: value, ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false, ...modifiers });
 
@@ -16,11 +16,11 @@ test("Digits 1–9 pick an existing option; others, modified or handled keys do 
 
 test("Text fields and popups keep digits; option controls and the transcript do not", () => {
   const at = (matches: string | null) => ({ closest: (selector: string) => matches !== null && selector.split(",").includes(matches) ? {} : null });
-  for (const editable of ["textarea", "select", '[contenteditable="true"]', '[role="textbox"]', '[role="dialog"]', '[role="listbox"]']) assert.equal(keepsDigitKeys(at(editable)), true, editable);
-  assert.equal(keepsDigitKeys(at("input:not([type=radio]):not([type=checkbox]):not([type=button]):not([type=submit])")), true);
-  assert.equal(keepsDigitKeys(at(null)), false);
-  assert.equal(keepsDigitKeys(null), false);
-  assert.equal(keepsDigitKeys({}), false);
+  for (const editable of ["textarea", "select", '[contenteditable="true"]', '[role="textbox"]', '[role="dialog"]', '[role="listbox"]']) assert.equal(keepsTypedKeys(at(editable)), true, editable);
+  assert.equal(keepsTypedKeys(at("input:not([type=radio]):not([type=checkbox]):not([type=button]):not([type=submit])")), true);
+  assert.equal(keepsTypedKeys(at(null)), false);
+  assert.equal(keepsTypedKeys(null), false);
+  assert.equal(keepsTypedKeys({}), false);
 });
 
 test("Digits answer the question that holds focus, else the first question with options", () => {

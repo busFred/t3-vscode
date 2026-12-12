@@ -11,6 +11,7 @@ import { Events, type RpcMessage } from "../src/shared/bridge.js";
 import { DEFAULT_APPEARANCE, type AppearanceSettings } from "../src/shared/appearance.js";
 import type { ModelPickerPreferences } from "../src/shared/modelPreferences.js";
 import type { SendShortcut } from "../src/shared/sendShortcut.js";
+import { nextActiveSession } from "../src/shared/sessionTree.js";
 import { ProviderInstanceId, ProviderDriverKind, EnvironmentId, MessageId, RunId, ThreadId, ProjectId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { v2Now } from "../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
@@ -51,6 +52,7 @@ let renamesRequested = 0;
 let deleteConfirmed = false;
 const keptTabs: string[] = []; const closedTaskTabs: string[] = [];
 const openedSessions: Array<string | undefined> = [];
+const newChatTabs: string[] = [];
 const openedDiffs: Array<{ turn: number; path: string; old: string; current: string }> = [];
 let sideChatTestTabs: Map<string, string> | undefined;
 const registry = new WebviewRegistry(); const bridge = new BridgeHandler(host, registry, async () => { settingsOpened += 1; }, {
@@ -59,7 +61,7 @@ const registry = new WebviewRegistry(); const bridge = new BridgeHandler(host, r
   const target = sideChatTestTabs?.get(threadId);
   if (target) { await host.selectThread(threadId, target); return target; }
   openedSessions.push(threadId); await host.selectThread(threadId);
-}, keepTab: async (id) => { keptTabs.push(id); }, closeTaskTab: id => { closedTaskTabs.push(id); }, openInTab: (id) => { openedSessions.push(host.snapshot(id).activeThreadId); }, showUsage: (_id, key) => { registry.postWhenReady(SIDEBAR_VIEW_ID, Events.showUsage, key); } });
+}, keepTab: async (id) => { keptTabs.push(id); }, closeTaskTab: id => { closedTaskTabs.push(id); }, openInTab: (id) => { openedSessions.push(host.snapshot(id).activeThreadId); }, newChatTab: (id) => { newChatTabs.push(id); }, showUsage: (_id, key) => { registry.postWhenReady(SIDEBAR_VIEW_ID, Events.showUsage, key); } });
 const views = new Map<string, FakeWebview>(); const sinks = new Map<string, Set<ServerResponse>>();
 for (const id of [SIDEBAR_VIEW_ID, "tab-one", "tab-two", "tab-three", "tab-narrow", "task-tab-one", "task-tab-two"]) {
   if (id !== SIDEBAR_VIEW_ID) host.registerView(id);
@@ -935,6 +937,30 @@ try {
   await submitFollowUp(second, "Steered with Shift added", "Control+Shift+Enter", "steer");
   sendShortcut = "enter"; host.refreshAppearance();
   await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to queue · Ctrl+Enter to steer"));
+  // Send now for the first queued message (T3 Code #49707): Ctrl+Enter with nothing typed, Ctrl+Shift+Enter while
+  // typing, and Ctrl+Enter with focus outside text fields; the first row shows the key caps.
+  const queuedCount = () => second.evaluate(() => document.querySelectorAll(".queued-message").length);
+  const resetQueue = async () => { publishActivity(client, "second"); await second.waitForFunction(() => document.querySelectorAll(".queued-message").length === 2); };
+  const promoted = () => client.commands.filter((command) => command.type === "queued-message.promote-to-steer").length;
+  assert.equal(await second.locator(".queue-keys").count(), 1);
+  assert.equal(await second.locator(".queue-keys").innerText(), "Ctrl\n↵");
+  assert.match((await second.getByRole("button", { name: "Send queued message now" }).first().getAttribute("title")) ?? "", /\(Ctrl\+Enter\)$/);
+  let promotions = promoted();
+  await input.fill(""); await input.press("Control+Enter");
+  await second.waitForFunction(() => document.querySelectorAll(".queued-message").length === 1);
+  assert.equal(promoted(), promotions + 1);
+  await resetQueue(); promotions = promoted();
+  await input.fill("Typing stays put"); await input.press("Control+Shift+Enter");
+  await second.waitForFunction(() => document.querySelectorAll(".queued-message").length === 1);
+  assert.equal(await input.inputValue(), "Typing stays put"); assert.equal(promoted(), promotions + 1);
+  await resetQueue(); promotions = promoted();
+  await input.fill("Kept while focus is elsewhere");
+  await second.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await second.keyboard.press("Control+Enter");
+  await second.waitForFunction(() => document.querySelectorAll(".queued-message").length === 1);
+  assert.equal(await input.inputValue(), "Kept while focus is elsewhere"); assert.equal(promoted(), promotions + 1);
+  await resetQueue();
+  assert.equal(await queuedCount(), 2);
   await input.fill("Independent draft after queue actions");
   await second.screenshot({ path: `${evidence}/queue-and-running-tasks.png` });
   await host.selectThread("second", "tab-three");
@@ -970,7 +996,21 @@ try {
   const finished = turnFixture("second", 1);
   client.threadHandlers.get("second")!({ kind: "snapshot", snapshotSequence: 100, projection: { ...finished, runs: [{ ...finished.runs[0]!, userMessageId: MessageId.make(lastSent.messageId) }] } });
   await second.waitForFunction(() => document.querySelector('textarea')?.title.startsWith("Enter to send"));
-  await submitFollowUp(second, "Idle Ctrl+Enter sends immediately", "Control+Enter", "auto");
+  // Ctrl+Enter in an idle session sends and opens the next session in this tab's History order (T3 Code #49032);
+  // past the last one it opens a new chat instead of wrapping.
+  const activeInHistory = async (title: string, active: boolean) => {
+    await second.getByRole("button", { name: "History", exact: true }).click();
+    const list = second.getByRole("dialog", { name: "History", exact: true }).getByRole("navigation", { name: "Active conversations" });
+    await list.getByRole("button", { name: title, exact: true }).waitFor({ state: active ? "visible" : "detached" });
+    await second.keyboard.press("Escape");
+  };
+  assert.equal(nextActiveSession(host.snapshot("tab-two").threads, "second"), null, "the fixture's second session is the last active one here");
+  await submitFollowUp(second, "Idle Ctrl+Enter after the last session opens a new chat", "Control+Enter", "auto");
+  const deadline = Date.now() + 10_000;
+  while (!newChatTabs.includes("tab-two") && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(newChatTabs, ["tab-two"]);
+  assert.equal(host.snapshot("tab-two").activeThreadId, "second");
+  // Each idle send starts a run in the fixture; finishing it brings the composer back to its idle shortcuts.
   // Each idle send starts a run in the fixture; finishing it brings the composer back to its idle shortcuts.
   let snapshotSequence = 100;
   const finishLastSend = async () => {
@@ -980,6 +1020,16 @@ try {
     await second.waitForFunction(() => !document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.includes(" to queue"));
   };
   await finishLastSend();
+  // Pinned sessions lead the list, so pinning this one and reopening a settled one puts that one next.
+  await host.threadAction("second", "pin"); await host.threadAction("first", "unsettle"); await activeInHistory("first conversation", true);
+  assert.equal(nextActiveSession(host.snapshot("tab-two").threads, "second"), "first");
+  await submitFollowUp(second, "Idle Ctrl+Enter sends and opens the next session", "Control+Enter", "auto");
+  await second.waitForFunction(() => document.querySelector(".chat-main")?.getAttribute("data-thread-id") === "first");
+  assert.equal(host.snapshot("tab-two").activeThreadId, "first"); assert.equal(client.commands.findLast((command) => command.type === "message.dispatch")?.threadId, "second");
+  await host.selectThread("second", "tab-two");
+  await second.waitForFunction(() => document.querySelector(".chat-main")?.getAttribute("data-thread-id") === "second");
+  await finishLastSend();
+  await host.threadAction("first", "settle"); await host.threadAction("second", "unpin"); await activeInHistory("first conversation", false);
   // Send shortcut modes while idle: Enter inserts a new line (continuing lists, one undo step) until the mode sends.
   const dispatchCount = () => client.commands.filter((item) => item.type === "message.dispatch").length;
   const valueIs = (value: string) => second.waitForFunction((value) => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.value === value, value);
@@ -1002,7 +1052,7 @@ try {
   await submitFollowUp(second, "Several\nlines send with Ctrl+Enter", "Control+Enter", "auto"); await finishLastSend();
   sendShortcut = "enter"; host.refreshAppearance();
   await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to send"));
-  console.log("PASS: Enter queues and Ctrl/Cmd+Enter steers in wide/narrow editor chat, unsupported steering queues, idle shortcuts send normally, each send-shortcut mode sends, queues, steers and inserts new lines (with list continuation and one-step undo) as configured; queued-message editing, reordering and promotion/cancellation preserve independent drafts.");
+  console.log("PASS: Enter queues and Ctrl/Cmd+Enter steers in wide/narrow editor chat, unsupported steering queues, idle Enter sends and idle Ctrl+Enter sends and opens the next session, Ctrl+Enter/Ctrl+Shift+Enter send the first queued message now with key caps shown, each send-shortcut mode sends, queues, steers and inserts new lines (with list continuation and one-step undo) as configured; queued-message editing, reordering and promotion/cancellation preserve independent drafts.");
   }
   if (!process.argv.includes("--tasks-only")) {
     await checkSessionFind(pages[1]!, pages[2]!, selectInView);

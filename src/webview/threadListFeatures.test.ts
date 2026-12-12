@@ -15,6 +15,15 @@ test("Queue rows offer Send now for idle or steerable turns, retaining edit/canc
   assert.doesNotMatch(html, /Send now/);
 });
 
+test("Only the first queued message shows the Send now key caps and names the shortcut", () => {
+  const queue = { ...state.queue!, entries: [...state.queue!.entries, { runId: "later", text: "Later", attachmentNames: [] }] };
+  const html = renderToStaticMarkup(createElement(ConversationActivity, { state: { ...state, queue } }));
+  assert.equal(html.match(/class="queue-keys"/g)?.length, 1);
+  assert.match(html, /<kbd>Ctrl<\/kbd><kbd>↵<\/kbd>/);
+  assert.equal(html.match(/\(Ctrl\+Enter\)/g)?.length, 1);
+  assert.equal(html.match(/aria-keyshortcuts="Control\+Enter Control\+Shift\+Enter"/g)?.length, 1);
+});
+
 test("Tag filtering matches any selected tag and inherits parent visibility", async () => {
   const { filterThreadListTags } = await import("../shared/threadListTags");
   const threads = [

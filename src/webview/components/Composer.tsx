@@ -37,6 +37,8 @@ import { WorktreeSelector, composerWorktreeLabel } from "./WorktreeSelector";
 import { MachineChip, draftMachineAway, draftSendBlock } from "./MachineChip";
 import { activeWorktreePreparations, WorktreePreparation } from "./WorktreePreparation";
 import { composerKeyIntent, composerShortcutHints } from "../../shared/sendShortcut";
+import { nextActiveSession } from "../../shared/sessionTree";
+import { useSessionSort } from "../sessionSortPreference";
 
 // Every mode `RuntimeMode` defines; a provider that reports no modes falls back to all of them,
 // so each one needs a label.
@@ -360,13 +362,20 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     return () => clearTimeout(timer);
   }, [stop.phase, currentStopKey]);
   const stopping = isStopDisabled(stop);
-  const hints = composerShortcutHints({ isMac, sendShortcut: state.sendShortcut, prompt: text, running, canSteer: state.queue?.canSteer === true });
+  const hints = composerShortcutHints({ isMac, sendShortcut: state.sendShortcut, prompt: text, running, canSteer: state.queue?.canSteer === true, isNewChat: !thread });
+  // The tab's History order, so "next session" is the row below this one there.
+  const [sessionSort] = useSessionSort();
+  const sendFirstQueued = () => {
+    const queue = state.queue, head = queue?.entries[0];
+    if (!head || !state.activeThreadId || !(queue.canSendNow || queue.canSteer)) return;
+    void run("queueAction", { threadId: state.activeThreadId, action: queue.canSendNow ? "start" : "steer", runId: head.runId });
+  };
   const shortcutHint = hints.title;
   // Never over a draft the user is writing, never while sending, and not once dismissed.
   const suggested = state.promptSuggestion;
   const promptSuggestion = suggested && !text.trim() && !attachments.length && !disabled && !setupBlocked
     && suggested.runId !== dismissedSuggestionRun && suggested.text.trim() ? suggested : null;
-  const send = async (steer = false) => {
+  const send = async (intent: "send" | "alternate" | "next" = "send") => {
     if ((!formatComposerMessage(text, contexts) && !attachments.length) || disabled || setupBlocked || !selection || picking || placingPicked) return;
     setBusy(true);
     // T3 0.1.9 sends while attachments upload. The server still needs every attachment id, so the
@@ -395,10 +404,15 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       setAttachmentError(failed?.error ?? `Could not upload ${unusable.map((file) => file.name).join(", ")}.`);
       setBusy(false); textarea.current?.focus(); return;
     }
-    const mode = resolveComposerDispatchMode({ running, activeTurnDefault: "queue", alternateModifier: steer && state.queue?.canSteer === true });
+    // Read before sending: the send makes this session the most recent, which can move it in the list.
+    const advance = intent === "next" && thread ? nextActiveSession(state.threads, thread.id, sessionSort) : undefined;
+    const mode = resolveComposerDispatchMode({ running, activeTurnDefault: "queue", alternateModifier: intent === "alternate" && state.queue?.canSteer === true });
     const sent = await run("sendMessage", { text: value, mode, attachmentIds: settled.map((file) => file.attachment!.id), attachmentReferences: settled.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: file.attachment!.id }] : []), responseRecords: responseRecordsForMessage(value, draft.contexts ?? contexts), threadRecords: sideChatRecordsForMessage(value, draft.contexts ?? contexts), ...(state.activeThreadId ? { threadId: state.activeThreadId } : {}) });
     if (sent) clearDraft(draftKey);
-    setBusy(false); textarea.current?.focus();
+    setBusy(false);
+    // Past the last session T3 Code opens a new conversation rather than wrapping to the top.
+    if (sent && advance !== undefined && mounted.current) { void run(advance ? "selectThread" : "newChatTab", advance ? { threadId: advance } : undefined); return; }
+    textarea.current?.focus();
   };
   const addFiles = (files: ReadonlyArray<File>, useSelectedTextAsImageDescription = false) => {
     if (disabled || !files.length) return;
@@ -576,7 +590,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         if (event.key === "Enter" && event.altKey) {
           if (activateInlineReference(event.currentTarget.selectionStart)) { event.preventDefault(); return; }
         }
-        const intent = composerKeyIntent(event, { isMac, sendShortcut: state.sendShortcut, prompt: text });
+        const intent = composerKeyIntent(event, { isMac, sendShortcut: state.sendShortcut, prompt: text, running, isNewChat: !thread, hasQueued: !!state.queue?.entries.length, composerEmpty: !text.trim() && !visibleContexts.length && !attachments.length });
         if (suggestionsOpen && !event.nativeEvent.isComposing) {
           if (event.key === "Escape") { event.preventDefault(); setDismissedTrigger(triggerKey); return; }
           if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setSuggestionIndex(items.length ? (highlighted + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length : 0); return; }
@@ -595,7 +609,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && ["b", "i"].includes(event.key.toLowerCase())) {
           event.preventDefault(); applyFormat(event.key.toLowerCase() === "b" ? "bold" : "italic"); return;
         }
-        if (intent === "send" || intent === "alternate") { event.preventDefault(); void send(intent === "alternate"); }
+        if (intent === "sendQueuedNow") { event.preventDefault(); sendFirstQueued(); return; }
+        if (intent === "send" || intent === "alternate" || intent === "next") { event.preventDefault(); void send(intent); }
       }} />
       {!selection && !draftMachineAway(state) ? <div className="composer-hint">No models available. Configure a provider in T3 Code.</div> : null}
       {/* The project is fixed by the window's folder or the chosen machine; the chip appears only with several folders, or none. */}
@@ -618,7 +633,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
             // A stop the host could not send leaves nothing to wait for, so allow another try.
             void run("interrupt", { threadId: thread.id }).then((ok) => { if (!ok) setStoredStop((current) => current.key === currentStopKey ? idleStop(currentStopKey) : current); });
           }}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</button> : null}
-          <button className="send-button" aria-label="Send message" title={policyBlock ?? shortcutHint} disabled={disabled || setupBlocked || picking || placingPicked || !selection || attachments.some((file) => !file.pending && !file.attachment) || (!text.trim() && !visibleContexts.length && !attachments.length)} onClick={(event) => { void send(event.ctrlKey || event.metaKey); }}><ArrowUpIcon size={17} /></button>
+          <button className="send-button" aria-label="Send message" title={policyBlock ?? shortcutHint} disabled={disabled || setupBlocked || picking || placingPicked || !selection || attachments.some((file) => !file.pending && !file.attachment) || (!text.trim() && !visibleContexts.length && !attachments.length)} onClick={(event) => { void send(event.ctrlKey || event.metaKey ? "alternate" : "send"); }}><ArrowUpIcon size={17} /></button>
         </div>
       </div>
     </div>

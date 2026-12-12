@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Send now** keyboard shortcut, as in T3 Code: Ctrl+Enter sends the first queued message now when the message box is empty or focus is elsewhere (on macOS, always), and Ctrl/Cmd+Shift+Enter does so while typing. The first queued message shows **Ctrl ↵** key caps.
+- Ctrl/Cmd+Enter in an idle session sends and then opens the next session from the tab's History list, as T3 Code's send-and-next does; after the last session it opens a new chat tab. When your send shortcut is Ctrl/Cmd+Enter, add Shift. While an agent works it still steers.
 - Number keys 1–9 pick an option of a waiting question while focus is outside a text field, as in T3 Code; the numbers show beside the options. Picking only selects; **Submit answers** still sends. Digits typed in the message box or an answer field stay text.
 - New **Composer → Send Shortcut** setting (`t3-vscode.sendShortcut`, [issue #1](https://github.com/busFred/t3-vscode/issues/1)), matching T3 Code's send shortcut: `enter` (default, unchanged), `mod-enter-multiline` (Enter sends a one-line message; once it has several lines, Enter adds a line and Ctrl/Cmd+Enter sends) or `mod-enter` (Enter adds a line, Ctrl/Cmd+Enter sends). It covers every chat tab and typed answers to questions, and applies immediately. While an agent works, the send key queues; when it is Ctrl/Cmd+Enter, add Shift to steer. The hint beside Send shows the keys for the message you are writing. Enter that adds a line continues Markdown lists.
 

@@ -11,7 +11,7 @@ import { useActions } from "../actions";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerPendingApprovalPanel } from "./t3/ComposerPendingApprovalPanel";
 import { answerKeySubmits, type SendShortcut } from "../../shared/sendShortcut";
-import { digitShortcutQuestion, keepsDigitKeys, questionOptionIndex } from "../../shared/questionShortcuts";
+import { digitShortcutQuestion, keepsTypedKeys, questionOptionIndex } from "../../shared/questionShortcuts";
 import { carryUnsentAnswersToDraft, forgetQuestionAnswers, noteUnansweredQuestions, pruneQuestionAnswers, recalledQuestionAnswers, rememberQuestionAnswers, restoreUnsentAnswers } from "../questionAnswers";
 
 const isMac = navigator.userAgent.includes("Mac");
@@ -101,7 +101,7 @@ function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, on
     if (!digitQuestion) return;
     const pick = (event: globalThis.KeyboardEvent) => {
       const index = questionOptionIndex(event, digitQuestion.options.length);
-      if (index === null || keepsDigitKeys(event.target)) return;
+      if (index === null || keepsTypedKeys(event.target)) return;
       event.preventDefault();
       if (event.repeat) return;
       const option = digitQuestion.options[index]!;

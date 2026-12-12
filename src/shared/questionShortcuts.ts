@@ -16,8 +16,8 @@ const KEEPS_ITS_KEYS = [
   '[contenteditable=""]', '[contenteditable="true"]', '[contenteditable="plaintext-only"]', '[role="textbox"]',
   '[role="dialog"]', '[aria-modal="true"]', '[role="menu"]', '[role="combobox"]', '[role="listbox"]',
 ].join(",");
-/** Text fields and open popups keep digits for themselves. */
-export function keepsDigitKeys(target: unknown): boolean {
+/** Text fields and open popups keep typed keys, such as digits and Ctrl+Enter, for themselves. */
+export function keepsTypedKeys(target: unknown): boolean {
   return typeof (target as { closest?: unknown } | null)?.closest === "function" && (target as Element).closest(KEEPS_ITS_KEYS) !== null;
 }
 

@@ -17,25 +17,41 @@ export function composerRequiresModifier(sendShortcut: SendShortcut | undefined,
 /**
  * - `send`: send now, or queue while an agent works.
  * - `alternate`: the opposite shortcut; steers while an agent works (queuing when the run cannot steer) and sends otherwise.
+ * - `next`: the opposite shortcut in an idle session: send, then open the next session in the list (T3 Code #49032).
+ * - `sendQueuedNow`: Send now on the first queued message (T3 Code #49707).
  * - `newline`: insert a new line (Markdown list continuation applies).
  */
-export type ComposerKeyIntent = "send" | "alternate" | "newline";
+export type ComposerKeyIntent = "send" | "alternate" | "next" | "sendQueuedNow" | "newline";
 export interface ComposerKeyEvent { readonly key: string; readonly shiftKey: boolean; readonly altKey: boolean; readonly ctrlKey: boolean; readonly metaKey: boolean }
 export interface ComposerKeyContext {
   readonly isMac: boolean;
   readonly sendShortcut: SendShortcut | undefined;
   readonly prompt: string;
+  readonly running: boolean;
+  /** A chat whose conversation starts with this message has no list position to advance from. */
+  readonly isNewChat: boolean;
+  readonly hasQueued: boolean;
+  /** No text, reference or attachment to send. */
+  readonly composerEmpty: boolean;
 }
 
 /** What Enter with these modifiers does in the composer; null leaves the key to the textarea. */
 export function composerKeyIntent(event: ComposerKeyEvent, context: ComposerKeyContext): ComposerKeyIntent | null {
   if (event.key !== "Enter" || event.altKey) return null;
   const requiresModifier = composerRequiresModifier(context.sendShortcut, context.prompt);
+  // Ctrl+Enter is Send now for the first queued message: on macOS always, since Cmd sends there;
+  // elsewhere only with nothing to send, so a typed message keeps Ctrl+Enter.
+  if (event.ctrlKey && !event.metaKey && !event.shiftKey && context.hasQueued && (context.isMac || context.composerEmpty)) return "sendQueuedNow";
   // Either modifier counts on every platform, as the extension has always accepted both.
   const mod = event.ctrlKey || event.metaKey;
-  // When sending needs Ctrl/Cmd, the opposite action moves to Ctrl/Cmd+Shift+Enter.
-  if (mod && event.shiftKey) return requiresModifier ? "alternate" : null;
-  if (mod) return requiresModifier ? "send" : "alternate";
+  const opposite: ComposerKeyIntent = context.running || context.isNewChat ? "alternate" : "next";
+  if (mod && event.shiftKey) {
+    // Ctrl/Cmd+Shift+Enter is Send now for the queue, unless sending needs the modifier: then the opposite
+    // action moves here and only an empty composer leaves the chord to the queue.
+    if (!requiresModifier) return context.hasQueued ? "sendQueuedNow" : null;
+    return context.composerEmpty && context.hasQueued ? "sendQueuedNow" : opposite;
+  }
+  if (mod) return requiresModifier ? "send" : opposite;
   if (event.shiftKey) return "newline";
   return requiresModifier ? "newline" : "send";
 }
@@ -48,17 +64,22 @@ export interface ComposerShortcutHints {
   /** The message box and Send button tooltip. */
   readonly title: string;
 }
-export function composerShortcutHints(context: { readonly isMac: boolean; readonly sendShortcut: SendShortcut | undefined; readonly prompt: string; readonly running: boolean; readonly canSteer: boolean }): ComposerShortcutHints {
+export function composerShortcutHints(context: { readonly isMac: boolean; readonly sendShortcut: SendShortcut | undefined; readonly prompt: string; readonly running: boolean; readonly canSteer: boolean; readonly isNewChat: boolean }): ComposerShortcutHints {
   const mod = context.isMac ? "Cmd" : "Ctrl";
   const requiresModifier = composerRequiresModifier(context.sendShortcut, context.prompt);
+  const opposite = requiresModifier ? `${mod}+Shift+Enter` : `${mod}+Enter`;
   const primary = `${requiresModifier ? `${mod}+Enter` : "Enter"} to ${context.running ? "queue" : "send"}`;
   const newline = `${requiresModifier ? "Enter" : "Shift+Enter"} for a new line`;
-  const steer = context.running && context.canSteer ? `${requiresModifier ? `${mod}+Shift+Enter` : `${mod}+Enter`} to steer` : null;
-  return { primary, secondary: steer ?? newline, title: [primary, steer, newline].filter(Boolean).join(" · ") };
+  const steer = context.running && context.canSteer ? `${opposite} to steer` : null;
+  const next = !context.running && !context.isNewChat ? `${opposite} to send and open the next session` : null;
+  return { primary, secondary: steer ?? newline, title: [primary, steer, newline, next].filter(Boolean).join(" · ") };
 }
+
+/** Send now's key caps on the first queued message, as T3 Code shows them. */
+export function sendQueuedNowKeys(isMac: boolean): readonly string[] { return [isMac ? "⌃" : "Ctrl", "↵"]; }
 
 /** A question's own answer field: the send key submits it, the other Enter inserts a new line. */
 export function answerKeySubmits(event: ComposerKeyEvent, isMac: boolean, sendShortcut: SendShortcut | undefined, answer: string): boolean {
-  const intent = composerKeyIntent(event, { isMac, sendShortcut, prompt: answer });
+  const intent = composerKeyIntent(event, { isMac, sendShortcut, prompt: answer, running: false, isNewChat: true, hasQueued: false, composerEmpty: !answer.trim() });
   return intent === "send" || intent === "alternate";
 }

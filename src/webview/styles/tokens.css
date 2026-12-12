@@ -366,7 +366,7 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .queued-message { display: flex; align-items: center; gap: 2px; min-height: 28px; border-radius: 4px; }
 .queued-message.dragging { opacity: .5; }
 .queued-preview { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.queue-steer { display: flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--foreground); font-size: 0.6875rem; }
+.queue-steer { display: flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--foreground); font-size: 0.6875rem; }.queue-keys { display: inline-flex; gap: 2px; }.queue-keys kbd { min-width: 1.5em; padding: 0 3px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted-foreground); font: inherit; font-size: 0.625rem; line-height: 1.4; text-align: center; }
 .queue-grip { width: 18px; cursor: grab; }
 .queue-resume { display: flex; align-items: center; gap: 4px; margin: 0 9px 6px; }
 .queue-editor { flex: 1; padding: 4px; min-width: 0; }

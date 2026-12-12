@@ -182,17 +182,23 @@ Model, effort and permission controls sit inside the composer, with shortcut hin
 
 While an agent is responding, the send key (**Enter** by default) or the send button queues a follow-up after its turn. **Ctrl+Enter** (Cmd+Enter on macOS) steers the running turn when supported; otherwise the message queues. When the send shortcut already needs Ctrl/Cmd, add Shift to steer: **Ctrl+Shift+Enter** (Cmd+Shift+Enter). When the agent is idle, the send key sends normally. **Shift+Enter** inserts a new line. Queued messages and the current turn's task plan appear above the input. You can edit or cancel queued messages, reorder them by dragging or using the handle's arrow keys, and promote one to Steer. The inline queued-message editor uses the same prompt font size and line spacing as the main message box; previews stay compact and your current draft stays in place. **Send now** on a queued message starts it when the workflow permits, or sends it into the active turn when steering is supported. Stopping generation pauses the queue; **Resume queue** continues it.
 
+The first queued message's **Send now** shows its shortcut, **Ctrl ↵** (**⌃ ↵** on macOS), as in T3 Code. **Ctrl+Enter** sends that message now when the message box is empty or focus is outside a text field; on macOS it does so even while you type, since Cmd+Enter is the send modifier there. **Ctrl+Shift+Enter** (Cmd+Shift+Enter) does so while you type too, unless your send shortcut needs Ctrl/Cmd: then that chord steers your message, and sends the queued one only when the message box is empty.
+
+### Send and open the next session
+
+In a session where no agent is working, **Ctrl+Enter** (Cmd+Enter on macOS) sends and then opens the next active session in this tab's **History** order, in the same tab, as T3 Code's send-and-next does. After the last one it opens a new chat tab instead of wrapping to the top. Settled, snoozed and archived sessions are skipped; from a subagent or a session outside the active list it only sends. When your send shortcut needs Ctrl/Cmd, use **Ctrl+Shift+Enter** (Cmd+Shift+Enter). In a new chat it simply sends.
+
 ### Send shortcut
 
 **Composer → Send Shortcut** (`t3-vscode.sendShortcut`) chooses when Enter sends, as T3 Code's own **Send shortcut** setting does. It applies to every chat tab and to typed answers in question cards, and changes take effect immediately.
 
 | Value | Enter | Ctrl+Enter (Cmd+Enter on macOS) |
 | --- | --- | --- |
-| `enter` (default) | Sends | Steers while an agent works; otherwise sends |
+| `enter` (default) | Sends | Steers while an agent works; in an idle session sends and opens the next session |
 | `mod-enter-multiline` | Sends a one-line message; once the message has several lines (start one with Shift+Enter), inserts a new line | Sends a multi-line message; for a one-line message, as in `enter` |
 | `mod-enter` | Inserts a new line | Sends |
 
-Shift+Enter always inserts a new line. Whenever Ctrl/Cmd+Enter is the send key, **Ctrl+Shift+Enter** (Cmd+Shift+Enter) steers. The hint beside Send shows the keys for the current message. With suggestions open, Enter or Tab still picks one.
+Shift+Enter always inserts a new line. Whenever Ctrl/Cmd+Enter is the send key, **Ctrl+Shift+Enter** (Cmd+Shift+Enter) steers, or sends and opens the next session. The hint beside Send shows the keys for the current message. With suggestions open, Enter or Tab still picks one.
 
 ### Answering questions
 

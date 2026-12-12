@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessionTree, sessionShelves, statusIsWorking, subagentStatus, threadIsWorking, threadIsWaiting, waitingSummary, withSubagentWorkingState } from "./sessionTree.js";
+import { nextActiveSession, sessionTree, sessionShelves, statusIsWorking, subagentStatus, threadIsWorking, threadIsWaiting, waitingSummary, withSubagentWorkingState } from "./sessionTree.js";
 import type { ThreadSummary, WireTurnItem } from "./bridge.js";
 
 const thread = (id: string, fields: Partial<ThreadSummary> = {}): ThreadSummary => ({ id, projectId: "project", title: id, status: "idle", modelSelection: { instanceId: "codex", model: "test" }, runtimeMode: "auto", interactionMode: "default", updatedAt: "2026-10-06T00:00:00Z", archived: false, pinned: false, activeRunId: null, ...fields });
@@ -213,4 +213,16 @@ test("A side chat left active under an archived parent uses its own tags, as it 
   const side = thread("side", { parentThreadId: "parent", relationshipToParent: "side-chat", tags: ["work"] });
   assert.deepEqual(filterThreadListTags([parent, side], ["work"]).map(entry => entry.id), ["side"]);
   assert.deepEqual(filterThreadListTags([parent, side], ["old"]).map(entry => entry.id), ["parent"]);
+});
+
+test("Send-and-next follows the active list order, skips settled, snoozed, archived and tag-hidden sessions and stops at the end", () => {
+  const at = (minute: number) => `2026-10-06T00:${String(minute).padStart(2, "0")}:00Z`;
+  const threads = [thread("newest", { lastActiveAt: at(50) }), thread("pinned", { pinned: true, lastActiveAt: at(1) }), thread("settled", { settled: true, lastActiveAt: at(45) }), thread("snoozed", { snoozedUntil: "2026-10-07T00:00:00Z", lastActiveAt: at(44) }),
+    thread("archived", { archived: true, lastActiveAt: at(43) }), thread("hidden", { hiddenByTag: true, lastActiveAt: at(42) }), thread("middle", { lastActiveAt: at(30) }), child("subagent", "middle", { lastActiveAt: at(40) }), thread("oldest", { lastActiveAt: at(10) })];
+  assert.equal(nextActiveSession(threads, "pinned"), "newest");
+  assert.equal(nextActiveSession(threads, "newest"), "middle");
+  assert.equal(nextActiveSession(threads, "middle"), "oldest");
+  assert.equal(nextActiveSession(threads, "oldest"), null);
+  assert.equal(nextActiveSession(threads, "oldest", "date-asc"), "middle");
+  for (const outside of ["settled", "snoozed", "archived", "hidden", "subagent", "missing"]) assert.equal(nextActiveSession(threads, outside), undefined, outside);
 });
