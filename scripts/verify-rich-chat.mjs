@@ -12,7 +12,7 @@ export async function verifyRichChat({ home, evidence, workbench, sidebar, findW
   const clipboardServer = createServer((_request, response) => { response.end('<!doctype html><title>Isolated clipboard verification</title>'); });
   await new Promise(resolve => clipboardServer.listen(0, '127.0.0.1', resolve));
   assert.ok(environment?.DISPLAY, 'Use the same isolated display as VS Code for clipboard verification');
-  const clipboardBrowser = await chromium.launch({ executablePath: '/usr/bin/chromium', headless: false, args: ['--no-sandbox'], env: environment });
+  const clipboardBrowser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium', headless: false, args: ['--no-sandbox'], env: environment });
   const context = await clipboardBrowser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
   const clipboardPage = await context.newPage();
   await clipboardPage.goto(`http://127.0.0.1:${clipboardServer.address().port}`);
