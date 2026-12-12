@@ -324,6 +324,9 @@ try {
     const images = document.querySelector('.tool-output-images'); const input = document.querySelector('.command-input');
     return !!images && !!input && (images.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
   }), true, 'Output images come before the tool inputs');
+  // An open row that starts needing its full detail (a body trimmed once it settled) loads it without being reopened.
+  await page.evaluate(() => window.__replace({ transcript: window.__state.transcript.map(row => ({ ...row, needsDetail: true, item: { ...row.item, updatedAt: '2026-10-06T12:00:05.000Z' } })) }));
+  await page.waitForFunction(() => window.__requests.some(request => request.method === 'loadItemDetail' && request.params.itemId === window.__fixtures.toolImages.item.id));
   await page.evaluate(() => window.__replace({ transcript: [window.__fixtures.user, window.__fixtures.assistant] }));
   await page.getByPlaceholder("Ask anything, or describe a task…").waitFor();
   await page.waitForFunction(() => {

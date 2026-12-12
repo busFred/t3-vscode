@@ -98,13 +98,16 @@ function Disclosure({ label, icon, children, row, threadId }: { label: string; i
   const target = useContext(SearchTargetContext);
   useEffect(() => { if (target?.rowKey === row.key) setOpen(true); }, [target, row.key]);
   const run = useActions();
-  const toggle = () => {
-    setOpen(!open);
-    if (!open && row.needsDetail && !loading) {
-      setLoading(true);
-      void run("loadItemDetail", { threadId, sourceThreadId: row.sourceThreadId, itemId: row.item.id }).finally(() => setLoading(false));
-    }
-  };
+  // An open row loads its full detail whenever it starts needing one, such as a thought trimmed once it settles;
+  // once per revision, and opening it again retries.
+  const detailKey = `${row.key}:${row.item.updatedAt}`;
+  const fetched = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open || !row.needsDetail || loading || fetched.current === detailKey) return;
+    fetched.current = detailKey; setLoading(true);
+    void run("loadItemDetail", { threadId, sourceThreadId: row.sourceThreadId, itemId: row.item.id }).finally(() => setLoading(false));
+  }, [open, row.needsDetail, loading, detailKey, run, threadId, row.sourceThreadId, row.item.id]);
+  const toggle = () => { if (!open) fetched.current = null; setOpen(!open); };
   return <WorkLogBlock><div className={`work-entry ${row.item.status}`}>
     <WorkLogButton icon={icon} label={label} aria-expanded={open} onClick={toggle}
       trailing={<><span className="work-status">{row.item.status === "running" ? "Running" : row.item.status === "failed" ? "Failed" : row.item.status === "cancelled" || row.item.status === "interrupted" ? "Stopped" : row.item.status === "completed" ? "Completed" : ""}</span><ChevronRightIcon size={13} className={open ? "rotate-90" : ""} /></>} />

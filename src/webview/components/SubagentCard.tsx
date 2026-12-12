@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckIcon, ChevronRightIcon, CircleDashedIcon, CircleXIcon, MessageCircleQuestionIcon } from "lucide-react";
 import type { HostStateSnapshot, TranscriptItem, WireTurnItem } from "../../shared/bridge";
@@ -29,14 +29,16 @@ export function SubagentCard({ row }: { readonly row: TranscriptItem & { readonl
   const [stopping, setStopping] = useState(false);
   const [details, setDetails] = useState(false);
   const [loading, setLoading] = useState(false);
-  // Servers that compact settled subagents send a preview of the prompt and result; the full text loads on expand.
-  const toggleDetails = () => {
-    setPreview(null); setDetails(!details);
-    if (!details && row.needsDetail && !loading) {
-      setLoading(true);
-      void run("loadItemDetail", { threadId: state.activeThreadId ?? "", sourceThreadId: row.sourceThreadId, itemId: row.sourceItemId ?? item.id }).finally(() => setLoading(false));
-    }
-  };
+  // Servers that compact settled subagents send a preview of the prompt and result; open details load the full
+  // text whenever they start needing it (also when the subagent settles while open), once per revision.
+  const detailKey = `${row.key}:${item.updatedAt}`;
+  const fetched = useRef<string | null>(null);
+  useEffect(() => {
+    if (!details || !row.needsDetail || loading || fetched.current === detailKey) return;
+    fetched.current = detailKey; setLoading(true);
+    void run("loadItemDetail", { threadId: state.activeThreadId ?? "", sourceThreadId: row.sourceThreadId, itemId: row.sourceItemId ?? item.id }).finally(() => setLoading(false));
+  }, [details, row.needsDetail, loading, detailKey, run, state.activeThreadId, row.sourceThreadId, row.sourceItemId, item.id]);
+  const toggleDetails = () => { setPreview(null); if (!details) fetched.current = null; setDetails(!details); };
   const show = (element: HTMLElement) => { const box = element.getBoundingClientRect(); setPreview({ x: Math.max(8, Math.min(box.left + 24, window.innerWidth - 292)), y: Math.max(8, Math.min(box.bottom + 4, window.innerHeight - 210)) }); };
   const result = item.result ?? item.progress ?? item.prompt;
   return <section className="subagent-entry" onMouseEnter={(event) => show(event.currentTarget)} onMouseLeave={() => setPreview(null)} onFocusCapture={(event) => show(event.currentTarget)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPreview(null); }}>
