@@ -10,10 +10,12 @@ import { parseSideChatCommand } from "../../shared/sideChats";
 import { useActions } from "../actions";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerPendingApprovalPanel } from "./t3/ComposerPendingApprovalPanel";
+import { answerKeySubmits, type SendShortcut } from "../../shared/sendShortcut";
 import { carryUnsentAnswersToDraft, forgetQuestionAnswers, noteUnansweredQuestions, pruneQuestionAnswers, recalledQuestionAnswers, rememberQuestionAnswers, restoreUnsentAnswers } from "../questionAnswers";
 
-/** Grows with the answer like the composer, then scrolls; Enter submits and Shift+Enter inserts a newline. */
-function CustomAnswer(props: ComponentProps<"textarea">) {
+const isMac = navigator.userAgent.includes("Mac");
+/** Grows with the answer like the composer, then scrolls; the send shortcut submits and the other Enter inserts a newline. */
+function CustomAnswer({ sendShortcut, ...props }: ComponentProps<"textarea"> & { readonly sendShortcut: SendShortcut | undefined }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     if (!field.current) return;
@@ -21,7 +23,7 @@ function CustomAnswer(props: ComponentProps<"textarea">) {
     field.current.style.height = `${Math.min(field.current.scrollHeight, 220)}px`;
   }, [props.value]);
   return <textarea ref={field} rows={1} className="question-custom" onKeyDown={(event) => {
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || !answerKeySubmits(event, isMac, sendShortcut, event.currentTarget.value)) return;
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();
   }} {...props} />;
@@ -59,7 +61,7 @@ function collapseOnEscape(event: KeyboardEvent<HTMLElement>, open: boolean, onTo
   onToggle();
 }
 
-function UserInput({ prompt, threadId, sideChatAvailable, open, onToggle }: { prompt: ThreadPendingUserInput; threadId: string; sideChatAvailable: boolean; open: boolean; onToggle: () => void }) {
+function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, onToggle }: { prompt: ThreadPendingUserInput; threadId: string; sideChatAvailable: boolean; sendShortcut: SendShortcut | undefined; open: boolean; onToggle: () => void }) {
   const run = useActions();
   const card = useRef<HTMLFormElement>(null);
   const wasOpen = useRef(open);
@@ -102,7 +104,7 @@ function UserInput({ prompt, threadId, sideChatAvailable, open, onToggle }: { pr
           }} /><span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>
         </label>;
       })}</div>
-      {question.allowCustomAnswer !== false || !question.options.length ? <CustomAnswer aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Or write your own answer…" : "Your answer…"} value={drafts[question.id]?.customAnswer ?? ""} onChange={(event) => {
+      {question.allowCustomAnswer !== false || !question.options.length ? <CustomAnswer sendShortcut={sendShortcut} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Or write your own answer…" : "Your answer…"} value={drafts[question.id]?.customAnswer ?? ""} onChange={(event) => {
         setDrafts(previous => ({ ...previous, [question.id]: setPendingUserInputCustomAnswer(question, previous[question.id], event.target.value) }));
       }} /> : null}
     </fieldset>)}
@@ -112,13 +114,13 @@ function UserInput({ prompt, threadId, sideChatAvailable, open, onToggle }: { pr
   </form>;
 }
 
-function ApprovalCard({ approval, pendingCount, threadId, open, onToggle }: { approval: ThreadPendingApproval; pendingCount: number; threadId: string; open: boolean; onToggle: () => void }) {
+function ApprovalCard({ approval, pendingCount, threadId, sendShortcut, open, onToggle }: { approval: ThreadPendingApproval; pendingCount: number; threadId: string; sendShortcut: SendShortcut | undefined; open: boolean; onToggle: () => void }) {
   const run = useActions(); const [responding, setResponding] = useState(false); const [feedback, setFeedback] = useState("");
   return <div className={open ? "approval-card" : "approval-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)}>
     <RequestHeading open={open} summary={approvalSummary(approval)} onToggle={onToggle} />
     {open ? <>
       <ComposerPendingApprovalPanel approval={approval} pendingCount={pendingCount} />
-      {approval.supportsFeedback ? <CustomAnswer aria-label="Optional decline feedback" placeholder="Optional feedback when declining…" value={feedback} disabled={responding} onChange={event => setFeedback(event.target.value)} /> : null}
+      {approval.supportsFeedback ? <CustomAnswer sendShortcut={sendShortcut} aria-label="Optional decline feedback" placeholder="Optional feedback when declining…" value={feedback} disabled={responding} onChange={event => setFeedback(event.target.value)} /> : null}
       <div className="request-actions">{(approval.options ?? [
         { decision: "decline", label: "Decline" }, { decision: "acceptForSession", label: "Allow this session" }, { decision: "accept", label: "Approve" },
       ]).map((option) => <button className={option.decision === "accept" ? "btn primary" : "btn"} key={option.decision} title={"warning" in option ? option.warning : undefined} disabled={responding || approval.responseCapability !== "live"} onClick={() => {
@@ -237,8 +239,8 @@ export function PendingRequests({ state }: { state: HostStateSnapshot }) {
   const secret = state.pending.secrets[0];
   const toggle = (requestId: string) => setCollapsed((previous) => ({ ...previous, [requestId]: !previous[requestId] }));
   return <div className="pending-requests">
-    {approval ? <ApprovalCard key={approval.requestId} approval={approval} pendingCount={state.pending.approvals.length} threadId={threadId} open={!collapsed[approval.requestId]} onToggle={() => toggle(approval.requestId)} /> : null}
-    {prompt ? <UserInput key={prompt.requestId} prompt={prompt} threadId={threadId} sideChatAvailable={state.threads.find(thread => thread.id === threadId)?.sideChatBlock === undefined} open={!collapsed[prompt.requestId]} onToggle={() => toggle(prompt.requestId)} /> : null}
+    {approval ? <ApprovalCard key={approval.requestId} approval={approval} pendingCount={state.pending.approvals.length} threadId={threadId} sendShortcut={state.sendShortcut} open={!collapsed[approval.requestId]} onToggle={() => toggle(approval.requestId)} /> : null}
+    {prompt ? <UserInput key={prompt.requestId} prompt={prompt} threadId={threadId} sideChatAvailable={state.threads.find(thread => thread.id === threadId)?.sideChatBlock === undefined} sendShortcut={state.sendShortcut} open={!collapsed[prompt.requestId]} onToggle={() => toggle(prompt.requestId)} /> : null}
     {secret ? <SecretRequestCard key={secret.turnItemId} request={secret} threadId={threadId} open={!collapsed[secret.turnItemId]} onToggle={() => toggle(secret.turnItemId)} /> : null}
     {/* The conversation's own requests come first; a child's approval is someone else's turn. */}
     {(state.childRequests ?? []).map((request) => <ChildApprovalCard key={`${request.threadId}:${request.requestId}`} request={request} />)}

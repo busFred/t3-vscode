@@ -42,7 +42,7 @@ Setup distinguishes a missing server, a stopped process, an unanswered probe, in
 
 A managed server shows **Managed by** its organization in Status and Environments. Its policy can disable provider choices, permission modes, webhook tasks or worktree settings; the affected controls show an explanation.
 
-Settings live in **Preferences → Settings → Extensions → T3 VSCode**, grouped under **Appearance**, **Reading**, **Usage**, **Refresh** and **Connection**. Use the native User/Workspace tabs to choose where values are saved, and each setting's **Reset Setting** action to restore its default.
+Settings live in **Preferences → Settings → Extensions → T3 VSCode**, grouped under **Appearance**, **Reading**, **Composer**, **Usage**, **Refresh** and **Connection**. Use the native User/Workspace tabs to choose where values are saved, and each setting's **Reset Setting** action to restore its default.
 
 | Setting | Key | Default | Notes |
 | --- | --- | --- | --- |
@@ -50,6 +50,7 @@ Settings live in **Preferences → Settings → Extensions → T3 VSCode**, grou
 | Font Size: Prompt | `t3-vscode.fontSizePrompt` | `14` | Message and queued-message editors, 12–20 px. |
 | Font Size: Code | `t3-vscode.fontSizeCode` | `13` | Code blocks, diffs and tool output, 10–18 px. |
 | Message Navigation | `t3-vscode.messageNavigation` | `left` | Rail placement: `left`, `right` or `off`. |
+| Send Shortcut | `t3-vscode.sendShortcut` | `enter` | When Enter sends: `enter`, `mod-enter-multiline` (Ctrl/Cmd+Enter once a message has several lines) or `mod-enter` (always Ctrl/Cmd+Enter). See [Send shortcut](#send-shortcut). |
 | Usage: Follow Active Conversation | `t3-vscode.usage.followActiveConversation` | `true` | Status meters track the focused chat's provider. |
 | Usage: Pinned Accounts | `t3-vscode.usage.pinnedAccounts` | `[]` | Accounts always shown in the status bar (per-account meters); when pooled, each pins its provider. |
 | Usage: Panel Accounts | `t3-vscode.usage.panelAccounts` | `pooled` | Account & Usage shows a provider's accounts averaged (`pooled`) or as one bar each (`perAccount`). |
@@ -173,13 +174,25 @@ Use **Generate review guide** or **Regenerate review guide** to inspect its stop
 
 ## Composer and editing
 
-The composer keeps Markdown as editable text with a permanent grouped toolbar. Links stay as `[text](url)` and backticks stay visible. **Shift+Enter** continues lists, **Tab/Shift+Tab** indent or outdent lists, code and multiline selections, and **List assist** enables automatic continuation and numbering repair. Inserting a line into an ordered list repairs the following numbers; Undo first reverses the repair while keeping the inserted line. Selected text can be wrapped by quotes, brackets, backticks or dollar signs; colon and semicolon remain ordinary punctuation. Paste, code fences, math, IME and autocomplete retain their usual behavior. A small ring and percent immediately left of **List assist** tracks the active thread's context window usage once the provider reports it; hover or focus it for exact token counts, and watch for it to turn to the warning or error color as usage climbs.
+The composer keeps Markdown as editable text with a permanent grouped toolbar. Links stay as `[text](url)` and backticks stay visible. **Shift+Enter** (or Enter, when your [send shortcut](#send-shortcut) makes it a new-line key) continues lists, **Tab/Shift+Tab** indent or outdent lists, code and multiline selections, and **List assist** enables automatic continuation and numbering repair. Inserting a line into an ordered list repairs the following numbers; Undo first reverses the repair while keeping the inserted line. Selected text can be wrapped by quotes, brackets, backticks or dollar signs; colon and semicolon remain ordinary punctuation. Paste, code fences, math, IME and autocomplete retain their usual behavior. A small ring and percent immediately left of **List assist** tracks the active thread's context window usage once the provider reports it; hover or focus it for exact token counts, and watch for it to turn to the warning or error color as usage climbs.
 
 Model, effort and permission controls sit inside the composer, with shortcut hints beside Send. Stop appears immediately to its left while a run is working, leaving Send in place. If a supported run does not respond to Stop, **Force stop** appears beside it.
 
 ### Queue and steer
 
-While an agent is responding, **Enter** or the send button queues a follow-up after its turn. **Ctrl+Enter** (Cmd+Enter on macOS) steers the running turn when supported; otherwise the message queues. When the agent is idle, Enter sends normally. **Shift+Enter** inserts a new line. Queued messages and the current turn's task plan appear above the input. You can edit or cancel queued messages, reorder them by dragging or using the handle's arrow keys, and promote one to Steer. The inline queued-message editor uses the same prompt font size and line spacing as the main message box; previews stay compact and your current draft stays in place. **Send now** on a queued message starts it when the workflow permits, or sends it into the active turn when steering is supported. Stopping generation pauses the queue; **Resume queue** continues it.
+While an agent is responding, the send key (**Enter** by default) or the send button queues a follow-up after its turn. **Ctrl+Enter** (Cmd+Enter on macOS) steers the running turn when supported; otherwise the message queues. When the send shortcut already needs Ctrl/Cmd, add Shift to steer: **Ctrl+Shift+Enter** (Cmd+Shift+Enter). When the agent is idle, the send key sends normally. **Shift+Enter** inserts a new line. Queued messages and the current turn's task plan appear above the input. You can edit or cancel queued messages, reorder them by dragging or using the handle's arrow keys, and promote one to Steer. The inline queued-message editor uses the same prompt font size and line spacing as the main message box; previews stay compact and your current draft stays in place. **Send now** on a queued message starts it when the workflow permits, or sends it into the active turn when steering is supported. Stopping generation pauses the queue; **Resume queue** continues it.
+
+### Send shortcut
+
+**Composer → Send Shortcut** (`t3-vscode.sendShortcut`) chooses when Enter sends, as T3 Code's own **Send shortcut** setting does. It applies to every chat tab and to typed answers in question cards, and changes take effect immediately.
+
+| Value | Enter | Ctrl+Enter (Cmd+Enter on macOS) |
+| --- | --- | --- |
+| `enter` (default) | Sends | Steers while an agent works; otherwise sends |
+| `mod-enter-multiline` | Sends a one-line message; once the message has several lines (start one with Shift+Enter), inserts a new line | Sends a multi-line message; for a one-line message, as in `enter` |
+| `mod-enter` | Inserts a new line | Sends |
+
+Shift+Enter always inserts a new line. Whenever Ctrl/Cmd+Enter is the send key, **Ctrl+Shift+Enter** (Cmd+Shift+Enter) steers. The hint beside Send shows the keys for the current message. With suggestions open, Enter or Tab still picks one.
 
 ### Slash commands and file suggestions
 

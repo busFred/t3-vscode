@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New **Composer → Send Shortcut** setting (`t3-vscode.sendShortcut`, [issue #1](https://github.com/busFred/t3-vscode/issues/1)), matching T3 Code's send shortcut: `enter` (default, unchanged), `mod-enter-multiline` (Enter sends a one-line message; once it has several lines, Enter adds a line and Ctrl/Cmd+Enter sends) or `mod-enter` (Enter adds a line, Ctrl/Cmd+Enter sends). It covers every chat tab and typed answers to questions, and applies immediately. While an agent works, the send key queues; when it is Ctrl/Cmd+Enter, add Shift to steer. The hint beside Send shows the keys for the message you are writing. Enter that adds a line continues Markdown lists.
+
 ## 0.3.16 — Prerelease
 
 - Synced the bundled T3 Code client packages from the busFred/myt3code fork release. The source pin is recorded in `vendor/VERSION.json`; the minimum supported official server is unchanged.

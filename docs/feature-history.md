@@ -27,7 +27,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; native undo/redo in every chat tab. | v0.0.1 | v0.3.14 |
 | [Context window meter](#context-window-meter) | Ring + percent in the composer toolbar showing live provider usage against the model's context window. | v0.2.2 | v0.2.2 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
-| [Queue and steer](#queue-and-steer) | Enter queues follow-ups; Ctrl/Cmd+Enter steers supported active runs. | v0.0.6 | v0.0.8 |
+| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs. | v0.0.6 | v0.3.17 |
+| [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups; shows current tasks. | v0.0.6 | v0.3.7 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure. | v0.0.1 | v0.1.23 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure. | v0.0.8 | v0.3.2 |
@@ -57,7 +58,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Remote environments](#remote-environments) | One Machines list separates Conversations and agent access, with remote chat, cloning and opt-in shared machine lifecycle. | v0.3.0 | v0.3.16 |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
-| [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.16 |
+| [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
 | [Native themes and fonts](#native-themes-and-fonts) | Theme foregrounds and equal chat/search typography. | v0.0.1 | v0.1.13 |
 | [T3 VSCode branding](#t3-vscode-branding) | Extension identity, scannable README listing and a separate user guide for reference detail. | v0.0.7 | v0.1.19 |
 | [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and produces channel-specific VSIX installers. | v0.0.1 | v0.3.16 |
@@ -996,6 +997,10 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 
 ### Queue and steer
 
+#### v0.3.17 (unreleased) — follows the send shortcut
+
+- The send key queues while an agent works. When the [send shortcut](#send-shortcut) already needs Ctrl/Cmd, Ctrl/Cmd+Shift+Enter steers, as in T3 Code; otherwise Ctrl/Cmd+Enter still steers. The hint beside Send names the keys for the current message.
+
 #### v0.0.6
 
 - Send active-run follow-ups through T3's queue/steer commands.
@@ -1008,6 +1013,13 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 #### v0.0.8
 
 - Preserve uploaded attachments through both queue and steer dispatches, including image-only messages.
+
+### Send shortcut
+
+#### v0.3.17 (unreleased)
+
+- Add `t3-vscode.sendShortcut` ([issue #1](https://github.com/busFred/t3-vscode/issues/1)) with T3 Code's values: `enter` (default), `mod-enter-multiline` (Enter sends a one-line message, Ctrl/Cmd+Enter a multi-line one) and `mod-enter` (Enter inserts a new line, Ctrl/Cmd+Enter sends). It applies to every chat composer and to typed question answers, and changes apply immediately.
+- Enter that inserts a new line continues Markdown lists like Shift+Enter, as one undo step. IME composition, Enter/Tab suggestion picking and Alt+Enter reference opening are unchanged. Alt+Enter away from a reference no longer sends, as in T3 Code.
 
 ### Queue controls and task progress
 
@@ -2304,6 +2316,10 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Open Sessions directly when ready and show provider guidance above existing sessions without a success page; retain editor conversations and drafts across reconnects.
 
 ### Settings organization
+
+#### v0.3.17 (unreleased) — Composer category
+
+- Add the Composer category with **Send Shortcut**, between Reading and Usage.
 
 #### v0.3.16 — fork feature opt-in
 

@@ -74,6 +74,21 @@ test("Native message rail placement changes preserve every view's session and dr
   assert.equal(client.connections, connections); assert.equal(client.threadStarts, starts); assert.equal(client.commands.length, 0);
 });
 
+test("Native send shortcut changes reach every view without touching sessions, and invalid values fall back to Enter", async (t) => {
+  let shortcut: unknown = undefined;
+  const { host, client } = await viewsHarness({ sendShortcut: () => shortcut }); t.after(() => host.dispose());
+  await host.selectThread('first'); host.registerView('tab'); await host.selectThread('second', 'tab');
+  assert.equal(host.snapshot().sendShortcut, 'enter');
+  const pushed: HostStateSnapshot[] = []; host.onDidChangeState((state) => pushed.push(state), 'tab');
+  const commands = client.commands.length;
+  for (const value of ['mod-enter', 'mod-enter-multiline', 'bogus', 'enter'] as const) {
+    shortcut = value; host.refreshAppearance();
+    const expected = value === 'bogus' ? 'enter' : value;
+    assert.equal(host.snapshot().sendShortcut, expected); assert.equal(pushed.at(-1)?.sendShortcut, expected);
+    assert.equal(host.snapshot('tab').activeThreadId, 'second');
+  }
+  assert.equal(client.commands.length, commands);
+});
 
 test("Time format changes reach every view without changing conversations or drafts", async (t) => {
   let format: "automatic" | "12-hour" | "24-hour" = "automatic";

@@ -304,8 +304,36 @@
         }
       },
       {
-        "title": "Usage",
+        "title": "Composer",
         "order": 3,
+        "properties": {
+          "t3-vscode.sendShortcut": {
+            "type": "string",
+            "enum": [
+              "enter",
+              "mod-enter-multiline",
+              "mod-enter"
+            ],
+            "enumItemLabels": [
+              "Enter",
+              "Ctrl/Cmd + Enter for multiline prompts",
+              "Ctrl/Cmd + Enter always"
+            ],
+            "enumDescriptions": [
+              "Enter sends; Shift+Enter inserts a new line.",
+              "Enter sends a one-line message. Once the message has several lines, Enter inserts a new line and Ctrl+Enter (Cmd+Enter on macOS) sends.",
+              "Enter inserts a new line; Ctrl+Enter (Cmd+Enter on macOS) sends."
+            ],
+            "default": "enter",
+            "scope": "window",
+            "markdownDescription": "Choose when Enter sends a message or inserts a new line, in every chat composer and question answer. While an agent is working, the send key queues and adding Shift to the Ctrl/Cmd shortcut steers when the send key already needs Ctrl/Cmd. Changes apply immediately.",
+            "order": 1
+          }
+        }
+      },
+      {
+        "title": "Usage",
+        "order": 4,
         "properties": {
           "t3-vscode.usage.followActiveConversation": {
             "type": "boolean",
@@ -378,7 +406,7 @@
       },
       {
         "title": "Refresh",
-        "order": 4,
+        "order": 5,
         "properties": {
           "t3-vscode.refresh.defaultIntervalMinutes": {
             "type": "number",
@@ -414,7 +442,7 @@
       },
       {
         "title": "Scheduled tasks",
-        "order": 5,
+        "order": 6,
         "properties": {
           "t3-vscode.scheduledTasks.defaultSpeed": {
             "type": "string",
@@ -435,7 +463,7 @@
       },
       {
         "title": "Connection",
-        "order": 6,
+        "order": 7,
         "properties": {
           "t3-vscode.t3Home": {
             "type": "string",

@@ -10,6 +10,7 @@ import { viewsHarness, publishText, seedSideChatParent } from "../src/host/testi
 import { Events, type RpcMessage } from "../src/shared/bridge.js";
 import { DEFAULT_APPEARANCE, type AppearanceSettings } from "../src/shared/appearance.js";
 import type { ModelPickerPreferences } from "../src/shared/modelPreferences.js";
+import type { SendShortcut } from "../src/shared/sendShortcut.js";
 import { ProviderInstanceId, ProviderDriverKind, EnvironmentId, MessageId, RunId, ThreadId, ProjectId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { v2Now } from "../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
@@ -33,7 +34,8 @@ await mkdir(evidence, { recursive: true });
 const taskOrigins: TaskOrigin[] = [];
 let preferences = DEFAULT_APPEARANCE;
 let modelPreferences: ModelPickerPreferences = { favoriteModels: [], providerModelPreferences: {} };
-const { host, client } = await viewsHarness({ taskOrigins: () => taskOrigins, saveTaskOrigin: async (origin) => { taskOrigins.push(origin); }, appearance: () => preferences, modelPreferences: () => modelPreferences, saveModelPreferences: async (value) => { modelPreferences = value; } });
+let sendShortcut: SendShortcut = "enter";
+const { host, client } = await viewsHarness({ sendShortcut: () => sendShortcut, taskOrigins: () => taskOrigins, saveTaskOrigin: async (origin) => { taskOrigins.push(origin); }, appearance: () => preferences, modelPreferences: () => modelPreferences, saveModelPreferences: async (value) => { modelPreferences = value; } });
 const firstProvider = client.config.providers[0]!;
 const capabilities = { optionDescriptors: [{ id: "reasoningEffort", label: "Effort", type: "select" as const,
   options: [{ id: "high", label: "High" }, { id: "max", label: "Max", isDefault: true }] }] };
@@ -782,6 +784,14 @@ try {
   await second.getByRole("option").filter({ hasText: "example.ts" }).waitFor();
   // A chosen path is the same plain token an editor selection inserts, with a chip and a working click.
   await input.press("Enter"); assert.equal(await input.inputValue(), "Please inspect @src/example.ts ");
+  // Enter still picks a suggestion when the send shortcut makes it a new-line key.
+  sendShortcut = "mod-enter"; host.refreshAppearance();
+  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.endsWith(" · Enter for a new line"));
+  await input.fill("Please inspect @example");
+  await second.getByRole("option").filter({ hasText: "example.ts" }).waitFor();
+  await input.press("Enter"); assert.equal(await input.inputValue(), "Please inspect @src/example.ts ");
+  sendShortcut = "enter"; host.refreshAppearance();
+  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.includes("Shift+Enter for a new line"));
   await second.getByRole("button", { name: "@src/example.ts", exact: true }).waitFor();
   assert.equal(client.pathSearches.at(-1)?.cwd, "/tmp/t3-vscode");
   await second.getByRole("button", { name: "Send message", exact: true }).click();
@@ -917,6 +927,14 @@ try {
   await submitFollowUp(second, "Queued from the editor", "Enter", "queue");
   await submitFollowUp(second, "Steering from the editor", "Control+Enter", "steer");
   await submitFollowUp(second, "Steering with the macOS modifier", "Meta+Enter", "steer");
+  // When the send shortcut needs Ctrl/Cmd, it queues and adding Shift steers; Enter is a new line.
+  sendShortcut = "mod-enter"; host.refreshAppearance();
+  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title") === "Ctrl+Enter to queue · Ctrl+Shift+Enter to steer · Enter for a new line");
+  assert.equal(await second.locator(".composer-shortcuts").innerText(), "Ctrl+Enter to queue\nCtrl+Shift+Enter to steer");
+  await submitFollowUp(second, "Queued with the send modifier", "Control+Enter", "queue");
+  await submitFollowUp(second, "Steered with Shift added", "Control+Shift+Enter", "steer");
+  sendShortcut = "enter"; host.refreshAppearance();
+  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to queue · Ctrl+Enter to steer"));
   await input.fill("Independent draft after queue actions");
   await second.screenshot({ path: `${evidence}/queue-and-running-tasks.png` });
   await host.selectThread("second", "tab-three");
@@ -953,7 +971,38 @@ try {
   client.threadHandlers.get("second")!({ kind: "snapshot", snapshotSequence: 100, projection: { ...finished, runs: [{ ...finished.runs[0]!, userMessageId: MessageId.make(lastSent.messageId) }] } });
   await second.waitForFunction(() => document.querySelector('textarea')?.title.startsWith("Enter to send"));
   await submitFollowUp(second, "Idle Ctrl+Enter sends immediately", "Control+Enter", "auto");
-  console.log("PASS: Enter queues and Ctrl/Cmd+Enter steers in wide/narrow editor chat, unsupported steering queues, idle shortcuts send normally; queued-message editing, reordering and promotion/cancellation preserve independent drafts.");
+  // Each idle send starts a run in the fixture; finishing it brings the composer back to its idle shortcuts.
+  let snapshotSequence = 100;
+  const finishLastSend = async () => {
+    const sent = client.commands.findLast(command => command.type === "message.dispatch")!;
+    const done = turnFixture("second", 1);
+    client.threadHandlers.get("second")!({ kind: "snapshot", snapshotSequence: ++snapshotSequence, projection: { ...done, runs: [{ ...done.runs[0]!, userMessageId: MessageId.make(sent.messageId) }] } });
+    await second.waitForFunction(() => !document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.includes(" to queue"));
+  };
+  await finishLastSend();
+  // Send shortcut modes while idle: Enter inserts a new line (continuing lists, one undo step) until the mode sends.
+  const dispatchCount = () => client.commands.filter((item) => item.type === "message.dispatch").length;
+  const valueIs = (value: string) => second.waitForFunction((value) => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.value === value, value);
+  sendShortcut = "mod-enter"; host.refreshAppearance();
+  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Ctrl+Enter to send · Enter for a new line"));
+  let before = dispatchCount();
+  await input.fill("First line"); await input.press("End"); await input.press("Enter"); await valueIs("First line\n");
+  await input.fill("1. First"); await input.press("End"); await input.press("Enter"); await valueIs("1. First\n2. ");
+  await input.press("Control+z"); await valueIs("1. First");
+  assert.equal(dispatchCount(), before, "Enter must not send when the send shortcut needs Ctrl/Cmd");
+  await submitFollowUp(second, "Ctrl+Enter sends in the always mode", "Control+Enter", "auto"); await finishLastSend();
+  sendShortcut = "mod-enter-multiline"; host.refreshAppearance();
+  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to send · Shift+Enter"));
+  await submitFollowUp(second, "One line still sends with Enter", "Enter", "auto"); await finishLastSend();
+  before = dispatchCount();
+  await input.fill("Two"); await input.press("End"); await input.press("Shift+Enter"); await input.pressSequentially("lines"); await valueIs("Two\nlines");
+  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Ctrl+Enter to send · Enter for a new line"));
+  await input.press("Enter"); await valueIs("Two\nlines\n");
+  assert.equal(dispatchCount(), before, "Enter must not send a multi-line prompt in the multiline mode");
+  await submitFollowUp(second, "Several\nlines send with Ctrl+Enter", "Control+Enter", "auto"); await finishLastSend();
+  sendShortcut = "enter"; host.refreshAppearance();
+  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to send"));
+  console.log("PASS: Enter queues and Ctrl/Cmd+Enter steers in wide/narrow editor chat, unsupported steering queues, idle shortcuts send normally, each send-shortcut mode sends, queues, steers and inserts new lines (with list continuation and one-step undo) as configured; queued-message editing, reordering and promotion/cancellation preserve independent drafts.");
   }
   if (!process.argv.includes("--tasks-only")) {
     await checkSessionFind(pages[1]!, pages[2]!, selectInView);

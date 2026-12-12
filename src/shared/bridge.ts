@@ -13,6 +13,7 @@ import type {
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import type { AppearanceSettings } from "./appearance.js";
 import type { MessageNavigationPlacement } from "./messageNavigation.js";
+import type { SendShortcut } from "./sendShortcut.js";
 import type { ConnectionSetup } from "./connectionSetup.js";
 
 import type { SessionSearchState } from "./sessionSearch.js";
@@ -296,6 +297,8 @@ export interface HostStateSnapshot {
   readonly dateFormat?: DateFormat;
   readonly appearance: AppearanceSettings;
   readonly messageNavigation?: MessageNavigationPlacement;
+  /** When Enter sends a message (`t3-vscode.sendShortcut`). */
+  readonly sendShortcut?: SendShortcut;
   /** Speed new scheduled tasks start with (`t3-vscode.scheduledTasks.defaultSpeed`). */
   readonly taskDefaultSpeed?: import("./scheduledTasks.js").TaskDefaultSpeed;
   /** How Account & Usage shows a provider with several accounts. */
