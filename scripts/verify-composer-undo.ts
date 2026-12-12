@@ -164,6 +164,41 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
 
+  // The picked files are placed a frame after the reply. A composer replaced in between (a reconnect remounts it)
+  // must not place the local path into the draft's next owner, which may be another machine; the upload still lands.
+  await reset(""); await message.focus();
+  await message.pressSequentially("Read then attach.");
+  await expected("Read then attach.");
+  await message.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(4, 4));
+  type HeldFrames = { __heldFrames: FrameRequestCallback[]; __frame: typeof requestAnimationFrame };
+  await page.evaluate(() => {
+    const held = window as unknown as HeldFrames; held.__heldFrames = []; held.__frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) => { held.__heldFrames.push(callback); return 0; };
+  });
+  await page.route("**/rpc*", async (route) => {
+    const payload = route.request().postDataJSON() as { id: number; method: string };
+    if (payload.method !== "pickAttachments") { await route.fallback(); return; }
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ id: payload.id, result: { attachments: [{ ...picked, key: "picked-key-3" }], errors: [], paths: ["/tmp/big capture.iso"] } }) });
+  });
+  await page.getByRole("button", { name: "Attach files", exact: true }).click();
+  await page.waitForFunction(() => !(document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.disabled
+    && (window as unknown as HeldFrames).__heldFrames.length > 0);
+  await page.unroute("**/rpc*");
+  const oldInput = await message.elementHandle();
+  await host.reconnect();
+  await page.waitForFunction((previous) => { const input = document.querySelector('textarea[aria-label="Message"]'); return !!input && input !== previous; }, oldInput);
+  await page.evaluate(() => {
+    const held = window as unknown as HeldFrames; window.requestAnimationFrame = held.__frame;
+    for (const callback of held.__heldFrames.splice(0)) held.__frame(callback);
+  });
+  await page.getByRole("button", { name: "Preview picked.png", exact: true }).waitFor();
+  const replaced = await message.inputValue();
+  assert.match(replaced, /^Read!\[picked\.png\]\(t3-context:\/\/v1\/image\/image_[a-z0-9_-]+\) then attach\.$/, `a replaced composer adds the upload but not the path: ${replaced}`);
+  await page.getByRole("alert").filter({ hasText: "Files over the upload limit were not added" }).waitFor();
+  await page.getByRole("button", { name: "Dismiss error", exact: true }).click();
+  await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
+
   // VS Code forwards native paste with execCommand('paste'). Model its nesting by
   // dispatching the clipboard event while another native edit is still on the stack.
   await reset(""); await message.focus();

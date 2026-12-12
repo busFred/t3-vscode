@@ -21,6 +21,7 @@ import { ImageContextMenu } from "./components/ImageContextMenu";
 import { EquationPreview } from "./components/EquationPreview";
 import { VisualDialog } from "./components/ChatMedia";
 import { settleDraftAttachments } from "./composerAttachments";
+import { receiveHostState } from "./latestHostState";
 
 export function App() {
   const [state, setState] = useState<HostStateSnapshot | null>(null);
@@ -37,7 +38,13 @@ export function App() {
     root.style.setProperty("--font-size-code", `${appearance.fontSizeCode}px`);
   }, [appearance.fontSizeInterface, appearance.fontSizePrompt, appearance.fontSizeCode]);
   const receive = useCallback((next: HostStateSnapshot) => {
+    receiveHostState(next);
     setState((previous) => previous && previous.revision > next.revision ? previous : next);
+  }, []);
+  // A composer that is gone cannot show its own message, so it reports here.
+  useEffect(() => {
+    const show = (event: Event) => setError((event as CustomEvent<string>).detail);
+    window.addEventListener("t3-composer-error", show); return () => window.removeEventListener("t3-composer-error", show);
   }, []);
   const run = useCallback(async (method: RpcMethod, params?: unknown) => {
     try {

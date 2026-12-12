@@ -6,7 +6,8 @@ import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon
 import type { ComposerSuggestion, HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests } from "./PendingRequests";
-import { applySideChatReferences, clearDraft, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, takeEditorReferenceFocus, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit } from "../composerDrafts";
+import { applySideChatReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, takeEditorReferenceFocus, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit } from "../composerDrafts";
+import { latestHostState } from "../latestHostState";
 import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, fileReferenceOccurrences, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type FileReference } from "../../shared/composerContext";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { applyClaudePromptEffortPrefix, getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
@@ -44,6 +45,13 @@ import { useSessionSort } from "../sessionSortPreference";
 // so each one needs a label.
 const runtimeLabels: Record<RuntimeMode, string> = { "approval-required": "Ask permission", "auto-accept-edits": "Auto-accept edits", auto: "Auto", "full-access": "Full access" };
 const isMac = navigator.userAgent.includes("Mac");
+/** Where a picked file's local path would land, and whether T3 Code's Full-access rule allows it there. */
+function localPathTarget(state: HostStateSnapshot) {
+  const thread = state.threads?.find((item) => item.id === state.activeThreadId);
+  return { destination: `${state.activeThreadId ?? ""}\0${state.draft.environmentId ?? ""}`,
+    allowed: canInsertLocalFilePaths({ runtimeMode: thread?.runtimeMode ?? state.draft.runtimeMode, fullAccessDenied: !!managedRuntimeModeDenial(state.managedPolicy, "full-access"), local: true }) };
+}
+const DROPPED_PATHS = "Files over the upload limit were not added: the chat moved to another machine or left Full access.";
 const openModifier = isMac ? "Cmd" : "Ctrl";
 /** Native editing commands keep a programmatic change in the focused input's own undo stack; `setRangeText` is the last resort and does not. */
 function insertNatively(input: HTMLTextAreaElement, start: number, end: number, value: string): void {
@@ -82,13 +90,18 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   // Picked files wait here until the commit that re-enables the textarea, so their insertion replays into its undo history.
   // The replay runs a frame later: inside React's effect flush, the controlled textarea would be reset after the input event.
   const pickedFiles = useRef<{ draftKey: string; attachments: DraftAttachment[]; paths: string[]; selection: { start: number; end: number }; destination: string } | null>(null);
-  // Uploads can outlast a switch of machine or permission mode, so local paths are re-checked when placed.
-  const pathTarget = useRef({ destination: "", allowed: false });
-  const placeablePaths = (picked: { paths: string[]; destination: string }) => {
-    const target = pathTarget.current;
-    if (target.destination === picked.destination && target.allowed) return picked.paths;
-    if (picked.paths.length && mounted.current) setAttachmentError("Files over the upload limit were not added: the chat moved to another machine or left Full access.");
-    return [];
+  // The host allowed the paths when it answered, but placing them waits for a commit and a frame. Just before the edit,
+  // the paths still need this very input for their draft, a restored draft, and the same destination in Full access by
+  // the newest host state received (not yet rendered, perhaps); otherwise only the uploaded files are added.
+  const pathsStillPlaceable = (picked: { draftKey: string; destination: string }) => {
+    const live = latestHostState(), target = live ? localPathTarget(live) : null, input = textarea.current;
+    return mounted.current && draftTextEditor(picked.draftKey) === editText && draftReady(picked.draftKey)
+      && (live?.activeThreadId ?? "new") === picked.draftKey && target?.destination === picked.destination && target.allowed
+      && !!input?.isConnected && !input.disabled;
+  };
+  const reportDroppedPaths = () => {
+    if (mounted.current) setAttachmentError(DROPPED_PATHS);
+    else window.dispatchEvent(new CustomEvent("t3-composer-error", { detail: DROPPED_PATHS }));
   };
   const [placingPicked, setPlacingPicked] = useState(false);
   const mounted = useRef(true);
@@ -96,14 +109,17 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   useEffect(() => { mounted.current = true; return () => {
     mounted.current = false;
     const picked = pickedFiles.current; pickedFiles.current = null;
-    if (picked) addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, undefined, placeablePaths(picked));
+    // Never paths here: whatever owns the draft next may be another machine or mode.
+    if (picked) { addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, undefined, []); if (picked.paths.length) reportDroppedPaths(); }
   }; }, []);
   useEffect(() => {
     const picked = pickedFiles.current;
     if (picking || !picked) return;
     pickedFiles.current = null;
     requestAnimationFrame(() => {
-      const cursor = addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, undefined, placeablePaths(picked));
+      const paths = picked.paths.length && pathsStillPlaceable(picked) ? picked.paths : [];
+      if (picked.paths.length && !paths.length) reportDroppedPaths();
+      const cursor = addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, undefined, paths);
       if (cursor !== undefined) { setCursor(cursor); placeCursor(cursor); }
       setPlacingPicked(false);
     });
@@ -134,9 +150,6 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const model = provider?.models.find((item) => item.slug === selection?.model);
   const target = thread ? { threadId: thread.id } : {};
   const runtimeMode = thread?.runtimeMode ?? state.draft.runtimeMode;
-  // The host also requires this computer's server when the files are picked.
-  pathTarget.current = { destination: `${state.activeThreadId ?? ""}\0${state.draft.environmentId ?? ""}`,
-    allowed: canInsertLocalFilePaths({ runtimeMode, fullAccessDenied: !!managedRuntimeModeDenial(state.managedPolicy, "full-access"), local: true }) };
   const effort = effortDescriptor(model, selection);
   const speed = speedControl(model, selection);
   const speedLabel = speed?.current ? speedChoiceLabel(speed.current) : speed?.explicit ? "Unavailable" : "Default";
@@ -448,7 +461,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     const selection = { start: textarea.current?.selectionStart ?? text.length, end: textarea.current?.selectionEnd ?? text.length };
     setPicking(true); setAttachmentError(null);
     // In Full access, as in T3 Code, a file over the upload limit is inserted as its local path instead.
-    const localPathFallback = pathTarget.current.allowed, destination = pathTarget.current.destination;
+    const { allowed: localPathFallback, destination } = localPathTarget(latestHostState() ?? state);
     void trackAttachmentWork(draftKey, bridge.request<{ attachments: DraftAttachment[]; errors: string[]; paths?: string[] }>("pickAttachments", { localPathFallback }, 10 * 60_000).then((result) => {
       const paths = result.paths ?? [];
       if (result.attachments.length || paths.length) {
@@ -456,7 +469,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         if (mounted.current) { pickedFiles.current = { draftKey, attachments: result.attachments, paths, selection, destination }; setPlacingPicked(true); }
         // This composer is gone (a reconnect or thread switch remounted it), so nothing here can re-check the draft's
         // machine and permissions; the uploaded files still go to the draft, the local paths do not.
-        else addDraftAttachments(draftKey, result.attachments, selection, undefined, []);
+        else { addDraftAttachments(draftKey, result.attachments, selection, undefined, []); if (paths.length) reportDroppedPaths(); }
       }
       setAttachmentError(result.errors.join("\n") || null);
     })).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); textarea.current?.focus(); });

@@ -73,6 +73,10 @@ const editors = new Map<string, DraftTextEditor>();
 export function registerDraftTextEditor(key: string, editor: DraftTextEditor): () => void {
   editors.set(key, editor); return () => { if (editors.get(key) === editor) editors.delete(key); };
 }
+/** The input an edit to this draft would replay into, if one is registered. */
+export function draftTextEditor(key: string): DraftTextEditor | undefined { return editors.get(key); }
+/** Whether the draft is restored, so an edit applies now instead of being queued and replayed later. */
+export function draftReady(key: string): boolean { return recovery.get(key)?.ready === true; }
 export function updateDraft(key: string, update: (draft: ComposerDraft) => ComposerDraft, edit?: DraftTextEdit): void {
   if (!recovery.get(key)?.ready) { const queued = mutations.get(key) ?? []; queued.push(update); mutations.set(key, queued); }
   const previous = readDraft(key), next = update(previous);
