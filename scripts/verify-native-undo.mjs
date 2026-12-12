@@ -159,6 +159,24 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
     }
     await workbench.locator('.editor-instance .view-lines').filter({ visible: true }).first().click();
   };
+  // A 0.1.15 server titles a new conversation with a model a few seconds after its first message, so a title read
+  // earlier may already be stale, and a hidden webview's heading does not update. Look the tab up again by the
+  // conversation's current title (its heading, or its live Sessions row) until one matches.
+  const conversationTab = async (view, pick = 'first') => {
+    const threadId = await view.evaluate('document.querySelector(".chat-main")?.dataset.threadId ?? ""');
+    const deadline = Date.now() + 15_000;
+    for (;;) {
+      // The Sessions row is live; the heading covers a conversation Sessions does not list.
+      const titles = threadId ? [await sidebar.evaluate(`document.querySelector('.thread[data-thread-id=${JSON.stringify(threadId)}] .thread-title')?.textContent ?? ""`)] : [];
+      titles.push(await view.evaluate('document.querySelector(".chat-heading strong")?.textContent ?? ""'));
+      for (const title of titles.filter(Boolean)) {
+        const tab = workbench.locator('.tab').filter({ has: workbench.locator('.label-name').filter({ hasText: title }) })[pick]();
+        if (await tab.count()) return tab;
+      }
+      if (Date.now() > deadline) throw new Error(`No editor tab is titled ${JSON.stringify(titles)}`);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  };
   const reset = async (view, before = baseline) => {
     await view.evaluate(`document.querySelectorAll('.composer-attachment button[aria-label^="Remove "]').forEach(button => button.click())`);
     await view.wait('!document.querySelector(".composer-attachment")');
@@ -180,12 +198,11 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
     // Check immediately, without a click that could mask an insertion's broken focus handoff.
     await workbench.keyboard.press('Control+z'); await expected(view, baseline);
     await workbench.keyboard.press('Control+y'); await expected(view, inserted);
-    const title = await view.evaluate('document.querySelector(".chat-heading strong").textContent');
     // Tag the textarea: a failure below then says whether it was remounted (lost history) or only unfocused.
     await view.evaluate(`document.querySelector('${message}').dataset.roundTrip = '1'`);
     // Hide the webview behind a real editor, then reveal it (including the host's latest state push).
     await openReferenceFile();
-    await workbench.locator('.tab').filter({ has: workbench.locator('.label-name').filter({ hasText: title }) }).first().click();
+    await (await conversationTab(view)).click();
     // Establish the sidebar-focus precondition with real clicks. Right after revealing an editor,
     // Electron can lose the first click's focus handoff: the workbench stays focused while both
     // webview documents are blurred. A paint wait alone does not prevent this on isolated Xvfb.
@@ -280,9 +297,7 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
     await side.wait(`document.querySelector(${JSON.stringify(add)})?.disabled === false`, 45_000);
     const sideId = await side.evaluate('document.querySelector(".chat-main").dataset.threadId');
     // The parent group may have moved when VS Code created the beside group. Use its real editor tab to focus it.
-    const parentTitle = await view.evaluate('document.querySelector(".chat-heading strong").textContent');
-    const parentTab = workbench.locator('.tab').filter({ has: workbench.locator('.label-name').filter({ hasText: parentTitle }) }).first();
-    await parentTab.click();
+    await (await conversationTab(view)).click();
     await scenario(view, `${label}: Add to main chat`, async () => {
       await click(side, add, "right");
       await view.wait(`document.querySelector('button[aria-label="Remove side chat reference"]') && document.activeElement === document.querySelector('${message}')`);
@@ -293,11 +308,10 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
       await click(view, option);
       await view.wait(`document.querySelector('button[aria-label="Remove side chat reference"]') && document.activeElement === document.querySelector('${message}')`);
     }, "Before @");
-    const sideTitle = await side.evaluate('document.querySelector(".chat-heading strong").textContent');
-    const sideTab = workbench.locator('.tab').filter({ has: workbench.locator('.label-name').filter({ hasText: sideTitle }) }).last();
+    const sideTab = await conversationTab(side, 'last');
     await sideTab.hover();
     await sideTab.locator('.tab-actions .action-label[aria-label^="Close"]').click();
-    await parentTab.click();
+    await (await conversationTab(view)).click();
     await scenario(view, `${label}: editor reference / hidden tab`, async () => {
       await writeFile(join(home, 'workspace/undo-reference.ts'), 'const undoReference = 1;\n');
       await openReferenceFile();
@@ -319,8 +333,7 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
   await insertions(fresh, 'new chat panel');
 
   // Close the plain panel so Sessions opens a distinct custom editor for the same fixture.
-  const title = await fresh.evaluate('document.querySelector(".chat-heading strong").textContent');
-  const tab = workbench.locator('.tab').filter({ has: workbench.locator('.label-name').filter({ hasText: title }) }).first();
+  const tab = await conversationTab(fresh);
   await tab.hover();
   await tab.locator('.tab-actions .action-label[aria-label^="Close"]').click();
 
