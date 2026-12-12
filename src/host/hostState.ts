@@ -163,10 +163,12 @@ interface ThreadState {
   streamGeneration: number;
   /** Text deltas that did not apply; at the limit the thread streams full events instead (as T3's web client does). */
   textDeltaResyncs: number;
+  /** The stream failed after its automatic retry; the next subscription pass opens a new one. */
+  streamFailed: boolean;
 }
 const MAX_TEXT_DELTA_RESYNCS = 2;
 const threadActiveRun = (projection: OrchestrationV2ThreadProjection | null | undefined) => projection ? deriveThreadQueueWorkflowState(projection).activeRun : undefined;
-const blankThread = (): ThreadState => ({ projection: null, sequence: -1, history: EMPTY_THREAD_HISTORY_META, loading: true, subscription: null, promptSuggestion: null, promptSuggestionSubscription: null, streamGeneration: 0, textDeltaResyncs: 0 });
+const blankThread = (): ThreadState => ({ projection: null, sequence: -1, history: EMPTY_THREAD_HISTORY_META, loading: true, subscription: null, promptSuggestion: null, promptSuggestionSubscription: null, streamGeneration: 0, textDeltaResyncs: 0, streamFailed: false });
 export const SIDEBAR_VIEW_ID = "sidebar";
 interface ViewState {
   workspaceChoice?: WorktreeChoice;
@@ -1474,7 +1476,7 @@ export class HostState {
       if (!open && !watched.has(id)) continue;
       const previous = this.threads.get(id);
       // Only a remote stream that ended with its connection is resumed; local subscriptions are never duplicated.
-      if (previous && (previous.subscription || !this.remoteThread(id))) {
+      if (previous && (previous.subscription || (!this.remoteThread(id) && !previous.streamFailed))) {
         // A thread first subscribed as watched (an expanded subagent row) and only later opened
         // reaches here, so its suggestion subscription is reconciled rather than never started.
         if (previous.subscription) this.reconcilePromptSuggestion(id, previous, composed);
@@ -1525,12 +1527,19 @@ export class HostState {
   private async openThreadStream(id: string, state: ThreadState): Promise<void> {
     const generation = state.streamGeneration;
     const current = () => !this.disposed && this.threads.get(id) === state && state.streamGeneration === generation;
+    let failed = false;
     const subscription = await this.client.subscribeThread(id, (item) => { if (current()) this.handleThread(id, state, item); }, {
       textDeltas: state.textDeltaResyncs < MAX_TEXT_DELTA_RESYNCS,
-      // A stream that fails after opening would leave the transcript frozen; retry once with full events, keeping what is shown.
-      onFailure: () => { if (current() && state.textDeltaResyncs < MAX_TEXT_DELTA_RESYNCS) { state.textDeltaResyncs = MAX_TEXT_DELTA_RESYNCS - 1; this.resyncThread(id, state); } },
+      // A failed stream is never kept as the active one, so it cannot leave the transcript frozen. It is retried once
+      // with full events, keeping what is shown; after that, selecting the conversation again opens a new stream.
+      onFailure: () => {
+        if (!current()) return;
+        failed = true; state.subscription = null;
+        if (state.textDeltaResyncs < MAX_TEXT_DELTA_RESYNCS) { state.textDeltaResyncs = MAX_TEXT_DELTA_RESYNCS - 1; this.resyncThread(id, state); return; }
+        state.streamFailed = true; state.loading = false; this.scheduleEmit();
+      },
     });
-    if (current() && !state.subscription) state.subscription = subscription;
+    if (current() && !state.subscription && !failed) state.subscription = subscription;
     else await subscription();
   }
   /** A text delta that does not match the projection needs a fresh snapshot; the transcript stays on screen meanwhile. */

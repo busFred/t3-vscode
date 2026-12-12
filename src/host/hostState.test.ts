@@ -365,8 +365,12 @@ test("Text deltas extend streaming text; a mismatch resubscribes, and after two 
   assert.equal(client.threadStops, 2);
   const shown = host.snapshot().transcript[0]?.item;
   assert.ok(shown?.type === "assistant_message"); assert.equal(shown.text, "Hel");
+  // The full-event replacement failing too is not kept as live: selecting the conversation opens another stream.
+  client.threadFailures.at(-1)!();
+  await host.selectThread(id);
+  assert.equal(client.threadTextDeltas.length, 4);
 });
-test("A thread stream that fails after opening reopens once with full events and keeps the transcript", async (t) => {
+test("A thread stream that fails after opening reopens once with full events, keeps the transcript, and reselecting retries after that", async (t) => {
   const { host, client } = await harness(); t.after(() => host.dispose());
   const id = v2ThreadShell.id;
   publishText(client, id, "Shown", 1);
@@ -377,7 +381,8 @@ test("A thread stream that fails after opening reopens once with full events and
   assert.ok(shown?.type === "assistant_message"); assert.equal(shown.text, "Shown");
   client.threadFailures.at(-1)!();
   await host.selectThread(id);
-  assert.equal(client.threadStarts, 2, "a stream already on full events is not retried again");
+  assert.equal(client.threadStarts, 3, "selecting the conversation again opens a new stream once the retry is used up");
+  assert.equal(host.snapshot().transcript[0]?.item.type, "assistant_message");
 });
 test("A switched-away thread cannot overwrite the current view through a late callback", async (t) => {
   const { host, client } = await harness(); t.after(() => host.dispose());
