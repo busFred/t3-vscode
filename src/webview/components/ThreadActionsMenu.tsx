@@ -17,6 +17,8 @@ type MenuItem =
   | { readonly kind: "separator"; readonly key: string };
 
 const ICON = 14;
+/** Room the menu keeps free on one side; the Snooze submenu is about 150px wide. */
+const SUBMENU_ROOM = 160;
 /** Enabled items of one menu level, not of the submenus inside it. */
 const levelButtons = (menu: HTMLElement | null) => [...(menu?.querySelectorAll<HTMLButtonElement>(":scope > .menu-entry > button:not(:disabled)") ?? [])];
 
@@ -30,7 +32,7 @@ export function ThreadActionsMenu({ thread, workspaceRoot, position, onClose }: 
   const [location, setLocation] = useState(position);
   const [open, setOpen] = useState<{ key: string; anchor: HTMLElement; focus: boolean } | null>(null);
   /** Floating submenus never change the parent menu layout. */
-  const [subLocation, setSubLocation] = useState<{ x: number; y: number } | null>(null);
+  const [subLocation, setSubLocation] = useState<{ x: number; y: number; maxWidth?: number } | null>(null);
   const run = useActions(), timeOptions = useTimeFormat();
   useLayoutEffect(() => {
     const previous = document.activeElement;
@@ -40,21 +42,29 @@ export function ThreadActionsMenu({ thread, workspaceRoot, position, onClose }: 
     return () => { if ((document.activeElement === document.body || element.contains(document.activeElement) || submenu.current?.contains(document.activeElement)) && previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
   }, [position]);
   // A header button anchors the menu's right edge under itself; a pointer anchors its left edge.
-  // Submenus float and flip to whichever side fits, so no room is reserved beside the menu.
+  // Submenus float beside the menu, so in a narrow view the menu shifts until one side has room.
   useLayoutEffect(() => {
     const box = menu.current?.getBoundingClientRect();
-    if (box) setLocation({ x: Math.max(6, Math.min(position.alignRight ? position.x - box.width : position.x, innerWidth - box.width - 6)), y: Math.max(6, Math.min(position.y, innerHeight - box.height - 6)) });
+    if (!box) return;
+    const edge = innerWidth - box.width - 6, room = Math.min(SUBMENU_ROOM, (innerWidth - 12) / 2);
+    let x = Math.max(6, Math.min(position.alignRight ? position.x - box.width : position.x, edge));
+    if (x - 5 < room && edge - x + 1 < room) { const left = room + 5, right = edge + 1 - room; x = Math.max(6, Math.min(edge, Math.abs(left - x) <= Math.abs(right - x) ? left : right)); }
+    setLocation({ x, y: Math.max(6, Math.min(position.y, innerHeight - box.height - 6)) });
   }, [position]);
-  // A submenu opens beside its item, on whichever side fits.
+  // A submenu opens beside the menu, never over it: wider than either side, it wraps on the roomier one.
   useLayoutEffect(() => {
     if (!open) { setSubLocation(null); return; }
     const element = submenu.current;
     if (!element || subLocation) return;
-    const anchor = open.anchor.getBoundingClientRect(), box = element.getBoundingClientRect();
+    const anchor = open.anchor.getBoundingClientRect(), natural = element.getBoundingClientRect().width;
     const parent = menu.current!.getBoundingClientRect();
-    const right = parent.right - 1, left = parent.left - box.width + 1;
-    const x = right + box.width <= innerWidth - 6 ? right : left >= 6 ? left : Math.max(6, innerWidth - box.width - 6);
-    setSubLocation({ x, y: Math.max(6, Math.min(anchor.top - 4, innerHeight - box.height - 6)) });
+    const rightRoom = innerWidth - 5 - parent.right, leftRoom = parent.left - 5;
+    const onRight = natural <= rightRoom || (natural > leftRoom && rightRoom >= leftRoom);
+    const room = Math.floor(onRight ? rightRoom : leftRoom);
+    const maxWidth = natural > room ? room : undefined;
+    if (maxWidth !== undefined) Object.assign(element.style, { minWidth: "0", maxWidth: `${maxWidth}px` });
+    const box = element.getBoundingClientRect();
+    setSubLocation({ x: onRight ? parent.right - 1 : parent.left - box.width + 1, y: Math.max(6, Math.min(anchor.top - 4, innerHeight - box.height - 6)), ...(maxWidth !== undefined ? { maxWidth } : {}) });
   }, [open, subLocation]);
   // A hidden submenu cannot take focus, so keyboard opening focuses it once it is placed.
   useLayoutEffect(() => {
@@ -157,8 +167,8 @@ export function ThreadActionsMenu({ thread, workspaceRoot, position, onClose }: 
     <div ref={menu} className="thread-actions-popup thread-actions-root" role="menu" aria-label={`Actions for ${thread.title}`} style={{ left: location.x, top: location.y }} onKeyDown={(event) => navigate(event, menu.current, false)}>
       {items.map((item) => entry(item, false))}
     </div>
-    {openItem?.kind === "submenu" ? <div ref={submenu} className="thread-actions-popup thread-actions-submenu" role="menu" aria-label={openItem.label}
-      style={typeof subLocation === "object" && subLocation ? { left: subLocation.x, top: subLocation.y } : { left: 0, top: 0, visibility: "hidden" }} onKeyDown={(event) => navigate(event, submenu.current, true)}>
+    {openItem?.kind === "submenu" ? <div ref={submenu} className="thread-actions-popup thread-actions-submenu" data-fitted={subLocation?.maxWidth !== undefined || undefined} role="menu" aria-label={openItem.label}
+      style={typeof subLocation === "object" && subLocation ? { left: subLocation.x, top: subLocation.y, ...(subLocation.maxWidth !== undefined ? { minWidth: 0, maxWidth: subLocation.maxWidth } : {}) } : { left: 0, top: 0, visibility: "hidden" }} onKeyDown={(event) => navigate(event, submenu.current, true)}>
       {openItem.items.map((item) => entry(item, true))}
     </div> : null}
   </>, document.body);

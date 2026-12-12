@@ -163,6 +163,7 @@ select, input { color: inherit; background: var(--card); }
 .thread-actions-root { min-width: min(190px, calc((100vw - 12px) / 2)); max-width: min(260px, calc((100vw - 12px) / 2)); }
 .thread-actions-submenu { min-width: min(150px, calc((100vw - 12px) / 2)); max-width: calc((100vw - 12px) / 2); }
 .thread-actions-popup button > svg { flex-shrink: 0; }
+.thread-actions-submenu[data-fitted] button { flex-wrap: wrap; overflow-wrap: anywhere; }
 @media (max-width: 340px) {
   .thread-actions-popup button { gap: 4px; padding: 7px 3px; overflow-wrap: anywhere; }
   .thread-actions-submenu button { flex-wrap: wrap; }
