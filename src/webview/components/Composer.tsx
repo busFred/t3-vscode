@@ -48,8 +48,11 @@ const isMac = navigator.userAgent.includes("Mac");
 /** Where a picked file's local path would land, and whether T3 Code's Full-access rule allows it there. */
 function localPathTarget(state: HostStateSnapshot) {
   const thread = state.threads?.find((item) => item.id === state.activeThreadId);
-  return { destination: `${state.activeThreadId ?? ""}\0${state.draft.environmentId ?? ""}`,
-    allowed: canInsertLocalFilePaths({ runtimeMode: thread?.runtimeMode ?? state.draft.runtimeMode, fullAccessDenied: !!managedRuntimeModeDenial(state.managedPolicy, "full-access"), local: true }) };
+  // A conversation's own machine, not only its id: a paired machine can come to own the same conversation.
+  const machine = state.activeThreadId ? state.remoteSession?.environmentId ?? "" : state.draft.environmentId ?? "";
+  const local = state.activeThreadId ? !state.remoteSession : !machine || machine === state.environment?.environmentId;
+  return { destination: `${state.activeThreadId ?? ""}\0${machine}`,
+    allowed: canInsertLocalFilePaths({ runtimeMode: thread?.runtimeMode ?? state.draft.runtimeMode, fullAccessDenied: !!managedRuntimeModeDenial(state.managedPolicy, "full-access"), local }) };
 }
 const DROPPED_PATHS = "Files over the upload limit were not added: the chat moved to another machine or left Full access.";
 const openModifier = isMac ? "Cmd" : "Ctrl";
@@ -471,7 +474,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         // machine and permissions; the uploaded files still go to the draft, the local paths do not.
         else { addDraftAttachments(draftKey, result.attachments, selection, undefined, []); if (paths.length) reportDroppedPaths(); }
       }
-      setAttachmentError(result.errors.join("\n") || null);
+      const errors = result.errors.join("\n");
+      // A composer that is gone cannot show the host's message (e.g. paths it withdrew), so the view's banner does.
+      if (mounted.current) setAttachmentError(errors || null);
+      else if (errors) window.dispatchEvent(new CustomEvent("t3-composer-error", { detail: errors }));
     })).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); textarea.current?.focus(); });
   };
   // A whole-file reference has no position to carry, so it opens the file as-is.
