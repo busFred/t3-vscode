@@ -1,9 +1,13 @@
 /** Presentation of paired T3 machines for the sidebar's Environments section. */
-import { AuthSettingsWriteScope, sessionGrantsScope, type AuthEnvironmentScope } from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts";
 
-/** Whether a session's granted scopes allow saving server settings; a pairing recorded without scopes is left to the server. */
+/**
+ * Whether a session's granted scopes allow saving server settings; a pairing recorded without scopes is left to the server.
+ * Only servers that check `settings:write` itself offer what needs this (T3 Code 0.1.15 rename), so the legacy rule that
+ * `orchestration:operate` implies it does not apply.
+ */
 export function grantsSettingsWrite(scopes: ReadonlyArray<string>): boolean {
-  return !scopes.length || sessionGrantsScope({ authenticated: true, scopes: scopes as ReadonlyArray<AuthEnvironmentScope> }, AuthSettingsWriteScope);
+  return !scopes.length || scopes.includes(AuthSettingsWriteScope);
 }
 
 export type RemoteConnectionState = "connecting" | "connected" | "error" | "expired" | "disabled";

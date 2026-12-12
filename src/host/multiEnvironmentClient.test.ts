@@ -184,14 +184,17 @@ test("A machine's reported name replaces the paired one; a rename goes to that m
   assert.equal(r.primary.callsNamed("updateSettings").length, 0);
 });
 
-test("A pairing without settings:write is not offered a rename, while one granting it or the legacy operate scope is", async () => {
+test("Only a pairing granted settings:write is offered a rename; operate alone is not enough", async () => {
   const r = await rig();
   const names = { environment: { label: "B", capabilities: { environmentName: true } } };
+  // Each pairing is checked right after it is added: `pair` re-adds earlier machines without their scopes.
   (await pair(r, "a", shell([], [], 1), { scopes: ["orchestration:read", "orchestration:operate", "settings:write"] })).config = names;
-  (await pair(r, "legacy", shell([], [], 1), { scopes: ["orchestration:read", "orchestration:operate"] })).config = names;
+  assert.equal(r.multi.settingsWritable("a"), true);
+  (await pair(r, "operate", shell([], [], 1), { scopes: ["orchestration:read", "orchestration:operate"] })).config = names;
+  assert.equal(r.multi.settingsWritable("operate"), false);
   const restricted = await pair(r, "b", shell([], [], 1), { scopes: ["orchestration:read"] });
   restricted.config = names;
-  assert.deepEqual(["a", "legacy", "b"].map((id) => r.multi.settingsWritable(id)), [true, true, false]);
+  assert.equal(r.multi.settingsWritable("b"), false);
   await assert.rejects(r.multi.renameEnvironment("b", "Lab"), /cannot change its settings/);
   assert.equal(restricted.callsNamed("updateSettings").length, 0);
 });
