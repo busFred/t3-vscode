@@ -2865,18 +2865,21 @@ export class HostState {
     const state = this.threads.get(id);
     const row = state?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === sourceId && row.sourceItemId === itemId);
     if (!state?.projection || !row) throw new Error("Timeline item not found.");
+    const machine = this.configForThread(id)?.environment?.environmentId;
     const result = await this.client.getTurnItem(sourceId, itemId);
-    if (this.threads.get(id) !== state || !result.item) return;
+    // A stream retry may have replaced the thread's state meanwhile; the detail belongs to whichever state is current.
+    const current = this.threads.get(id);
+    if (!current?.projection || !result.item || this.configForThread(id)?.environment?.environmentId !== machine) return;
     const fullItem = result.item;
     // Do not replace a newer streamed revision with a late detail response. A snapshot that arrived meanwhile with the
     // same revision (a resubscribe) is not newer, so its rows take the detail too.
     const revision = DateTime.toEpochMillis(row.item.updatedAt);
-    const sameRevision = (current: typeof row) => current.sourceThreadId === sourceId && current.sourceItemId === itemId
-      && current.item.id === row.item.id && DateTime.toEpochMillis(current.item.updatedAt) === revision;
-    if (!state.projection.visibleTurnItems.some(sameRevision)) return;
-    state.projection = { ...state.projection,
-      turnItems: state.projection.turnItems.map((item) => item.id === fullItem.id ? fullItem : item),
-      visibleTurnItems: state.projection.visibleTurnItems.map((current) => sameRevision(current) ? { ...current, item: fullItem } : current) };
+    const sameRevision = (candidate: typeof row) => candidate.sourceThreadId === sourceId && candidate.sourceItemId === itemId
+      && candidate.item.id === row.item.id && DateTime.toEpochMillis(candidate.item.updatedAt) === revision;
+    if (!current.projection.visibleTurnItems.some(sameRevision)) return;
+    current.projection = { ...current.projection,
+      turnItems: current.projection.turnItems.map((item) => item.id === fullItem.id ? fullItem : item),
+      visibleTurnItems: current.projection.visibleTurnItems.map((candidate) => sameRevision(candidate) ? { ...candidate, item: fullItem } : candidate) };
     this.emit();
   }
   workspaceForThread(id?: string): string | null {

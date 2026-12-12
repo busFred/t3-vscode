@@ -401,6 +401,13 @@ test("Full detail requested before a same-revision snapshot still fills the trim
   answer({ item: full }); await loading;
   const row = host.snapshot().transcript[0]!;
   assert.ok(row.item.type === "reasoning"); assert.equal(row.item.text, "Checking the config in full"); assert.equal(row.needsDetail, false);
+  // A stream retry that replaces the thread's state while the request is in flight does not drop the detail either.
+  publish();
+  const reloading = host.loadItemDetail(id, id, "thought");
+  client.threadFailures.at(-1)!(); await host.selectThread(id); client.threadFailures.at(-1)!(); await host.selectThread(id); publish();
+  answer({ item: full }); await reloading;
+  const again = host.snapshot().transcript[0]!;
+  assert.ok(again.item.type === "reasoning"); assert.equal(again.item.text, "Checking the config in full");
 });
 test("A switched-away thread cannot overwrite the current view through a late callback", async (t) => {
   const { host, client } = await harness(); t.after(() => host.dispose());
