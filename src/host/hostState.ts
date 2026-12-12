@@ -1494,7 +1494,12 @@ export class HostState {
         continue;
       }
       if (!this.remoteConnected(id)) continue;
-      if (previous) this.retainHistory(previous);
+      if (previous) {
+        this.retainHistory(previous);
+        // The replacement starts its own suggestion subscription; the old one would otherwise never be stopped.
+        const stopSuggestion = previous.promptSuggestionSubscription; previous.promptSuggestionSubscription = null;
+        await stopSuggestion?.().catch(() => undefined);
+      }
       const state: ThreadState = previous ? { ...blankThread(), projection: previous.projection } : blankThread(); this.threads.set(id, state);
       try {
         await this.openThreadStream(id, state);

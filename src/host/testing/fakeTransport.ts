@@ -140,9 +140,12 @@ export class FakeTransport implements HostTransport {
   failNextDispatch: string | null = null;
   /** Predicted next prompts, delivered like the server's own subscription. */
   readonly promptSuggestionHandlers = new Map<string, Parameters<NonNullable<HostTransport["subscribePromptSuggestion"]>>[1]>();
+  /** Suggestion subscriptions opened and not yet stopped. */
+  promptSuggestionsOpen = 0;
   subscribePromptSuggestion: NonNullable<HostTransport["subscribePromptSuggestion"]> = async (id, handler) => {
-    this.promptSuggestionHandlers.set(id, handler);
-    return async () => { this.promptSuggestionHandlers.delete(id); };
+    this.promptSuggestionHandlers.set(id, handler); this.promptSuggestionsOpen += 1;
+    let stopped = false;
+    return async () => { if (stopped) return; stopped = true; this.promptSuggestionsOpen -= 1; if (this.promptSuggestionHandlers.get(id) === handler) this.promptSuggestionHandlers.delete(id); };
   };
   async dispatch(raw: unknown) {
     if (this.failNextDispatch !== null) { const reason = this.failNextDispatch; this.failNextDispatch = null; throw new Error(reason); }

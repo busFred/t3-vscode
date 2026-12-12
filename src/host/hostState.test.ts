@@ -383,6 +383,9 @@ test("A thread stream that fails after opening reopens once with full events, ke
   await host.selectThread(id);
   assert.equal(client.threadStarts, 3, "selecting the conversation again opens a new stream once the retry is used up");
   assert.equal(host.snapshot().transcript[0]?.item.type, "assistant_message");
+  assert.equal(client.promptSuggestionsOpen, 1, "the replaced state's suggestion subscription is stopped");
+  await host.dispose();
+  assert.equal(client.promptSuggestionsOpen, 0);
 });
 test("A switched-away thread cannot overwrite the current view through a late callback", async (t) => {
   const { host, client } = await harness(); t.after(() => host.dispose());
