@@ -9,6 +9,8 @@ export interface EnvironmentRow {
   readonly status: EnvironmentDisplayStatus; readonly detail?: string; readonly expiresAt: number | null;
   /** The user ignored this exact problem; it no longer colours the section's dot. */
   readonly ignored: boolean;
+  /** Connected to a server that takes a new name (T3 0.1.15). */
+  readonly canRename?: boolean;
 }
 
 /** T3 pairings last a fixed 30 days; warn during the last three. */

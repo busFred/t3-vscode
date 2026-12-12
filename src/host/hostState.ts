@@ -421,7 +421,7 @@ export class HostState {
     const now = Date.now();
     const remotes = (this.client.remoteStatuses?.() ?? []).filter((entry) => entry.enabled && (entry.environmentId === current || this.machineProjects(entry.environmentId).length));
     if (!remotes.length || !this.server) return undefined;
-    return [{ environmentId: this.server.descriptor.environmentId, label: this.server.descriptor.label, local: true, status: "connected" },
+    return [{ environmentId: this.server.descriptor.environmentId, label: this.localLabel() ?? this.server.descriptor.label, local: true, status: "connected" },
       ...remotes.map((entry) => ({ environmentId: entry.environmentId, label: entry.label, local: false, status: environmentDisplayStatus(entry, now) }))];
   }
   /**
@@ -1096,11 +1096,17 @@ export class HostState {
     const rows = statuses.map((entry): EnvironmentRow => {
       const status = environmentDisplayStatus(entry, now);
       const detail = status === "expiring" && entry.expiresAt !== null ? expiryLabel(entry.expiresAt, now) : status === "reconnecting" || status === "expired" ? entry.error : undefined;
+      const config = this.client.configForEnvironment?.(entry.environmentId);
       return { environmentId: entry.environmentId, label: entry.label, host: hostOf(entry.httpBaseUrl), status, expiresAt: entry.expiresAt,
-        ignored: entry.ignoredStatus === status, ...(this.client.configForEnvironment?.(entry.environmentId)?.managedPolicy?.organization ? { managedOrganization: this.client.configForEnvironment!(entry.environmentId)!.managedPolicy!.organization } : {}), ...(entry.serverVersion ? { serverVersion: entry.serverVersion } : {}), ...(detail ? { detail } : {}) };
+        ignored: entry.ignoredStatus === status, ...(entry.state === "connected" && config?.environment?.capabilities?.environmentName === true ? { canRename: true } : {}), ...(this.client.configForEnvironment?.(entry.environmentId)?.managedPolicy?.organization ? { managedOrganization: this.client.configForEnvironment!(entry.environmentId)!.managedPolicy!.organization } : {}), ...(entry.serverVersion ? { serverVersion: entry.serverVersion } : {}), ...(detail ? { detail } : {}) };
     });
     return { environments: { rows, indicator: environmentIndicator(rows),
-      ...(descriptor && this.server ? { local: { label: descriptor.label, host: hostOf(this.server.origin), serverVersion: descriptor.serverVersion } } : {}) } };
+      ...(descriptor && this.server ? { local: { label: this.localLabel() ?? descriptor.label, host: hostOf(this.server.origin), serverVersion: descriptor.serverVersion,
+        ...(this.client.connected && this.client.config?.environment?.capabilities?.environmentName === true ? { canRename: true } : {}) } } : {}) } };
+  }
+  /** T3 0.1.15 renames a machine live; its config carries the current name, discovery only the one it started with. */
+  private localLabel(): string | undefined {
+    return this.client.config?.environment?.label || undefined;
   }
   private remoteConnected(id: string): boolean {
     const remote = this.remoteThread(id);
@@ -3271,7 +3277,7 @@ export class HostState {
               if (!environmentId) continue;
               if (rows.has(`${environmentId}:${child.id}`)) continue;
               rows.set(`${environmentId}:${child.id}`, { id: child.id, environmentId, threadId: child.id,
-                label: owner?.label ?? descriptor?.label ?? environmentId, title: child.title,
+                label: owner?.label ?? this.localLabel() ?? descriptor?.label ?? environmentId, title: child.title,
                 status: child.activityRunStatus ?? child.status, startedAt: null });
             }
             return [...rows.values()];
@@ -3386,7 +3392,7 @@ export class HostState {
       ...(this.notice ? { notice: this.notice } : {}),
       ...((activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.managedPolicy ? { managedPolicy: (activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))!.managedPolicy } : {}),
       ...(this.client.config?.managedPolicy ? { localManagedPolicy: this.client.config.managedPolicy } : {}),
-      ...(descriptor ? { environment: { environmentId: descriptor.environmentId, label: descriptor.label, serverVersion: descriptor.serverVersion } } : {}),
+      ...(descriptor ? { environment: { environmentId: descriptor.environmentId, label: this.localLabel() ?? descriptor.label, serverVersion: descriptor.serverVersion } } : {}),
       // The active conversation's own machine, which may be a paired remote one: features its server must support check this.
       ...(() => { const own = activeThreadId ? this.configForThread(activeThreadId)?.environment : undefined; return own ? { conversationServerVersion: own.serverVersion } : {}; })(),
       scheduledTasks: { loading: this.scheduledTasksLoading, ...(this.scheduledTaskError ? { error: this.scheduledTaskError } : {}), tasks: (() => { const origins = this.options.taskOrigins?.(); return this.scheduledTasks.filter((task) => this.visibleProjects().some((project) => project.id === task.projectId)).map((task) => {

@@ -209,6 +209,18 @@ test("environments.local describes this computer's server", async (t) => {
   assert.equal(local?.serverVersion, undefined);
 });
 
+test("a machine renamed on its server shows the new name; Rename is offered only where a connected server takes names", async (t) => {
+  const f = await fixture(); t.after(f.cleanup);
+  const names = (label: string) => ({ label, capabilities: { environmentName: true } }) as never;
+  f.client.config = { ...f.client.config, environment: names("Renamed desk") };
+  f.client.remoteProviders = { ...f.client.remoteProviders, environment: names("Studio Mac") };
+  f.client.statuses = [{ ...STUDIO, state: "connected" }, { ...STUDIO, environmentId: "b", label: "B", state: "error" }];
+  const { local, rows } = f.host.snapshot().environments!;
+  assert.equal(local?.label, "Renamed desk"); assert.equal(local?.canRename, true);
+  assert.equal(f.host.snapshot().environment?.label, "Renamed desk");
+  assert.deepEqual(rows.map((row) => [row.environmentId, row.canRename ?? false]), [["studio", true], ["b", false]]);
+});
+
 test("environments rows carry host, status, detail, version and expiry for each machine state", async (t) => {
   const f = await fixture(); t.after(f.cleanup);
   const soon = Date.now() + 1.5 * DAY;

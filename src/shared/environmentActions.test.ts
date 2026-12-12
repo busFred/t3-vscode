@@ -11,6 +11,11 @@ test("connected and disabled rows keep their existing actions", () => {
   assert.deepEqual(actions("connecting"), { text: [], icons: [] });
 });
 
+test("a connected machine whose server takes names offers Rename first", () => {
+  assert.deepEqual(environmentRowActions({ status: "connected", ignored: false, canRename: true }).icons, ["rename", "reconnect", "disable", "remove"]);
+  assert.deepEqual(environmentRowActions({ status: "expiring", ignored: false, canRename: true }).icons, ["rename", "reconnect", "disable", "remove"]);
+});
+
 test("a reconnecting row keeps Reconnect, Disable and Remove besides Ignore", () => {
   assert.deepEqual(actions("reconnecting"), { text: ["ignore"], icons: ["reconnect", "disable", "remove"] });
 });

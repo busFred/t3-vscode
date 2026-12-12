@@ -289,6 +289,11 @@ export class EnvironmentCatalog {
     return this.mutate((all) => all.map((e) => (e.environmentId === environmentId ? { ...e, enabled } : e)));
   }
 
+  /** Keeps the name the machine's server reports, so a rename shows while it is offline and in other windows. */
+  setLabel(environmentId: string, label: string): Promise<void> {
+    return this.mutate((all) => all.map((e) => (e.environmentId === environmentId && e.label !== label ? { ...e, label } : e)));
+  }
+
   setIgnored(environmentId: string, status: IgnorableEnvironmentStatus | null): Promise<void> {
     return this.mutate((all) => all.map((e) => {
       if (e.environmentId !== environmentId) return e;

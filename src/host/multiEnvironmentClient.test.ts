@@ -52,6 +52,7 @@ class FakeClient {
   async createGuestShare(id: string) { this.log("createGuestShare", id); return { url: `https://${this.name}/guest#credential` }; }
   async getThreadProjection(id: string) { this.log("getThreadProjection", id); return { from: this.name }; }
   async dispatch(input: unknown) { this.log("dispatch", input); }
+  async updateSettings(patch: unknown) { this.log("updateSettings", patch); }
   async listPeerLinks() { this.log("listPeerLinks"); return { links: [] }; }
   async mintPeerPairingCode(access: unknown) { this.log("mintPeerPairingCode", access); return "host-only-code"; }
   async linkPeer(input: unknown) { this.log("linkPeer", input); }
@@ -165,6 +166,22 @@ test("A paired machine's config change reaches the same listener as the local se
   assert.equal(remote.onConfig, null, "removing the machine detaches its listener");
   forward({ name: "a" });
   assert.equal(seen.length, 1, "a late event from a removed machine no longer redraws");
+});
+
+test("A machine's reported name replaces the paired one; a rename goes to that machine only when its server takes names", async () => {
+  const r = await rig();
+  const labels: Array<[string, string]> = [];
+  r.multi.onRemoteLabel = (id, label) => { labels.push([id, label]); };
+  const remote = await pair(r, "a", shell([project("p-a")], [thread("t-a", "p-a")], 100));
+  await assert.rejects(r.multi.renameEnvironment("a", "Studio"), /Update T3 Code/);
+  remote.config = { environment: { label: "Studio", capabilities: { environmentName: true } } };
+  (remote.onConfig as (config: unknown) => void)(remote.config);
+  assert.deepEqual(labels, [["a", "Studio"]]);
+  assert.equal(r.multi.remoteStatuses()[0]?.label, "Studio");
+  assert.equal(r.multi.threadEnvironment("t-a")?.label, "Studio");
+  await r.multi.renameEnvironment("a", "  Lab  ");
+  assert.deepEqual(remote.callsNamed("updateSettings"), [["updateSettings", { environmentName: "Lab" }]]);
+  assert.equal(r.primary.callsNamed("updateSettings").length, 0);
 });
 
 test("With remote shells present a primary snapshot is re-emitted merged", async () => {

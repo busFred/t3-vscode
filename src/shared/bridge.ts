@@ -315,7 +315,7 @@ export interface HostStateSnapshot {
   /** The sidebar's Environments section: this computer, paired machines and the collapsed status dot. */
   readonly peerLinks?: import("./peerLinks.js").PeerLinksState;
   readonly linkRequestPeers?: import("./peerLinks.js").PeerLinksState;
-  readonly environments?: { readonly local?: { readonly label: string; readonly host: string; readonly serverVersion?: string }; readonly rows: ReadonlyArray<import("./environmentStatus.js").EnvironmentRow>; readonly indicator: import("./environmentStatus.js").EnvironmentIndicator };
+  readonly environments?: { readonly local?: { readonly label: string; readonly host: string; readonly serverVersion?: string; readonly canRename?: boolean }; readonly rows: ReadonlyArray<import("./environmentStatus.js").EnvironmentRow>; readonly indicator: import("./environmentStatus.js").EnvironmentIndicator };
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly threads: ReadonlyArray<ThreadSummary>;
   /** Sidebar only. */

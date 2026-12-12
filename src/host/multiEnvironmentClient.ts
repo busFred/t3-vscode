@@ -6,6 +6,7 @@
 import type {
   AssetResource, AttachmentCreateUploadUrlInput, OrchestrationV2ShellSnapshot, OrchestrationV2ShellStreamItem, ServerConfig,
 } from "@t3tools/contracts";
+import { ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contracts";
 import * as ShellState from "@t3tools/client-runtime/state/shell";
 import { T3Client, type Subscription } from "./t3Client.js";
 import type { DiscoveredServer } from "./serverDiscovery.js";
@@ -101,6 +102,8 @@ export class MultiEnvironmentClient {
   readonly primary: T3Client;
   /** Fired when remote connection states change, for status UI. */
   onRemoteStatus: (() => void) | null = null;
+  /** Fired when a connected machine reports a new name (T3 0.1.15 renames live), so the catalog can keep it. */
+  onRemoteLabel: ((environmentId: string, label: string) => void) | null = null;
   /** Fired when a remote rejects an unexpired credential: that machine revoked this client, so its entry should go. */
   onRemoteRevoked: ((record: RemoteEnvironmentRecord) => void) | null = null;
   /**
@@ -195,7 +198,8 @@ export class MultiEnvironmentClient {
         if (remote.record.auth === "dpop") this.scheduleRenewal(remote, generation);
         client.onClose = () => { if (current()) void this.remoteClosed(remote, generation, "Connection lost."); };
         // A paired machine's settings (such as auto-settle) change what its sessions offer, so redraw like the local server does.
-        client.onConfig = (config) => { if (current()) this.primary.onConfig?.(config); };
+        client.onConfig = (config) => { if (current()) { this.followLabel(remote); this.primary.onConfig?.(config); } };
+        this.followLabel(remote);
         this.emitMerged(); this.onRemoteStatus?.();
       } catch (cause) {
         if (!current()) return;
@@ -439,6 +443,20 @@ export class MultiEnvironmentClient {
     if (!remote?.client?.connected || remote.state !== "connected") return "disconnected";
     if (remote.client.config?.environment?.capabilities?.projectCloneTracking !== true) return "unsupported";
     return remote.record.scopes.length && !remote.record.scopes.includes("source-control:write") ? "permission" : "ok";
+  }
+  private followLabel(remote: Remote): void {
+    const label = remote.client?.config?.environment?.label?.trim();
+    if (!label || label === remote.record.label) return;
+    remote.record = { ...remote.record, label };
+    this.onRemoteLabel?.(remote.record.environmentId, label);
+  }
+  /** Renames a machine on its own server, so every device shows the name; empty gives it the computer's name. Omit `environmentId` for the local server. */
+  async renameEnvironment(environmentId: string | undefined, name: string): Promise<void> {
+    const target = this.forEnvironment(environmentId);
+    if (this.configForEnvironment(environmentId)?.environment?.capabilities?.environmentName !== true || !target.updateSettings) throw new Error("Update T3 Code on that machine to rename it.");
+    const trimmed = name.trim();
+    if (trimmed.length > ENVIRONMENT_NAME_MAX_LENGTH) throw new Error(`Use at most ${ENVIRONMENT_NAME_MAX_LENGTH} characters.`);
+    await target.updateSettings({ environmentName: trimmed });
   }
   /** A paired machine's server, for starting a conversation there; throws while it is disconnected. */
   environmentCalls(environmentId: string): EnvironmentCalls { return this.forEnvironment(environmentId); }

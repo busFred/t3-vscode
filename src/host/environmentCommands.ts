@@ -1,7 +1,7 @@
 import { peerLinksDenial, peerReachableUrls } from "../shared/peerLinks.js";
 import { mintPeerPairingCode } from "./peerPairingCode.js";
 import { bootstrapDpopSession, recordAuth, recordKey } from "./environmentAuth.js";
-import { AuthMcpClientAccess } from "@t3tools/contracts";
+import { AuthMcpClientAccess, ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 /** Commands that pair, enable, disable and remove remote T3 environments. */
 import * as vscode from "vscode";
@@ -98,9 +98,22 @@ export function registerEnvironmentCommands(input: {
     else if (action === "Reconnect") client.reconnectRemote(record.environmentId);
     else if (action === "Remove") await removeEnvironment(record.environmentId);
   };
+  /** The name lives on the machine's server, so every device that connects to it shows the new one. */
+  const renameEnvironment = async (environmentId: string | undefined) => {
+    const current = client.configForEnvironment(environmentId)?.environment.label ?? "";
+    const name = await vscode.window.showInputBox({
+      title: `Rename ${current || "machine"}`, value: current, ignoreFocusOut: true,
+      prompt: "Every device connected to this machine shows the new name. Leave it empty to use the computer's own name.",
+      validateInput: (value) => value.trim().length > ENVIRONMENT_NAME_MAX_LENGTH ? `Use at most ${ENVIRONMENT_NAME_MAX_LENGTH} characters.` : undefined,
+    });
+    if (name === undefined || name.trim() === current) return;
+    await client.renameEnvironment(environmentId, name);
+  };
   /** Buttons in the sidebar's Environments section. */
   const environmentAction = async (action: string, environmentId?: string): Promise<void> => {
     if (action === "add" || action === "pairAgain") { await addEnvironment(); return; }
+    // The local machine has no catalog entry, so its rename names no environment.
+    if (action === "rename") { await renameEnvironment(environmentId); return; }
     if (!environmentId) throw new Error("Choose a machine first.");
     if (action === "enable" || action === "disable") await catalog.setEnabled(environmentId, action === "enable");
     else if (action === "reconnect") client.reconnectRemote(environmentId);
@@ -110,6 +123,7 @@ export function registerEnvironmentCommands(input: {
       await catalog.setIgnored(environmentId, ignoreChange(action, status ? environmentDisplayStatus(status, Date.now()) : undefined));
     } else throw new Error("Unknown environment action.");
   };
+  client.onRemoteLabel = (environmentId, label) => { void catalog.setLabel(environmentId, label).catch(() => undefined); };
   // A machine that revoked this computer is removed from every profile, with a way back.
   client.onRemoteRevoked = (record) => {
     void catalog.removeIfToken(record.environmentId, record.accessToken).then(async (removed) => {

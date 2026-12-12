@@ -360,6 +360,15 @@ try {
   assert.equal(await page.locator('.environments .env-row').first().locator('.env-icon > .env-dot').evaluate(dot => getComputedStyle(dot).backgroundColor), 'rgb(0, 200, 83)');
   assert.equal(await page.locator('.environments .env-row').first().locator('.env-icon').getAttribute('aria-label'), 'This computer: Connected');
   await page.locator('.environments').screenshot({ path: `${evidence}/machines-status-light.png` });
+  // Rename shows only for a connected server that takes names (T3 0.1.15); the local machine names no environment.
+  assert.equal(await page.locator('.environments').getByRole('button', { name: /^Rename / }).count(), 0);
+  await page.evaluate(() => window.__replace({ environments: { ...window.__state.environments, local: { ...window.__state.environments.local, canRename: true }, rows: window.__state.environments.rows.map(row => row.environmentId === 'both' ? { ...row, canRename: true } : row) } }));
+  await page.getByRole('button', { name: 'Rename Build machine' }).click();
+  await page.waitForFunction(() => window.__requests.some(request => request.method === 'environmentAction' && request.params.action === 'rename' && request.params.environmentId === 'both'));
+  await page.getByRole('button', { name: 'Rename Local workstation' }).click();
+  await page.waitForFunction(() => window.__requests.some(request => request.method === 'environmentAction' && request.params.action === 'rename' && request.params.environmentId === undefined));
+  assert.equal(await page.getByRole('button', { name: 'Rename Conversation machine' }).count(), 0);
+  await page.locator('.environments').screenshot({ path: `${evidence}/machines-rename.png` });
   // Actions are always visible on the machine's name line, in solid color, and never cover the name.
   const buildRow = page.locator('.environments .env-row').filter({ hasText: 'Build machine' });
   await page.mouse.move(0, 0);

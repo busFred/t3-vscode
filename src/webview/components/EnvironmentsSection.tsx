@@ -5,7 +5,7 @@ import { MachineCloneStatus, MachineProject } from "./MachineProject";
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useEnvironmentsHeight } from "../environmentsHeight";
 import { clampSectionHeight } from "../sectionHeight";
-import { BellIcon, BellOffIcon, ChevronDownIcon, InfoIcon, LaptopMinimalIcon, LinkIcon, PlayIcon, PlusIcon, PowerIcon, RefreshCwIcon, ServerIcon, Trash2Icon } from "lucide-react";
+import { BellIcon, BellOffIcon, ChevronDownIcon, InfoIcon, LaptopMinimalIcon, LinkIcon, PencilIcon, PlayIcon, PlusIcon, PowerIcon, RefreshCwIcon, ServerIcon, Trash2Icon } from "lucide-react";
 import type { HostStateSnapshot } from "../../shared/bridge";
 import type { EnvironmentRow } from "../../shared/environmentStatus";
 import { environmentRowActions, type EnvironmentActionName, type EnvironmentIconAction } from "../../shared/environmentActions";
@@ -52,6 +52,7 @@ export function EnvironmentsSection({ state }: { readonly state: HostStateSnapsh
   const iconButton = (title: string, action: EnvironmentActionName, row: EnvironmentRow, icon: ReactNode, danger = false) =>
     <button className={`icon-button${danger ? " danger" : ""}`} title={title} aria-label={`${title} ${row.label}`} onClick={() => act(action, row.environmentId)}>{icon}</button>;
   const iconOf: Record<EnvironmentIconAction, (row: EnvironmentRow) => ReactNode> = {
+    rename: (row) => iconButton("Rename", "rename", row, <PencilIcon size={13} />),
     reconnect: (row) => iconButton("Reconnect", "reconnect", row, <RefreshCwIcon size={13} />),
     disable: (row) => iconButton("Disable", "disable", row, <PowerIcon size={13} />),
     // One remove per machine: it asks whether to remove the VS Code conversations, the agent access, or (in turn) both.
@@ -97,7 +98,7 @@ export function EnvironmentsSection({ state }: { readonly state: HostStateSnapsh
           ? <svg className="env-project-missing" viewBox="0 0 20 20" aria-hidden="true"><title>{projectHint}</title><path d="M10 1.5 19 18H1Z" fill="currentColor" stroke="var(--sidebar, var(--vscode-sideBar-background))" strokeWidth="1.5" strokeLinejoin="round" /><path d="M10 7v5" stroke="#fff" strokeWidth="2" strokeLinecap="round" /><circle cx="10" cy="15" r="1" fill="#fff" /></svg>
           : <Dot tone={tone} />}</span>
         <div className="env-name" title={[machine.label, host, machine.conversation?.detail].filter(Boolean).join(" · ")}><span>{machine.label}</span>{machine.local && <span className="env-chip">This computer</span>}</div>
-        <div className="env-actions"><MachineProject state={state} machine={machine} />{machine.conversation ? actionsOf(machine.conversation) : !machine.local && machine.agents ? <MachineRemoveButton machine={machine} peers={state.peerLinks} removeConversations={() => undefined} /> : null}</div>
+        <div className="env-actions"><MachineProject state={state} machine={machine} />{machine.local && local?.canRename ? <button className="icon-button" title="Rename" aria-label={`Rename ${machine.label}`} onClick={() => act("rename")}><PencilIcon size={13} /></button> : null}{machine.conversation ? actionsOf(machine.conversation) : !machine.local && machine.agents ? <MachineRemoveButton machine={machine} peers={state.peerLinks} removeConversations={() => undefined} /> : null}</div>
         <MachineCapabilities machine={machine} peers={state.peerLinks} pair={() => setAdding(machine)} lead={<>{status}{managed ? <span className="env-managed">Managed by {managed}</span> : null}<MachineCloneStatus state={state} machine={machine} /></>} />
       </div>; })}
       {adding ? <AddMachineForm key={adding === true ? "new" : adding.environmentId} peers={state.peerLinks} machine={adding === true ? undefined : adding} close={() => setAdding(null)} /> : <button className="text-button env-add" onClick={() => setAdding(true)}><PlusIcon size={13} />Add machine…</button>}
