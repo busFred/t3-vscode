@@ -365,11 +365,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const hints = composerShortcutHints({ isMac, sendShortcut: state.sendShortcut, prompt: text, running, canSteer: state.queue?.canSteer === true, isNewChat: !thread });
   // The tab's History order, so "next session" is the row below this one there.
   const [sessionSort] = useSessionSort();
-  const sendFirstQueued = () => {
-    const queue = state.queue, head = queue?.entries[0];
-    if (!head || !state.activeThreadId || !(queue.canSendNow || queue.canSteer)) return;
-    void run("queueAction", { threadId: state.activeThreadId, action: queue.canSendNow ? "start" : "steer", runId: head.runId });
-  };
+  // The queue list owns Send now's guard (an open edit of the head, a send in flight, key repeat).
+  const sendHeadNow = useRef<((repeat: boolean) => void) | null>(null);
   const shortcutHint = hints.title;
   // Never over a draft the user is writing, never while sending, and not once dismissed.
   const suggested = state.promptSuggestion;
@@ -516,7 +513,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   return <div className="composer-area"><div className="composer-column">
     <PendingRequests state={state} />
     {recovery.error ? <p className="composer-attachment-error" role="alert">{recovery.error}</p> : null}
-    <ConversationActivity key={draftKey} state={state} />
+    <ConversationActivity key={draftKey} state={state} sendHeadNow={sendHeadNow} />
     {preparations.filter((item) => item.phase !== "ready" || item.backgroundRunning).map((preparation) => <WorktreePreparation key={preparation.id} preparation={preparation} />)}
     {thread?.archived ? <div className="archived-banner">This thread is archived.<button className="text-button" onClick={() => { void run("threadAction", { threadId: thread.id, action: "unarchive" }); }}>Restore thread</button></div> : null}
     {thread?.providerNativeSubagent ? <p className="subagent-readonly" role="status">This conversation is controlled by its provider. Send instructions in the parent conversation.</p> : null}
@@ -598,7 +595,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           if (event.key === "Escape") { event.preventDefault(); setDismissedTrigger(triggerKey); return; }
           if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setSuggestionIndex(items.length ? (highlighted + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length : 0); return; }
           // Enter picks a suggestion whether it would send or start a new line; the opposite shortcut still sends.
-          if ((event.key === "Enter" && !event.shiftKey && (intent === "send" || intent === "newline")) || (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey)) { event.preventDefault(); if (items[highlighted]) chooseSuggestion(items[highlighted]); return; }
+          // With nothing to pick, the key keeps its usual meaning, as in T3 Code's composer.
+          if (items[highlighted] && ((event.key === "Enter" && !event.shiftKey && (intent === "send" || intent === "newline")) || (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey))) { event.preventDefault(); chooseSuggestion(items[highlighted]); return; }
         }
         if (!event.altKey && !event.ctrlKey && !event.metaKey) {
           const selection = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd };
@@ -612,7 +610,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && ["b", "i"].includes(event.key.toLowerCase())) {
           event.preventDefault(); applyFormat(event.key.toLowerCase() === "b" ? "bold" : "italic"); return;
         }
-        if (intent === "sendQueuedNow") { event.preventDefault(); sendFirstQueued(); return; }
+        if (intent === "sendQueuedNow") { event.preventDefault(); sendHeadNow.current?.(event.repeat); return; }
         if (intent === "send" || intent === "alternate" || intent === "next") { event.preventDefault(); void send(intent); }
       }} />
       {!selection && !draftMachineAway(state) ? <div className="composer-hint">No models available. Configure a provider in T3 Code.</div> : null}

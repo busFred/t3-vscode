@@ -933,6 +933,12 @@ try {
   sendShortcut = "mod-enter"; host.refreshAppearance();
   await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title") === "Ctrl+Enter to queue · Ctrl+Shift+Enter to steer · Enter for a new line");
   assert.equal(await second.locator(".composer-shortcuts").innerText(), "Ctrl+Enter to queue\nCtrl+Shift+Enter to steer");
+  // A file menu with nothing to pick leaves the send chord to Send, as in T3 Code's composer.
+  const fileEntries = client.pathEntries; client.pathEntries = { entries: [], truncated: false };
+  await input.fill("Ask about @no-such-file");
+  await second.getByRole("listbox", { name: "Composer suggestions" }).getByText("No matches.").waitFor();
+  await submitFollowUp(second, "Ask about @no-such-file", "Control+Enter", "queue");
+  client.pathEntries = fileEntries;
   await submitFollowUp(second, "Queued with the send modifier", "Control+Enter", "queue");
   await submitFollowUp(second, "Steered with Shift added", "Control+Shift+Enter", "steer");
   sendShortcut = "enter"; host.refreshAppearance();
@@ -959,6 +965,15 @@ try {
   await second.keyboard.press("Control+Enter");
   await second.waitForFunction(() => document.querySelectorAll(".queued-message").length === 1);
   assert.equal(await input.inputValue(), "Kept while focus is elsewhere"); assert.equal(promoted(), promotions + 1);
+  await resetQueue(); promotions = promoted();
+  // While the first queued message is open for editing, the composer's Ctrl+Enter neither sends its saved text nor skips it.
+  await second.getByRole("button", { name: "Edit queued message", exact: true }).first().click();
+  await second.getByRole("textbox", { name: "Edit queued message", exact: true }).fill("Edited, not saved");
+  await input.fill(""); await input.press("Control+Enter");
+  await second.getByRole("button", { name: "Cancel", exact: true }).click();
+  await input.press("Control+Enter");
+  await second.waitForFunction(() => document.querySelectorAll(".queued-message").length === 1);
+  assert.equal(promoted(), promotions + 1, "only the press after the edit closed sent the head");
   await resetQueue();
   assert.equal(await queuedCount(), 2);
   await input.fill("Independent draft after queue actions");

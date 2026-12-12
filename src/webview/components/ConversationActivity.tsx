@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { CheckIcon, ChevronDownIcon, CircleDotIcon, CircleIcon, CornerUpRightIcon, GripVerticalIcon, HourglassIcon, ListOrderedIcon, ListTodoIcon, PencilIcon, PlayIcon, TerminalIcon, UsersIcon, XIcon } from "lucide-react";
 import { waitingSummary } from "../../shared/sessionTree";
 import type { HostStateSnapshot } from "../../shared/bridge";
@@ -9,7 +9,8 @@ import { sendQueuedNowKeys } from "../../shared/sendShortcut";
 const isMac = navigator.userAgent.includes("Mac");
 const sendNowKeys = sendQueuedNowKeys(isMac);
 
-export function ConversationActivity({ state }: { readonly state: HostStateSnapshot }) {
+/** `sendHeadNow` receives Send now for the first queued message, so the composer's shortcut shares this list's guard. */
+export function ConversationActivity({ state, sendHeadNow: composerSendHead }: { readonly state: HostStateSnapshot; readonly sendHeadNow?: MutableRefObject<((repeat: boolean) => void) | null> }) {
   const run = useActions();
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -37,12 +38,16 @@ export function ConversationActivity({ state }: { readonly state: HostStateSnaps
   // #49707); the composer resolves the same keys itself. A queued head keeps the chord even when it cannot send yet.
   const head = queue?.entries[0];
   const sendHeadNow = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  const sendHead = (repeat: boolean) => {
+    if (!head || !queue || repeat || busy !== null || editing?.id === head.runId || !(queue.canSendNow || queue.canSteer)) return;
+    void action(queue.canSendNow ? "start" : "steer", head.runId);
+  };
+  if (composerSendHead) composerSendHead.current = sendHead;
   sendHeadNow.current = (event) => {
     if (!head || !queue || event.defaultPrevented || event.key !== "Enter" || event.altKey || event.isComposing || keepsTypedKeys(event.target)) return;
     if (!(event.ctrlKey && !event.metaKey && !event.shiftKey) && !((event.ctrlKey || event.metaKey) && event.shiftKey)) return;
     event.preventDefault();
-    if (event.repeat || busy !== null || editing?.id === head.runId || !(queue.canSendNow || queue.canSteer)) return;
-    void action(queue.canSendNow ? "start" : "steer", head.runId);
+    sendHead(event.repeat);
   };
   const hasHead = !!head;
   useEffect(() => {
