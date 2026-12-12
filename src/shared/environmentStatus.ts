@@ -1,4 +1,10 @@
 /** Presentation of paired T3 machines for the sidebar's Environments section. */
+import { AuthSettingsWriteScope, sessionGrantsScope, type AuthEnvironmentScope } from "@t3tools/contracts";
+
+/** Whether a session's granted scopes allow saving server settings; a pairing recorded without scopes is left to the server. */
+export function grantsSettingsWrite(scopes: ReadonlyArray<string>): boolean {
+  return !scopes.length || sessionGrantsScope({ authenticated: true, scopes: scopes as ReadonlyArray<AuthEnvironmentScope> }, AuthSettingsWriteScope);
+}
 
 export type RemoteConnectionState = "connecting" | "connected" | "error" | "expired" | "disabled";
 export type EnvironmentDisplayStatus = "connected" | "connecting" | "reconnecting" | "expiring" | "expired" | "disabled";

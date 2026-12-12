@@ -70,7 +70,7 @@ import { conversationActivity } from "./conversationActivity.js";
 import { latestContextUsage } from "../shared/contextUsage.js";
 import { taskEditVersion, supportedSchedule, type TaskOrigin, type ScheduledTaskEditorRequest } from "../shared/scheduledTasks.js";
 import { sessionActivityAt } from "./sessionActivity.js";
-import { environmentDisplayStatus, environmentIndicator, expiryLabel, type EnvironmentRow } from "../shared/environmentStatus.js";
+import { environmentDisplayStatus, environmentIndicator, expiryLabel, grantsSettingsWrite, type EnvironmentRow } from "../shared/environmentStatus.js";
 import { pairWithServer, PairingError } from "./pairing.js";
 import { connectionSetup, discoverServer, sameOrigin, type DiscoveredServer } from "./serverDiscovery.js";
 import type { ConnectionProblem, ConnectionSetup } from "../shared/connectionSetup.js";
@@ -106,7 +106,7 @@ export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduled
   & { createAssetUrl(resource: AssetResource, threadId?: string): ReturnType<T3Client["createAssetUrl"]>;
     uploadAttachment(input: AttachmentCreateUploadUrlInput, bytes: Uint8Array, environmentId?: string): ReturnType<T3Client["uploadAttachment"]>;
     deleteAttachment(attachmentId: string, environmentId?: string): Promise<void> }
-  & Partial<Pick<MultiEnvironmentClient, "threadEnvironment" | "projectEnvironment" | "configForThread" | "remoteStatuses" | "configForEnvironment" | "environmentCalls" | "cloneAccess">>;
+  & Partial<Pick<MultiEnvironmentClient, "threadEnvironment" | "projectEnvironment" | "configForThread" | "remoteStatuses" | "configForEnvironment" | "environmentCalls" | "cloneAccess" | "settingsWritable">>;
 export interface HostStateOptions {
   readonly worktreeStorageRoot?: string;
   /** Where "Restore files to this point" saves kept files' pre-restore bytes, before re-applying them. */
@@ -225,6 +225,8 @@ export class HostState {
   private connectionProblem: ConnectionProblem | undefined;
   private readonly setup: ConnectionSetup;
   private server: DiscoveredServer | null = null;
+  /** Scopes of this computer's session with the local server; empty when unknown. */
+  private localScopes: ReadonlyArray<string> = [];
   private shell: OrchestrationV2ShellSnapshot | null = null;
   private readonly views = new Map<string, ViewState>([[SIDEBAR_VIEW_ID, blankView()]]);
   private archive: OrchestrationV2ArchivedShellSnapshot | null = null;
@@ -1098,11 +1100,11 @@ export class HostState {
       const detail = status === "expiring" && entry.expiresAt !== null ? expiryLabel(entry.expiresAt, now) : status === "reconnecting" || status === "expired" ? entry.error : undefined;
       const config = this.client.configForEnvironment?.(entry.environmentId);
       return { environmentId: entry.environmentId, label: entry.label, host: hostOf(entry.httpBaseUrl), status, expiresAt: entry.expiresAt,
-        ignored: entry.ignoredStatus === status, ...(entry.state === "connected" && config?.environment?.capabilities?.environmentName === true ? { canRename: true } : {}), ...(this.client.configForEnvironment?.(entry.environmentId)?.managedPolicy?.organization ? { managedOrganization: this.client.configForEnvironment!(entry.environmentId)!.managedPolicy!.organization } : {}), ...(entry.serverVersion ? { serverVersion: entry.serverVersion } : {}), ...(detail ? { detail } : {}) };
+        ignored: entry.ignoredStatus === status, ...(entry.state === "connected" && config?.environment?.capabilities?.environmentName === true && this.client.settingsWritable?.(entry.environmentId) !== false ? { canRename: true } : {}), ...(this.client.configForEnvironment?.(entry.environmentId)?.managedPolicy?.organization ? { managedOrganization: this.client.configForEnvironment!(entry.environmentId)!.managedPolicy!.organization } : {}), ...(entry.serverVersion ? { serverVersion: entry.serverVersion } : {}), ...(detail ? { detail } : {}) };
     });
     return { environments: { rows, indicator: environmentIndicator(rows),
       ...(descriptor && this.server ? { local: { label: this.localLabel() ?? descriptor.label, host: hostOf(this.server.origin), serverVersion: descriptor.serverVersion,
-        ...(this.client.connected && this.client.config?.environment?.capabilities?.environmentName === true ? { canRename: true } : {}) } } : {}) } };
+        ...(this.client.connected && this.client.config?.environment?.capabilities?.environmentName === true && grantsSettingsWrite(this.localScopes) ? { canRename: true } : {}) } } : {}) } };
   }
   /** T3 0.1.15 renames a machine live; its config carries the current name, discovery only the one it started with. */
   private localLabel(): string | undefined {
@@ -1152,6 +1154,7 @@ export class HostState {
         && sameOrigin(stored.origin, this.server.origin);
       if (stored && sameServer) {
         this.setPhase("connecting");
+        this.localScopes = stored.scopes;
         try { await this.client.connect(this.server, stored.accessToken); }
         catch (cause) {
           if (!authFailure(cause)) throw cause;
@@ -1164,6 +1167,7 @@ export class HostState {
           origin: this.server.origin, environmentId: this.server.descriptor.environmentId });
         await this.options.credentials.save(session);
         this.setPhase("connecting");
+        this.localScopes = session.scopes;
         await this.client.connect(this.server, session.accessToken);
       }
       if (this.disposed) { await this.client.disconnect(); return; }

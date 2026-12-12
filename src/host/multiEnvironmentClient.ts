@@ -11,7 +11,7 @@ import * as ShellState from "@t3tools/client-runtime/state/shell";
 import { T3Client, type Subscription } from "./t3Client.js";
 import type { DiscoveredServer } from "./serverDiscovery.js";
 import { pairingId, type IgnorableEnvironmentStatus, type RemoteEnvironmentRecord } from "./environmentCatalog.js";
-import type { RemoteConnectionState } from "../shared/environmentStatus.js";
+import { grantsSettingsWrite, type RemoteConnectionState } from "../shared/environmentStatus.js";
 import * as RemoteAuth from "@t3tools/client-runtime/authorization";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";
@@ -450,9 +450,15 @@ export class MultiEnvironmentClient {
     remote.record = { ...remote.record, label };
     this.onRemoteLabel?.(remote.record.environmentId, label);
   }
+  /** Whether this computer's pairing with a machine may save its settings (`settings:write`). */
+  settingsWritable(environmentId: string): boolean {
+    const remote = this.remotes.get(environmentId);
+    return !!remote && grantsSettingsWrite(remote.record.scopes);
+  }
   /** Renames a machine on its own server, so every device shows the name; empty gives it the computer's name. Omit `environmentId` for the local server. */
   async renameEnvironment(environmentId: string | undefined, name: string): Promise<void> {
     const target = this.forEnvironment(environmentId);
+    if (environmentId && !this.settingsWritable(environmentId)) throw new Error("This computer's pairing with that machine cannot change its settings. Pair it again with a link that allows settings.");
     if (this.configForEnvironment(environmentId)?.environment?.capabilities?.environmentName !== true || !target.updateSettings) throw new Error("Update T3 Code on that machine to rename it.");
     const trimmed = name.trim();
     if (trimmed.length > ENVIRONMENT_NAME_MAX_LENGTH) throw new Error(`Use at most ${ENVIRONMENT_NAME_MAX_LENGTH} characters.`);

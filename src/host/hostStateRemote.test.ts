@@ -214,11 +214,12 @@ test("a machine renamed on its server shows the new name; Rename is offered only
   const names = (label: string) => ({ label, capabilities: { environmentName: true } }) as never;
   f.client.config = { ...f.client.config, environment: names("Renamed desk") };
   f.client.remoteProviders = { ...f.client.remoteProviders, environment: names("Studio Mac") };
-  f.client.statuses = [{ ...STUDIO, state: "connected" }, { ...STUDIO, environmentId: "b", label: "B", state: "error" }];
+  f.client.statuses = [{ ...STUDIO, state: "connected" }, { ...STUDIO, environmentId: "b", label: "B", state: "error" }, { ...STUDIO, environmentId: "c", label: "C", state: "connected" }];
+  Object.assign(f.client, { settingsWritable: (id: string) => id !== "c" });
   const { local, rows } = f.host.snapshot().environments!;
   assert.equal(local?.label, "Renamed desk"); assert.equal(local?.canRename, true);
   assert.equal(f.host.snapshot().environment?.label, "Renamed desk");
-  assert.deepEqual(rows.map((row) => [row.environmentId, row.canRename ?? false]), [["studio", true], ["b", false]]);
+  assert.deepEqual(rows.map((row) => [row.environmentId, row.canRename ?? false]), [["studio", true], ["b", false], ["c", false]]);
 });
 
 test("environments rows carry host, status, detail, version and expiry for each machine state", async (t) => {
