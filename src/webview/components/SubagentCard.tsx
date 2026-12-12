@@ -34,7 +34,9 @@ export function SubagentCard({ row }: { readonly row: TranscriptItem & { readonl
   const detailKey = `${row.key}:${item.updatedAt}`;
   const fetched = useRef<string | null>(null);
   useEffect(() => {
-    if (!details || !row.needsDetail || loading || fetched.current === detailKey) return;
+    // Full detail clears the guard, so a later snapshot that trims the body again loads it again.
+    if (!row.needsDetail) { fetched.current = null; return; }
+    if (!details || loading || fetched.current === detailKey) return;
     fetched.current = detailKey; setLoading(true);
     void run("loadItemDetail", { threadId: state.activeThreadId ?? "", sourceThreadId: row.sourceThreadId, itemId: row.sourceItemId ?? item.id }).finally(() => setLoading(false));
   }, [details, row.needsDetail, loading, detailKey, run, state.activeThreadId, row.sourceThreadId, row.sourceItemId, item.id]);

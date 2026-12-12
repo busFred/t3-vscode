@@ -103,7 +103,9 @@ function Disclosure({ label, icon, children, row, threadId }: { label: string; i
   const detailKey = `${row.key}:${row.item.updatedAt}`;
   const fetched = useRef<string | null>(null);
   useEffect(() => {
-    if (!open || !row.needsDetail || loading || fetched.current === detailKey) return;
+    // Full detail clears the guard, so a later snapshot that trims the body again loads it again.
+    if (!row.needsDetail) { fetched.current = null; return; }
+    if (!open || loading || fetched.current === detailKey) return;
     fetched.current = detailKey; setLoading(true);
     void run("loadItemDetail", { threadId, sourceThreadId: row.sourceThreadId, itemId: row.item.id }).finally(() => setLoading(false));
   }, [open, row.needsDetail, loading, detailKey, run, threadId, row.sourceThreadId, row.item.id]);

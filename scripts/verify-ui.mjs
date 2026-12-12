@@ -327,6 +327,11 @@ try {
   // An open row that starts needing its full detail (a body trimmed once it settled) loads it without being reopened.
   await page.evaluate(() => window.__replace({ transcript: window.__state.transcript.map(row => ({ ...row, needsDetail: true, item: { ...row.item, updatedAt: '2026-10-06T12:00:05.000Z' } })) }));
   await page.waitForFunction(() => window.__requests.some(request => request.method === 'loadItemDetail' && request.params.itemId === window.__fixtures.toolImages.item.id));
+  // Full detail arrives, then a later snapshot trims the same revision again: it loads again.
+  await page.evaluate(() => window.__replace({ transcript: window.__state.transcript.map(row => ({ ...row, needsDetail: false })) }));
+  await page.waitForFunction(() => !document.querySelector('.work-entry')?.textContent?.includes('Loading details'));
+  await page.evaluate(() => window.__replace({ transcript: window.__state.transcript.map(row => ({ ...row, needsDetail: true })) }));
+  await page.waitForFunction(() => window.__requests.filter(request => request.method === 'loadItemDetail' && request.params.itemId === window.__fixtures.toolImages.item.id).length === 2);
   await page.evaluate(() => window.__replace({ transcript: [window.__fixtures.user, window.__fixtures.assistant] }));
   await page.getByPlaceholder("Ask anything, or describe a task…").waitFor();
   await page.waitForFunction(() => {
