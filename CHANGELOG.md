@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.17 — Prerelease
 
 - Synced the bundled T3 Code client packages from the busFred/myt3code fork release 0.1.15-rev.0 (T3 Code 0.1.15). The source pin is recorded in `vendor/VERSION.json`; the minimum supported server is unchanged.
 - Rename a machine: a connected machine running T3 Code 0.1.15 or later, including this computer, has a **Rename** (pencil) button in the Machines list. The name is saved on that machine, so every device that connects to it shows it; leaving it empty gives the machine its computer name. The list also follows names changed elsewhere, and keeps them while a machine is offline. Older servers show no Rename button.

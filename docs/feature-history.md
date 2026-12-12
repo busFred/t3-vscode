@@ -571,7 +571,7 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation status and notifications
 
-#### v0.3.17 (unreleased) — number keys answer a waiting question
+#### v0.3.17 — number keys answer a waiting question
 
 - Number keys 1–9 pick that option of an open question card, as T3 Code does (its fix #50222 keeps those digits from typing into the composer instead). They work while focus is outside text fields and popups, apply to the question focus is in or else the first with options, and show as key caps beside that question's options. Digits typed in the composer or an answer field stay text.
 - As with a click, a digit only selects: it neither moves to another question nor submits, keeping the fork's select-then-Submit rule.
@@ -1003,12 +1003,12 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 
 ### Queue and steer
 
-#### v0.3.17 (unreleased) — send and open the next session
+#### v0.3.17 — send and open the next session
 
 - In an idle session the opposite shortcut (Ctrl/Cmd+Enter, or Ctrl/Cmd+Shift+Enter when the send shortcut needs Ctrl/Cmd) sends and then opens the next active session in the tab's History order in the same tab, porting T3 Code's send-and-next (#49032). The order is read before sending, since the send can move the session. Past the last session it opens a new chat tab, the extension's counterpart to T3 Code opening a new thread. From a session outside the active list, or a new chat, it only sends. While an agent works the shortcut still steers.
 - Validation: `src/shared/sendShortcut.test.ts` and `src/shared/sessionTree.test.ts`; `scripts/verify-views.ts` checks both the next-session switch and the new-chat tab after the last session.
 
-#### v0.3.17 (unreleased) — follows the send shortcut
+#### v0.3.17 — follows the send shortcut
 
 - The send key queues while an agent works. When the [send shortcut](#send-shortcut) already needs Ctrl/Cmd, Ctrl/Cmd+Shift+Enter steers, as in T3 Code; otherwise Ctrl/Cmd+Enter still steers. The hint beside Send names the keys for the current message.
 
@@ -1027,14 +1027,14 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 
 ### Send shortcut
 
-#### v0.3.17 (unreleased)
+#### v0.3.17
 
 - Add `t3-vscode.sendShortcut` ([issue #1](https://github.com/busFred/t3-vscode/issues/1)) with T3 Code's values: `enter` (default), `mod-enter-multiline` (Enter sends a one-line message, Ctrl/Cmd+Enter a multi-line one) and `mod-enter` (Enter inserts a new line, Ctrl/Cmd+Enter sends). It applies to every chat composer and to typed question answers, and changes apply immediately.
 - Enter that inserts a new line continues Markdown lists like Shift+Enter, as one undo step. IME composition, Enter/Tab suggestion picking and Alt+Enter reference opening are unchanged. Alt+Enter away from a reference no longer sends, as in T3 Code.
 
 ### Queue controls and task progress
 
-#### v0.3.17 (unreleased) — Ctrl+Enter sends the first queued message now
+#### v0.3.17 — Ctrl+Enter sends the first queued message now
 
 - Port T3 Code's Send now shortcut (#49707). The first queued message's **Send now** shows **Ctrl ↵** key caps (hidden in very narrow views with its label), and its tooltip names the shortcut.
 - Ctrl+Enter is Send now when the message box is empty or focus is outside a text field, and always on macOS, where Cmd+Enter is the send modifier. Ctrl/Cmd+Shift+Enter is Send now even while typing, unless the send shortcut needs Ctrl/Cmd; then it steers the typed message, and an empty message box leaves it to the queue, as T3 Code resolves the shared chord. A queued message keeps the chord even when it cannot be sent yet, so the keys never fall through to the composer.
@@ -1203,7 +1203,7 @@ Ctrl/Cmd+click (or Alt+Enter) on an inline image reference opens an image-captio
 
 ### Clipboard paste and file picker
 
-#### v0.3.17 (unreleased) — too-large files become their local path in Full access
+#### v0.3.17 — too-large files become their local path in Full access
 
 - Port T3 Code #49745. In Full access, a file chosen with the paperclip that exceeds T3's upload limit (the image limit for images, the file limit otherwise) is inserted at the cursor as a local file link, `[name](/path)`, instead of failing. T3 Code applies the same rule to its own file intake.
 - Only where the path means the same file to the agent: the conversation (or new chat) must be on this computer's server, Full access must be selected and not denied by a managed policy. Elsewhere the file is refused as before. Pasted and dropped files carry no local path in a webview, so they keep the limit.
@@ -1287,7 +1287,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Streaming and progressive history
 
-#### v0.3.17 (unreleased) — smaller payloads from T3 Code 0.1.15
+#### v0.3.17 — smaller payloads from T3 Code 0.1.15
 
 - Ask T3 Code 0.1.15 servers for appended text chunks while a reply, thought or plan streams (`acceptTextDeltas`) and for trimmed bodies of settled thoughts, subagents and checkpoints (`acceptCompactItemBodies`), as T3 Code's web client does. The fields are optional, so older servers ignore them and send full events.
 - A chunk that does not line up with the transcript resubscribes for a fresh snapshot while the transcript stays on screen; after two misses the thread asks for full events, like the web client's fallback. Late items from the replaced stream are dropped.
@@ -2130,7 +2130,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Local connection and pairing
 
-#### v0.3.17 (unreleased) — T3 Code 0.1.15 client packages
+#### v0.3.17 — T3 Code 0.1.15 client packages
 
 - Vendored client packages moved from fork 0.1.14-rev.2 to 0.1.15-rev.0 (`9987349b00`, T3 Code 0.1.15). The adapter patch now also types the RPC protocol's `run` callback for plain `tsc`; the shell stream's new `cursor` and `thread.patched` items are only sent to clients that request `acceptShellDeltas`, which this one does not.
 - Opt into sparse settings (`sparseSettings`) and compact shell rows (`compactShell`, `compactIds`) for the session list and archive; the vendored codecs expand both on receipt and older servers ignore them. The config subscription now reuses the session's own stream instead of opening a second one.
@@ -2216,7 +2216,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Remote environments
 
-#### v0.3.17 (unreleased) — rename machines
+#### v0.3.17 — rename machines
 
 - A connected machine whose server advertises `environmentName` (T3 Code 0.1.15), including this computer, gets a Rename (pencil) button in the Machines list. It saves `environmentName` in that machine's server settings, as T3 Code's Rename environment dialog does; empty uses the computer's name. Older servers show no button.
 - Labels follow the name each server reports: this computer's from its live config, a paired machine's saved into the shared machine catalog when its config reports a new one, so the name also shows while it is offline and in other windows. T3 Code's client does the same.
@@ -2361,7 +2361,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Settings organization
 
-#### v0.3.17 (unreleased) — Composer category
+#### v0.3.17 — Composer category
 
 - Add the Composer category with **Send Shortcut**, between Reading and Usage.
 
