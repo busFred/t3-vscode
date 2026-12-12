@@ -89,10 +89,13 @@ export async function verifyResponseLayout(page: Page, host: HostState, client: 
   for (let width = 360; width <= 1000; width += 20) await page.setViewportSize({ width, height: 1100 });
   for (let width = 1000; width >= 360; width -= 20) await page.setViewportSize({ width, height: 1100 });
   await expectNoTrailingSpace();
-  await page.locator('.transcript-list').evaluate(element => { element.scrollTop = 0; });
-  // The list decides whether to keep the end in view from its own scroll handling, which runs a frame later; a resize
-  // before that still counts as "at the end". Latest appears once it has seen the scroll, as after a real one.
-  await page.getByRole('button', { name: 'Jump to latest message', exact: true }).waitFor();
+  // A 1,400 px jump lands while the list is still re-measuring rows it had laid out at the end, and the list then
+  // sometimes keeps the end in view (also on the 0.3.16 source, about 1 run in 5). Scroll again until it has seen the
+  // reader leave the end, which Latest shows, so the resize below starts from history as after a real scroll.
+  await page.waitForFunction(() => {
+    if (document.querySelector('[aria-label="Jump to latest message"]')) return true;
+    document.querySelector('.transcript-list')!.scrollTop = 0; return false;
+  }, undefined, { polling: 100, timeout: 10_000 });
   await page.locator('.work-group-toggle').first().click();
   await page.getByText('cat config.json', { exact: true }).waitFor();
   await page.setViewportSize({ width: 760, height: 1100 });
