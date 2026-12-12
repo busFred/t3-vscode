@@ -1,6 +1,7 @@
 import { ComposerContextId, isProviderSendTurnSupportedImageMimeType, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES, PROVIDER_SEND_TURN_MAX_FILE_BYTES, type OrchestrationMessageContext, type ChatAttachment, type AttachmentCreateUploadUrlInput } from "@t3tools/contracts";
 import { mediaMimeType } from "@t3tools/shared/mediaPreview";
 import { collectComposerContextReferences, formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { collectAssistantCitations } from "./messageCitations.js";
 import * as Schema from "effect/Schema";
 
@@ -72,6 +73,25 @@ export function attachmentMessageContext(text: string, attachments: ReadonlyArra
 const fileTypes: Record<string, string> = { pdf: "application/pdf", json: "application/json", csv: "text/csv", txt: "text/plain", md: "text/markdown", py: "text/x-python", js: "text/javascript", ts: "text/plain", html: "text/html", css: "text/css", zip: "application/zip" };
 export function attachmentMimeType(name: string, reported = ""): string {
   return reported.trim().toLowerCase() || mediaMimeType(name) || fileTypes[name.split(".").at(-1)?.toLowerCase() ?? ""] || "application/octet-stream";
+}
+/** T3's upload limit for a file of this name and type: images have their own, smaller one. */
+export function attachmentByteLimit(name: string, mimeType = ""): number {
+  return isProviderSendTurnSupportedImageMimeType(attachmentMimeType(name, mimeType)) ? PROVIDER_SEND_TURN_MAX_IMAGE_BYTES : PROVIDER_SEND_TURN_MAX_FILE_BYTES;
+}
+/**
+ * T3 Code inserts a too-large file's local path instead of failing, but only where the agent can open it:
+ * in Full access, on the machine the file is on, and not where a managed policy denies Full access.
+ */
+export function canInsertLocalFilePaths(input: { readonly runtimeMode: string; readonly fullAccessDenied: boolean; readonly local: boolean }): boolean {
+  return input.local && input.runtimeMode === "full-access" && !input.fullAccessDenied;
+}
+/** Local file links as T3 Code's composer writes them, separated from the text before and after. */
+export function insertLocalFilePaths(text: string, paths: ReadonlyArray<string>, selection: TextSelection) {
+  const start = Math.max(0, Math.min(text.length, selection.start));
+  const end = Math.max(start, Math.min(text.length, selection.end));
+  const leading = start > 0 && !/\s/.test(text[start - 1] ?? "") ? " " : "";
+  // The links end with a space, so one already following the cursor is taken over rather than doubled.
+  return insertComposerReferenceText(text, `${leading}${paths.map(serializeComposerFileLink).join(" ")} `, { start, end: end + (/[ \t]/.test(text[end] ?? "") ? 1 : 0) });
 }
 export function attachmentUploadInput(name: string, mimeType: string, sizeBytes: number): AttachmentCreateUploadUrlInput {
   const mime = attachmentMimeType(name, mimeType);

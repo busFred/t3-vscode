@@ -24,7 +24,7 @@ import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/compo
 import { addDraftAttachments, hasPendingAttachmentWork, pasteAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
 import { buildComposerClipboard, parseComposerClipboardHtml, type ComposerClipboardPayload } from "../../shared/composerClipboard";
 import { writeComposerClipboard } from "../composerClipboard";
-import type { DraftAttachment, TextSelection } from "../../shared/composerAttachments";
+import { canInsertLocalFilePaths, type DraftAttachment, type TextSelection } from "../../shared/composerAttachments";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { openVisual } from "./ChatMedia";
 import { formatComposerContextReference, collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
@@ -81,21 +81,21 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const [picking, setPicking] = useState(false);
   // Picked files wait here until the commit that re-enables the textarea, so their insertion replays into its undo history.
   // The replay runs a frame later: inside React's effect flush, the controlled textarea would be reset after the input event.
-  const pickedFiles = useRef<{ draftKey: string; attachments: DraftAttachment[]; selection: { start: number; end: number } } | null>(null);
+  const pickedFiles = useRef<{ draftKey: string; attachments: DraftAttachment[]; paths: string[]; selection: { start: number; end: number } } | null>(null);
   const [placingPicked, setPlacingPicked] = useState(false);
   const mounted = useRef(true);
   // A composer unmounted mid-dialog (a thread switch remounts it) still owes the files to the draft they were picked for.
   useEffect(() => { mounted.current = true; return () => {
     mounted.current = false;
     const picked = pickedFiles.current; pickedFiles.current = null;
-    if (picked) addDraftAttachments(picked.draftKey, picked.attachments, picked.selection);
+    if (picked) addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, undefined, picked.paths);
   }; }, []);
   useEffect(() => {
     const picked = pickedFiles.current;
     if (picking || !picked) return;
     pickedFiles.current = null;
     requestAnimationFrame(() => {
-      const cursor = addDraftAttachments(picked.draftKey, picked.attachments, picked.selection);
+      const cursor = addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, undefined, picked.paths);
       if (cursor !== undefined) { setCursor(cursor); placeCursor(cursor); }
       setPlacingPicked(false);
     });
@@ -439,11 +439,14 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const pickFiles = () => {
     const selection = { start: textarea.current?.selectionStart ?? text.length, end: textarea.current?.selectionEnd ?? text.length };
     setPicking(true); setAttachmentError(null);
-    void trackAttachmentWork(draftKey, bridge.request<{ attachments: DraftAttachment[]; errors: string[] }>("pickAttachments", undefined, 10 * 60_000).then((result) => {
-      if (result.attachments.length) {
+    // In Full access, as in T3 Code, a file over the upload limit is inserted as its local path instead.
+    const localPathFallback = canInsertLocalFilePaths({ runtimeMode, fullAccessDenied: !!managedRuntimeModeDenial(state.managedPolicy, "full-access"), local: true });
+    void trackAttachmentWork(draftKey, bridge.request<{ attachments: DraftAttachment[]; errors: string[]; paths?: string[] }>("pickAttachments", { localPathFallback }, 10 * 60_000).then((result) => {
+      const paths = result.paths ?? [];
+      if (result.attachments.length || paths.length) {
         markTouched();
-        if (mounted.current) { pickedFiles.current = { draftKey, attachments: result.attachments, selection }; setPlacingPicked(true); }
-        else addDraftAttachments(draftKey, result.attachments, selection);
+        if (mounted.current) { pickedFiles.current = { draftKey, attachments: result.attachments, paths, selection }; setPlacingPicked(true); }
+        else addDraftAttachments(draftKey, result.attachments, selection, undefined, paths);
       }
       setAttachmentError(result.errors.join("\n") || null);
     })).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); textarea.current?.focus(); });

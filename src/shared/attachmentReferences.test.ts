@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { insertAttachmentReferences, attachmentMessageContext } from "./composerAttachments.js";
+import { insertAttachmentReferences, attachmentMessageContext, attachmentByteLimit, canInsertLocalFilePaths, insertLocalFilePaths } from "./composerAttachments.js";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 
 test("Pasted images use selected prose as their description and deliver it with the owned attachment", () => {
@@ -58,4 +59,23 @@ test("Attaching after an image preview preserves references and partial replacem
   assert.equal(attachmentMessageContext(inserted.text, owned, [{ contextId: "image_one", attachmentId: "one" }, { contextId: "image_two", attachmentId: "two" }])?.records.length, 2);
   assert.equal(insertAttachmentReferences(text, [next], { start: 25, end: 30 }).text, "Before ![next.png](t3-context://v1/image/image_two) after");
   assert.equal(insertAttachmentReferences(text, [next], { start: 25, end: 30 }, { useSelectedTextAsImageDescription: true }).text, "Before ![next.png](t3-context://v1/image/image_two) after");
+});
+
+test("A too-large file becomes its local path only in Full access on this machine, as in T3 Code", () => {
+  assert.equal(attachmentByteLimit("shot.png"), PROVIDER_SEND_TURN_MAX_IMAGE_BYTES);
+  assert.equal(attachmentByteLimit("data.zip"), PROVIDER_SEND_TURN_MAX_FILE_BYTES);
+  assert.equal(canInsertLocalFilePaths({ runtimeMode: "full-access", fullAccessDenied: false, local: true }), true);
+  for (const runtimeMode of ["approval-required", "auto-accept-edits", "auto"]) assert.equal(canInsertLocalFilePaths({ runtimeMode, fullAccessDenied: false, local: true }), false, runtimeMode);
+  assert.equal(canInsertLocalFilePaths({ runtimeMode: "full-access", fullAccessDenied: true, local: true }), false);
+  assert.equal(canInsertLocalFilePaths({ runtimeMode: "full-access", fullAccessDenied: false, local: false }), false);
+});
+
+test("Local file paths are inserted as T3 Code composer links, spaced from the surrounding text", () => {
+  const one = insertLocalFilePaths("Read", ["/data/big file.zip"], { start: 4, end: 4 });
+  assert.equal(one.text, "Read [big file.zip](/data/big%20file.zip) ");
+  assert.equal(one.cursor, one.text.length);
+  const two = insertLocalFilePaths("Compare  now", ["/a/one.bin", "/b/two.bin"], { start: 8, end: 8 });
+  assert.equal(two.text, "Compare [one.bin](/a/one.bin) [two.bin](/b/two.bin) now");
+  assert.equal(two.text.slice(two.cursor), "now");
+  assert.equal(insertLocalFilePaths("Replace THIS please", ["/x.iso"], { start: 8, end: 12 }).text, "Replace [x.iso](/x.iso) please");
 });

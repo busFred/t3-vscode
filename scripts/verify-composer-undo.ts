@@ -1,5 +1,6 @@
 /** Regression guard for the composer's native undo stack: plain typing, a picked-file reference (the
  * file-picker dialog disables the textarea while open, the gap this script was written to cover), a
+ * too-large picked file's local path, a
  * quoted citation, a reply to a response, a question answer carried over when Stop cancels its question, and an unrelated
  * host-state snapshot (contextUsage) arriving mid-typing. */
 import assert from "node:assert/strict";
@@ -129,6 +130,37 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   assert.ok(afterAttachUndo.length < "Before attach.".length && "Before attach.".startsWith(afterAttachUndo), `undo must continue into the typing before a picked-file attach, not ${JSON.stringify(afterAttachUndo)}`);
   await message.press("Control+y"); await expected("Before attach.");
   await message.press("Control+y"); await expected(attached);
+  await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
+
+  // In Full access a picked file over the upload limit comes back as its local path (T3 Code #49745); with an
+  // ordinary attachment in the same batch, both land in one native edit, so one undo removes both.
+  await reset(""); await message.focus();
+  await message.pressSequentially("Read then attach.");
+  await expected("Read then attach.");
+  await message.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(4, 4));
+  const pickRequests: unknown[] = [];
+  await page.route("**/rpc*", async (route) => {
+    const payload = route.request().postDataJSON() as { id: number; method: string; params?: unknown };
+    if (payload.method !== "pickAttachments") { await route.fallback(); return; }
+    pickRequests.push(payload.params);
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ id: payload.id, result: { attachments: [{ ...picked, key: "picked-key-2" }], errors: [], paths: ["/tmp/big capture.iso"] } }) });
+  });
+  await page.getByRole("button", { name: "Attach files", exact: true }).click();
+  await page.getByRole("button", { name: "Preview picked.png", exact: true }).waitFor();
+  await page.unroute("**/rpc*");
+  assert.equal(typeof (pickRequests[0] as { localPathFallback?: unknown } | undefined)?.localPathFallback, "boolean", "the picker says whether a too-large file may become its path");
+  const withPath = await message.inputValue();
+  assert.match(withPath, /^Read \[big capture\.iso\]\(\/tmp\/big%20capture\.iso\) !\[picked\.png\]\(t3-context:\/\/v1\/image\/image_[a-z0-9_-]+\)then attach\.$/, withPath);
+  await focused();
+  await message.press("Control+z"); await expected("Read then attach.");
+  await message.press("Control+y"); await expected(withPath);
+  await message.press("Control+z"); await expected("Read then attach.");
+  await message.press("Control+z");
+  const afterPathUndo = await message.inputValue();
+  assert.ok(afterPathUndo.length < "Read then attach.".length && "Read then attach.".startsWith(afterPathUndo), `undo must continue into the typing before an inserted path, not ${JSON.stringify(afterPathUndo)}`);
+  await message.press("Control+y"); await expected("Read then attach.");
+  await message.press("Control+y"); await expected(withPath);
   await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
 
@@ -358,7 +390,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
     console.log("PASS: Add to main chat and @ side-chat mentions each undo and redo in one native textarea edit.");
   }
   await reset(original);
-  console.log("PASS: native undo for typing, picked files, nested native paste, first/repeated quotes, a first reply and a reply after typing, a carried question answer, a mid-typing host snapshot, a suggested prompt and a failed send.");
+  console.log("PASS: native undo for typing, picked files, a too-large picked file's local path, nested native paste, first/repeated quotes, a first reply and a reply after typing, a carried question answer, a mid-typing host snapshot, a suggested prompt and a failed send.");
 }
 
 

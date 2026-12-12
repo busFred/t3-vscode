@@ -326,6 +326,14 @@ test("Attachments for a remote thread upload and delete against that environment
   assert.deepEqual(f.client.remoteDeletes[1], { id: local.attachment!.id, environmentId: undefined });
 });
 
+test("Only attachments bound for this computer's server may fall back to a local file path", async (t) => {
+  const f = await fixture(); t.after(f.cleanup);
+  await f.host.selectThread("local-thread"); assert.equal(f.host.attachmentsAreLocal(), true);
+  await f.host.selectThread("remote-thread"); assert.equal(f.host.attachmentsAreLocal(), false);
+  f.host.registerView("draft-tab"); assert.equal(f.host.attachmentsAreLocal("draft-tab"), true);
+  await f.host.chooseMachine("studio", "draft-tab"); assert.equal(f.host.attachmentsAreLocal("draft-tab"), false);
+});
+
 test("An attachment uploaded for a remote thread is accepted by that thread's send but refused for a local thread", async (t) => {
   const f = await fixture(); t.after(f.cleanup);
   await f.host.selectThread("remote-thread");

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In **Full access**, a file chosen with the paperclip that is over T3's upload limit is inserted as a link to its local path instead of failing, as T3 Code does. This applies only to conversations on this computer's server and not where a managed policy denies Full access; one undo removes the inserted links.
 - **Send now** keyboard shortcut, as in T3 Code: Ctrl+Enter sends the first queued message now when the message box is empty or focus is elsewhere (on macOS, always), and Ctrl/Cmd+Shift+Enter does so while typing. The first queued message shows **Ctrl ↵** key caps.
 - Ctrl/Cmd+Enter in an idle session sends and then opens the next session from the tab's History list, as T3 Code's send-and-next does; after the last session it opens a new chat tab. When your send shortcut is Ctrl/Cmd+Enter, add Shift. While an agent works it still steers.
 - Number keys 1–9 pick an option of a waiting question while focus is outside a text field, as in T3 Code; the numbers show beside the options. Picking only selects; **Submit answers** still sends. Digits typed in the message box or an answer field stay text.

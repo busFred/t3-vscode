@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { getProviderAttachmentLimitError, type AttachmentCreateUploadUrlInput } from "@t3tools/contracts";
-import { attachmentUploadInput, insertAttachmentReferences, type TextSelection, type DraftAttachment, type AttachmentInsertionOptions } from "../shared/composerAttachments";
+import { attachmentUploadInput, insertAttachmentReferences, insertLocalFilePaths, type TextSelection, type DraftAttachment, type AttachmentInsertionOptions } from "../shared/composerAttachments";
 import { planComposerPaste, type ComposerClipboardPayload } from "../shared/composerClipboard";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { bridge } from "./bridge-client";
@@ -31,14 +31,17 @@ export async function settleDraftAttachmentsWithin(draftKey: string, timeoutMs: 
   try { return await Promise.race([Promise.allSettled(work).then(() => true as const), deadline]); }
   finally { if (timer) clearTimeout(timer); }
 }
-export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray<DraftAttachment>, selection?: TextSelection, options?: AttachmentInsertionOptions): number | undefined {
+/** `localPaths` are files too large to upload, inserted as local file links ahead of the references, in the same edit. */
+export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray<DraftAttachment>, selection?: TextSelection, options?: AttachmentInsertionOptions, localPaths: ReadonlyArray<string> = []): number | undefined {
   const added = attachments.map((file) => ({ ...file, contextId: file.contextId ?? `${file.mimeType.startsWith("image/") ? "image" : "file"}_${crypto.randomUUID()}` }));
   let cursor: number | undefined;
   // A paste, drop or picked file all insert their reference as a direct result of the action that produced it, so
   // taking focus (if the textarea does not already have it, e.g. a drop while focus was elsewhere, or a file picked
   // through a dialog that disabled the textarea while open) keeps the edit in the textarea's own undo history.
   updateDraft(draftKey, (draft) => {
-    const inserted = selection ? insertAttachmentReferences(draft.text, added, selection, options) : undefined;
+    const placed = selection && localPaths.length ? insertLocalFilePaths(draft.text, localPaths, selection) : undefined;
+    const at = placed ? { start: placed.cursor, end: placed.cursor } : selection;
+    const inserted = at && added.length ? insertAttachmentReferences(placed?.text ?? draft.text, added, at, options) : placed;
     cursor = inserted?.cursor;
     return { ...draft, ...(inserted ? { text: inserted.text } : {}), attachments: [...(draft.attachments ?? []), ...added] };
   }, "take-focus");

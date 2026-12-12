@@ -1010,6 +1010,10 @@ export class HostState {
       return ready;
     } finally { this.draftUploads.delete(key); releaseLease(); }
   }
+  /** Whether this view's attachments go to the server on this machine, where a local file path names the same file. */
+  attachmentsAreLocal(viewId = SIDEBAR_VIEW_ID): boolean {
+    return !this.remoteTarget(this.attachmentEnvironment(this.requireView(viewId).activeThreadId, viewId));
+  }
   async uploadAttachment(name: string, mimeType: string, bytes: Uint8Array, viewId = SIDEBAR_VIEW_ID, threadId?: string, slotKey?: string): Promise<DraftAttachment> {
     const view = this.requireView(viewId);
     if (!this.client.connected || !this.server) throw new Error("T3 is disconnected. Retry after reconnecting.");

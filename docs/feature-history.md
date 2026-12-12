@@ -31,7 +31,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.17 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure. | v0.0.1 | v0.1.23 |
-| [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure. | v0.0.8 | v0.3.2 |
+| [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.17 |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies, loads older history and keeps rows separate as rich content settles. | v0.0.1 | v0.3.8 |
 | [Markdown and media](#markdown-and-media) | Formatted text, code, underline, tables, images, video and audio. | v0.0.1 | v0.3.15 |
 | [Collapsed activity](#collapsed-activity) | Timed thought/tool groups; settled rounds fold behind one toggle, keeping steer replies and answers visible. | v0.0.1 | v0.1.13 |
@@ -1202,6 +1202,13 @@ Ctrl/Cmd+click (or Alt+Enter) on an inline image reference opens an image-captio
 - Collapse each attached file reference of a sent message into one row showing its path and a summary, expanding to the snapshot. The payload previously rendered at the same weight as the prose, so a message with two references looked several times longer than what was typed. A block is hidden only when the real send formatter reproduces it byte for byte, so nothing the user wrote can be swallowed.
 
 ### Clipboard paste and file picker
+
+#### v0.3.17 (unreleased) — too-large files become their local path in Full access
+
+- Port T3 Code #49745. In Full access, a file chosen with the paperclip that exceeds T3's upload limit (the image limit for images, the file limit otherwise) is inserted at the cursor as a local file link, `[name](/path)`, instead of failing. T3 Code applies the same rule to its own file intake.
+- Only where the path means the same file to the agent: the conversation (or new chat) must be on this computer's server, Full access must be selected and not denied by a managed policy. Elsewhere the file is refused as before. Pasted and dropped files carry no local path in a webview, so they keep the limit.
+- The links and any ordinary attachments from the same pick land in one native edit, so one undo removes them and earlier typing stays undoable (`scripts/verify-composer-undo.ts`).
+- Validation: `src/shared/attachmentReferences.test.ts` (limits, the Full-access rule and link insertion) and `src/host/hostStateRemote.test.ts` (local versus remote target); the picker's dialog itself runs only in real VS Code.
 
 #### v0.0.8
 
