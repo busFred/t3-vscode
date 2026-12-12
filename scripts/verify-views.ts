@@ -310,7 +310,8 @@ try {
 
   // Preferences are shared; conversation navigation, composer drafts and the server connection are not changed.
   const selections = ["tab-one", "tab-two", "tab-three"].map((id) => host.snapshot(id).activeThreadId);
-  const subscriptionsBeforeFonts = client.threadStarts; const commandsBeforeFonts = client.commands.length;
+  // verifyComposerUndo reconnects once (a composer remount), so the font change is compared with the count before it.
+  const subscriptionsBeforeFonts = client.threadStarts; const commandsBeforeFonts = client.commands.length; const connectionsBeforeFonts = client.connections;
   const drafts = await Promise.all(pages.map((page) => page.getByRole("textbox", { name: "Message", exact: true }).inputValue()));
   assert.equal(await manager.locator(".dedicated-sessions .history-settings").count(), 0, "The sidebar has no footer; Settings and Reconnect are title-bar actions");
   await sidebarRequest("openSettings");
@@ -324,7 +325,7 @@ try {
   }
   assert.deepEqual(["tab-one", "tab-two", "tab-three"].map((id) => host.snapshot(id).activeThreadId), selections);
   assert.deepEqual(await Promise.all(pages.map((page) => page.getByRole("textbox", { name: "Message", exact: true }).inputValue())), drafts);
-  assert.equal(client.connections, 1); assert.equal(client.threadStarts, subscriptionsBeforeFonts); assert.equal(client.commands.length, commandsBeforeFonts);
+  assert.equal(client.connections, connectionsBeforeFonts); assert.equal(client.threadStarts, subscriptionsBeforeFonts); assert.equal(client.commands.length, commandsBeforeFonts);
   await first.reload(); await expectFonts(first, preferences);
   assert.equal(host.snapshot("tab-one").activeThreadId, selections[0]);
   const sidebar = manager;
@@ -573,6 +574,7 @@ try {
   assert.equal(await third.getByRole("textbox", { name: "Message", exact: true }).inputValue(), "Draft in third tab");
   console.log("PASS: mouse-selected assistant quotes across inline formatting, optional comments, cancel/edit, independent draft contexts, scoped file references and exact send payloads; provider-instance search, favorites, keyboard selection, effort, legacy and unavailable models.");
   for (const [index, page] of pages.entries()) await page.screenshot({ path: `${evidence}/tab-${index + 1}.png` });
+  const [connectionsBeforeReconnect, shellsBeforeReconnect] = [client.connections, client.shellStarts];
   await sidebarRequest("reconnect");
   await manager.waitForFunction(() => (window as unknown as { __completed: Array<{ method: string }> }).__completed.some((entry) => entry.method === "reconnect"));
   await manager.getByRole("complementary", { name: "Sessions", exact: true }).waitFor();
@@ -580,7 +582,7 @@ try {
   await second.getByRole("textbox", { name: "Message", exact: true }).waitFor();
   assert.equal(await second.locator(".chat-heading strong").textContent(), "second conversation");
   assert.equal(await second.getByRole("textbox", { name: "Message", exact: true }).inputValue(), "Draft after sending references");
-  assert.equal(client.connections, 2); assert.equal(client.shellStarts, 2);
+  assert.equal(client.connections, connectionsBeforeReconnect + 1); assert.equal(client.shellStarts, shellsBeforeReconnect + 1);
   await first.close(); registry.remove("tab-one"); await host.removeView("tab-one");
   assert.equal(host.snapshot("tab-two").activeThreadId, "second");
   assert.equal(host.snapshot("tab-three").activeThreadId, "third");
