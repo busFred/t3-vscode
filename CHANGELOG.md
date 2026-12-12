@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Synced the bundled T3 Code client packages from the busFred/myt3code fork release 0.1.15-rev.0 (T3 Code 0.1.15). The source pin is recorded in `vendor/VERSION.json`; the minimum supported server is unchanged.
+- Rename a machine: a connected machine running T3 Code 0.1.15 or later, including this computer, has a **Rename** (pencil) button in the Machines list. The name is saved on that machine, so every device that connects to it shows it; leaving it empty gives the machine its computer name. The list also follows names changed elsewhere, and keeps them while a machine is offline. Older servers show no Rename button.
+- Less data over the connection to T3 Code 0.1.15 servers, as T3 Code's own client asks for: streamed replies arrive as appended text, settled thoughts, subagent results and checkpoint file lists arrive trimmed (their full text loads when you expand them), settings leave out default values, and the session list leaves out default fields. Older servers keep sending everything, as before. The extension also stopped opening a second copy of the server settings stream.
 - A thread menu's submenus (Snooze, Tags, Auto-settle, Copy) open beside the menu instead of on top of it in a narrow sidebar. The menu shifts a little when needed, and a submenu too wide for either side wraps its text.
 - In **Full access**, a file chosen with the paperclip that is over T3's upload limit is inserted as a link to its local path instead of failing, as T3 Code does. This applies only to conversations on this computer's server and not where a managed policy denies Full access; one undo removes the inserted links.
 - **Send now** keyboard shortcut, as in T3 Code: Ctrl+Enter sends the first queued message now when the message box is empty or focus is elsewhere (on macOS, always), and Ctrl/Cmd+Shift+Enter does so while typing. The first queued message shows **Ctrl ↵** key caps.

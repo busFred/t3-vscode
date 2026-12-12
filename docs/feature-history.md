@@ -32,7 +32,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.17 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure. | v0.0.1 | v0.1.23 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.17 |
-| [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies, loads older history and keeps rows separate as rich content settles. | v0.0.1 | v0.3.8 |
+| [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.17 |
 | [Markdown and media](#markdown-and-media) | Formatted text, code, underline, tables, images, video and audio. | v0.0.1 | v0.3.15 |
 | [Collapsed activity](#collapsed-activity) | Timed thought/tool groups; settled rounds fold behind one toggle, keeping steer replies and answers visible. | v0.0.1 | v0.1.13 |
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
@@ -54,8 +54,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Revert and restore](#revert-and-restore) | "Edit from here" rewinds the conversation only; "Restore files to this point" is a separate, guarded extension-owned Git restore that keeps your edits where it can. | v0.2.2 | v0.3.0 |
 | [Conversation tab titles](#conversation-tab-titles) | Names editor tabs after their active conversations. | v0.0.2 | v0.0.8 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
-| [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.15 |
-| [Remote environments](#remote-environments) | One Machines list separates Conversations and agent access, with remote chat, cloning and opt-in shared machine lifecycle. | v0.3.0 | v0.3.16 |
+| [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.17 |
+| [Remote environments](#remote-environments) | One Machines list separates Conversations and agent access, with remote chat, cloning, renaming and opt-in shared machine lifecycle. | v0.3.0 | v0.3.17 |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
@@ -1287,6 +1287,13 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Streaming and progressive history
 
+#### v0.3.17 (unreleased) — smaller payloads from T3 Code 0.1.15
+
+- Ask T3 Code 0.1.15 servers for appended text chunks while a reply, thought or plan streams (`acceptTextDeltas`) and for trimmed bodies of settled thoughts, subagents and checkpoints (`acceptCompactItemBodies`), as T3 Code's web client does. The fields are optional, so older servers ignore them and send full events.
+- A chunk that does not line up with the transcript resubscribes for a fresh snapshot while the transcript stays on screen; after two misses the thread asks for full events, like the web client's fallback. Late items from the replaced stream are dropped.
+- A trimmed thought or subagent loads its full text when expanded (`getTurnItem`), as tool output already did; the subagent card shows "Loading details…" meanwhile. Saved turn diffs read checkpoints from Git, so trimmed checkpoint file lists change nothing.
+- Validation: `src/host/hostState.test.ts` (a chunk extends streaming text; mismatches resubscribe, then fall back to full events). Not exercised against a live 0.1.15 server; `scripts/verify-multi-environment.ts` 14/14 against isolated 0.1.14-rev.3 servers confirms older servers accept the new fields.
+
 #### Unreleased — fewer wasted renders while a reply streams
 
 - A push that changes no transcript row now hands the view the **same array** it had. The decoder
@@ -2123,6 +2130,12 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Local connection and pairing
 
+#### v0.3.17 (unreleased) — T3 Code 0.1.15 client packages
+
+- Vendored client packages moved from fork 0.1.14-rev.2 to 0.1.15-rev.0 (`9987349b00`, T3 Code 0.1.15). The adapter patch now also types the RPC protocol's `run` callback for plain `tsc`; the shell stream's new `cursor` and `thread.patched` items are only sent to clients that request `acceptShellDeltas`, which this one does not.
+- Opt into sparse settings (`sparseSettings`) and compact shell rows (`compactShell`, `compactIds`) for the session list and archive; the vendored codecs expand both on receipt and older servers ignore them. The config subscription now reuses the session's own stream instead of opening a second one.
+- Validation: typecheck clean; `pnpm test` 941 passed, 1 skipped; `pnpm run build`; `scripts/verify-views.ts` 16 PASS; `scripts/verify-ui.mjs` 6 PASS; `scripts/verify-multi-environment.ts` 14/14 against isolated 0.1.14-rev.3 servers.
+
 #### v0.3.15 — T3 Code 0.1.11 fixes
 
 - A status listener that throws no longer stops a dropped paired machine from reconnecting (#39420).
@@ -2202,6 +2215,13 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Keep local discovery through the T3 home unchanged. Add pairing of other machines by link; see [Remote environments](#remote-environments).
 
 ### Remote environments
+
+#### v0.3.17 (unreleased) — rename machines
+
+- A connected machine whose server advertises `environmentName` (T3 Code 0.1.15), including this computer, gets a Rename (pencil) button in the Machines list. It saves `environmentName` in that machine's server settings, as T3 Code's Rename environment dialog does; empty uses the computer's name. Older servers show no button.
+- Labels follow the name each server reports: this computer's from its live config, a paired machine's saved into the shared machine catalog when its config reports a new one, so the name also shows while it is offline and in other windows. T3 Code's client does the same.
+- Not mirrored: T3 Code 0.1.15's pinned environments. Pins are stored per device by the web and desktop clients (not on the server), so a pin here would not match theirs, and the Machines list is short and already puts this computer first.
+- Validation: `src/host/multiEnvironmentClient.test.ts` (name follow, rename routing and the capability gate), `src/host/hostStateRemote.test.ts` (labels and which rows offer Rename), `src/shared/environmentActions.test.ts`; `scripts/verify-ui.mjs` checks the buttons and the request each sends.
 
 #### v0.3.16 — shared linked machines on the fork
 
