@@ -46,6 +46,7 @@ import * as Persistence from "../platform/persistence.ts";
 import * as EnvironmentRegistry from "./registry.ts";
 import { orchestrationProtocolCompatibilityError } from "./compatibility.ts";
 import { connectionRoutes, routeEntry, sshTargetKey } from "./routes.ts";
+import { executeAuthenticatedEnvironmentHttpRequest } from "../state/environmentHttpAuth.ts";
 
 export interface PairingConnectionInput {
   readonly pairingUrl?: string;
@@ -65,7 +66,6 @@ export interface SshConnectionInput {
 
 export interface BearerConnectionUpdateInput {
   readonly environmentId: EnvironmentId;
-  readonly label: string;
   readonly httpBaseUrl: string;
 }
 
@@ -217,6 +217,34 @@ export const preparePairingRegistration = Effect.fn(
   });
 });
 
+/**
+ * Best effort: signs out a bearer session that was redeemed but not saved, so it does not linger.
+ * A key-bound session is left to expire: its request would sign with the saved credential, which
+ * may be the route that won.
+ */
+const revokeUnsavedPairing = Effect.fn("clientRuntime.connection.onboarding.revokeUnsavedPairing")(
+  function* (registration: BearerConnectionRegistration) {
+    const { profile, credential } = registration;
+    if (credential._tag !== "BearerConnectionCredential") return;
+    yield* executeAuthenticatedEnvironmentHttpRequest({
+      prepared: {
+        environmentId: registration.target.environmentId,
+        target: registration.target,
+        httpBaseUrl: profile.httpBaseUrl,
+        httpAuthorization: { _tag: "Bearer", token: credential.token },
+      },
+      signer: Option.none(),
+      group: "auth",
+      method: "POST",
+      url: (urls) => urls.revokeCurrentSession(),
+      timeoutMs: 3_000,
+      requestInit: { redirect: "error" },
+      request: ({ client, headers }) => client.revokeCurrentSession({ headers }),
+    });
+  },
+  (effect) => effect.pipe(Effect.timeoutOption(8_000), Effect.ignoreCause),
+);
+
 const registerPairingConnection = Effect.fn(
   "clientRuntime.connection.onboarding.registerPairingConnection",
 )(function* (input: PairingConnectionInput) {
@@ -236,6 +264,8 @@ const registerPairingConnection = Effect.fn(
       onlyIfAbsent: input.autoAddedVia !== undefined,
     }))
   ) {
+    // Another route saved this machine first, e.g. T3 Connect discovery during startup.
+    if (input.autoAddedVia !== undefined) yield* revokeUnsavedPairing(registration);
     return registration.target.environmentId;
   }
   yield* registry.setCompatibility(registration.target.environmentId, null);
@@ -290,7 +320,7 @@ const updateBearerConnection = Effect.fn(
     entry: Option.fromUndefinedOr(entry),
     credential,
   });
-  yield* registry.register(registration, { useRegistrationLabel: true });
+  yield* registry.register(registration);
 });
 
 export const prepareBearerConnectionUpdate = Effect.fn(
@@ -322,13 +352,8 @@ export const prepareBearerConnectionUpdate = Effect.fn(
     });
   }
 
-  const label = options.input.label.trim();
-  if (label === "") {
-    return yield* new ConnectionBlockedError({
-      reason: "configuration",
-      ...translatableDetail(msg("Environment label cannot be empty.")),
-    });
-  }
+  // The server names itself, so a new address keeps the saved name.
+  const label = entry.target.label;
   const httpBaseUrl = yield* Effect.try({
     try: () => normalizeHttpBaseUrl(options.input.httpBaseUrl),
     catch: (cause) =>

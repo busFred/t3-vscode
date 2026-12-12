@@ -1194,7 +1194,8 @@ export class HostState {
       const leavesActive = (item.kind === "thread.updated" && item.location === "archive")
         || (item.kind === "thread.removed" && this.shell.threads.some((thread) => thread.id === item.threadId));
       const entersActive = item.kind === "thread.updated" && item.location === "active" && this.archive?.threads.some((thread) => thread.id === item.thread.id);
-      if (item.kind !== "project.updated" && item.kind !== "project.removed" && item.location === "archive") this.handleArchive(item);
+      // `cursor` and `thread.patched` arrive only for `acceptShellDeltas`, which `t3Client.subscribeShell` never sends.
+      if ((item.kind === "thread.updated" || item.kind === "thread.removed") && item.location === "archive") this.handleArchive(item);
       this.shell = ShellState.applyShellStreamEvent(this.shell, item);
       if (entersActive && this.archive) this.archive = { ...this.archive, threads: this.archive.threads.filter((thread) => thread.id !== item.thread.id) };
       if (leavesActive) this.scheduleArchiveRefresh();

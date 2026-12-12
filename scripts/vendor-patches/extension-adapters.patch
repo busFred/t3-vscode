@@ -57,15 +57,23 @@
  export type ScheduledTaskUpsertInput = typeof ScheduledTaskUpsertInput.Type;
 --- a/client-runtime/src/rpc/session.ts
 +++ b/client-runtime/src/rpc/session.ts
-@@ -276,3 +276,10 @@
+@@ -460,3 +460,9 @@
            ...protocol,
--          send: (clientId, request, transferables) =>
+-          run: (clientId, handle) =>
 +          // Extension adapter: upstream typechecks with @effect/tsgo, which infers these
 +          // parameters from the spread `protocol`. Plain `tsc --noEmit` does not, so take
-+          // the types from `protocol.send` rather than widening them to `any`.
++          // the types from `protocol.run` and `protocol.send` rather than widening them to `any`.
++          run: (
++            clientId: Parameters<typeof protocol.run>[0],
++            handle: Parameters<typeof protocol.run>[1],
++          ) =>
+             protocol.run(clientId, (message) =>
+@@ -479,3 +485,7 @@
+             ),
+-          send: (clientId, request, transferables) =>
 +          send: (
 +            clientId: Parameters<typeof protocol.send>[0],
 +            request: Parameters<typeof protocol.send>[1],
 +            transferables: Parameters<typeof protocol.send>[2],
 +          ) =>
-             request._tag === "Request"
+             Effect.suspend(() => {

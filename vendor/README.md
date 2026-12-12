@@ -41,6 +41,8 @@ those with `mFallback` (the default `resolve` argument of the `*Copy` helpers).
 Upstream moved translatable text out of `usageLimits.ts` into `usageLimitsCopy.ts`, so
 the extension imports `collectLimitNotices`, `formatDuration` and `formatResetsIn`
 from `@t3tools/shared/usageLimitsCopy`.
+0.1.15 added no closure packages. It added the runtime dependency `emojibase-data`
+to `client-runtime` (lazily imported by read-aloud, which the extension does not use).
 `scripts/vendor-closure.mjs` computes that file set; its only external
 dependency is Effect. Their package.json files are trimmed to package identity, the reached `exports`
 and the dependencies those files import.
@@ -102,7 +104,7 @@ and workspace override with Effect, then run `pnpm install`, `pnpm typecheck`,
 `pnpm test` and `pnpm build`. Check that no `three` import reaches the bundles.
 
 The adapter patch preserves Windows command escaping, forward-compatible
-scheduled tasks and the RPC send parameter types needed by plain TypeScript.
+scheduled tasks and the RPC `run`/`send` parameter types needed by plain TypeScript.
 If a future upstream change conflicts with the patch, review and rebase it before
 syncing. The source checkout is read-only throughout.
 
