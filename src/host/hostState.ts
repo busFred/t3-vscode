@@ -2868,11 +2868,15 @@ export class HostState {
     const result = await this.client.getTurnItem(sourceId, itemId);
     if (this.threads.get(id) !== state || !result.item) return;
     const fullItem = result.item;
-    // Do not replace a newer streamed revision with a late detail response.
-    if (!state.projection.visibleTurnItems.some((current) => current.item === row.item)) return;
+    // Do not replace a newer streamed revision with a late detail response. A snapshot that arrived meanwhile with the
+    // same revision (a resubscribe) is not newer, so its rows take the detail too.
+    const revision = DateTime.toEpochMillis(row.item.updatedAt);
+    const sameRevision = (current: typeof row) => current.sourceThreadId === sourceId && current.sourceItemId === itemId
+      && current.item.id === row.item.id && DateTime.toEpochMillis(current.item.updatedAt) === revision;
+    if (!state.projection.visibleTurnItems.some(sameRevision)) return;
     state.projection = { ...state.projection,
       turnItems: state.projection.turnItems.map((item) => item.id === fullItem.id ? fullItem : item),
-      visibleTurnItems: state.projection.visibleTurnItems.map((current) => current === row ? { ...row, item: fullItem } : current) };
+      visibleTurnItems: state.projection.visibleTurnItems.map((current) => sameRevision(current) ? { ...current, item: fullItem } : current) };
     this.emit();
   }
   workspaceForThread(id?: string): string | null {

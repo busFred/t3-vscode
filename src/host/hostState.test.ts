@@ -387,6 +387,21 @@ test("A thread stream that fails after opening reopens once with full events, ke
   await host.dispose();
   assert.equal(client.promptSuggestionsOpen, 0);
 });
+test("Full detail requested before a same-revision snapshot still fills the trimmed row", async (t) => {
+  const { host, client } = await harness(); t.after(() => host.dispose());
+  const id = v2ThreadShell.id;
+  const trimmed = { ...message("thought", "Checking the config…"), type: "reasoning", textOmitted: true } as unknown as OrchestrationV2TurnItem;
+  const full = { ...trimmed, text: "Checking the config in full", textOmitted: undefined } as unknown as OrchestrationV2TurnItem;
+  const publish = () => client.threadHandlers.get(id)!({ kind: "snapshot", snapshotSequence: 1, projection: { ...v2Projection, turnItems: [{ ...trimmed }], visibleTurnItems: [projected({ ...trimmed }, 0)] } });
+  publish();
+  let answer!: (value: { item: OrchestrationV2TurnItem }) => void;
+  client.getTurnItem = (() => new Promise((resolve) => { answer = resolve; })) as never;
+  const loading = host.loadItemDetail(id, id, "thought");
+  publish(); // A resubscribe delivers the same revision as new objects while the request is in flight.
+  answer({ item: full }); await loading;
+  const row = host.snapshot().transcript[0]!;
+  assert.ok(row.item.type === "reasoning"); assert.equal(row.item.text, "Checking the config in full"); assert.equal(row.needsDetail, false);
+});
 test("A switched-away thread cannot overwrite the current view through a late callback", async (t) => {
   const { host, client } = await harness(); t.after(() => host.dispose());
   const oldHandler = client.threadHandlers.get(v2ThreadShell.id)!;
