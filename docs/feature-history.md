@@ -18,7 +18,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
 | [Conversation search](#conversation-search) | Searches native thread titles and message snippets. | v0.0.1 | v0.1.22 |
 | [Find in session](#find-in-session) | Progressive message-text and full-history occurrence search, persistent filters and collapsible Above/Side results. | v0.1.13 | v0.3.7 |
-| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header and input notifications. | v0.0.1 | v0.3.15 |
+| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications and number-key answers. | v0.0.1 | v0.3.17 |
 | [Link requests](#link-requests) | Review or decline requests to link environments. | v0.3.7 | v0.3.7 |
 | [Message navigation rail](#message-navigation-rail) | Previews (with send time) and jumps between exchanges in the current conversation, centred in the whole conversation; earlier pages load at the top. | v0.0.8 | v0.3.15 |
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.15 |
@@ -570,6 +570,12 @@ Session resources retain the current History selection for restoration. Opening 
 - Clear highlights when the query is cleared or search closes, honor source/content/case/word filters, and retain the existing Above/Side search panel, source-only fallback and draft state.
 
 ### Conversation status and notifications
+
+#### v0.3.17 (unreleased) — number keys answer a waiting question
+
+- Number keys 1–9 pick that option of an open question card, as T3 Code does (its fix #50222 keeps those digits from typing into the composer instead). They work while focus is outside text fields and popups, apply to the question focus is in or else the first with options, and show as key caps beside that question's options. Digits typed in the composer or an answer field stay text.
+- As with a click, a digit only selects: it neither moves to another question nor submits, keeping the fork's select-then-Submit rule.
+- Validation: `src/shared/questionShortcuts.test.ts`; `scripts/verify-ui.mjs` checks a digit in the composer stays text, a digit after clicking the card picks the option without submitting, a digit past the last option does nothing, and one typed in the answer field stays text.
 
 #### v0.3.15 — T3 Code 0.1.11 fixes
 

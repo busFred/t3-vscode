@@ -11,6 +11,7 @@ import { useActions } from "../actions";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerPendingApprovalPanel } from "./t3/ComposerPendingApprovalPanel";
 import { answerKeySubmits, type SendShortcut } from "../../shared/sendShortcut";
+import { digitShortcutQuestion, keepsDigitKeys, questionOptionIndex } from "../../shared/questionShortcuts";
 import { carryUnsentAnswersToDraft, forgetQuestionAnswers, noteUnansweredQuestions, pruneQuestionAnswers, recalledQuestionAnswers, rememberQuestionAnswers, restoreUnsentAnswers } from "../questionAnswers";
 
 const isMac = navigator.userAgent.includes("Mac");
@@ -92,16 +93,34 @@ function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, on
     if (open && !wasOpen.current) card.current?.querySelector<HTMLElement>(".question-option input, .question-custom")?.focus();
     wasOpen.current = open;
   }, [open]);
+  // Digits 1–9 pick an option of the question focus is in (else the first with options), as in T3 Code.
+  // Picking only selects; Submit still sends the answers.
+  const [focusedQuestion, setFocusedQuestion] = useState<string | null>(null);
+  const digitQuestion = open && !disabled ? digitShortcutQuestion(prompt.questions, focusedQuestion) : undefined;
+  useEffect(() => {
+    if (!digitQuestion) return;
+    const pick = (event: globalThis.KeyboardEvent) => {
+      const index = questionOptionIndex(event, digitQuestion.options.length);
+      if (index === null || keepsDigitKeys(event.target)) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      const option = digitQuestion.options[index]!;
+      setDrafts(previous => ({ ...previous, [digitQuestion.id]: togglePendingUserInputOptionSelection(digitQuestion, previous[digitQuestion.id], option.value ?? option.label) }));
+    };
+    document.addEventListener("keydown", pick);
+    return () => document.removeEventListener("keydown", pick);
+  }, [digitQuestion]);
   return <form ref={card} className={open ? "question-card" : "question-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={(event) => { event.preventDefault(); submit(); }}>
     <RequestHeading open={open} summary={questionSummary(prompt.questions[0])} onToggle={onToggle} />
-    {open ? <>{prompt.questions.map((question) => <fieldset key={question.id} disabled={disabled}><legend>{question.question}</legend>
-      <div className="question-options">{question.options.map((option) => {
+    {open ? <>{prompt.questions.map((question) => <fieldset key={question.id} disabled={disabled} onFocus={() => setFocusedQuestion(question.id)}><legend>{question.question}</legend>
+      <div className="question-options">{question.options.map((option, index) => {
         const value = option.value ?? option.label;
         const selected = isPendingUserInputOptionSelected(question, drafts[question.id], value);
         return <label className={selected ? "question-option selected" : "question-option"} key={value}>
-          <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} onChange={() => {
+          <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={digitQuestion?.id === question.id && index < 9 ? String(index + 1) : undefined} onChange={() => {
             setDrafts(previous => ({ ...previous, [question.id]: togglePendingUserInputOptionSelection(question, previous[question.id], value) }));
           }} /><span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>
+          {digitQuestion?.id === question.id && index < 9 ? <kbd className="question-option-key" aria-hidden="true">{index + 1}</kbd> : null}
         </label>;
       })}</div>
       {question.allowCustomAnswer !== false || !question.options.length ? <CustomAnswer sendShortcut={sendShortcut} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Or write your own answer…" : "Your answer…"} value={drafts[question.id]?.customAnswer ?? ""} onChange={(event) => {

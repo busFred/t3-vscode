@@ -194,6 +194,10 @@ While an agent is responding, the send key (**Enter** by default) or the send bu
 
 Shift+Enter always inserts a new line. Whenever Ctrl/Cmd+Enter is the send key, **Ctrl+Shift+Enter** (Cmd+Shift+Enter) steers. The hint beside Send shows the keys for the current message. With suggestions open, Enter or Tab still picks one.
 
+### Answering questions
+
+When an agent asks a question, its card appears above the message box. Pick options or type your own answer, then choose **Submit answers**; picking an option only selects it. Number keys **1**–**9** pick that option, as in T3 Code, whenever focus is outside a text field, for example after clicking the card or the conversation. They answer the question you last focused, or the first one with options, which shows the numbers beside its options. In the message box or an answer field, digits stay text. The send shortcut submits a typed answer.
+
 ### Slash commands and file suggestions
 
 Type `/` for the current provider's commands and skills, or `@` to find files in the conversation's workspace. Arrow keys navigate suggestions; Enter or Tab inserts one. `/model` opens model search, and `/usage-limits` expands **Account & Usage** in the session manager for that provider. On a machine running T3 Code 0.1.11 or later, `/side` or `/btw` followed by a question starts a side chat (see **Side chats**); on older servers they say the server needs updating.

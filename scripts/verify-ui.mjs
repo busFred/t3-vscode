@@ -179,6 +179,27 @@ try {
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   assert.ok(await page.evaluate(() => window.__requests.some((request) => request.method === "respondToRequest" && request.params.decision === "accept")));
   await page.evaluate(() => window.__replace({ pending: { approvals: [], userInputs: [{ requestId: "question", createdAt: "2026-10-06T12:00:00Z", responseCapability: "live", dismissible: false, questions: [{ id: "layout", header: "Layout", question: "Which layout should we use?", multiSelect: false, options: [{ label: "Compact", description: "Fits the sidebar", value: "compact" }, { label: "Spacious", description: "Fits an editor tab", value: "spacious" }] }] }] } }));
+  // Digits pick an option of a waiting question (T3 Code #50222), but only outside text fields, and never submit.
+  const answered = () => page.evaluate(() => window.__requests.filter((request) => request.method === "respondToRequest").length);
+  const answersBefore = await answered();
+  const composerBox = page.getByRole("textbox", { name: "Message", exact: true });
+  const composerBefore = await composerBox.inputValue();
+  await composerBox.focus(); await page.keyboard.press("End"); await page.keyboard.type("2");
+  assert.equal(await composerBox.inputValue(), `${composerBefore}2`, "a digit typed in the composer stays text");
+  assert.equal(await page.getByLabel("Spacious", { exact: false }).isChecked(), false);
+  await page.keyboard.press("Backspace");
+  assert.deepEqual(await page.locator(".question-option-key").allTextContents(), ["1", "2"]);
+  await page.locator(".question-card legend").click();
+  await page.keyboard.press("2");
+  assert.equal(await page.getByLabel("Spacious", { exact: false }).isChecked(), true);
+  await page.locator(".question-card").screenshot({ path: `${evidence}/question-digit-keys.png` });
+  await page.keyboard.press("3");
+  assert.equal(await page.getByLabel("Spacious", { exact: false }).isChecked(), true, "a digit past the last option does nothing");
+  await page.getByRole("textbox", { name: "Answer: Layout" }).focus(); await page.keyboard.type("1");
+  assert.equal(await page.getByRole("textbox", { name: "Answer: Layout" }).inputValue(), "1", "a digit typed in the answer field stays text");
+  await page.getByRole("textbox", { name: "Answer: Layout" }).fill("");
+  assert.equal(await composerBox.inputValue(), composerBefore);
+  assert.equal(await answered(), answersBefore, "picking with a digit must not submit");
   await page.getByLabel("Compact", { exact: false }).check();
   await page.getByRole("button", { name: "Submit answers" }).click();
   assert.ok(await page.evaluate(() => window.__requests.some((request) => request.method === "respondToRequest" && request.params.answers?.layout === "compact")));
