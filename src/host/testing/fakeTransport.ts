@@ -114,8 +114,9 @@ export class FakeTransport implements HostTransport {
   async snapshotShell() { return this.shell; }
   async snapshotArchive() { this.archiveFetches += 1; return this.archive; }
   async subscribeShell(handler: (item: OrchestrationV2ShellStreamItem) => void) { this.shellStarts += 1; this.shellHandler = handler; return async () => { this.shellHandler = null; }; }
-  async subscribeThread(id: string, handler: (item: OrchestrationV2ThreadStreamItem) => void) {
-    this.threadStarts += 1;
+  threadTextDeltas: Array<boolean | undefined> = [];
+  async subscribeThread(id: string, handler: (item: OrchestrationV2ThreadStreamItem) => void, options: { readonly textDeltas?: boolean } = {}) {
+    this.threadStarts += 1; this.threadTextDeltas.push(options.textDeltas);
     // Like the server, retain published history when the last client leaves.
     const receive = (item: OrchestrationV2ThreadStreamItem) => {
       if (item.kind === "snapshot" && this.threadHandlers.get(id) === receive) this.snapshots.set(id, item);

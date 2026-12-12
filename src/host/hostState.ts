@@ -41,7 +41,7 @@ import { availableScratchWorkspaceRoot, getAddProjectInitialQuery, getCloneDesti
 import { cloneUrlForProtocol, cloneUrlProtocol, isDefaultCopiedFile, type CloneProtocol } from "../shared/cloneUrl.js";
 import { execFile } from "node:child_process";
 import { lstat, open as openFile } from "node:fs/promises";
-import { applyOrchestrationV2ProjectionEvent } from "@t3tools/client-runtime/state/orchestration-v2-projection";
+import { applyOrchestrationV2ProjectionEvent, applyOrchestrationV2ThreadTextDelta } from "@t3tools/client-runtime/state/orchestration-v2-projection";
 import { derivePendingSecretRequests } from "./pendingSecrets.js";
 import { unansweredUserInputIds } from "./unansweredRequests.js";
 import { derivePendingThreadRequests, createQuestionHistoryProjector } from "@t3tools/client-runtime/state/thread-requests";
@@ -159,9 +159,14 @@ interface ThreadState {
   /** Predicted next prompt (T3 0.1.8); null where the server offers none or does not serve it. */
   promptSuggestion: { readonly runId: string; readonly text: string } | null;
   promptSuggestionSubscription: Subscription | null;
+  /** Bumped to drop a stream's late items once it is replaced by a fresh snapshot. */
+  streamGeneration: number;
+  /** Text deltas that did not apply; at the limit the thread streams full events instead (as T3's web client does). */
+  textDeltaResyncs: number;
 }
+const MAX_TEXT_DELTA_RESYNCS = 2;
 const threadActiveRun = (projection: OrchestrationV2ThreadProjection | null | undefined) => projection ? deriveThreadQueueWorkflowState(projection).activeRun : undefined;
-const blankThread = (): ThreadState => ({ projection: null, sequence: -1, history: EMPTY_THREAD_HISTORY_META, loading: true, subscription: null, promptSuggestion: null, promptSuggestionSubscription: null });
+const blankThread = (): ThreadState => ({ projection: null, sequence: -1, history: EMPTY_THREAD_HISTORY_META, loading: true, subscription: null, promptSuggestion: null, promptSuggestionSubscription: null, streamGeneration: 0, textDeltaResyncs: 0 });
 export const SIDEBAR_VIEW_ID = "sidebar";
 interface ViewState {
   workspaceChoice?: WorktreeChoice;
@@ -1469,12 +1474,7 @@ export class HostState {
       if (previous) this.retainHistory(previous);
       const state: ThreadState = previous ? { ...blankThread(), projection: previous.projection } : blankThread(); this.threads.set(id, state);
       try {
-        const subscription = await this.client.subscribeThread(id, (item) => {
-          if (this.disposed || this.threads.get(id) !== state) return;
-          this.handleThread(state, item);
-        });
-        if (this.disposed || this.threads.get(id) !== state) await subscription();
-        else state.subscription = subscription;
+        await this.openThreadStream(id, state);
         if (state.subscription) this.reconcilePromptSuggestion(id, state, composed);
       } catch (cause) {
         this.threads.delete(id);
@@ -1512,11 +1512,35 @@ export class HostState {
       else state.promptSuggestionSubscription = stop;
     }, () => { if (this.threads.get(id) === state) state.promptSuggestionSubscription = null; });
   }
+  private async openThreadStream(id: string, state: ThreadState): Promise<void> {
+    const generation = state.streamGeneration;
+    const current = () => !this.disposed && this.threads.get(id) === state && state.streamGeneration === generation;
+    const subscription = await this.client.subscribeThread(id, (item) => { if (current()) this.handleThread(id, state, item); },
+      { textDeltas: state.textDeltaResyncs < MAX_TEXT_DELTA_RESYNCS });
+    if (current() && !state.subscription) state.subscription = subscription;
+    else await subscription();
+  }
+  /** A text delta that does not match the projection needs a fresh snapshot; the transcript stays on screen meanwhile. */
+  private resyncThread(id: string, state: ThreadState): void {
+    state.streamGeneration += 1; state.textDeltaResyncs += 1;
+    const stop = state.subscription; state.subscription = null;
+    void this.enqueue(async () => {
+      await stop?.().catch(() => undefined);
+      if (this.threads.get(id) !== state || state.subscription) return;
+      try { await this.openThreadStream(id, state); }
+      catch {
+        // Start over like a newly opened conversation, which reports its own failure.
+        if (this.threads.get(id) === state) { this.retainHistory(state); this.threads.delete(id); await state.promptSuggestionSubscription?.().catch(() => undefined); }
+        await this.syncThreadSubscriptions().catch(() => undefined);
+        this.emit();
+      }
+    }).catch(() => undefined);
+  }
   /** Earlier pages a user loaded survive a resubscribe; the new snapshot carries only the latest window. */
   private retainHistory(state: ThreadState): void {
     if (state.projection && state.history.expanded) this.retainedHistory.set(state.projection.thread.id, { projection: state.projection, history: state.history });
   }
-  private handleThread(state: ThreadState, item: OrchestrationV2ThreadStreamItem): void {
+  private handleThread(id: string, state: ThreadState, item: OrchestrationV2ThreadStreamItem): void {
     if (item.kind === "snapshot") {
       const id = item.projection.thread.id;
       const loaded = state.history.expanded && state.projection ? { projection: state.projection, history: state.history } : this.retainedHistory.get(id);
@@ -1540,6 +1564,13 @@ export class HostState {
       if (item.event.type === "turn-item.updated") {
         state.history = { ...state.history, latestLocalTurnOrdinal: Math.max(state.history.latestLocalTurnOrdinal ?? 0, item.event.payload.ordinal) };
       }
+    } else if (item.kind === "text-delta" && item.sequence > state.sequence) {
+      const next = applyOrchestrationV2ThreadTextDelta(state.projection, item, {
+        partialTimeline: state.history.hasMoreHistory || state.history.expanded,
+        latestLocalTurnOrdinal: state.history.latestLocalTurnOrdinal,
+      });
+      if (!next) { this.resyncThread(id, state); return; }
+      state.projection = next; state.sequence = item.sequence;
     } else if (item.kind === "synchronized") { state.loading = false; }
     if (state.projection) for (const job of this.sessionSearches.values()) {
       if (job.threadId === state.projection.thread.id) job.refresh(state.projection.visibleTurnItems);

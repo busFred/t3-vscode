@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { CommandId, ProviderInstanceId, ProviderDriverKind, ThreadId, ProjectId, TurnItemId, EventId, RuntimeRequestId, NodeId, ProviderSessionId, type OrchestrationV2ThreadStreamItem, type OrchestrationV2TurnItem, type OrchestrationV2ProjectedTurnItem, type OrchestrationV2RuntimeRequest } from "@t3tools/contracts";
 import { v2Now, v2Project, v2ThreadShell, v2Projection } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { HostState, type HostTransport } from "./hostState.js";
-import { FakeTransport, provider, server, credentials, harness } from "./testing/fakeTransport.js";
+import { FakeTransport, provider, server, credentials, harness, publishText } from "./testing/fakeTransport.js";
 import type { HostStateSnapshot } from "../shared/bridge.js";
 
 function waitFor(host: HostState, predicate: (state: HostStateSnapshot) => boolean) {
@@ -345,6 +345,26 @@ test("Stream projection retains rich items and rejects duplicate or stale sequen
   const item = host.snapshot().transcript[0]?.item;
   assert.ok(item?.type === "assistant_message"); assert.equal(item.text, "new content");
   assert.equal(typeof item.updatedAt, "string");
+});
+test("Text deltas extend streaming text; a mismatch resubscribes, and after two the thread streams full events", async (t) => {
+  const { host, client } = await harness(); t.after(() => host.dispose());
+  const id = v2ThreadShell.id;
+  publishText(client, id, "Hel", 1, { status: "running", streaming: true, completedAt: null });
+  const delta = (sequence: number, offset: number, chunk: string): OrchestrationV2ThreadStreamItem => ({ kind: "text-delta", sequence, target: "turn-item", id: TurnItemId.make(`text-${id}`), offset, chunk, occurredAt: v2Now });
+  client.threadHandlers.get(id)!(delta(2, 3, "lo"));
+  const item = host.snapshot().transcript[0]?.item;
+  assert.ok(item?.type === "assistant_message"); assert.equal(item.text, "Hello");
+  assert.deepEqual(client.threadTextDeltas, [true]);
+  for (let round = 0; round < 2; round += 1) {
+    const handler = client.threadHandlers.get(id)!;
+    handler(delta(10 + round, 99, "gap"));
+    handler(delta(20 + round, 3, "late")); // The replaced stream's later items are dropped.
+    await host.selectThread(id);
+  }
+  assert.deepEqual(client.threadTextDeltas, [true, true, false]);
+  assert.equal(client.threadStops, 2);
+  const shown = host.snapshot().transcript[0]?.item;
+  assert.ok(shown?.type === "assistant_message"); assert.equal(shown.text, "Hel");
 });
 test("A switched-away thread cannot overwrite the current view through a late callback", async (t) => {
   const { host, client } = await harness(); t.after(() => host.dispose());

@@ -42,6 +42,8 @@ export type Subscription = () => Promise<void>;
 const services = Layer.mergeAll(FetchHttpClient.layer, Socket.layerWebSocketConstructorGlobal);
 type Services = Scope.Scope | HttpClient.HttpClient | Socket.WebSocketConstructor;
 const threadId = Schema.decodeUnknownSync(ThreadId);
+/** Shell rows without default fields and with repeated strings interned; the vendored codec expands them on decode. */
+const compactShell = { compactShell: true, compactIds: true } as const;
 
 export class T3Client {
   private scope: Scope.Closeable | null = null;
@@ -75,7 +77,8 @@ export class T3Client {
         : RemoteAuth.resolveRemoteWebSocketConnectionUrl({ httpBaseUrl: server.origin, wsBaseUrl: server.origin, bearerToken: access.token, clientMetadata })));
       socketUrl.searchParams.set("orchestrationProtocol", "2");
       const session = await this.run(Effect.gen(function* () {
-        const factory = yield* Rpc.make({ usageLimitSources: true, usageLimitsCommand: true });
+        // Every opt-in below is a field an older server's schema strips, so it keeps sending full payloads.
+        const factory = yield* Rpc.make({ usageLimitSources: true, usageLimitsCommand: true, sparseSettings: true });
         return yield* factory.connect({
           environmentId: server.descriptor.environmentId, label: server.descriptor.label,
           httpBaseUrl: server.origin, socketUrl: socketUrl.toString(),
@@ -93,7 +96,8 @@ export class T3Client {
       this.server = server;
       this.auth = auth;
       this.configState = applyServerConfigProjection(Option.none(), { version: 1, type: "snapshot", config });
-      await this.subscribe(session.subscribeServerConfig({ usageLimitSources: true }), (event) => {
+      // The session's own input reuses its config stream (expanded from sparse settings) instead of opening a second one.
+      await this.subscribe(session.subscribeServerConfig(), (event) => {
         this.configState = applyServerConfigProjection(this.configState, event);
         if (this.config) this.onConfig?.(this.config);
       });
@@ -126,20 +130,26 @@ export class T3Client {
     return async () => { await Effect.runPromise(Fiber.interrupt(fiber)); };
   }
   async snapshotShell(): Promise<OrchestrationV2ShellSnapshot> {
-    const snapshot = await this.run(Stream.runHead(this.requireSession().client[V2.subscribeShell]({})
+    const snapshot = await this.run(Stream.runHead(this.requireSession().client[V2.subscribeShell]({ ...compactShell })
       .pipe(Stream.filter((item) => item.kind === "snapshot"))));
     if (Option.isNone(snapshot)) throw new Error("T3 returned no thread list.");
     return snapshot.value.snapshot;
   }
   subscribeShell(handler: (item: OrchestrationV2ShellStreamItem) => void): Promise<Subscription> {
-    return this.subscribe(this.requireSession().client[V2.subscribeShell]({ requestCompletionMarker: true }), handler);
+    return this.subscribe(this.requireSession().client[V2.subscribeShell]({ requestCompletionMarker: true, ...compactShell }), handler);
   }
   snapshotArchive() {
-    return this.run(this.requireSession().client[V2.getArchivedShellSnapshot]({}));
+    return this.run(this.requireSession().client[V2.getArchivedShellSnapshot]({ ...compactShell }));
   }
-  subscribeThread(id: string, handler: (item: OrchestrationV2ThreadStreamItem) => void): Promise<Subscription> {
+  /**
+   * `textDeltas` streams growing text as `text-delta` items; a caller that sets it applies them and
+   * resubscribes without it when one does not apply. Compact item bodies trim settled reasoning, subagent and checkpoint bodies,
+   * which `getTurnItem` restores (`turnItemNeedsDetailFetch`).
+   */
+  subscribeThread(id: string, handler: (item: OrchestrationV2ThreadStreamItem) => void, options: { readonly textDeltas?: boolean } = {}): Promise<Subscription> {
     return this.subscribe(this.requireSession().client[V2.subscribeThread]({
-      threadId: threadId(id), requestCompletionMarker: true, acceptBoundedSnapshot: true,
+      threadId: threadId(id), requestCompletionMarker: true, acceptBoundedSnapshot: true, acceptCompactItemBodies: true,
+      ...(options.textDeltas ? { acceptTextDeltas: true } : {}),
     }), handler);
   }
   getThreadProjection(id: string) { return this.run(this.requireSession().client[V2.getThreadProjection]({ threadId: threadId(id) })); }
