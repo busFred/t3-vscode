@@ -460,6 +460,11 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (!clip || !writeComposerClipboard(event.nativeEvent, clip)) return;
     if (cut) applyEdit({ start: clip.range.start, end: clip.range.end, text: "", selection: { start: clip.range.start, end: clip.range.start } });
   };
+  // A composer that is gone cannot show the picker's message (e.g. paths the host withdrew), so the view's banner does.
+  const showPickerError = (message: string) => {
+    if (mounted.current) setAttachmentError(message || null);
+    else if (message) window.dispatchEvent(new CustomEvent("t3-composer-error", { detail: message }));
+  };
   const pickFiles = () => {
     const selection = { start: textarea.current?.selectionStart ?? text.length, end: textarea.current?.selectionEnd ?? text.length };
     setPicking(true); setAttachmentError(null);
@@ -474,11 +479,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         // machine and permissions; the uploaded files still go to the draft, the local paths do not.
         else { addDraftAttachments(draftKey, result.attachments, selection, undefined, []); if (paths.length) reportDroppedPaths(); }
       }
-      const errors = result.errors.join("\n");
-      // A composer that is gone cannot show the host's message (e.g. paths it withdrew), so the view's banner does.
-      if (mounted.current) setAttachmentError(errors || null);
-      else if (errors) window.dispatchEvent(new CustomEvent("t3-composer-error", { detail: errors }));
-    })).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); textarea.current?.focus(); });
+      showPickerError(result.errors.join("\n"));
+    })).catch((cause) => showPickerError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); textarea.current?.focus(); });
   };
   // A whole-file reference has no position to carry, so it opens the file as-is.
   const openFileReference = (context: FileReference) => run("openLink", { href: context.range ? `${context.uri}:${context.range.start.line}:${context.range.start.column}` : context.uri });
