@@ -366,6 +366,19 @@ test("Text deltas extend streaming text; a mismatch resubscribes, and after two 
   const shown = host.snapshot().transcript[0]?.item;
   assert.ok(shown?.type === "assistant_message"); assert.equal(shown.text, "Hel");
 });
+test("A thread stream that fails after opening reopens once with full events and keeps the transcript", async (t) => {
+  const { host, client } = await harness(); t.after(() => host.dispose());
+  const id = v2ThreadShell.id;
+  publishText(client, id, "Shown", 1);
+  client.threadFailures.at(-1)!();
+  await host.selectThread(id);
+  assert.deepEqual(client.threadTextDeltas, [true, false]);
+  const shown = host.snapshot().transcript[0]?.item;
+  assert.ok(shown?.type === "assistant_message"); assert.equal(shown.text, "Shown");
+  client.threadFailures.at(-1)!();
+  await host.selectThread(id);
+  assert.equal(client.threadStarts, 2, "a stream already on full events is not retried again");
+});
 test("A switched-away thread cannot overwrite the current view through a late callback", async (t) => {
   const { host, client } = await harness(); t.after(() => host.dispose());
   const oldHandler = client.threadHandlers.get(v2ThreadShell.id)!;

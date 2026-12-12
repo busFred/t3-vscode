@@ -115,8 +115,10 @@ export class FakeTransport implements HostTransport {
   async snapshotArchive() { this.archiveFetches += 1; return this.archive; }
   async subscribeShell(handler: (item: OrchestrationV2ShellStreamItem) => void) { this.shellStarts += 1; this.shellHandler = handler; return async () => { this.shellHandler = null; }; }
   threadTextDeltas: Array<boolean | undefined> = [];
-  async subscribeThread(id: string, handler: (item: OrchestrationV2ThreadStreamItem) => void, options: { readonly textDeltas?: boolean } = {}) {
-    this.threadStarts += 1; this.threadTextDeltas.push(options.textDeltas);
+  /** Each thread stream's failure callback, to simulate a stream that fails after it opened. */
+  threadFailures: Array<(() => void) | undefined> = [];
+  async subscribeThread(id: string, handler: (item: OrchestrationV2ThreadStreamItem) => void, options: { readonly textDeltas?: boolean; readonly onFailure?: () => void } = {}) {
+    this.threadStarts += 1; this.threadTextDeltas.push(options.textDeltas); this.threadFailures.push(options.onFailure);
     // Like the server, retain published history when the last client leaves.
     const receive = (item: OrchestrationV2ThreadStreamItem) => {
       if (item.kind === "snapshot" && this.threadHandlers.get(id) === receive) this.snapshots.set(id, item);

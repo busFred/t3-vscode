@@ -1521,8 +1521,11 @@ export class HostState {
   private async openThreadStream(id: string, state: ThreadState): Promise<void> {
     const generation = state.streamGeneration;
     const current = () => !this.disposed && this.threads.get(id) === state && state.streamGeneration === generation;
-    const subscription = await this.client.subscribeThread(id, (item) => { if (current()) this.handleThread(id, state, item); },
-      { textDeltas: state.textDeltaResyncs < MAX_TEXT_DELTA_RESYNCS });
+    const subscription = await this.client.subscribeThread(id, (item) => { if (current()) this.handleThread(id, state, item); }, {
+      textDeltas: state.textDeltaResyncs < MAX_TEXT_DELTA_RESYNCS,
+      // A stream that fails after opening would leave the transcript frozen; retry once with full events, keeping what is shown.
+      onFailure: () => { if (current() && state.textDeltaResyncs < MAX_TEXT_DELTA_RESYNCS) { state.textDeltaResyncs = MAX_TEXT_DELTA_RESYNCS - 1; this.resyncThread(id, state); } },
+    });
     if (current() && !state.subscription) state.subscription = subscription;
     else await subscription();
   }

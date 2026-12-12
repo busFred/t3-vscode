@@ -24,6 +24,7 @@ import * as Rpc from "@t3tools/client-runtime/rpc/session";
 import { makeEnvironmentHttpApiGroupClient } from "@t3tools/client-runtime/rpc/http";
 import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection/model";
 import { applyServerConfigProjection, type ServerConfigProjection } from "@t3tools/client-runtime/state/server-config-projection";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -125,8 +126,10 @@ export class T3Client {
     if (!this.session) throw new Error("Not connected to T3.");
     return this.session;
   }
-  private async subscribe<A, E>(stream: Stream.Stream<A, E, Services>, handler: (item: A) => void): Promise<Subscription> {
-    const fiber = await this.run(Effect.forkScoped(Stream.runForEach(stream, (item) => Effect.sync(() => handler(item)))));
+  /** `onFailure` hears a stream that fails after it started (the returned stop is then a no-op); stopping it is not a failure. */
+  private async subscribe<A, E>(stream: Stream.Stream<A, E, Services>, handler: (item: A) => void, onFailure?: () => void): Promise<Subscription> {
+    const fiber = await this.run(Effect.forkScoped(Stream.runForEach(stream, (item) => Effect.sync(() => handler(item))).pipe(
+      Effect.catchCause((cause) => Cause.hasInterruptsOnly(cause) || !onFailure ? Effect.failCause(cause) : Effect.sync(onFailure)))));
     return async () => { await Effect.runPromise(Fiber.interrupt(fiber)); };
   }
   async snapshotShell(): Promise<OrchestrationV2ShellSnapshot> {
@@ -146,11 +149,11 @@ export class T3Client {
    * resubscribes without it when one does not apply. Compact item bodies trim settled reasoning, subagent and checkpoint bodies,
    * which `getTurnItem` restores (`turnItemNeedsDetailFetch`).
    */
-  subscribeThread(id: string, handler: (item: OrchestrationV2ThreadStreamItem) => void, options: { readonly textDeltas?: boolean } = {}): Promise<Subscription> {
+  subscribeThread(id: string, handler: (item: OrchestrationV2ThreadStreamItem) => void, options: { readonly textDeltas?: boolean; readonly onFailure?: () => void } = {}): Promise<Subscription> {
     return this.subscribe(this.requireSession().client[V2.subscribeThread]({
       threadId: threadId(id), requestCompletionMarker: true, acceptBoundedSnapshot: true, acceptCompactItemBodies: true,
       ...(options.textDeltas ? { acceptTextDeltas: true } : {}),
-    }), handler);
+    }), handler, options.onFailure);
   }
   getThreadProjection(id: string) { return this.run(this.requireSession().client[V2.getThreadProjection]({ threadId: threadId(id) })); }
   /**
