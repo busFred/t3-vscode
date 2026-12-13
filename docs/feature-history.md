@@ -61,7 +61,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
 | [Native themes and fonts](#native-themes-and-fonts) | Theme foregrounds and equal chat/search typography. | v0.0.1 | v0.1.13 |
 | [T3 VSCode branding](#t3-vscode-branding) | Extension identity, scannable README listing and a separate user guide for reference detail. | v0.0.7 | v0.1.19 |
-| [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and produces channel-specific VSIX installers. | v0.0.1 | v0.3.16 |
+| [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and builds VSIX installers with dependency notices on Windows and Linux. | v0.0.1 | Unreleased |
 | [Release versioning](#release-versioning) | Keeps the owner-selected version, publishes only a specifically authorized version/channel, and tags each published version with a GitHub release. | v0.1.10 | v0.3.7 |
 | [Feature tracking and regression review](#feature-tracking-and-regression-review) | Maintains this history and requires an independent review before packaging. | v0.0.8 | v0.0.8 |
 | [Tab History](#tab-history) | Searchable conversation switching within each editor tab. | v0.1.13 | v0.1.22 |
@@ -2442,6 +2442,10 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Extend `scripts/prepare-readme-fixture.ts` with a Git-backed demo workspace and a synthetic saved turn (baseline tree, two ready checkpoints and one completed run) and `scripts/capture-readme.mjs` with the matching capture steps; no capture calls a provider.
 
 ### Isolated development and packaging
+
+#### Unreleased — Windows dependency notices
+
+- Run the pnpm command shim through cmd.exe on Windows. The notice generator retained 266 production dependency entries locally.
 
 #### Unreleased — `verify-views.ts` found broken since before v0.3.11
 
