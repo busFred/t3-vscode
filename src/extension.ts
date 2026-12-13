@@ -103,7 +103,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     keepTab: (id) => provider.keepTab(id),
     closeTaskTab: (id) => provider.closeTaskTab(id),
     openInTab: (id, draft) => provider.createPanel(id, draft),
-    newChatTab: (id) => provider.createNewPanel(id),
+    newChatTab: (id) => provider.newChat(id),
     newWorktreeChat: (id, projectId, choice) => provider.createNewPanel(id, projectId, choice),
     editScheduledTask: (request, preview) => provider.editScheduledTask(request, preview),
     showUsage: (id, key) => provider.showUsage(key, id), configureUsage: () => meters.configure(),
@@ -129,6 +129,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider("t3.session", provider, { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false }),
     meters, { dispose: unlisten }, { dispose: unfocus },
+    vscode.window.registerWebviewViewProvider("t3.chat", {
+      resolveWebviewView: view => provider.resolveChatView(view),
+    }, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.registerWebviewViewProvider("t3.webview", provider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
@@ -136,7 +139,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("t3-vscode.openExistingChatInTab", (viewId?: string) => provider.createPanel(viewId ?? registry.focusedViewId)),
     vscode.commands.registerCommand("t3-vscode.pair", () => hostState?.pairNow()),
     vscode.commands.registerCommand("t3-vscode.reconnect", () => { client.reconnectRemotes(); return hostState?.reconnect(); }),
-    vscode.commands.registerCommand("t3-vscode.newThread", () => provider.createNewPanel()),
+    vscode.commands.registerCommand("t3-vscode.newThread", () => provider.newChat()),
     vscode.commands.registerCommand("t3-vscode.showThreads", () => provider.showThreads()),
     vscode.commands.registerCommand("t3-vscode.showUsage", (accountKey?: string) => provider.showUsage(accountKey)),
     // Refreshes every provider's figures now, rather than waiting for the interval or a connect.

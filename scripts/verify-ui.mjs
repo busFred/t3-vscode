@@ -51,6 +51,11 @@ const effortValue = (page) => page.locator(".model-trigger").getAttribute("data-
 
 function mockBridge() {
   window.__requests = []; window.__drafts = {};
+  if (location.pathname === "/secondary-chat") {
+    document.body.dataset.secondaryChat = "true";
+    window.__restoreDelay = 350;
+    window.__drafts["thread-one"] = { draft: { text: "Review ", contexts: [] } };
+  }
   window.__initialForWide = window.__state;
   window.__replace = (patch) => { window.__state = { ...window.__state, ...patch, revision: window.__state.revision + 1 }; window.__state.pending = { secrets: [], ...window.__state.pending }; window.postMessage({ event: "stateChanged", data: window.__state }, "*"); };
   window.acquireVsCodeApi = () => ({ getState: () => null, setState: () => {}, postMessage: (request) => {
@@ -142,6 +147,25 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true, args: ["--no-sandbox"] });
 const errors = [];
 try {
+  const chat = await browser.newPage({ viewport: { width: 360, height: 800 } });
+  await chat.goto(`http://127.0.0.1:${server.address().port}/secondary-chat`);
+  await chat.waitForFunction(() => window.__requests.some(request => request.method === "restoreComposerDraft"));
+  const input = chat.getByRole("textbox", { name: "Message", exact: true });
+  for (const label of ["cold.ts", "warm.ts"]) {
+    await chat.evaluate(label => window.postMessage({ event: "insertReference", data: {
+      draftKey: "thread-one", reference: { type: "file", label, uri: "file:///tmp/t3-vscode/" + label, path: "/tmp/t3-vscode/" + label },
+    } }, "*"), label);
+    await chat.waitForFunction(label => document.querySelector('textarea[aria-label="Message"]')?.value.includes(label), label, { timeout: 5000 });
+    const inserted = await input.inputValue();
+    assert.ok(inserted.startsWith("Review "));
+    await input.press("Control+z");
+    assert.equal(await input.inputValue(), "Review ");
+    await input.press("Control+y");
+    assert.equal(await input.inputValue(), inserted);
+    await input.press("Control+z");
+  }
+  await chat.close();
+  console.log("PASS: secondary chat restores the draft and undoes cold and warm references.");
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });

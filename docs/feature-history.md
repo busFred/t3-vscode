@@ -8,7 +8,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf and chat in editor tabs. | v0.0.7 | v0.3.14 |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf and optional secondary sidebar chat. | v0.0.7 | Unreleased |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.16 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Independent tab drafts with local recovery for text, references and attachments. | v0.0.2 | v0.2.2 |
@@ -99,6 +99,11 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 - Preserve existing tabs, drafts, attachment ownership and current-conversation links while removing untouched new chats when closed.
 
 ### Sessions sidebar
+
+#### Unreleased — secondary sidebar chat
+
+- Set `t3-vscode.chatLocation` to `secondarySideBar` to reuse T3 Chat for sessions, new chats and editor references. Editor tabs remain the default.
+- Independent review found no remaining blockers after fixes for cold reference undo and remote drafts. Type checking, builds, focused host tests and browser undo checks passed. The full UI run timed out on timestamp formatting. Native VS Code undo verification requires an isolated X display, unavailable on this Windows host, so no VSIX was built.
 
 #### v0.3.14 — stopped runs and snooze wording
 
