@@ -561,6 +561,7 @@ export class BridgeHandler {
     // that names a position is already known to be a file, so it never pays for the extra stat.
     const stat = target.line ? undefined : await Promise.resolve(vscode.workspace.fs.stat(uri)).catch(() => undefined);
     if (stat && stat.type & vscode.FileType.Directory) { await vscode.commands.executeCommand("revealInExplorer", uri); return; }
+    if (/\.vsix$/i.test(target.path)) { await vscode.commands.executeCommand("revealFileInOS", uri); return; }
     const document = await vscode.workspace.openTextDocument(uri);
     const editor = await vscode.window.showTextDocument(document, { preview: true });
     if (target.line) {
