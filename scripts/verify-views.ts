@@ -733,15 +733,20 @@ try {
   client.onConfig?.(client.config as Parameters<NonNullable<typeof client.onConfig>>[0]);
   await accountSidebar.locator(".account-plan").waitFor({ state: "detached" });
   // Hub accounts join their provider: pooled by default, equal per-account bars on request, API-key probe errors silent.
-  const hubWindow = (session: number, week: number, reset: string) => [{ id: "five_hour", kind: "session" as const, label: "Session", usedPercent: session, resetsAt: reset }, { id: "seven_day", kind: "weekly" as const, label: "Weekly", usedPercent: week, resetsAt: "2026-10-12T12:00:00Z" }];
-  // Real installs always show Environments; the fake client reports a paired machine so its header is checked as well.
+  const hubChecked = Date.now();
+  const hubTime = (hours: number) => new Date(hubChecked + hours * 3_600_000).toISOString();
+  const hubWindow = (session: number, week: number, resetHours: number) => [
+    { id: "five_hour", kind: "session" as const, label: "Session", usedPercent: session, resetsAt: hubTime(resetHours) },
+    { id: "seven_day", kind: "weekly" as const, label: "Weekly", usedPercent: week, resetsAt: hubTime(144) },
+  ];
+  // Include a paired machine when checking the sidebar layout.
   (client as unknown as { remoteStatuses: () => ReadonlyArray<object> }).remoteStatuses = () => [{ environmentId: "remote-fixture", label: "hungtien-x1yg5", httpBaseUrl: "https://hungtien-x1yg5.example.ts.net:8317", enabled: true, state: "connected", expiresAt: null }];
   const configBeforeHub = client.config;
-  client.config = { ...client.config, providers: [...client.config.providers.map((provider) => provider.instanceId === "codex-personal" ? { ...provider, usageLimits: { checkedAt: "2026-10-06T12:01:00Z", windows: [], unavailable: { reason: "probeFailed" as const, message: "Codex could not read usage (JSON-RPC -32600)." } } } : provider)],
-    usageLimitSources: [{ id: "hub" as never, kind: "cliproxy", label: "CLI Proxy", checkedAt: "2026-10-06T12:01:00Z", accounts: [
-      { id: "a.json", driver: ProviderDriverKind.make("claudeAgent"), email: "a@example.test", plan: "Claude Subscription", usageLimits: { checkedAt: "2026-10-06T12:01:00Z", windows: hubWindow(28, 60, "2026-10-06T14:00:00Z") } },
-      { id: "b.json", driver: ProviderDriverKind.make("claudeAgent"), email: "b@example.test", plan: "Claude Subscription", usageLimits: { checkedAt: "2026-10-06T12:01:00Z", windows: hubWindow(72, 91, "2026-10-06T15:00:00Z") } },
-      { id: "c.json", driver: ProviderDriverKind.make("claudeAgent"), email: "c@example.test", plan: "Claude Subscription", usageLimits: { checkedAt: "2026-10-06T12:01:00Z", windows: hubWindow(17, 8, "2026-10-06T16:00:00Z") } },
+  client.config = { ...client.config, providers: [...client.config.providers.map((provider) => provider.instanceId === "codex-personal" ? { ...provider, usageLimits: { checkedAt: hubTime(0), windows: [], unavailable: { reason: "probeFailed" as const, message: "Codex could not read usage (JSON-RPC -32600)." } } } : provider)],
+    usageLimitSources: [{ id: "hub" as never, kind: "cliproxy", label: "CLI Proxy", checkedAt: hubTime(0), accounts: [
+      { id: "a.json", driver: ProviderDriverKind.make("claudeAgent"), email: "a@example.test", plan: "Claude Subscription", usageLimits: { checkedAt: hubTime(0), windows: hubWindow(28, 60, 2) } },
+      { id: "b.json", driver: ProviderDriverKind.make("claudeAgent"), email: "b@example.test", plan: "Claude Subscription", usageLimits: { checkedAt: hubTime(0), windows: hubWindow(72, 91, 3) } },
+      { id: "c.json", driver: ProviderDriverKind.make("claudeAgent"), email: "c@example.test", plan: "Claude Subscription", usageLimits: { checkedAt: hubTime(0), windows: hubWindow(17, 8, 4) } },
     ] }] } as typeof client.config;
   client.onConfig?.(client.config as Parameters<NonNullable<typeof client.onConfig>>[0]);
   await accountSidebar.locator(".account-usage").getByText("unavailable").first().waitFor();
