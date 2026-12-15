@@ -620,7 +620,10 @@ try {
   // Manually returning to the bottom after a rail jump resumes streaming follow.
   await rail.focus(); await rail.press('Home'); await rail.press('Enter');
   await page.locator('.timeline-row .user-message').getByText('Earlier prompt', { exact: true }).waitFor();
-  await page.locator('.transcript-list').evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  // Real scroll input cancels any pending correction from the rail jump.
+  const manualScroll = page.locator('.transcript-list');
+  await manualScroll.hover();
+  await page.mouse.wheel(0, await manualScroll.evaluate(element => element.scrollHeight));
   await page.getByRole('button', { name: 'Jump to latest message' }).waitFor({ state: 'hidden' });
   await page.evaluate(() => window.__replace({ transcript: [...window.__state.transcript, { ...window.__fixtures.assistant, key: 'stream-after-return', item: { ...window.__fixtures.assistant.item, id: 'stream-after-return', text: 'Streaming after manual return to bottom', streaming: true } }] }));
   await page.getByText('Streaming after manual return to bottom', { exact: true }).waitFor();
