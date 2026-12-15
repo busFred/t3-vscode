@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { PeerLinkSummary, WS_METHODS, type ServerConfig } from "@t3tools/contracts";
+import { decodeSparseServerSettings, PeerLinkSummary, ServerSettingsFullWire, WS_METHODS, type ServerConfig } from "@t3tools/contracts";
 import { T3Client } from "./t3Client.js";
 import { viewsHarness } from "./testing/fakeTransport.js";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";
@@ -55,6 +55,16 @@ test("Peer setting, capability and managed-policy guards reject before transport
   const newer = config({ settings: { linkedEnvironmentsEnabled: false } });
   assert.equal(peerLinksDenial({ ...newer, environment: { ...newer.environment, serverVersion: "0.1.16" } }), undefined);
   assert.match(peerLinksDenial(config({ managedPolicy: { organization: "Acme", lockedSettings: [], limits: { clients: ["local"] } } }))!, /Acme/);
+});
+
+test("Full and sparse settings retain the older server's linked-environments gate", () => {
+  const current = config();
+  const oldEnvironment = { ...current.environment, serverVersion: "0.1.15" };
+  for (const decode of [Schema.decodeUnknownSync(ServerSettingsFullWire), decodeSparseServerSettings]) {
+    assert.equal(peerLinksDenial({ ...current, environment: oldEnvironment, settings: decode({ linkedEnvironmentsEnabled: true }) }), undefined);
+    assert.match(peerLinksDenial({ ...current, environment: oldEnvironment, settings: decode({ linkedEnvironmentsEnabled: false }) })!, /Settings → Labs/);
+    assert.equal(peerLinksDenial({ ...current, environment: { ...oldEnvironment, serverVersion: "0.1.16" }, settings: decode({}) }), undefined);
+  }
 });
 
 test("Pairing failures redact schema errors, typed failures, defects and synchronous throws", async () => {

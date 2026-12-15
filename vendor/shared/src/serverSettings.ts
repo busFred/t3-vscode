@@ -1,4 +1,8 @@
-import type { ModelPreferences } from "@t3tools/contracts/settings";
+import {
+  fitSharedDeviceSettings,
+  isSharedDeviceSettingTimeAllowed,
+  type ModelPreferences,
+} from "@t3tools/contracts/settings";
 import {
   DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_TEXT_GENERATION_MODEL,
@@ -25,6 +29,7 @@ import {
   withIdleCompaction,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import * as DateTime from "effect/DateTime";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { deepMerge } from "./Struct.ts";
@@ -414,6 +419,7 @@ export function applyServerSettingsPatch(
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
     projectAutoPullOverrides: _legacyAutoPull,
     projectScriptOverrides: _legacyScripts,
+    sharedDeviceSettings: sharedDeviceSettingsPatch,
     ...patchForMerge
   } = patch;
   const currentBackgroundActivity = normalizeServerBackgroundActivitySettings(current);
@@ -504,8 +510,27 @@ export function applyServerSettingsPatch(
     };
   }
   const next = deepMerge(current, patchForMerge);
+  let sharedDeviceSettings = current.sharedDeviceSettings;
+  if (sharedDeviceSettingsPatch !== undefined) {
+    const now = DateTime.toEpochMillis(DateTime.nowUnsafe());
+    const latest = new Map(
+      Object.entries(sharedDeviceSettings).filter(([, entry]) =>
+        isSharedDeviceSettingTimeAllowed(entry.setAt, now),
+      ),
+    );
+    for (const [key, entry] of Object.entries(sharedDeviceSettingsPatch)) {
+      if (
+        isSharedDeviceSettingTimeAllowed(entry.setAt, now) &&
+        entry.setAt > (latest.get(key)?.setAt ?? "")
+      ) {
+        latest.set(key, entry);
+      }
+    }
+    sharedDeviceSettings = fitSharedDeviceSettings(Object.fromEntries(latest));
+  }
   const nextWithReplacementsBase = {
     ...next,
+    sharedDeviceSettings,
     favorites,
     providerModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined
@@ -623,7 +648,20 @@ export function applyServerSettingsPatch(
         }
       : {}),
     ...(textGeneratorsPatch !== undefined
-      ? { textGenerators: mergeSettingsEntries(current.textGenerators, textGeneratorsPatch) }
+      ? {
+          textGenerators: mergeSettingsEntries(
+            current.textGenerators,
+            Object.fromEntries(
+              Object.entries(textGeneratorsPatch).flatMap(([id, entry]) =>
+                entry === null || !("update" in entry)
+                  ? [[id, entry]]
+                  : Object.hasOwn(current.textGenerators, id)
+                    ? [[id, entry.update]]
+                    : [],
+              ),
+            ),
+          ),
+        }
       : {}),
     ...(secretProvidersPatch !== undefined
       ? { secretProviders: mergeSettingsEntries(current.secretProviders, secretProvidersPatch) }

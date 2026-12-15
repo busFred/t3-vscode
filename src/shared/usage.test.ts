@@ -166,6 +166,10 @@ test("Pooled meters ignore the other windows of an account whose 7-day limit is 
   assert.equal(meterText(pooledAccount(noWeek, now), all), "S 80% · W 0% · Fable 5%");
   assert.equal(soonestReset(noWeek, accountWindows(pooledAccount(noWeek, now))[0]!.window!, now)?.email, "none@example.test");
 
+  const expired = groupOf3([account("a@example.test", { session: [80, -1], week: [20, 24] }),
+    account("b@example.test", { session: [60, -2], week: [40, 36] })]);
+  assert.equal(meterText(pooledAccount(expired, now), all), "Week 70%");
+
   // A single exhausted account keeps showing its own windows.
   assert.equal(meterText(pooledAccount(groupOf3([exhausted]), now), all), "S 10% · W 0% · Fable 5%");
   // Without an exhausted week every window pools as before.

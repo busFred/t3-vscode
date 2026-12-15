@@ -3030,7 +3030,10 @@ export class HostState {
       const thread = this.requireThread(id);
       if (!thread.pinnedAt || thread.archivedAt) throw new Error("Only active pinned threads can be reordered.");
       const allPins = sortPinnedThreadsByOrderKey(this.visibleThreads().filter(entry => entry.pinnedAt && !entry.archivedAt).map(entry => ({
-        ...entry, createdAt: DateTime.formatIso(entry.createdAt), environmentId: this.remoteThread(entry.id)?.environmentId ?? this.server?.descriptor.environmentId ?? "",
+        id: entry.id,
+        pinOrderKey: entry.pinOrderKey,
+        createdAt: DateTime.formatIso(entry.createdAt),
+        environmentId: this.remoteThread(entry.id)?.environmentId ?? this.server?.descriptor.environmentId ?? "",
       })));
       const visibleIds = new Set(this.snapshot().threads.filter(entry => !entry.hiddenByTag).map(entry => entry.id));
       const pins = allPins.filter(entry => visibleIds.has(entry.id));

@@ -77,3 +77,14 @@
 +            transferables: Parameters<typeof protocol.send>[2],
 +          ) =>
              Effect.suspend(() => {
+--- a/contracts/src/settings.ts
++++ b/contracts/src/settings.ts
+@@ -1687,6 +1687,8 @@
+   hideTaggedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+   /** Beta: guest links for this machine's threads. Off refuses new links and pauses existing ones. */
+   guestSharingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
++  // Extension adapter: older servers still send the Labs gate in full and sparse settings.
++  linkedEnvironmentsEnabled: Schema.optionalKey(Schema.Boolean),
+   /**
+    * Beta: thread groups, for this machine's threads on every client and for its agents. Off hides
+    * groups and refuses agent edits; threads keep their group.

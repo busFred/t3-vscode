@@ -11,7 +11,8 @@ import type { ComposerSuggestion, ThreadSummary } from "./bridge.js";
 export { detectComposerTrigger } from "@t3tools/shared/composerTrigger";
 export function slashSuggestions(provider: ServerProvider | undefined, cwd: string | null, query: string, atPromptStart: boolean, sideChats = false): ComposerSuggestion[] {
   const skills = provider ? getProviderSkillsForSlashMenu(resolveProviderSkillsForCwd(provider, cwd), true) : [];
-  const commands = provider ? getProviderSlashCommandsForSlashMenu(resolveProviderSlashCommandsForCwd(provider, cwd), skills) : [];
+  // Keep explicit skill suggestions when a provider also reports a same-named command.
+  const commands = provider ? getProviderSlashCommandsForSlashMenu(resolveProviderSlashCommandsForCwd(provider, cwd), skills, provider.driver, false) : [];
   const items: ComposerSuggestion[] = [
     { id: "model", kind: "model", value: "", label: "/model", description: "Switch response model for this thread" },
     { id: "usage", kind: "usage", value: "", label: "/usage-limits", description: "Show this provider's usage limits" },

@@ -81,7 +81,7 @@ export interface MeterRow { readonly window: UsageWindow | null; readonly label:
 type UsageWindow = LimitAccount["limits"]["windows"][number];
 const primaryRows = [{ kind: "session", label: "Session", short: "S" }, { kind: "weekly", label: "Week", short: "W" }, { kind: "monthly", label: "Month", short: "M" }] as const;
 // Providers name the general weekly allowance differently; anything else weekly is a model-specific quota (e.g. Claude Opus or Fable).
-const generalWeekly = (window: UsageWindow) => /^(weekly|seven_day|primary|secondary)$/i.test(window.id) || /^(weekly|week)$/i.test(window.label);
+const generalWeekly = (window: Pick<UsageWindow, "id" | "label">) => /^(weekly|seven_day|primary|secondary)$/i.test(window.id) || /^(weekly|week)$/i.test(window.label);
 const rank = (window: UsageWindow) => window.kind === "session" ? 0 : window.kind === "weekly" ? (generalWeekly(window) ? 1 : 2) : window.kind === "monthly" ? 3 : 4;
 /**
  * Rows shortest to longest: session, week, model-specific weeks, month, then anything else.
@@ -220,7 +220,7 @@ function pooledWindows(group: UsageGroup, now: number): ReadonlyArray<LimitPoolW
   const lockedOut = new Set(group.reporting.filter(weeklyExhausted).map((account) => account.key));
   return all.windows.map((window) => {
     const usableWindow = filtered?.windows.find((candidate) => candidate.kind === window.kind && candidate.id === window.id);
-    if (!usableWindow) return window;
+    if (usableWindow?.usedPercent == null) return window;
     // A model-specific week (Fable, ...) is averaged over the usable accounts, but it is next usable again when the
     // locked-out accounts' same window resets, so that earliest reset is the one shown.
     const returning = window.kind === "weekly" && !generalWeekly(window) ? window.resets.find((reset) => lockedOut.has(reset.member.account.key)) : undefined;
@@ -235,7 +235,10 @@ function pooledWindows(group: UsageGroup, now: number): ReadonlyArray<LimitPoolW
 export function pooledAccount(group: UsageGroup, now = Date.now()): UsageAccount {
   if (group.reporting.length <= 1) return group.reporting[0] ?? group.accounts[0]!;
   const checkedAt = group.reporting.map((account) => account.limits.checkedAt).sort().at(-1)!;
-  const windows = pooledWindows(group, now).map((window) => ({ ...(window.resets[0]?.member.window ?? window.members[0]!.window), id: window.id, kind: window.kind, label: window.label, usedPercent: window.usedPercent }));
+  const windows = pooledWindows(group, now).flatMap((window) => window.usedPercent === null ? [] : [{
+    ...(window.resets[0]?.member.window ?? window.members[0]!.window),
+    id: window.id, kind: window.kind, label: window.label, usedPercent: window.usedPercent,
+  }]);
   return { ...group.reporting[0]!, key: group.key, label: group.label, email: undefined, plan: group.plan, sourceLabel: null,
     instanceIds: group.accounts.flatMap((account) => account.instanceIds), limits: { checkedAt, windows } };
 }
