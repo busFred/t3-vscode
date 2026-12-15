@@ -121,6 +121,11 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     await vscode.commands.executeCommand("t3.webview.focus");
     this.registry.postWhenReady(SIDEBAR_VIEW_ID, Events.showNavigation, undefined);
   }
+  async showMachines(): Promise<void> {
+    await vscode.commands.executeCommand("t3.webview.focus");
+    this.registry.postWhenReady(SIDEBAR_VIEW_ID, Events.showMachines, undefined);
+  }
+
   async showUsage(accountKey?: string, sourceViewId = this.registry.focusedViewId): Promise<void> {
     const state = this.host.snapshot(sourceViewId);
     const instanceId = state.threads.find((thread) => thread.id === state.activeThreadId)?.modelSelection.instanceId ?? state.draft.modelSelection?.instanceId;

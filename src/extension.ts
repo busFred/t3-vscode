@@ -112,9 +112,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   provider = new T3WebviewProvider(context.extensionUri, registry, bridge, hostState, context.workspaceState);
   const notifications = new InputNotificationTracker();
+  let machinesStatus: string | undefined;
+  let machinePeerScope: string | undefined;
+  const refreshMachinePeers = coalescedRun(async () => { if (machinePeerScope) await hostState?.refreshPeerLinks(); });
   const unlisten = hostState.onDidChangeState((state) => {
     bridge.pushState();
     provider.updateTitles();
+    const status = state.environments?.indicator;
+    if (machinesStatus !== status) {
+      machinesStatus = status;
+      void vscode.commands.executeCommand("setContext", "t3-vscode.machinesStatus", status);
+    }
+    const peerScope = state.phase === "ready" && !state.peerLinks?.denial ? state.peerLinks?.environmentId : undefined;
+    if (peerScope !== machinePeerScope) {
+      machinePeerScope = peerScope;
+      if (peerScope) void refreshMachinePeers();
+    }
     meters.update();
     for (const thread of notifications.update(state)) {
       void vscode.window.showInformationMessage(`T3 VSCode: "${thread.title || "Untitled session"}" needs ${thread.pendingRuntimeRequest?.kind === "user_input" ? "your input" : "your approval"}.`, "Open session").then(async (choice) => {
@@ -138,6 +151,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("t3-vscode.reconnect", () => { client.reconnectRemotes(); return hostState?.reconnect(); }),
     vscode.commands.registerCommand("t3-vscode.newThread", () => provider.createNewPanel()),
     vscode.commands.registerCommand("t3-vscode.showThreads", () => provider.showThreads()),
+    vscode.commands.registerCommand("t3-vscode.showMachines", () => provider.showMachines()),
+    vscode.commands.registerCommand("t3-vscode.showMachines.ok", () => provider.showMachines()),
+    vscode.commands.registerCommand("t3-vscode.showMachines.warn", () => provider.showMachines()),
+    vscode.commands.registerCommand("t3-vscode.showMachines.error", () => provider.showMachines()),
     vscode.commands.registerCommand("t3-vscode.showUsage", (accountKey?: string) => provider.showUsage(accountKey)),
     // Refreshes every provider's figures now, rather than waiting for the interval or a connect.
     vscode.commands.registerCommand("t3-vscode.refreshUsage", async () => {
@@ -201,6 +218,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.window.onDidChangeWindowState(event => {
       if (windowFocused === event.focused) return;
       windowFocused = event.focused; void sharedMachines.refresh();
+      if (event.focused) void refreshMachinePeers();
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("t3-vscode.forkFeatures")) {

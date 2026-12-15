@@ -1104,7 +1104,7 @@ export class HostState {
       if (task.kind === "subagent" && "childThreadId" in task && task.childThreadId && !activity.has(task.childThreadId)) activity.set(task.childThreadId, { status: "running", startedAt: null });
     return activity;
   }
-  private environmentsSection(): Pick<HostStateSnapshot, "environments"> {
+  private environmentsSection(peers: PeerLinksState): Pick<HostStateSnapshot, "environments"> {
     const statuses = this.client.remoteStatuses?.();
     if (!statuses) return {};
     const now = Date.now(), descriptor = this.server?.descriptor;
@@ -1115,7 +1115,10 @@ export class HostState {
       return { environmentId: entry.environmentId, label: entry.label, host: hostOf(entry.httpBaseUrl), status, expiresAt: entry.expiresAt,
         ignored: entry.ignoredStatus === status, ...(entry.state === "connected" && config?.environment?.capabilities?.environmentName === true && this.client.settingsWritable?.(entry.environmentId) !== false ? { canRename: true } : {}), ...(this.client.configForEnvironment?.(entry.environmentId)?.managedPolicy?.organization ? { managedOrganization: this.client.configForEnvironment!(entry.environmentId)!.managedPolicy!.organization } : {}), ...(entry.serverVersion ? { serverVersion: entry.serverVersion } : {}), ...(detail ? { detail } : {}) };
     });
-    return { environments: { rows, indicator: environmentIndicator(rows),
+    const indicator = environmentIndicator(this.phase, rows.map((row, index) => ({
+      ...row, disconnected: statuses[index]?.state === "error",
+    })), peers);
+    return { environments: { rows, indicator,
       ...(descriptor && this.server ? { local: { label: this.localLabel() ?? descriptor.label, host: hostOf(this.server.origin), serverVersion: descriptor.serverVersion,
         ...(this.client.connected && this.client.config?.environment?.capabilities?.environmentName === true && grantsSettingsWrite(this.localScopes) ? { canRename: true } : {}) } } : {}) } };
   }
@@ -2526,7 +2529,7 @@ export class HostState {
     // For remote conversations the local server is also a known machine.
     const primary = this.client.config?.environment;
     if (primary && primary.environmentId !== key && !machines.some(machine => machine.environmentId === primary.environmentId)) machines.push({ environmentId: primary.environmentId, label: primary.label, urls: peerReachableUrls(this.client.config?.directEndpoints?.map(endpoint => endpoint.httpBaseUrl) ?? []), linked: false, paired: true });
-    return { environmentId: key, ...(denial ? { denial } : {}), loaded: !denial && this.peerLists.has(key), ...(this.peerListErrors.has(key) && !denial ? { error: "Could not load linked environments." } : {}),
+    return { environmentId: key, ...(denial ? { denial } : {}), loaded: !denial && this.peerLists.has(key), ...(this.peerListErrors.has(key) && !denial ? { error: "Could not load agent links." } : {}),
       links: links.map(link => ({ environmentId: link.environmentId, label: link.label, access: link.access, status: peerLinkHealth(link, DateTime.nowUnsafe()).kind, paired: pairedIds.has(link.environmentId) })), machines: denial ? [] : machines };
   }
   async refreshPeerLinks(threadId?: string): Promise<void> {
@@ -3417,8 +3420,9 @@ export class HostState {
     const observedActive = threadActiveRun(projection);
     const acknowledgedWorking = accepted && !observedActive && !(acceptedRun && ["completed", "failed", "cancelled", "interrupted", "rolled_back"].includes(acceptedRun.status)) ? accepted : undefined;
     if (accepted && !acknowledgedWorking && activeThreadId) this.acceptedMessages.delete(activeThreadId);
+    const peerLinks = this.peerLinksSnapshot();
     return {
-      peerLinks: this.peerLinksSnapshot(), linkRequestPeers: this.peerLinksSnapshot(activeThreadId),
+      peerLinks, linkRequestPeers: this.peerLinksSnapshot(activeThreadId),
       ...(acknowledgedWorking ? { acknowledgedWorking } : {}),
       ...(this.worktrees ? { worktrees: this.worktrees.snapshot() } : {}),
       ...(viewId === SIDEBAR_VIEW_ID ? { machineCheckouts: this.sidebarMachineCheckouts() } : {}),
@@ -3442,7 +3446,7 @@ export class HostState {
       projects: this.visibleProjects().map((project) => { const remote = this.remoteProject(project.id);
         return { id: project.id, title: project.title, workspaceRoot: project.workspaceRoot, ...(remote ? { environmentLabel: remote.label, environmentId: remote.environmentId } : {}) }; }),
       ...(activeThreadId && this.remoteThread(activeThreadId) ? { remoteSession: this.remoteThread(activeThreadId)! } : {}),
-      ...this.environmentsSection(),
+      ...this.environmentsSection(peerLinks),
       ...(() => { const projectMachines = viewId === SIDEBAR_VIEW_ID ? this.projectMachines() : undefined; return projectMachines ? { projectMachines } : {}; })(),
       threads: this.threadList(threads, { now, visibleThreadIds, environmentOf, stopTargets, delegatedChildren, descriptor, hiddenKeys, subagentActivity }),
       // A new conversation offers its chosen machine's providers.

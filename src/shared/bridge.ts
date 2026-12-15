@@ -44,7 +44,7 @@ export const Methods = {
 export type RpcMethod = (typeof Methods)[keyof typeof Methods];
 export interface RpcMessage { readonly id: string; readonly method: RpcMethod; readonly params?: unknown }
 export interface RpcResult { readonly id: string; readonly result?: unknown; readonly error?: string }
-export const Events = { showTaskManager: "showTaskManager", editScheduledTask: "editScheduledTask", stateChanged: "stateChanged", showNavigation: "showNavigation", showUsage: "showUsage", insertReference: "insertReference", insertSideChatContext: "insertSideChatContext", discardSideChatDrafts: "discardSideChatDrafts", openInTab: "openInTab", initializeDraft: "initializeDraft" } as const;
+export const Events = { showTaskManager: "showTaskManager", editScheduledTask: "editScheduledTask", stateChanged: "stateChanged", showNavigation: "showNavigation", showUsage: "showUsage", showMachines: "showMachines", insertReference: "insertReference", insertSideChatContext: "insertSideChatContext", discardSideChatDrafts: "discardSideChatDrafts", openInTab: "openInTab", initializeDraft: "initializeDraft" } as const;
 export type BridgeEvent = (typeof Events)[keyof typeof Events];
 
 export interface ModelSelection {

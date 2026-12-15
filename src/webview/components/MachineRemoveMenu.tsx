@@ -54,7 +54,7 @@ function MachineRemoveMenu({ anchor, machine, canRemoveAgents, removeConversatio
     if (next >= 0) { event.preventDefault(); buttons[next]?.focus(); }
   }}>
     {confirming ? <div className="machine-remove-confirm">
-      <p>{text.agents}</p>
+      <p title={text.agents}>Remove agent access? Conversations stay.</p>
       <div><button role="menuitem" onClick={() => setConfirming(false)}>Cancel</button><button role="menuitem" className="danger" disabled={busy} onClick={async () => {
         setBusy(true); setError(null);
         try { if (await run("unlinkPeer", { environmentId: machine.environmentId })) close(); else setError("Could not remove agent access."); }
@@ -63,8 +63,8 @@ function MachineRemoveMenu({ anchor, machine, canRemoveAgents, removeConversatio
       }}>Remove agent access</button></div>
       {error ? <p role="alert">{error}</p> : null}
     </div> : <>
-      {machine.conversations ? <button role="menuitem" title={text.conversations} onClick={() => { close(); removeConversations(); }}><strong>Remove from VS Code</strong><small>{text.conversations}</small></button> : null}
-      {canRemoveAgents ? <button role="menuitem" title={text.agents} onClick={() => setConfirming(true)}><strong>Remove agent access</strong><small>{text.agents}</small></button> : null}
+      {machine.conversations ? <button role="menuitem" title={text.conversations} onClick={() => { close(); removeConversations(); }}><strong>Remove from VS Code</strong><small>Hide chats and remove Run on access. Agent access stays.</small></button> : null}
+      {canRemoveAgents ? <button role="menuitem" title={text.agents} onClick={() => setConfirming(true)}><strong>Remove agent access</strong><small>Unlink agents. Conversations stay.</small></button> : null}
     </>}
-  </div>, document.body);
+  </div>, anchor.closest("dialog") ?? document.body);
 }

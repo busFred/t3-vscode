@@ -15,8 +15,8 @@ export function MachineCapabilities({ machine, peers, pair, lead }: { readonly m
     inFlight.current = true; setBusy(true); setError(null);
     try {
       if (await run("linkPeer", machine.conversations && !manual ? { environmentId: machine.environmentId, access } : { url: address.trim(), pairingCode: code.trim(), access })) setEditing(false);
-      else { setManual(true); setError("Could not enable agent access. Paste a fresh code from that machine instead."); }
-    } catch { setManual(true); setError("Could not enable agent access. Paste a fresh code from that machine instead."); }
+      else { setManual(true); setError("Agent access failed. Try a fresh pairing code."); }
+    } catch { setManual(true); setError("Agent access failed. Try a fresh pairing code."); }
     finally { setCode(""); setBusy(false); inFlight.current = false; }
   };
   return <div className="env-meta machine-capabilities">
@@ -50,7 +50,7 @@ function AccessChoice({ access, setAccess }: { access: AuthMcpClientAccess; setA
   return <label>Agent access<select value={access} onChange={event => setAccess(event.target.value as AuthMcpClientAccess)}>{Object.entries(peerAccessLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>;
 }
 function CodeInput({ code, setCode }: { code: string; setCode: (value: string) => void }) {
-  return <><label>Pairing code<input type="password" className="question-custom secret-input" value={code} autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" onChange={event => setCode(event.target.value)} /></label><p className="env-hint">Create a fresh code on that machine: Settings → Connections → Create link, or t3 pair.</p></>;
+  return <><label>Pairing code<input type="password" className="question-custom secret-input" value={code} autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" onChange={event => setCode(event.target.value)} /></label><p className="env-hint">Get a code in Settings → Connections, or run t3 pair.</p></>;
 }
 export function AddMachineForm({ peers, machine, close }: { readonly peers?: PeerLinksState | undefined; readonly machine?: MachineRow | undefined; readonly close: () => void }) {
   const run = useActions();
@@ -78,6 +78,6 @@ export function AddMachineForm({ peers, machine, close }: { readonly peers?: Pee
     {peers?.denial && <p className="env-hint">{peers.denial}</p>}
     <div ref={details}><button className="btn" type="button" onClick={close}>Cancel</button>
     <button className="btn primary" disabled={!address.trim() || (next && (!code.trim() || (!conversations && !(agents && !peers?.denial && !machine?.agents))))}>{next ? busy ? "Adding…" : "Add capabilities" : "Next"}</button></div>
-    {error && <p role="alert">Could not finish adding capabilities. Conversations already added are kept. Check the address and use a fresh code.</p>}
+    {error && <p role="alert">Setup incomplete. Check the address and try a fresh code.</p>}
   </fieldset></form>;
 }

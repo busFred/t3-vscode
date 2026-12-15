@@ -350,41 +350,47 @@ try {
     environments: { local: { label: "Local workstation", host: "localhost" }, indicator: "ok", rows: ["both", "conversations"].map(environmentId => ({ environmentId, label: environmentId === "both" ? "Build machine" : "Conversation machine", host: `${environmentId}.example`, status: "connected", expiresAt: null, ignored: false })) },
     peerLinks: { environmentId: "fixture", loaded: true, machines: [{ environmentId: "both", label: "Build machine", urls: ["https://both.example"], paired: true, linked: true }], links: [{ environmentId: "both", label: "Build machine", status: "reachable", access: "read-only", paired: true }, { environmentId: "vps", label: "Agent VPS", status: "reachable", access: "approval-required", paired: false }] }
   }));
-  await page.locator('.environments summary').click();
-  assert.equal(await page.locator('.environments .env-row').count(), 4);
-  assert.equal(await page.locator('.environments .env-chip:not(.env-chip-missing)').filter({ hasText: /^Conversations$/ }).count(), 3);
-  assert.deepEqual(await page.locator('.environments .env-chip:not(.env-chip-missing)').filter({ hasText: /^Agents/ }).allTextContents(), ['Agents (Read only)', 'Agents (Supervised)']);
+  assert.equal(await page.locator('.sidebar-front .env-row, .sidebar-front .environments').count(), 0);
+  const machinesDialog = page.getByRole('dialog', { name: 'Machines', exact: true });
+  const openMachines = async () => {
+    await page.evaluate(() => window.postMessage({ event: "showMachines" }, "*"));
+    await machinesDialog.waitFor();
+  };
+  await openMachines();
+  await page.waitForFunction(() => window.__requests.some(request => request.method === 'refreshPeerLinks'));
+  assert.equal(await page.locator('.machines-dialog .env-row').count(), 4);
+  assert.equal(await page.locator('.machines-dialog .env-chip:not(.env-chip-missing)').filter({ hasText: /^Conversations$/ }).count(), 3);
+  assert.deepEqual(await page.locator('.machines-dialog .env-chip:not(.env-chip-missing)').filter({ hasText: /^Agents/ }).allTextContents(), ['Agents (Read only)', 'Agents (Supervised)']);
   // A missing capability is a solid red tag that enables it; the local machine never offers agents.
-  assert.deepEqual(await page.locator('.environments .env-row').evaluateAll(rows => rows.map(row => [row.querySelector('.env-name span')?.textContent, [...row.querySelectorAll('.env-chip-missing')].map(tag => tag.textContent)])),
+  assert.deepEqual(await page.locator('.machines-dialog .env-row').evaluateAll(rows => rows.map(row => [row.querySelector('.env-name span')?.textContent, [...row.querySelectorAll('.env-chip-missing')].map(tag => tag.textContent)])),
     [['Local workstation', []], ['Build machine', []], ['Conversation machine', ['Agents']], ['Agent VPS', ['Conversations']]]);
-  assert.equal(await page.locator('.environments .env-chip-missing').first().evaluate(tag => getComputedStyle(tag).backgroundColor), 'rgb(198, 40, 40)');
-  assert.equal(await page.locator('.environments .env-meta:not(.machine-capabilities)').count(), 0, 'machine addresses are not shown');
-  // The explanation lives in the title's info icon once machines are listed.
-  assert.match(await page.locator('.environments .env-info').getAttribute('title'), /Conversations: .*Agents: /);
-  assert.equal(await page.locator('.environments-body > .env-hint').filter({ hasText: /^Conversations:/ }).count(), 0);
+  assert.equal(await page.locator('.machines-dialog .env-chip-missing').first().evaluate(tag => getComputedStyle(tag).backgroundColor), 'rgb(198, 40, 40)');
+  assert.equal(await page.locator('.machines-dialog .env-meta:not(.machine-capabilities)').count(), 0, 'machine addresses are not shown');
+  assert.deepEqual((await machinesDialog.locator('.machines-body > .env-hint').allTextContents()).slice(0, 2),
+    ['Conversations appear in VS Code.', 'Agents can work on linked machines.']);
   // Health is a solid light on each machine's icon; a healthy machine shows no "Connected" text.
-  assert.equal(await page.locator('.environments .env-row').filter({ hasText: /Connected|Reachable/ }).count(), 0);
-  assert.equal(await page.locator('.environments .env-row .env-icon > .env-dot').count(), await page.locator('.environments .env-row').count());
-  assert.equal(await page.locator('.environments .env-row').first().locator('.env-icon > .env-dot').evaluate(dot => getComputedStyle(dot).backgroundColor), 'rgb(0, 200, 83)');
-  assert.equal(await page.locator('.environments .env-row').first().locator('.env-icon').getAttribute('aria-label'), 'This computer: Connected');
-  await page.locator('.environments').screenshot({ path: `${evidence}/machines-status-light.png` });
+  assert.equal(await page.locator('.machines-dialog .env-row').filter({ hasText: /Connected|Reachable/ }).count(), 0);
+  assert.equal(await page.locator('.machines-dialog .env-row .env-icon > .env-dot').count(), await page.locator('.machines-dialog .env-row').count());
+  assert.equal(await page.locator('.machines-dialog .env-row').first().locator('.env-icon > .env-dot').evaluate(dot => getComputedStyle(dot).backgroundColor), 'rgb(0, 200, 83)');
+  assert.equal(await page.locator('.machines-dialog .env-row').first().locator('.env-icon').getAttribute('aria-label'), 'This computer: Connected');
+  await machinesDialog.screenshot({ path: `${evidence}/machines-status-light.png` });
   // Rename shows only for a connected server that takes names (T3 0.1.15); the local machine names no environment.
-  assert.equal(await page.locator('.environments').getByRole('button', { name: /^Rename / }).count(), 0);
+  assert.equal(await machinesDialog.getByRole('button', { name: /^Rename / }).count(), 0);
   await page.evaluate(() => window.__replace({ environments: { ...window.__state.environments, local: { ...window.__state.environments.local, canRename: true }, rows: window.__state.environments.rows.map(row => row.environmentId === 'both' ? { ...row, canRename: true } : row) } }));
   await page.getByRole('button', { name: 'Rename Build machine' }).click();
   await page.waitForFunction(() => window.__requests.some(request => request.method === 'environmentAction' && request.params.action === 'rename' && request.params.environmentId === 'both'));
   await page.getByRole('button', { name: 'Rename Local workstation' }).click();
   await page.waitForFunction(() => window.__requests.some(request => request.method === 'environmentAction' && request.params.action === 'rename' && request.params.environmentId === undefined));
   assert.equal(await page.getByRole('button', { name: 'Rename Conversation machine' }).count(), 0);
-  await page.locator('.environments').screenshot({ path: `${evidence}/machines-rename.png` });
+  await machinesDialog.screenshot({ path: `${evidence}/machines-rename.png` });
   // Actions are always visible on the machine's name line, in solid color, and never cover the name.
-  const buildRow = page.locator('.environments .env-row').filter({ hasText: 'Build machine' });
+  const buildRow = page.locator('.machines-dialog .env-row').filter({ hasText: 'Build machine' });
   await page.mouse.move(0, 0);
   assert.equal(await buildRow.getByRole('button', { name: 'Reconnect Build machine' }).isVisible(), true);
   const [nameBox, actionsBox] = [await buildRow.locator('.env-name span').first().boundingBox(), await buildRow.locator('.env-actions').boundingBox()];
   assert.ok(actionsBox.x >= nameBox.x + nameBox.width - 1 && Math.abs(actionsBox.y + actionsBox.height / 2 - (nameBox.y + nameBox.height / 2)) < 8, `actions sit beside the name: ${JSON.stringify([nameBox, actionsBox])}`);
   // One remove per machine asks which capability to remove and describes each.
-  const both = page.locator('.environments .env-row').filter({ hasText: 'Build machine' });
+  const both = page.locator('.machines-dialog .env-row').filter({ hasText: 'Build machine' });
   await both.hover(); await both.getByRole('button', { name: 'Remove Build machine…' }).click();
   const removeMenu = page.getByRole('menu', { name: 'Remove Build machine' });
   assert.deepEqual(await removeMenu.getByRole('menuitem').evaluateAll(items => items.map(item => item.querySelector('strong')?.textContent)), ['Remove from VS Code', 'Remove agent access']);
@@ -394,22 +400,20 @@ try {
   await removeMenu.getByRole('menuitem', { name: /Remove agent access/ }).click();
   await removeMenu.getByRole('menuitem', { name: 'Remove agent access', exact: true }).click();
   await page.waitForFunction(() => window.__requests.some(request => request.method === 'unlinkPeer' && request.params.environmentId === 'both'));
-  const vps = page.locator('.environments .env-row').filter({ hasText: 'Agent VPS' });
+  const vps = page.locator('.machines-dialog .env-row').filter({ hasText: 'Agent VPS' });
   await vps.hover(); await vps.getByRole('button', { name: 'Remove Agent VPS…' }).click();
   assert.deepEqual(await page.getByRole('menu', { name: 'Remove Agent VPS' }).getByRole('menuitem').evaluateAll(items => items.map(item => item.querySelector('strong')?.textContent)), ['Remove agent access']);
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Remove Agent VPS…', 'Escape returns focus to the remove button');
   // Present repositories have no project action; a connected machine missing it gets a green triangle.
   await page.evaluate(() => window.__replace({ projectMachines: { title: 't3-vscode', present: ['both'], targets: [{ environmentId: 'conversations', label: 'Conversation machine', available: true, defaultDestination: '~/code/t3-vscode' }], clones: [], cloneSource: { title: 't3-vscode', sshUrl: 'git@github.com:busFred/t3-vscode.git', httpsUrl: 'https://github.com/busFred/t3-vscode.git', protocol: 'ssh' } } }));
-  await page.locator('.environments .env-project-missing').waitFor();
-  assert.deepEqual(await page.locator('.environments .env-row').evaluateAll(rows => rows.map(row => [row.querySelector('.env-name span')?.textContent, (row.querySelector('.env-project') ?? row.querySelector('.env-project-add'))?.getAttribute('aria-label') ?? null])),
+  await page.locator('.machines-dialog .env-project-missing').waitFor();
+  assert.deepEqual(await page.locator('.machines-dialog .env-row').evaluateAll(rows => rows.map(row => [row.querySelector('.env-name span')?.textContent, (row.querySelector('.env-project') ?? row.querySelector('.env-project-add'))?.getAttribute('aria-label') ?? null])),
     [['Local workstation', null], ['Build machine', null], ['Conversation machine', 'Add t3-vscode to Conversation machine…'], ['Agent VPS', null]]);
-  assert.equal(await page.locator('.environments .env-project').count(), 0, 'Present repositories do not show a replacement project icon');
-  const missingProjectRow = page.locator('.environments .env-row').filter({ hasText: 'Conversation machine' });
+  assert.equal(await page.locator('.machines-dialog .env-project').count(), 0, 'Present repositories do not show a replacement project icon');
+  const missingProjectRow = page.locator('.machines-dialog .env-row').filter({ hasText: 'Conversation machine' });
   assert.match(await missingProjectRow.locator('.env-project-missing title').textContent(), /t3-vscode is not on Conversation machine.*Add t3-vscode to Conversation machine button/);
   assert.equal(await missingProjectRow.locator('.env-project-missing').evaluate(icon => getComputedStyle(icon).color), 'rgb(0, 130, 54)');
-  assert.equal(await page.locator('.environments summary .env-project-missing').count(), 0, 'Missing repositories never change the collapsed-title icon');
-  assert.equal(await page.locator('.environments summary .env-dot').evaluate(dot => getComputedStyle(dot).backgroundColor), 'rgb(0, 200, 83)');
   // Connection problems take priority over repository availability.
   await page.evaluate(() => window.__replace({ environments: { ...window.__state.environments, rows: window.__state.environments.rows.map(row => row.environmentId === 'conversations' ? { ...row, status: 'reconnecting' } : row) } }));
   await missingProjectRow.locator('.env-icon > .env-dot.warn').waitFor();
@@ -434,6 +438,8 @@ try {
     await page.waitForFunction((action) => window.__requests.some(request => request.method === 'machineCloneAction' && request.params.action === action), action);
   }
   await page.evaluate(() => window.__replace({ projectMachines: undefined }));
+  await page.keyboard.press('Escape');
+  await machinesDialog.waitFor({ state: 'hidden' });
   // Projects with the same name on several machines name their machine in project pickers.
   const savedProjects = await page.evaluate(() => window.__state.projects);
   const savedThreads = await page.evaluate(() => window.__state.threads);
@@ -486,7 +492,8 @@ try {
   await page.screenshot({ path: `${evidence}/worktrees-machines-multiroot.png` });
   await page.getByRole('tab', { name: 'Sessions' }).click();
   await page.evaluate(({ projects, threads }) => window.__replace({ projects, threads, worktrees: undefined, machineCheckouts: undefined }), { projects: savedProjects, threads: savedThreads });
-  const localMachine = page.locator('.environments .env-row').filter({ hasText: 'Local workstation' });
+  await openMachines();
+  const localMachine = page.locator('.machines-dialog .env-row').filter({ hasText: 'Local workstation' });
   assert.equal(await localMachine.getByRole('button', { name: /agent access/ }).count(), 0);
   await page.screenshot({ path: `${evidence}/machines-merged.png` });
   await page.getByRole('button', { name: 'Enable agent access to Conversation machine', exact: true }).click();
@@ -500,49 +507,20 @@ try {
   assert.equal(await page.getByLabel('Let agents use it', { exact: true }).isChecked(), true);
   await page.screenshot({ path: `${evidence}/machines-add.png` });
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  // Section titles stay on screen however long the lists are; the Machines list height is adjustable.
+  // The dialog scrolls its list and keeps Close reachable in a short sidebar.
   await page.evaluate(() => window.__replace({ environments: { local: { label: "Local workstation", host: "localhost" }, indicator: "ok", rows: Array.from({ length: 40 }, (_, index) => ({ environmentId: `machine-${index}`, label: `Machine ${index}`, host: `machine-${index}.example`, status: "connected", expiresAt: null, ignored: false })) } }));
-  if (!await page.locator('.account-usage').evaluate(element => element.open)) await page.locator('.account-usage > summary').click();
-  const titlesOnScreen = async () => {
-    const viewport = page.viewportSize();
-    for (const target of [page.locator('.account-usage > summary'), page.locator('.environments > summary'), page.getByRole('tab', { name: 'Sessions' })]) {
-      const box = await target.boundingBox();
-      assert.ok(box && box.y >= 0 && box.y + box.height <= viewport.height + 0.5 && box.height >= 18, `section title off screen at ${viewport.height}px: ${JSON.stringify(box)} ${await page.evaluate(() => JSON.stringify([...document.querySelectorAll('.sidebar-front, .sidebar-front > *')].map(element => [element.className, Math.round(element.getBoundingClientRect().height), getComputedStyle(element).minHeight, getComputedStyle(element).display])))}`);
-    }
-  };
-  for (const height of [820, 420, 260]) {
-    await page.setViewportSize({ width: 360, height });
-    await page.locator('.environments .env-row').nth(5).hover(); await page.mouse.wheel(0, 4000);
-    await page.locator('.sidebar-front').evaluate(element => element.scrollTo(0, 99999));
-    await page.evaluate(() => document.scrollingElement.scrollTo(0, 99999));
-    await page.mouse.move(180, height - 5); await page.mouse.wheel(0, 4000);
-    await titlesOnScreen();
-  }
+  await page.setViewportSize({ width: 360, height: 260 });
+  const closeMachines = machinesDialog.getByRole('button', { name: 'Close Machines' });
+  await machinesDialog.getByRole('button', { name: 'Add machine…' }).scrollIntoViewIfNeeded();
+  assert.ok(await machinesDialog.locator('.machines-body').evaluate(element => element.scrollTop > 0));
+  assert.ok(await closeMachines.isVisible());
+  await machinesDialog.screenshot({ path: `${evidence}/machines-short-sidebar.png` });
+  await closeMachines.click();
+  await machinesDialog.waitFor({ state: 'hidden' });
+  assert.ok(await page.getByRole('tab', { name: 'Sessions' }).isVisible());
   await page.setViewportSize({ width: 360, height: 820 });
-  const separator = page.getByRole('separator', { name: 'Resize machines list' });
-  const listHeight = () => page.locator('.environments').evaluate(element => element.getBoundingClientRect().height);
-  const before = await listHeight();
-  // A click without movement keeps the automatic (capped) height; arrow keys start from the visible height.
-  await separator.click();
-  assert.equal(await page.locator('.environments').getAttribute('data-sized'), null);
-  assert.ok(Math.abs(await listHeight() - before) <= 1, 'clicking the separator does not resize the list');
-  await separator.press('ArrowUp');
-  assert.ok(Math.abs(await listHeight() - (before - 20)) <= 2, `ArrowUp shrinks from the visible height: ${before} -> ${await listHeight()}`);
-  await separator.focus(); await separator.press('Home');
-  assert.equal(await page.locator('.environments').getAttribute('data-sized'), 'true');
-  assert.ok(await listHeight() < before && await listHeight() <= 22 + 60 + 2, 'Home shrinks the machines list to its minimum');
-  for (let index = 0; index < 5; index++) await separator.press('ArrowDown');
-  assert.ok(Math.abs(await listHeight() - (22 + 160)) <= 2, `arrow keys grow the list in 20 px steps: ${await listHeight()}`);
-  const box = await separator.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + 3); await page.mouse.down(); await page.mouse.move(box.x + box.width / 2, box.y + 103, { steps: 4 }); await page.mouse.up();
-  assert.ok(Math.abs(await listHeight() - (22 + 260)) <= 3, `dragging resizes the list: ${await listHeight()}`);
-  await titlesOnScreen();
-  await page.screenshot({ path: `${evidence}/sections-pinned.png` });
-  await separator.press('End'); await titlesOnScreen();
-  await separator.dblclick();
-  assert.equal(await page.locator('.environments').getAttribute('data-sized'), null);
-  // Per-account usage and machine rows stay compact.
-  await separator.dblclick();
+  if (!await page.locator('.account-usage').evaluate(element => element.open)) await page.locator('.account-usage > summary').click();
+  // Per-account usage rows stay compact.
   await page.evaluate(() => {
     const at = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString();
     const account = (email, values) => ({ id: `${email}.json`, driver: "claudeAgent", email, plan: "Claude Subscription", usageLimits: { checkedAt: at(0), windows: [

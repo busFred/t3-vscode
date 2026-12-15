@@ -51,7 +51,9 @@ test("Peer setting, capability and managed-policy guards reject before transport
     await assert.rejects(client.answerLinkRequest({ threadId: "first", turnItemId: "link", answer: { type: "decline" } }));
   }
   assert.equal(calls.length, 0);
-  assert.match(peerLinksDenial(config({ settings: { linkedEnvironmentsEnabled: false } }))!, /tasks already running finish/);
+  assert.match(peerLinksDenial(config({ settings: { linkedEnvironmentsEnabled: false } }))!, /Settings → Labs/);
+  const newer = config({ settings: { linkedEnvironmentsEnabled: false } });
+  assert.equal(peerLinksDenial({ ...newer, environment: { ...newer.environment, serverVersion: "0.1.16" } }), undefined);
   assert.match(peerLinksDenial(config({ managedPolicy: { organization: "Acme", lockedSettings: [], limits: { clients: ["local"] } } }))!, /Acme/);
 });
 

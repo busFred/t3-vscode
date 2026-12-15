@@ -760,8 +760,7 @@ try {
   // The folded chevron and title sit where a native view pane draws its twistie and title.
   const summaryBox = await accountSidebar.locator(".account-usage > summary").boundingBox(), titleBox = await accountSidebar.locator(".account-usage > summary > strong").boundingBox();
   assert.ok(summaryBox && titleBox && titleBox.x - summaryBox.x === 20, `Account & Usage title inset ${titleBox && summaryBox ? titleBox.x - summaryBox.x : "?"}px`);
-  const environmentsBox = await accountSidebar.locator(".environments > summary").boundingBox(), environmentsTitle = await accountSidebar.locator(".environments > summary > strong").boundingBox();
-  assert.ok(environmentsBox && environmentsTitle && environmentsTitle.x - environmentsBox.x === 20, `Environments title inset ${environmentsTitle && environmentsBox ? environmentsTitle.x - environmentsBox.x : "?"}px`);
+  assert.equal(await accountSidebar.locator(".sidebar-front .env-row, .sidebar-front .environments").count(), 0);
   await accountSidebar.getByText("61% left", { exact: true }).waitFor();
   await accountSidebar.screenshot({ path: `${evidence}/usage-hub-pooled.png` });
   await accountSidebar.getByRole("combobox", { name: "Multiple accounts" }).selectOption("perAccount");

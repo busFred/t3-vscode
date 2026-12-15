@@ -44,7 +44,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.16 |
 | [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.7 |
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.9 |
-| [Status bar meters](#status-bar-meters) | Shows pooled provider or per-account usage with configurable providers, accounts, windows and automatic refresh. | v0.0.7 | v0.3.7 |
+| [Status bar meters](#status-bar-meters) | Shows usage meters with quota bars, reset times and account details on hover. | v0.0.7 | After v0.3.17 (unreleased) |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code's editor. | v0.0.1 | v0.3.15 |
 | [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.2.0 |
@@ -55,7 +55,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Conversation tab titles](#conversation-tab-titles) | Names editor tabs after their active conversations. | v0.0.2 | v0.0.8 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
 | [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.17 |
-| [Remote environments](#remote-environments) | One Machines list separates Conversations and agent access, with remote chat, cloning, renaming and opt-in shared machine lifecycle. | v0.3.0 | v0.3.17 |
+| [Remote environments](#remote-environments) | A Machines dialog separates Conversations and agent access, with remote chat, cloning, renaming and opt-in shared machine lifecycle. | v0.3.0 | After v0.3.17 (unreleased) |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
@@ -1819,6 +1819,10 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Status bar meters
 
+#### After v0.3.17 — usage hover (unreleased)
+
+- Show the provider and plan, usage bars, reset dates and times, and available account links on hover. The status bar still shows remaining allowance.
+
 #### v0.3.7
 
 - Keep usage pins workspace-aware; legacy account pins continue to match their workspaces.
@@ -2215,6 +2219,11 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Keep local discovery through the T3 home unchanged. Add pairing of other machines by link; see [Remote environments](#remote-environments).
 
 ### Remote environments
+
+#### After v0.3.17 — Machines title action (unreleased)
+
+- Open Machines from the view title between Open Web UI and Settings. The icon's dot shows machine health.
+- Move the machine list, pairing, agent links and project actions into a dialog. Show Labs instructions only for older servers that require the switch.
 
 #### v0.3.17 — rename machines
 

@@ -1,13 +1,17 @@
 import { EnvironmentId, managedCapabilityDenial, type AuthMcpClientAccess, type ServerConfig } from "@t3tools/contracts";
 import { linkRequestAnswerInput, type LinkRequestItem } from "@t3tools/client-runtime/link-request";
+import { parseSemver } from "@t3tools/shared/semver";
 
 export const peerAccessLabels: Record<AuthMcpClientAccess, string> = { "read-only": "Read only", "approval-required": "Supervised", "auto-accept-edits": "Auto accept edits", auto: "Auto", "full-access": "Full access" };
-export const linkedEnvironmentsExplanation = "Let agents here work on your other machines, and theirs here. Turn it on for each machine, then link them in Connections. While it is off, nothing new starts over a link; tasks already running finish.";
 type LinkConfig = Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy">> | null | undefined;
 export function peerLinksDenial(config: LinkConfig): string | undefined {
-  return managedCapabilityDenial(config?.managedPolicy, "remoteClients")
-    ?? (config?.environment?.capabilities.peerLinks !== true ? "This T3 server does not offer linked environments."
-      : !config.settings?.linkedEnvironmentsEnabled ? `Enable Linked environments in T3 Code Settings → Labs. ${linkedEnvironmentsExplanation}` : undefined);
+  const policy = managedCapabilityDenial(config?.managedPolicy, "remoteClients");
+  if (policy) return policy;
+  if (config?.environment?.capabilities.peerLinks !== true) return "This server doesn’t support agent links.";
+  const version = config.environment.serverVersion ? parseSemver(config.environment.serverVersion) : null;
+  const alwaysOn = version && (version.major > 0 || version.minor > 1 || (version.minor === 1 && version.patch >= 16));
+  if (!alwaysOn && !config.settings?.linkedEnvironmentsEnabled) return "Enable Linked environments in T3 Code Settings → Labs.";
+  return undefined;
 }
 export interface PeerMachine {
   readonly environmentId: string; readonly label: string; readonly urls: ReadonlyArray<string>;

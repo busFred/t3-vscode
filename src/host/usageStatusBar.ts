@@ -1,10 +1,9 @@
 import * as vscode from "vscode";
-import { remainingPercent } from "@t3tools/shared/usageLimits";
-import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 import type { HostStateSnapshot } from "../shared/bridge.js";
 import { explicitLegacyUsageSeconds, resolveRefreshSettings, type RefreshSettings } from "../shared/refreshSettings.js";
 import { UsageRefreshScheduler } from "../shared/usageRefresh.js";
-import { accountPinMatches, updatedAccountPins, usageAccountName, accountWindows, groupTitle, usageNotices, meterText, pooledAccount, resolveAccountsDisplay, resolveMeterWindows, selectedUsageAccounts, soonestReset, usageGroups, usageRefreshTarget, type MeterWindow, type UsageAccount, type UsageGroup } from "../shared/usage.js";
+import { usageHoverMarkdown } from "../shared/usageHover.js";
+import { accountPinMatches, updatedAccountPins, usageAccountName, groupTitle, usageNotices, meterText, pooledAccount, resolveAccountsDisplay, resolveMeterWindows, selectedUsageAccounts, usageGroups, usageRefreshTarget, type MeterWindow, type UsageAccount, type UsageGroup } from "../shared/usage.js";
 
 /** Read explicit legacy values separately so its schema default cannot mask the shared default. */
 export function readRefreshSettings(): RefreshSettings {
@@ -56,7 +55,12 @@ export class UsageStatusBar implements vscode.Disposable {
       const text = meterText(account, windows);
       item.name = `T3 VSCode · ${group ? groupTitle(group) : account.label}`;
       item.text = `$(t3-vscode-${account.brand})${alias} ${text}`;
-      item.tooltip = this.tooltip(account, group, windows, usageNotices(state, account.driver));
+      const tooltip = new vscode.MarkdownString(usageHoverMarkdown({
+        account, group, windows, notices: usageNotices(state, account.driver),
+        dateFormat: state.dateFormat, timeFormat: state.timeFormat,
+      }));
+      tooltip.isTrusted = { enabledCommands: ["t3-vscode.configureUsage"] };
+      item.tooltip = tooltip;
       item.command = { command: "t3-vscode.showUsage", title: "Usage", arguments: [key] };
       item.accessibilityInformation = { label: `${group ? groupTitle(group) : account.label} remaining usage: ${text}. Open Account & Usage.` };
       item.show();
@@ -78,22 +82,6 @@ export class UsageStatusBar implements vscode.Disposable {
     // Accounts pinned before pooling still pin their provider.
     const pinned = groups.filter((group) => pinnedProviders.includes(group.driver) || group.accounts.some((account) => pinnedAccounts.some((pin) => accountPinMatches(account, pin))));
     return [...new Set([...(active ? [active] : []), ...pinned])].map((group) => ({ account: pooledAccount(group), group, members: group.accounts }));
-  }
-  private tooltip(account: UsageAccount, group: UsageGroup | undefined, windows: ReadonlyArray<MeterWindow>, notices: ReadonlyArray<string>): vscode.MarkdownString {
-    const tooltip = new vscode.MarkdownString("", true);
-    const pooled = group !== undefined && group.reporting.length > 1;
-    tooltip.appendText((group ? groupTitle(group) : account.label + (account.email && account.email !== account.label ? ` · ${account.email}` : "")) + "\n\n");
-    tooltip.appendMarkdown(`| Window | ${pooled ? "Average remaining" : "Remaining"} | Reset |\n| :-- | --: | :-- |\n`);
-    accountWindows(account).forEach(({ window, label }) => {
-      const first = pooled && window ? soonestReset(group, window) : undefined;
-      const reset = window ? formatResetsIn(window, Date.now()) ?? "Not reported" : "Not reported";
-      tooltip.appendMarkdown(`| ${label} | ${window ? `${remainingPercent(window)}%` : "—"} | ${reset}${first ? ` (${usageAccountName(first)})` : ""} |\n`);
-    });
-    if (pooled) for (const member of group.reporting) tooltip.appendText(`\n${usageAccountName(member)}: ${meterText(member, windows)}`);
-    // Real failures keep their reason; API-key harnesses are already left out.
-    for (const notice of notices) tooltip.appendText(`\n${notice}`);
-    tooltip.appendText("\n\nPercentages show remaining allowance. Click for account limits. To customize meters, open the Command Palette and run T3 VSCode: Configure Status Meters.");
-    return tooltip;
   }
   async configure(): Promise<void> {
     const groups = usageGroups(this.state());

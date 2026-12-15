@@ -442,25 +442,14 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .history-settings > span { font-size: .625rem; color: var(--muted-foreground); }
 .account-usage { border-bottom: 1px solid var(--border); max-height: 50%; }
 /* Section titles never scroll away: the title is fixed, only the open content scrolls, and the section can shrink to its title. */
-.account-usage, .environments { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 22px; }
-.account-usage > summary, .environments > summary { flex: none; height: 22px; box-sizing: border-box; padding-block: 0; }
-.account-usage[open]::details-content, .environments[open]::details-content { flex: 0 1 auto; min-height: 0; overflow: auto; }
-.environments[data-sized] { max-height: none; }
-.environments[data-sized][open]::details-content { flex: 0 1 var(--env-list-height); height: var(--env-list-height); }
-.section-resize { display: flex; justify-content: center; align-items: center; height: 7px; flex: none; margin-top: -1px; cursor: row-resize; touch-action: none; user-select: none; color: transparent; border-bottom: 1px solid var(--border); }
-.section-resize:hover, .section-resize:focus-visible { color: var(--muted-foreground); background: var(--muted); outline: 1px solid var(--ring); outline-offset: -1px; }
+.account-usage { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 22px; }
+.account-usage > summary { flex: none; height: 22px; box-sizing: border-box; padding-block: 0; }
+.account-usage[open]::details-content { flex: 0 1 auto; min-height: 0; overflow: auto; }
 .account-usage > summary { display: flex; align-items: center; gap: 4px; padding: 3px 10px 3px 4px; font-size: .625rem; cursor: pointer; list-style: none; }
 /* Chevron and title sit where a native view pane's twistie and title do. */
 .account-usage > summary > svg { transform: rotate(-90deg); }
 .account-usage[open] > summary > svg { transform: none; }
 .account-usage-body { padding: 0 10px 8px; }
-.environments { border-bottom: 1px solid var(--border); max-height: 50%; }
-.environments > summary { display: flex; align-items: center; gap: 4px; padding: 3px 10px 3px 4px; font-size: .625rem; cursor: pointer; list-style: none; }
-.environments > summary > svg { transform: rotate(-90deg); }
-.environments[open] > summary > svg { transform: none; }
-.environments[open] .env-summary-dot { display: none; }
-.env-summary-dot { margin-left: auto; display: inline-flex; }
-.environments-body { padding: 2px 6px 8px; }
 .peer-links { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .peer-links > strong { font-size: .75rem; }
 .peer-links .env-row { grid-template-columns: minmax(0, 1fr) auto; }
@@ -1063,12 +1052,38 @@ body:has(.image-caption-editor) .visual-expanded { z-index: 130; }
 
 .machine-capabilities { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; white-space: normal; overflow: visible; }
 .machine-capabilities form, .machine-capabilities > div { flex-basis: 100%; min-width: 0; }
-.environments fieldset { min-width: 0; margin: 4px 0; border: 0; padding: 0; }
-.environments fieldset label { display: block; margin: 6px 0; }
-.environments fieldset input:not([type=checkbox]) { width: 100%; box-sizing: border-box; }
+.machines-dialog {
+  width: min(480px, calc(100vw - 16px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  overflow: visible;
+}
+.machines-dialog::backdrop { background: #0008; }
+.machines-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 16px);
+  background: var(--sidebar);
+  border: 1px solid var(--vscode-widget-border, var(--border));
+  border-radius: 6px;
+}
+.machines-content > header { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.machines-content h2 { margin: 0; font-size: .875rem; font-weight: 600; }
+.machines-body { min-height: 0; overflow: auto; padding: 8px; }
+.machines-body > .env-hint { margin: 0 6px 4px; }
+.machines-body .env-add { margin: 6px 6px 0; }
+.machines-body fieldset { min-width: 0; margin: 4px 0; border: 0; padding: 0; }
+.machines-body fieldset label { display: block; margin: 6px 0; }
+.machines-body fieldset input:not([type=checkbox]) { width: 100%; box-sizing: border-box; }
+.machines-error { color: var(--destructive); }
 /* Below any usable height the setup notice would push the Sessions tabs away; Settings still shows it. */
 @media (max-height: 120px) { .sidebar-front > .provider-setup { display: none; } }
-/* Compact sidebar sections: usage rows and machine rows use the least vertical space that stays readable. */
+/* Keep usage rows compact in the sidebar. */
 .account-usage-body { padding-bottom: 4px; }
 .account-limit { margin-top: 3px; }
 .account-limit > div:first-child { line-height: 1.25; }
@@ -1076,8 +1091,6 @@ body:has(.image-caption-editor) .visual-expanded { z-index: 130; }
 .account-limit-account { margin: 0; line-height: 1.15; gap: 0 6px; }
 .account-limit-account .account-limit-value { line-height: 1.15; }
 .account-plan { line-height: 1.3; }
-.environments-body { padding: 0 4px 4px; }
-.environments-body > .env-hint { margin: 2px 6px 1px; line-height: 1.3; }
 .env-row { padding: 2px 6px; gap: 0 6px; line-height: 1.25; }
 .env-row .env-name, .env-row .env-meta { line-height: 1.25; }
 .machine-capabilities { gap: 1px 6px; line-height: 1.25; }
@@ -1091,8 +1104,7 @@ body:has(.image-caption-editor) .visual-expanded { z-index: 130; }
 .account-limit-group > summary > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-limit-group:not([open]) > summary > .account-limit-value { color: var(--muted-foreground); }
 .account-limit-accounts { display: grid; row-gap: 3px; }
-/* Machines: roomier rows, a help icon instead of a standing description, and one remove menu per machine. */
-.env-info { display: inline-flex; color: var(--muted-foreground); cursor: help; }
+
 .env-row { padding: 4px 6px; gap: 2px 6px; line-height: 1.4; }
 .env-row .env-name, .env-row .env-meta { line-height: 1.4; }
 .machine-capabilities { gap: 3px 8px; line-height: 1.4; }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts";
+import { usageHoverMarkdown } from "./usageHover.js";
 import { harness, provider } from "../host/testing/fakeTransport.js";
 import { accountPinMatches, updatedAccountPins, usageAccountName, accountWindows, groupOf, groupTitle, meterText, perAccountRows, pooledAccount, resolveMeterWindows, selectedUsageAccounts, soonestReset, usageAccounts, usageGroups, usageNotices, usageRefreshTarget } from "./usage.js";
 
@@ -200,4 +201,29 @@ test("Workspace accounts stay distinct in pools, rows and legacy pins", async (t
   assert.equal(plain!.key, legacy);
   assert.equal(usageAccountName(plain!), "same@example.test");
   assert.equal(accountPinMatches(plain!, legacy), true);
+});
+
+test("Usage hover shows used quota, local reset times and safe management links", async (t) => {
+  const { host } = await harness(); t.after(() => host.dispose());
+  const at = new Date(2026, 11, 16, 13, 5).toISOString();
+  const [account] = usageAccounts({ ...host.snapshot(), providers: [{
+    ...provider, auth: { status: "authenticated", label: "Pro" },
+    usageLimits: { checkedAt: at, externalUsage: { label: "Manage", url: "https://example.test/usage" }, windows: [
+      { id: "session", kind: "session", label: "Session", usedPercent: 100, resetsAt: at },
+      { id: "weekly", kind: "weekly", label: "Weekly", usedPercent: 25 },
+    ] },
+  }] });
+  const options = { account: account!, group: undefined, windows: ["session", "week"] as const,
+    notices: ["[fake](command:untrusted)"], dateFormat: "dd/MM/yyyy" as const, timeFormat: "24-hour" as const };
+  const hover = usageHoverMarkdown(options);
+  assert.match(hover, /\*\*Kimi · Pro\*\*[\s\S]*Quota reached/);
+  const group = { key: "group:acp", driver: "acp", brand: "kimi", label: "Kimi", plan: "Pro", source: undefined,
+    reporting: [account!], accounts: [account!] } as const;
+  assert.ok(usageHoverMarkdown({ ...options, group }).startsWith("**Kimi · Pro**"));
+  assert.match(hover, /\*\*Session\*\* · 100% used {2}\n`█{20}` {2}\nResets 16\/12\/2026 13\\:05/);
+  assert.match(hover, /\*\*Week\*\* · 25% used {2}\n`█{5}░{15}` {2}\nReset unavailable/);
+  assert.ok(hover.includes("[Manage](<https://example.test/usage>)"));
+  assert.ok(!hover.includes("[fake](command:untrusted)"));
+  const unsafe = { ...account!, limits: { ...account!.limits, externalUsage: { label: "Manage", url: "command:untrusted" } } };
+  assert.ok(!usageHoverMarkdown({ ...options, account: unsafe }).includes("[Manage]"));
 });

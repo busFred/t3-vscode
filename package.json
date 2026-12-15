@@ -109,6 +109,36 @@
         "icon": "$(globe)"
       },
       {
+        "command": "t3-vscode.showMachines",
+        "title": "Machines",
+        "category": "T3 VSCode",
+        "icon": "$(vm)"
+      },
+      {
+        "command": "t3-vscode.showMachines.ok",
+        "title": "Machines: Online",
+        "icon": {
+          "light": "resources/machines-ok-light.svg",
+          "dark": "resources/machines-ok-dark.svg"
+        }
+      },
+      {
+        "command": "t3-vscode.showMachines.warn",
+        "title": "Machines: Connecting or degraded",
+        "icon": {
+          "light": "resources/machines-warn-light.svg",
+          "dark": "resources/machines-warn-dark.svg"
+        }
+      },
+      {
+        "command": "t3-vscode.showMachines.error",
+        "title": "Machines: Disconnected",
+        "icon": {
+          "light": "resources/machines-error-light.svg",
+          "dark": "resources/machines-error-dark.svg"
+        }
+      },
+      {
         "command": "t3-vscode.settings",
         "title": "Settings",
         "category": "T3 VSCode",
@@ -143,6 +173,18 @@
     ],
     "menus": {
       "commandPalette": [
+        {
+          "command": "t3-vscode.showMachines.ok",
+          "when": "false"
+        },
+        {
+          "command": "t3-vscode.showMachines.warn",
+          "when": "false"
+        },
+        {
+          "command": "t3-vscode.showMachines.error",
+          "when": "false"
+        },
         {
           "command": "t3-vscode.newThread",
           "when": "false"
@@ -192,9 +234,24 @@
           "group": "navigation@4"
         },
         {
+          "command": "t3-vscode.showMachines.ok",
+          "when": "view == t3.webview && t3-vscode.machinesStatus == ok",
+          "group": "navigation@5"
+        },
+        {
+          "command": "t3-vscode.showMachines.warn",
+          "when": "view == t3.webview && t3-vscode.machinesStatus != ok && t3-vscode.machinesStatus != error",
+          "group": "navigation@5"
+        },
+        {
+          "command": "t3-vscode.showMachines.error",
+          "when": "view == t3.webview && t3-vscode.machinesStatus == error",
+          "group": "navigation@5"
+        },
+        {
           "command": "t3-vscode.settings",
           "when": "view == t3.webview",
-          "group": "navigation@5"
+          "group": "navigation@6"
         }
       ]
     },
