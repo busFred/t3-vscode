@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.18 — Prerelease
+
+- Open **Machines** from the view toolbar. Its status dot shows connection health, and the square dialog holds pairing, agent links, and machine actions.
+- Hover over a usage meter for a Copilot-style breakdown with the plan, percentages used, quota bars, reset times, and management links.
+- Machine help is shorter. Labs instructions appear only for older servers that require them.
+- Bundled T3 Code fork client packages now come from v0.1.16-rev.2. The T3 Code desktop app and localhost web app can automatically link paired machines for agent access.
+
 ## 0.3.17 — Prerelease
 
 - Synced the bundled T3 Code client packages from the busFred/myt3code fork release 0.1.15-rev.0 (T3 Code 0.1.15). The source pin is recorded in `vendor/VERSION.json`; the minimum supported server is unchanged.
