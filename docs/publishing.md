@@ -380,3 +380,9 @@ The README names no version (owner request, November 3, 2026): the Marketplace l
 - Checks on the release source: typecheck, 944/944 unit tests, `pnpm run build`, `verify-ui.mjs` 6/6, `verify-views.ts` 16/16, and `verify-multi-environment.ts` 17/17 against isolated 0.1.15-rev.0 servers including live GPT-6 Luna (low) turns. The native undo gate passed 18/18 in real VS Code on the published source; its "editor reference / hidden tab" step in a session tab timed out on two earlier attempts while the machine's load average was 51–70, and passed at 37.
 - Known pre-existing flakes, also failing on the 0.3.16 source here: the `verify-views.ts` streaming step (1–2 in 30 isolated runs) and a real-Git timing test in `worktreeEnvironment.test.ts` under heavy load.
 - Marketplace installation was not tested; public indexing may lag.
+
+## 0.3.18 prerelease preparation
+
+- The owner authorized Marketplace prerelease 0.3.18 on December 15, 2026. The client packages are pinned to T3 Code fork v0.1.16-rev.2 at `d6ffe5a814`.
+- Fresh-context regression review approved `bcc6ab4` for packaging (9.5/10) after all four findings were fixed. The reviewer confirmed that the full UI suite passed, including image-paste undo and redo.
+- Candidate checks passed, including typecheck, 948 unit tests, the production build, `verify-ui.mjs` (6 checks), and `verify-views.ts` (16 checks).

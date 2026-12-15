@@ -6,6 +6,7 @@
 - Hover over a usage meter for a Copilot-style breakdown with the plan, percentages used, quota bars, reset times, and management links.
 - Machine help is shorter. Labs instructions appear only for older servers that require them.
 - Bundled T3 Code fork client packages now come from v0.1.16-rev.2. The T3 Code desktop app and localhost web app can automatically link paired machines for agent access.
+- Fresh-context regression review approved the prerelease for packaging. The full browser UI suite passed, including image-paste undo and redo.
 
 ## 0.3.17 — Prerelease
 

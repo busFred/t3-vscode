@@ -2477,6 +2477,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 - Pin the client packages to T3 Code fork v0.1.16-rev.2 in [vendor/VERSION.json](../vendor/VERSION.json). The fork can automatically link paired machines for agent access.
 - Keep the Labs setting readable from older servers.
+- Fresh-context regression review approved `a814183..bcc6ab4` for packaging (9.5/10). All four findings were fixed, and the full browser UI suite passed, including image-paste undo and redo.
 
 #### v0.3.16 — fork vendor synchronization
 
