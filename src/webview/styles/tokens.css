@@ -1070,7 +1070,13 @@ body:has(.image-caption-editor) .visual-expanded { z-index: 130; }
   max-height: calc(100dvh - 16px);
   background: var(--sidebar);
   border: 1px solid var(--vscode-widget-border, var(--border));
-  border-radius: 6px;
+}
+.machines-dialog,
+.machines-content,
+.machines-content > header .icon-button,
+.machines-body :is(.env-chip, .env-add) {
+  border-radius: 0;
+  box-shadow: none;
 }
 .machines-content > header { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .machines-content h2 { margin: 0; font-size: .875rem; font-weight: 600; }

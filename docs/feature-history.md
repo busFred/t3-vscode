@@ -2224,6 +2224,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 - Open Machines from the view title between Open Web UI and Settings. The icon's dot shows machine health.
 - Move the machine list, pairing, agent links and project actions into a dialog. Show Labs instructions only for older servers that require the switch.
+- Give the Machines dialog a flat 1 px theme border and square corners on Close, badges and Add machine.
 
 #### v0.3.17 — rename machines
 
