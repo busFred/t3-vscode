@@ -27,7 +27,7 @@ const providerKey = (provider: ServerProvider, environmentId: string) => {
   const base = identity(provider.driver, provider.auth?.email, provider.usageLimits?.credentialFingerprint, `${environmentId}:${provider.instanceId}`);
   return provider.auth?.workspaceId ? `${base}:${provider.auth.workspaceId}` : base;
 };
-export const usageAccountName = (account: UsageAccount) => account.workspaceId && account.email ? `${account.email} · ${account.workspaceId}` : account.email || account.label;
+export const usageAccountName = (account: Pick<UsageAccount, "workspaceId" | "email" | "label">) => account.workspaceId && account.email ? `${account.email} · ${account.workspaceId}` : account.email || account.label;
 /** A legacy pin intentionally matches every workspace for the same account. */
 export const accountPinMatches = (account: UsageAccount, pin: string) => account.key === pin || account.legacyKey === pin;
 /** Keep unseen pins; replace visible legacy pins with the selected workspace keys. */
@@ -77,18 +77,36 @@ export function usageAccounts(state: HostStateSnapshot): ReadonlyArray<UsageAcco
   }
   return [...accounts.values()];
 }
-export interface MeterRow { readonly window: UsageWindow | null; readonly label: string; readonly short: string; readonly primary: boolean }
 type UsageWindow = LimitAccount["limits"]["windows"][number];
+type WaitingWindow = Pick<UsageWindow, "id" | "kind" | "label"> & { readonly usedPercent: null; readonly resetsAt?: undefined };
+type MeterWindowValue = (UsageWindow | WaitingWindow) & { readonly resetAccountKey?: string | undefined };
+export type UsageMeterAccount = Omit<UsageAccount, "limits"> & {
+  readonly limits: Omit<UsageAccount["limits"], "windows"> & { readonly windows: ReadonlyArray<MeterWindowValue> };
+};
+export interface MeterRow { readonly window: MeterWindowValue | null; readonly label: string; readonly short: string; readonly primary: boolean }
+export const WAITING_TO_REFRESH = "Waiting to refresh";
+
+const resetTime = (window: Pick<UsageWindow, "resetsAt">) => Date.parse(window.resetsAt ?? "");
+const expired = (window: Pick<UsageWindow, "resetsAt">, now: number) => resetTime(window) <= now;
+export function nextUsageReset(accounts: ReadonlyArray<UsageAccount>, now: number): number | null {
+  let next = Infinity;
+  for (const account of accounts) for (const window of account.limits.windows) {
+    const at = resetTime(window);
+    if (at > now && at < next) next = at;
+  }
+  return Number.isFinite(next) ? next : null;
+}
+const waitingWindow = ({ id, kind, label }: Pick<UsageWindow, "id" | "kind" | "label">): WaitingWindow => ({ id, kind, label, usedPercent: null });
 const primaryRows = [{ kind: "session", label: "Session", short: "S" }, { kind: "weekly", label: "Week", short: "W" }, { kind: "monthly", label: "Month", short: "M" }] as const;
 // Providers name the general weekly allowance differently; anything else weekly is a model-specific quota (e.g. Claude Opus or Fable).
 const generalWeekly = (window: Pick<UsageWindow, "id" | "label">) => /^(weekly|seven_day|primary|secondary)$/i.test(window.id) || /^(weekly|week)$/i.test(window.label);
-const rank = (window: UsageWindow) => window.kind === "session" ? 0 : window.kind === "weekly" ? (generalWeekly(window) ? 1 : 2) : window.kind === "monthly" ? 3 : 4;
+const rank = (window: Pick<UsageWindow, "id" | "kind" | "label">) => window.kind === "session" ? 0 : window.kind === "weekly" ? (generalWeekly(window) ? 1 : 2) : window.kind === "monthly" ? 3 : 4;
 /**
  * Rows shortest to longest: session, week, model-specific weeks, month, then anything else.
  * A specialised model quota (e.g. Claude Opus) never replaces the general quota of its kind.
  * Only reported windows are listed; when none are, the three standard rows remain as “not reported” placeholders.
  */
-export function accountWindows(account: UsageAccount): ReadonlyArray<MeterRow> {
+export function accountWindows(account: UsageMeterAccount, now = Date.now()): ReadonlyArray<MeterRow> {
   const reported = account.limits.unavailable ? [] : account.limits.windows.map((window, index) => ({ window, index })).sort((left, right) => rank(left.window) - rank(right.window) || left.index - right.index);
   if (!reported.length) return primaryRows.map((row) => ({ window: null, label: row.label, short: row.short, primary: true }));
   const seen = new Set<string>();
@@ -98,7 +116,7 @@ export function accountWindows(account: UsageAccount): ReadonlyArray<MeterRow> {
     const row = primaryRows.find((candidate) => candidate.kind === window.kind);
     const primary = row !== undefined && (window.kind !== "weekly" || generalWeekly(window) || window === standIn) && !seen.has(row.kind);
     if (primary) seen.add(row.kind);
-    return { window, label: primary ? row.label : window.label, short: primary ? row.short : window.label, primary };
+    return { window: expired(window, now) ? waitingWindow(window) : window, label: primary ? row.label : window.label, short: primary ? row.short : window.label, primary };
   });
 }
 /** Windows a status meter may show; model weeks are the specialised weekly quotas such as Claude Fable. */
@@ -110,13 +128,18 @@ export function resolveMeterWindows(value: unknown): ReadonlyArray<MeterWindow> 
   if (!Array.isArray(value)) return DEFAULT_METER_WINDOWS;
   return (["session", "week", "modelWeeks", "month"] as const).filter((window) => value.includes(window));
 }
-export function meterText(account: UsageAccount, windows: ReadonlyArray<MeterWindow> = DEFAULT_METER_WINDOWS): string {
+export function meterText(account: UsageMeterAccount, windows: ReadonlyArray<MeterWindow> = DEFAULT_METER_WINDOWS, now = Date.now()): string {
   // Windows no meter can show (kind "other") leave the account as unavailable rather than deselected.
-  const all = accountWindows(account).filter((row) => meterWindow(row) !== undefined);
+  const all = accountWindows(account, now).filter((row) => meterWindow(row) !== undefined);
   if (!all.length) return "Usage unavailable";
   const reported = all.filter((row) => windows.includes(meterWindow(row)!));
   if (!reported.length) return "No selected window";
-  return reported.map((row) => `${reported.length === 1 ? row.label : row.short} ${remainingPercent(row.window!)}%`).join(" · ");
+  if (reported.every(row => row.window?.usedPercent === null)) return WAITING_TO_REFRESH;
+  return reported.map(row => {
+    const window = row.window!;
+    const value = window.usedPercent === null ? WAITING_TO_REFRESH : `${remainingPercent(window)}%`;
+    return `${reported.length === 1 ? row.label : row.short} ${value}`;
+  }).join(" · ");
 }
 export interface MeterPreferences { readonly followActive: boolean; readonly pinnedAccounts: ReadonlyArray<string> }
 export function selectedUsageAccounts(accounts: ReadonlyArray<UsageAccount>, preferences: MeterPreferences, instanceId?: string): ReadonlyArray<UsageAccount> {
@@ -205,7 +228,8 @@ export function groupTitle(group: UsageGroup): string {
 }
 
 /** The general 7-day window is used up: the account is locked out until it resets, whatever its other windows say. */
-const weeklyExhausted = (account: UsageAccount) => account.limits.windows.some((window) => window.kind === "weekly" && generalWeekly(window) && remainingPercent(window) <= 0);
+const weeklyExhausted = (account: UsageAccount, now: number) => account.limits.windows.some(window =>
+  window.kind === "weekly" && generalWeekly(window) && window.usedPercent >= 100 && !expired(window, now));
 /**
  * The windows to pool across the group. An account whose general weekly window is exhausted cannot be used until
  * that resets, so its other windows (session, model-specific weeks, month) are left out; its weekly window still counts.
@@ -213,11 +237,11 @@ const weeklyExhausted = (account: UsageAccount) => account.limits.windows.some((
  */
 function pooledWindows(group: UsageGroup, now: number): ReadonlyArray<LimitPoolWindow> {
   const [all] = collectLimitPools(group.reporting, now);
-  if (!all || !group.reporting.some(weeklyExhausted)) return all?.windows ?? [];
-  const usable = group.reporting.map((account) => weeklyExhausted(account)
+  const lockedOut = new Set(group.reporting.filter(account => weeklyExhausted(account, now)).map(account => account.key));
+  if (!all || !lockedOut.size) return all?.windows ?? [];
+  const usable = group.reporting.map((account) => lockedOut.has(account.key)
     ? { ...account, limits: { ...account.limits, windows: account.limits.windows.filter((window) => window.kind === "weekly" && generalWeekly(window)) } } : account);
   const [filtered] = collectLimitPools(usable, now);
-  const lockedOut = new Set(group.reporting.filter(weeklyExhausted).map((account) => account.key));
   return all.windows.map((window) => {
     const usableWindow = filtered?.windows.find((candidate) => candidate.kind === window.kind && candidate.id === window.id);
     if (usableWindow?.usedPercent == null) return window;
@@ -232,26 +256,41 @@ function pooledWindows(group: UsageGroup, now: number): ReadonlyArray<LimitPoolW
  * The group as one account: each window's average share used across the reporting accounts, resetting when
  * the soonest of them does. A single reporting account is returned as is; none leaves the harness placeholder.
  */
-export function pooledAccount(group: UsageGroup, now = Date.now()): UsageAccount {
+export function pooledAccount(group: UsageGroup, now = Date.now()): UsageMeterAccount {
   if (group.reporting.length <= 1) return group.reporting[0] ?? group.accounts[0]!;
   const checkedAt = group.reporting.map((account) => account.limits.checkedAt).sort().at(-1)!;
-  const windows = pooledWindows(group, now).flatMap((window) => window.usedPercent === null ? [] : [{
-    ...(window.resets[0]?.member.window ?? window.members[0]!.window),
-    id: window.id, kind: window.kind, label: window.label, usedPercent: window.usedPercent,
-  }]);
+  const windows = pooledWindows(group, now).map((window): MeterWindowValue => {
+    if (window.usedPercent === null) return waitingWindow(window);
+    const next = window.resets[0]?.member;
+    return {
+      ...(next?.window ?? window.members[0]!.window),
+      id: window.id, kind: window.kind, label: window.label, usedPercent: window.usedPercent,
+      resetAccountKey: next?.account.key,
+    };
+  });
   return { ...group.reporting[0]!, key: group.key, label: group.label, email: undefined, plan: group.plan, sourceLabel: null,
     instanceIds: group.accounts.flatMap((account) => account.instanceIds), limits: { checkedAt, windows } };
 }
 /** The reporting account whose window resets first, to name it on hover. */
-export function soonestReset(group: UsageGroup, window: UsageWindow, now = Date.now()): UsageAccount | undefined {
-  const pool = pooledWindows(group, now).find((candidate) => candidate.kind === window.kind && candidate.id === window.id);
-  const key = pool?.resets[0]?.member.account.key;
-  return group.reporting.find((account) => account.key === key);
+export function soonestReset(group: UsageGroup, window: MeterWindowValue): UsageAccount | undefined {
+  return group.reporting.find(account => account.key === window.resetAccountKey);
 }
 
-export interface AccountRow extends MeterRow { readonly columns: ReadonlyArray<{ readonly account: UsageAccount; readonly window: UsageWindow | null }> }
+export interface AccountRow extends MeterRow { readonly columns: ReadonlyArray<{ readonly account: UsageAccount; readonly window: MeterWindowValue | null }> }
 /** Per-account rows: the pooled row order, one slot per reporting account in the group's fixed order. */
 export function perAccountRows(group: UsageGroup, now = Date.now()): ReadonlyArray<AccountRow> {
-  return accountWindows(pooledAccount(group, now)).map((row) => ({ ...row, columns: group.reporting.map((account) => ({ account,
-    window: row.window ? account.limits.windows.find((window) => window.kind === row.window!.kind && window.id === row.window!.id) ?? null : null })) }));
+  const [all] = collectLimitPools(group.reporting, now);
+  return accountWindows(pooledAccount(group, now), now).map((row) => {
+    const window = row.window;
+    const pool = window && all?.windows.find(candidate => candidate.kind === window.kind && candidate.id === window.id);
+    const columns = group.reporting.map(account => {
+      const column = pool?.columns.find(candidate => candidate.account.key === account.key);
+      if (window && column && "expired" in column && column.expired) return { account, window: waitingWindow(window) };
+      // Use pooled membership for matching IDs, and the original value for per-account bars.
+      const report = column?.window;
+      const original = report && account.limits.windows.find(candidate => candidate.kind === report.kind && candidate.id === report.id);
+      return { account, window: original ?? null };
+    });
+    return { ...row, columns };
+  });
 }

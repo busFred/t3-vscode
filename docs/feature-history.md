@@ -1821,7 +1821,8 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 #### v0.3.18 — usage hover
 
-- Show the provider and plan, usage bars, reset dates and times, and available account links on hover. The status bar still shows remaining allowance.
+- Show the provider and plan, usage bars, reset times and the next account to reset. Keep account links in the hover and remaining allowance in the status bar.
+- Show **Waiting to refresh** for expired reports in the status bar, hover and Account & Usage. An expired weekly limit no longer affects the pool's current windows.
 
 #### v0.3.7
 
@@ -2475,7 +2476,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 #### v0.3.18 — fork vendor synchronization
 
 - Pin the client packages to T3 Code fork v0.1.16-rev.2 in [vendor/VERSION.json](../vendor/VERSION.json). The fork can automatically link paired machines for agent access.
-- Keep the Labs setting readable from older servers. Skip pooled quota windows with no current usage report.
+- Keep the Labs setting readable from older servers.
 
 #### v0.3.16 — fork vendor synchronization
 

@@ -87,9 +87,9 @@ test("Hub accounts group under their provider, pool by average with the soonest 
   assert.equal(groupOf(groups, claude.reporting[1]!.key), claude);
   const pooled = pooledAccount(claude, now);
   // Remaining 72 / 28 / 83 average to 61; the week to 47.
-  assert.equal(meterText(pooled), "S 61% · W 47%");
-  assert.equal(accountWindows(pooled)[0]!.window!.resetsAt, at(2));
-  assert.equal(soonestReset(claude, accountWindows(pooled)[0]!.window!, now)?.email, "soon@example.test");
+  assert.equal(meterText(pooled, undefined, now), "S 61% · W 47%");
+  assert.equal(accountWindows(pooled, now)[0]!.window!.resetsAt, at(2));
+  assert.equal(soonestReset(claude, accountWindows(pooled, now)[0]!.window!)?.email, "soon@example.test");
   const rows = perAccountRows(claude, now);
   assert.deepEqual(rows.map((row) => row.label), ["Session", "Week"]);
   assert.deepEqual(rows[1]!.columns.map(({ window }) => window?.usedPercent), [60, 91, 8]);
@@ -98,8 +98,8 @@ test("Hub accounts group under their provider, pool by average with the soonest 
   assert.deepEqual(usageNotices(state), []);
   assert.deepEqual(usageNotices({ ...state, usageLimitSources: [{ ...hub, accounts: [], error: "HTTP 401" }] }), ["CLI Proxy: HTTP 401"]);
   assert.deepEqual(usageNotices({ ...state, providers: [{ ...codexKey, usageLimits: { ...codexKey.usageLimits, unavailable: { reason: "probeFailed" as const, message: "Timed out." } } }] }), ["Codex: Timed out."]);
-  assert.equal(meterText(pooled, resolveMeterWindows(["week"])), "Week 47%");
-  assert.equal(meterText(pooled, resolveMeterWindows([])), "No selected window");
+  assert.equal(meterText(pooled, resolveMeterWindows(["week"]), now), "Week 47%");
+  assert.equal(meterText(pooled, resolveMeterWindows([]), now), "No selected window");
 });
 
 test("Pooled meters ignore the other windows of an account whose 7-day limit is used up, while per-account rows keep every real bar", async (t) => {
@@ -127,19 +127,19 @@ test("Pooled meters ignore the other windows of an account whose 7-day limit is 
   assert.deepEqual(group.reporting.map((a) => a.email), ["b@example.test", "c@example.test", "out@example.test"]);
   const pooled = pooledAccount(group, now);
   // Session and Fable average only the two usable accounts (30 and 20 used); the week averages all three (100, 40, 60 used).
-  assert.equal(meterText(pooled, all), "S 70% · W 33% · Fable 80%");
-  assert.equal(soonestReset(group, accountWindows(pooled)[0]!.window!, now)?.email, "b@example.test");
-  assert.equal(soonestReset(group, accountWindows(pooled)[1]!.window!, now)?.email, "out@example.test");
+  assert.equal(meterText(pooled, all, now), "S 70% · W 33% · Fable 80%");
+  assert.equal(soonestReset(group, accountWindows(pooled, now)[0]!.window!)?.email, "b@example.test");
+  assert.equal(soonestReset(group, accountWindows(pooled, now)[1]!.window!)?.email, "out@example.test");
   // Fable shows when the locked-out account's own Fable resets (+5h), not the usable accounts' (+6h).
-  assert.equal(soonestReset(group, accountWindows(pooled)[2]!.window!, now)?.email, "out@example.test");
-  assert.equal(accountWindows(pooled)[2]!.window!.resetsAt, at(5));
-  assert.equal(soonestReset(group, accountWindows(pooled)[0]!.window!, now), group.reporting[0]);
+  assert.equal(soonestReset(group, accountWindows(pooled, now)[2]!.window!)?.email, "out@example.test");
+  assert.equal(accountWindows(pooled, now)[2]!.window!.resetsAt, at(5));
+  assert.equal(soonestReset(group, accountWindows(pooled, now)[0]!.window!), group.reporting[0]);
 
   // Two locked-out accounts whose Fable returns in 24h and one usable account whose Fable resets in 72h with 20% used.
   const day = groupOf3([account("a@example.test", { session: [90, 1], week: [100, 24], fable: [95, 24] }), account("b@example.test", { session: [80, 2], week: [100, 30], fable: [60, 24] }),
     account("c@example.test", { session: [10, 3], week: [40, 100], fable: [20, 72] })]);
   const dayPool = pooledAccount(day, now);
-  const dayRows = accountWindows(dayPool).map((row) => row.window!);
+  const dayRows = accountWindows(dayPool, now).map((row) => row.window!);
   const daySession = dayRows[0]!, dayWeek = dayRows[1]!, dayFable = dayRows[2]!;
   assert.equal(dayFable.usedPercent, 20);
   assert.equal(dayFable.resetsAt, at(24));
@@ -147,9 +147,9 @@ test("Pooled meters ignore the other windows of an account whose 7-day limit is 
   assert.equal(dayWeek.resetsAt, at(24));
   assert.equal(daySession.usedPercent, 10);
   assert.equal(daySession.resetsAt, at(3));
-  assert.equal(["a@example.test", "b@example.test"].includes(soonestReset(day, dayFable, now)!.email!), true);
-  assert.equal(soonestReset(day, daySession, now)?.email, "c@example.test");
-  assert.equal(soonestReset(day, dayFable, now), day.reporting.find((a) => a.email === soonestReset(day, dayFable, now)!.email));
+  assert.equal(["a@example.test", "b@example.test"].includes(soonestReset(day, dayFable)!.email!), true);
+  assert.equal(soonestReset(day, daySession)?.email, "c@example.test");
+  assert.equal(soonestReset(day, dayFable), day.reporting.find((a) => a.email === soonestReset(day, dayFable)!.email));
   // Per-account mode still shows every account's own bars.
   const rows = perAccountRows(group, now);
   assert.deepEqual(rows.map((row) => row.label), ["Session", "Week", "Fable"]);
@@ -159,21 +159,17 @@ test("Pooled meters ignore the other windows of an account whose 7-day limit is 
   // Nothing usable left: every week is used up, so T3 reports each session as empty until its week resets;
   // the model week is still averaged over all of them.
   const stuck = groupOf3([exhausted, account("b@example.test", { session: [20, 2], week: [100, 100], fable: [10, 6] })]);
-  assert.equal(meterText(pooledAccount(stuck, now), all), "S 0% · W 0% · Fable 47%");
+  assert.equal(meterText(pooledAccount(stuck, now), all, now), "S 0% · W 0% · Fable 47%");
 
   // An account with no weekly window is never excluded; an exhausted one only drops out of the windows others report.
   const noWeek = groupOf3([exhausted, account("none@example.test", { session: [20, 2] })]);
-  assert.equal(meterText(pooledAccount(noWeek, now), all), "S 80% · W 0% · Fable 5%");
-  assert.equal(soonestReset(noWeek, accountWindows(pooledAccount(noWeek, now))[0]!.window!, now)?.email, "none@example.test");
-
-  const expired = groupOf3([account("a@example.test", { session: [80, -1], week: [20, 24] }),
-    account("b@example.test", { session: [60, -2], week: [40, 36] })]);
-  assert.equal(meterText(pooledAccount(expired, now), all), "Week 70%");
+  assert.equal(meterText(pooledAccount(noWeek, now), all, now), "S 80% · W 0% · Fable 5%");
+  assert.equal(soonestReset(noWeek, accountWindows(pooledAccount(noWeek, now), now)[0]!.window!)?.email, "none@example.test");
 
   // A single exhausted account keeps showing its own windows.
-  assert.equal(meterText(pooledAccount(groupOf3([exhausted]), now), all), "S 10% · W 0% · Fable 5%");
+  assert.equal(meterText(pooledAccount(groupOf3([exhausted]), now), all, now), "S 10% · W 0% · Fable 5%");
   // Without an exhausted week every window pools as before.
-  assert.equal(meterText(pooledAccount(groupOf3([account("x@example.test", { session: [90, 1], week: [99, 50] }), second]), now), all), "S 45% · W 30% · Fable 90%");
+  assert.equal(meterText(pooledAccount(groupOf3([account("x@example.test", { session: [90, 1], week: [99, 50] }), second]), now), all, now), "S 45% · W 30% · Fable 90%");
 });
 
 
@@ -218,7 +214,7 @@ test("Usage hover shows used quota, local reset times and safe management links"
     ] },
   }] });
   const options = { account: account!, group: undefined, windows: ["session", "week"] as const,
-    notices: ["[fake](command:untrusted)"], dateFormat: "dd/MM/yyyy" as const, timeFormat: "24-hour" as const };
+    notices: ["[fake](command:untrusted)"], now: Date.parse(at) - 1000, dateFormat: "dd/MM/yyyy" as const, timeFormat: "24-hour" as const };
   const hover = usageHoverMarkdown(options);
   assert.match(hover, /\*\*Kimi · Pro\*\*[\s\S]*Quota reached/);
   const group = { key: "group:acp", driver: "acp", brand: "kimi", label: "Kimi", plan: "Pro", source: undefined,
@@ -230,4 +226,35 @@ test("Usage hover shows used quota, local reset times and safe management links"
   assert.ok(!hover.includes("[fake](command:untrusted)"));
   const unsafe = { ...account!, limits: { ...account!.limits, externalUsage: { label: "Manage", url: "command:untrusted" } } };
   assert.ok(!usageHoverMarkdown({ ...options, account: unsafe }).includes("[Manage]"));
+});
+
+test("Expired quotas wait for a new report and do not block current pooled sessions", async (t) => {
+  const { host } = await harness(); t.after(() => host.dispose());
+  const now = new Date(2026, 11, 16, 12).getTime();
+  const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
+  const account = (name: string, used: number, sessionReset: number, week: number, weekReset: number) => ({
+    ...provider, instanceId: ProviderInstanceId.make(name), driver: ProviderDriverKind.make("codex"), displayName: "Codex",
+    auth: { status: "authenticated" as const, email: `${name}@example.test`, label: "ChatGPT Plus Subscription" },
+    usageLimits: { checkedAt: at(-1), windows: [
+      { id: "five_hour", kind: "session" as const, label: "Session", usedPercent: used, resetsAt: at(sessionReset) },
+      { id: "seven_day", kind: "weekly" as const, label: "Weekly", usedPercent: week, resetsAt: at(weekReset) },
+      { id: "monthly", kind: "monthly" as const, label: "Month", usedPercent: 75, resetsAt: at(-1) },
+    ] },
+  });
+  const group = usageGroups({ ...host.snapshot(), providers: [account("first", 80, 2, 100, 0), account("second", 20, 3, 40, 6)] }, now)[0]!;
+  const pooled = pooledAccount(group, now);
+  const rows = accountWindows(pooled, now);
+  assert.deepEqual(rows.map(row => [row.label, row.window?.usedPercent]), [["Session", 50], ["Week", 40], ["Month", null]]);
+  assert.equal(meterText(pooled, undefined, now), "S 50% · W 60% · M Waiting to refresh");
+  assert.equal(meterText(pooled, ["month"], now), "Waiting to refresh");
+  assert.deepEqual(perAccountRows(group, now).map(row => row.columns.map(column => column.window?.usedPercent)), [[80, 20], [null, 40], [null, null]]);
+
+  const hover = usageHoverMarkdown({ account: pooled, group, windows: ["session", "week", "month"], notices: [], now, timeFormat: "24-hour" });
+  assert.match(hover, /\*\*Month\*\* · Waiting to refresh/);
+  assert.ok(hover.includes("first@example\\.test · S 20% · W Waiting to refresh · M Waiting to refresh"));
+  assert.deepEqual(hover.split("\n").filter(line => line.startsWith("Resets ")), [
+    "Resets 2026-12-16 14\\:00 · first@example\\.test",
+    "Resets 2026-12-16 18\\:00 · second@example\\.test",
+  ]);
+  assert.doesNotMatch(hover, /Quota reached|100% used|75% used/);
 });

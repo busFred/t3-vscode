@@ -696,8 +696,9 @@ try {
   assert.equal(client.threadHandlers.has(childId), false);
   console.log("PASS: right-click and keyboard history menus target their row, native rename/cancelled delete preserve selections; response fork inherits history only in its own tab; confirmed delete releases the child's projection.");
   // New navigation, command menus and per-turn diffs use the same actual bridge.
+  const weeklyResetAt = new Date(Date.now() + 7 * 24 * 3_600_000).toISOString();
   client.config = { providers: client.config.providers.map((provider) => ({ ...provider, workspaceSnapshots: [{ cwd: "/tmp/t3-vscode", checkedAt: "2026-10-06T12:00:00Z", slashCommands: [{ name: "compact", description: "Summarize the conversation" }], skills: [{ name: "Review", description: "Review code changes", path: "/tmp/review", enabled: true }] }],
-    ...(provider.instanceId === "codex-personal" ? { usageLimits: { checkedAt: "2026-10-06T12:00:00Z", windows: [{ id: "weekly", kind: "weekly", label: "Weekly", usedPercent: 9, resetsAt: "2026-10-13T12:00:00Z" }] } } : {}) })) };
+    ...(provider.instanceId === "codex-personal" ? { usageLimits: { checkedAt: "2026-10-06T12:00:00Z", windows: [{ id: "weekly", kind: "weekly", label: "Weekly", usedPercent: 9, resetsAt: weeklyResetAt }] } } : {}) })) };
   client.onConfig?.(client.config as Parameters<NonNullable<typeof client.onConfig>>[0]);
   const accountSidebar = await browser.newPage({ viewport: { width: 360, height: 820 } });
   accountSidebar.on("pageerror", (error) => errors.push(error.message));
@@ -777,7 +778,19 @@ try {
   assert.equal(new Set(widths).size, 1, `Per-account bars share one length: ${widths}`);
   assert.match((await accountSidebar.locator(".account-limit-account").first().getAttribute("title")) ?? "", /^a@example\.test · 72% left/);
   await accountSidebar.screenshot({ path: `${evidence}/usage-hub-per-account.png` });
+  client.config = { ...client.config, usageLimitSources: client.config.usageLimitSources!.map(source => ({
+    ...source, accounts: source.accounts.map(account => ({
+      ...account, usageLimits: { ...account.usageLimits, windows: account.usageLimits.windows.map(window =>
+        window.kind === "session" ? { ...window, resetsAt: hubTime(-1) } : window) },
+    })),
+  })) };
+  client.onConfig?.(client.config as Parameters<NonNullable<typeof client.onConfig>>[0]);
+  const sessionUsage = accountSidebar.locator(".account-limit").filter({ has: accountSidebar.getByText("Session", { exact: true }) });
+  await sessionUsage.getByText("Waiting to refresh", { exact: true }).first().waitFor();
+  assert.equal(await sessionUsage.getByText("Waiting to refresh", { exact: true }).count(), 3);
   await accountSidebar.getByRole("combobox", { name: "Multiple accounts" }).selectOption("pooled");
+  await sessionUsage.getByText("Waiting to refresh", { exact: true }).waitFor();
+  assert.equal(await sessionUsage.getByRole("meter").count(), 0);
   client.config = configBeforeHub;
   client.onConfig?.(client.config as Parameters<NonNullable<typeof client.onConfig>>[0]);
   await accountSidebar.getByRole("combobox", { name: "Usage provider" }).selectOption("group:codex");
