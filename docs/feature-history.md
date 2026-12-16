@@ -8,7 +8,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf and live subagent counts. | v0.0.7 | Unreleased |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf and live subagent counts. | v0.0.7 | v0.3.19 |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.16 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Independent tab drafts with local recovery for text, references and attachments. | v0.0.2 | v0.2.2 |
@@ -44,7 +44,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.16 |
 | [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.7 |
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.9 |
-| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | Unreleased |
+| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | v0.3.19 |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code's editor. | v0.0.1 | v0.3.15 |
 | [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.2.0 |
@@ -55,13 +55,13 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Conversation tab titles](#conversation-tab-titles) | Names editor tabs after their active conversations. | v0.0.2 | v0.0.8 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
 | [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.17 |
-| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | Unreleased |
+| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | v0.3.19 |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
 | [Native themes and fonts](#native-themes-and-fonts) | Theme foregrounds and equal chat/search typography. | v0.0.1 | v0.1.13 |
 | [T3 VSCode branding](#t3-vscode-branding) | Extension identity, scannable README listing and a separate user guide for reference detail. | v0.0.7 | v0.1.19 |
-| [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and produces channel-specific VSIX installers. | v0.0.1 | v0.3.18 |
+| [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and produces channel-specific VSIX installers. | v0.0.1 | v0.3.19 |
 | [Release versioning](#release-versioning) | Keeps the owner-selected version, publishes only a specifically authorized version/channel, and tags each published version with a GitHub release. | v0.1.10 | v0.3.7 |
 | [Feature tracking and regression review](#feature-tracking-and-regression-review) | Maintains this history and requires an independent review before packaging. | v0.0.8 | v0.0.8 |
 | [Tab History](#tab-history) | Searchable conversation switching within each editor tab. | v0.1.13 | v0.1.22 |
@@ -100,7 +100,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 ### Sessions sidebar
 
-#### Unreleased — running subagent count
+#### v0.3.19 — running subagent count
 
 - Show a bot and the running subagent count beside the provider icon. Hide the count at zero. Use the shell's count or the pending background roster on older servers.
 
@@ -1823,7 +1823,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Status bar meters
 
-#### Unreleased — pooled usage hover
+#### v0.3.19 — pooled usage hover
 
 - Show the account count and one segment per reporting account for each window. Hatch reports waiting to refresh.
 - Keep the pooled percentage, the next reset and its account, and management links in the hover.
@@ -2230,12 +2230,12 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Remote environments
 
-#### Unreleased — Machines startup cost
+#### v0.3.19 — Machines startup cost
 
 - Load the native picker on first use. Defer peer health checks until activation and initial webview delivery, then reuse results for 30 seconds across focus changes.
 - Leave unused server MCP schemas out of both bundles and reuse status bar hover Markdown until its inputs change or a usage window resets.
 
-#### Unreleased — native Machines picker
+#### v0.3.19 — native Machines picker
 
 - Open Machines from the existing toolbar icon or Command Palette. Search by machine or role and select a row to open its actions. Back returns to the machine list.
 - Show live connection status and keep separate controls for conversations, agent access and cloning. Add machine uses native prompts and masks the pairing code.

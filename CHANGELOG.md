@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.3.19 — Prerelease
 
 - Sessions show a bot and the number of running subagents when any are active.
-- Open **Machines** in a native picker with live status and keyboard navigation. Select a machine to manage pairing, access and projects.
+- Open **Machines** in a native picker with live status and keyboard navigation. Select a machine to manage pairing, access and projects. Disabled machines show a grey dot.
 - Pooled status bar hovers show one segment per account, with expired reports marked as waiting.
-- Reduce startup work by loading Machines on demand and deferring peer health checks. Reuse usage hover content while it is current.
+- Reduce startup work by loading Machines on demand and deferring peer health checks. Reuse usage hover content while it is current. A failed health check is retried on the next focus.
+- Bundled T3 Code fork client packages now come from v0.1.16-rev.3.
 
 ## 0.3.18 — Prerelease
 
