@@ -8,7 +8,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf and chat in editor tabs. | v0.0.7 | v0.3.14 |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf and live subagent counts. | v0.0.7 | Unreleased |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.16 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Independent tab drafts with local recovery for text, references and attachments. | v0.0.2 | v0.2.2 |
@@ -99,6 +99,10 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 - Preserve existing tabs, drafts, attachment ownership and current-conversation links while removing untouched new chats when closed.
 
 ### Sessions sidebar
+
+#### Unreleased — running subagent count
+
+- Show a bot and the running subagent count beside the provider icon. Hide the count at zero. Use the shell's count or the pending background roster on older servers.
 
 #### v0.3.14 — stopped runs and snooze wording
 

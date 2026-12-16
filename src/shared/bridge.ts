@@ -188,6 +188,8 @@ export interface ThreadSummary {
   readonly sideChatAttention?: "input" | "approval";
   readonly providerNativeSubagent?: boolean;
   readonly activityRunStatus?: string | null;
+  /** Running subagents reported by the thread shell. Omitted when zero. */
+  readonly runningSubagentCount?: number;
   /** Set when the thread itself is idle but a visible descendant subagent is still working. */
   readonly waitingOnSubagents?: boolean;
   /** The server's post-settlement background roster (subagents/monitors/tasks that still hold completion), when the server reports one. */

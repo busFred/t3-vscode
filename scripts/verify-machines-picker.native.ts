@@ -3,7 +3,7 @@ import { appendFile, watch, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { existsSync } from "node:fs";
-import { DEFAULT_SERVER_SETTINGS, EnvironmentId, PeerLinkSummary, ProviderDriverKind, ProviderInstanceId, type ServerConfig, type ServerProvider } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, EnvironmentId, PeerLinkSummary, ProviderDriverKind, ProviderInstanceId, ThreadId, type ServerConfig, type ServerProvider } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { FakeTransport, credentials, provider, server } from "../src/host/testing/fakeTransport.js";
@@ -13,6 +13,7 @@ import { T3WebviewProvider } from "../src/host/editorProvider.js";
 import { createMachinesPicker } from "../src/host/machinesPicker.js";
 import { UsageStatusBar } from "../src/host/usageStatusBar.js";
 import type { HostStateSnapshot } from "../src/shared/bridge.js";
+import { v2ThreadShell } from "../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 
 const scratch = process.env.T3_PICKER_FIXTURE!;
 const record = (...values: unknown[]) => appendFile(join(scratch, "actions.jsonl"), JSON.stringify(values) + "\n");
@@ -45,6 +46,17 @@ export async function activate(context: vscode.ExtensionContext) {
   };
   const client = Object.assign(new FakeTransport(), { configForEnvironment: () => config });
   client.config = config;
+  const modelSelection = { instanceId: config.providers[0]!.instanceId, model: "gpt-6-luna" };
+  client.shell = { ...client.shell, threads: [
+    { ...v2ThreadShell, title: "Refactor the search index", branch: "feature/search", modelSelection, status: "running",
+      activityRunStatus: "running", activityRunStartedAt: DateTime.makeUnsafe(at(-0.1)),
+      updatedAt: DateTime.makeUnsafe(at(0)), runningSubagentCount: 3 },
+    { ...v2ThreadShell, id: ThreadId.make("api"), title: "Review the API handlers", branch: "main", modelSelection, status: "running",
+      activityRunStatus: "running", activityRunStartedAt: DateTime.makeUnsafe(at(-0.3)),
+      updatedAt: DateTime.makeUnsafe(at(-0.2)), runningSubagentCount: 1 },
+    { ...v2ThreadShell, id: ThreadId.make("docs"), title: "Update the setup guide", branch: "main", modelSelection,
+      updatedAt: DateTime.makeUnsafe(at(-0.8)), runningSubagentCount: 0 },
+  ] };
   let connecting = true;
   client.remoteStatuses = () => [
     { environmentId: "build", label: "Build workstation", httpBaseUrl: "https://build.example.test", enabled: true,

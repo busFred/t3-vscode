@@ -352,6 +352,21 @@ try {
   }));
   assert.equal(await page.locator('.sidebar-front .env-row, .sidebar-front .environments').count(), 0);
   assert.equal(await page.getByRole('dialog', { name: 'Machines', exact: true }).count(), 0);
+  const pinnedSession = page.locator('.thread[data-thread-id="thread-one"]');
+  const plainSession = page.locator('.thread[data-thread-id="thread-two"]');
+  await page.evaluate(() => window.__replace({ threads: window.__state.threads.map(thread => ({
+    ...thread, runningSubagentCount: thread.id === 'thread-one' ? 2 : 0,
+  })) }));
+  const subagentsBadge = pinnedSession.locator('.thread-subagents');
+  await subagentsBadge.waitFor();
+  assert.equal(await subagentsBadge.textContent(), '2');
+  assert.match(await pinnedSession.getAttribute('aria-description'), /2 subagents running/);
+  assert.equal(await pinnedSession.locator('.thread-meta > .lucide-pin').count(), 1);
+  await plainSession.locator('.thread-meta > .provider-icon').waitFor();
+  assert.equal(await plainSession.locator('.thread-subagents, .thread-meta > .lucide-message-square').count(), 0);
+  await page.evaluate(() => window.__replace({ threads: window.__state.threads.map(thread => ({ ...thread, runningSubagentCount: 0 })) }));
+  await subagentsBadge.waitFor({ state: 'detached' });
+  await pinnedSession.locator('.thread-meta > .provider-icon').waitFor();
   // Projects with the same name on several machines name their machine in project pickers.
   const savedProjects = await page.evaluate(() => window.__state.projects);
   const savedThreads = await page.evaluate(() => window.__state.threads);

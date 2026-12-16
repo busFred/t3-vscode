@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sessions show a bot and the number of running subagents when any are active.
 - Open **Machines** in a native picker with live status and keyboard navigation. Select a machine to manage pairing, access and projects.
 - Pooled status bar hovers show one segment per account, with expired reports marked as waiting.
 

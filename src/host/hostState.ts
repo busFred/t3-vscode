@@ -3291,6 +3291,8 @@ export class HostState {
         const projection = this.threads.get(thread.id)?.projection;
         const hasRunningSubagentItem = !!projection?.visibleTurnItems.some((row) => row.item.type === "subagent" && statusIsWorking(row.item.status));
         const pendingBackgroundTasks = thread.pendingBackgroundTasks ?? [];
+        const backgroundSubagents = pendingBackgroundTasks.filter((task) => task.kind === "subagent").length;
+        const runningSubagentCount = thread.runningSubagentCount ?? backgroundSubagents;
         const remote = this.remoteThread(thread.id);
         const forceStop = this.forceStopRun(thread.id);
         const sideChatBlock = this.sideChatBlock(thread);
@@ -3362,8 +3364,9 @@ export class HostState {
           providerNativeSubagent: thread.lineage.relationshipToParent === "subagent" && thread.creationSource === "provider",
           activityRunStatus: thread.activityRunStatus ?? null,
           ...(hasRunningSubagentItem ? { waitingOnSubagents: true } : {}),
+          ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
           ...(pendingBackgroundTasks.length ? { backgroundWork: {
-            subagents: pendingBackgroundTasks.filter((task) => task.kind === "subagent").length,
+            subagents: backgroundSubagents,
             monitors: pendingBackgroundTasks.filter((task) => task.kind === "monitor").length,
             commands: pendingBackgroundTasks.filter((task) => task.kind === "command").length,
             tasks: pendingBackgroundTasks.filter((task) => task.kind === "background_task").length,

@@ -1,4 +1,4 @@
-/** Native Quick Picks and status hover in disposable VS Code storage, with deterministic T3 fixtures. */
+/** Native Machines, usage and Sessions checks in disposable VS Code storage, with deterministic T3 fixtures. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
@@ -68,6 +68,26 @@ try {
   page.setDefaultTimeout(25_000);
   await until("extension test activation", () => stat(dir("ready")).catch(() => undefined));
   await page.bringToFront();
+  const sessions = await until("Sessions webview", async () => {
+    for (const frame of page.frames()) {
+      const list = frame.locator(".session-list");
+      if (await list.isVisible().catch(() => false)) return list;
+    }
+  });
+  const searchSession = sessions.getByRole("button", { name: "Refactor the search index", exact: true });
+  const apiSession = sessions.getByRole("button", { name: "Review the API handlers", exact: true });
+  const docsSession = sessions.getByRole("button", { name: "Update the setup guide", exact: true });
+  await searchSession.locator('.thread-subagents[title="3 subagents running"]').waitFor();
+  await apiSession.locator('.thread-subagents[title="1 subagent running"]').waitFor();
+  await docsSession.locator(".provider-icon").waitFor();
+  assert.equal(await searchSession.locator(".thread-subagents + .provider-icon").count(), 1);
+  assert.equal(await docsSession.locator(".thread-subagents, .thread-meta > .lucide-message-square").count(), 0);
+  const sidebar = await page.locator(".part.sidebar").boundingBox();
+  const lastSession = await docsSession.boundingBox();
+  assert.ok(sidebar && lastSession);
+  await page.screenshot({ path: join(evidence, "08-session-rows.png"), animations: "disabled", clip: {
+    x: sidebar.x, y: sidebar.y, width: sidebar.width, height: Math.ceil(lastSession.y + lastSession.height - sidebar.y + 4),
+  } });
   const widget = page.locator(".quick-input-widget").filter({ visible: true });
   const input = widget.locator(".quick-input-box input");
   const title = text => widget.locator(".quick-input-title").getByText(text, { exact: true });
