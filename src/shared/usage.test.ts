@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts";
-import { usageHoverMarkdown } from "./usageHover.js";
+import { usageHoverKey, usageHoverMarkdown } from "./usageHover.js";
 import { harness, provider } from "../host/testing/fakeTransport.js";
 import { accountPinMatches, updatedAccountPins, usageAccountName, accountWindows, groupOf, groupTitle, meterText, perAccountRows, pooledAccount, resolveMeterWindows, selectedUsageAccounts, soonestReset, usageAccounts, usageGroups, usageNotices, usageRefreshTarget } from "./usage.js";
 
@@ -215,6 +215,12 @@ test("Usage hover shows used quota, local reset times and safe management links"
   }] });
   const options = { account: account!, group: undefined,
     notices: ["[fake](command:untrusted)"], now: Date.parse(at) - 1000, dateFormat: "dd/MM/yyyy" as const, timeFormat: "24-hour" as const };
+  const nextReset = Date.parse(at);
+  const key = usageHoverKey(options, nextReset);
+  assert.equal(usageHoverKey({ ...options, now: options.now + 1 }, nextReset), key);
+  assert.notEqual(usageHoverKey(options, null), key, "crossing the reset invalidates the hover");
+  assert.notEqual(usageHoverKey({ ...options, notices: [] }, nextReset), key);
+  assert.notEqual(usageHoverKey({ ...options, timeFormat: "12-hour" }, nextReset), key);
   const hover = usageHoverMarkdown(options);
   assert.match(hover, /\*\*Kimi · Pro\*\*[\s\S]*Quota reached/);
   const group = { key: "group:acp", driver: "acp", brand: "kimi", label: "Kimi", plan: "Pro", source: undefined,
@@ -226,6 +232,7 @@ test("Usage hover shows used quota, local reset times and safe management links"
   assert.ok(!hover.includes("[fake](command:untrusted)"));
   const unsafe = { ...account!, limits: { ...account!.limits, externalUsage: { label: "Manage", url: "command:untrusted" } } };
   assert.ok(!usageHoverMarkdown({ ...options, account: unsafe }).includes("[Manage]"));
+  assert.notEqual(usageHoverKey({ ...options, account: unsafe }, nextReset), key);
 });
 
 test("Expired quotas wait for a new report and do not block current pooled sessions", async (t) => {

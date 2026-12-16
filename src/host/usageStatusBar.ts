@@ -3,7 +3,7 @@ import { deadlineStore } from "@t3tools/client-runtime/clock";
 import type { HostStateSnapshot } from "../shared/bridge.js";
 import { explicitLegacyUsageSeconds, resolveRefreshSettings, type RefreshSettings } from "../shared/refreshSettings.js";
 import { UsageRefreshScheduler } from "../shared/usageRefresh.js";
-import { usageHoverMarkdown } from "../shared/usageHover.js";
+import { usageHoverKey, usageHoverMarkdown } from "../shared/usageHover.js";
 import { accountPinMatches, updatedAccountPins, usageAccountName, groupTitle, usageNotices, meterText, nextUsageReset, pooledAccount, resolveAccountsDisplay, resolveMeterWindows, selectedUsageAccounts, usageGroups, usageRefreshTarget, type MeterWindow, type UsageAccount, type UsageGroup, type UsageMeterAccount } from "../shared/usage.js";
 
 /** Read explicit legacy values separately so its schema default cannot mask the shared default. */
@@ -19,7 +19,7 @@ export function readRefreshSettings(): RefreshSettings {
 }
 
 export class UsageStatusBar implements vscode.Disposable {
-  private readonly items = new Map<string, vscode.StatusBarItem>();
+  private readonly items = new Map<string, { readonly item: vscode.StatusBarItem; hoverKey?: string }>();
   private readonly state: () => HostStateSnapshot;
   private readonly busy: () => boolean;
   private readonly timer: ReturnType<typeof setInterval>;
@@ -55,22 +55,28 @@ export class UsageStatusBar implements vscode.Disposable {
     this.refresher.setReady(state.phase === "ready");
     // A pooled meter keeps its provider's id as accounts come and go, so VS Code keeps its position and visibility.
     const keys = new Set(meters.map((meter) => meter.group?.key ?? meter.account.key));
-    for (const [key, item] of this.items) if (!keys.has(key)) { item.dispose(); this.items.delete(key); }
+    for (const [key, { item }] of this.items) if (!keys.has(key)) { item.dispose(); this.items.delete(key); }
     meters.forEach(({ account, group }, index) => {
       const key = group?.key ?? account.key;
-      let item = this.items.get(key);
-      if (!item) { item = vscode.window.createStatusBarItem(`t3-vscode.usage.${key}`, vscode.StatusBarAlignment.Right, 100 - index); this.items.set(key, item); }
+      let meter = this.items.get(key);
+      if (!meter) {
+        meter = { item: vscode.window.createStatusBarItem(`t3-vscode.usage.${key}`, vscode.StatusBarAlignment.Right, 100 - index) };
+        this.items.set(key, meter);
+      }
+      const { item } = meter;
       const siblings = meters.filter((other) => other.account.brand === account.brand);
       const alias = siblings.length > 1 ? ` ${siblings.findIndex((other) => other.account === account) + 1}` : "";
       const text = meterText(account, windows, now);
       item.name = `T3 VSCode · ${group ? groupTitle(group) : account.label}`;
       item.text = `$(t3-vscode-${account.brand})${alias} ${text}`;
-      const tooltip = new vscode.MarkdownString(usageHoverMarkdown({
-        account, group, now, notices: usageNotices(state, account.driver),
-        dateFormat: state.dateFormat, timeFormat: state.timeFormat,
-      }));
-      tooltip.isTrusted = { enabledCommands: ["t3-vscode.configureUsage"] };
-      item.tooltip = tooltip;
+      const hover = { account, group, now, notices: usageNotices(state, account.driver), dateFormat: state.dateFormat, timeFormat: state.timeFormat };
+      const hoverKey = usageHoverKey(hover, nextReset);
+      if (meter.hoverKey !== hoverKey) {
+        const tooltip = new vscode.MarkdownString(usageHoverMarkdown(hover));
+        tooltip.isTrusted = { enabledCommands: ["t3-vscode.configureUsage"] };
+        item.tooltip = tooltip;
+        meter.hoverKey = hoverKey;
+      }
       item.command = { command: "t3-vscode.showUsage", title: "Usage", arguments: [key] };
       item.accessibilityInformation = { label: `${group ? groupTitle(group) : account.label} remaining usage: ${text}. Open Account & Usage.` };
       item.show();
@@ -131,5 +137,5 @@ export class UsageStatusBar implements vscode.Disposable {
     await config.update("usage.statusBarWindows", selected.filter((item) => item.group === "window").map((item) => item.key!), vscode.ConfigurationTarget.Global);
     this.update();
   }
-  dispose(): void { clearInterval(this.timer); this.unsubscribeReset?.(); this.refresher.dispose(); for (const item of this.items.values()) item.dispose(); this.items.clear(); }
+  dispose(): void { clearInterval(this.timer); this.unsubscribeReset?.(); this.refresher.dispose(); for (const { item } of this.items.values()) item.dispose(); this.items.clear(); }
 }

@@ -1,6 +1,6 @@
 import { AuthMcpClientAccess } from "@t3tools/contracts";
 import { conversationPullRequests, pullRequestHost, pullRequestOperations, type PullRequestOperation } from "../shared/pullRequests.js";
-import { peerLinksDenial, peerReachableUrls, type PeerLinksState } from "../shared/peerLinks.js";
+import { PEER_LINK_REFRESH_MS, peerLinksDenial, peerReachableUrls, type PeerLinksState } from "../shared/peerLinks.js";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadTag, clampManagedRuntimeMode, isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial, managedCapabilityDenial, pendingGuestMessageCount, type ThreadGuestShare } from "@t3tools/contracts";
 import { hiddenThreadKeys } from "@t3tools/client-runtime/state/thread-tag-filter";
@@ -302,7 +302,9 @@ export class HostState {
     };
     client.onConfig = config => {
       const environmentId = config.environment?.environmentId;
-      if (environmentId && peerLinksDenial(config)) { this.peerLists.delete(environmentId); this.peerListErrors.delete(environmentId); }
+      if (environmentId && peerLinksDenial(config)) {
+        this.peerLists.delete(environmentId); this.peerListErrors.delete(environmentId); this.peerListCheckedAt.delete(environmentId);
+      }
       this.scheduleEmit();
     };
     this.refreshIntervalsChanged();
@@ -1149,7 +1151,7 @@ export class HostState {
     // A session-wide MCP app approval belongs to one connected session, not to the next one.
     clearMcpAppSessionApprovals();
     await this.stopSubscriptions();
-    this.peerLists.clear(); this.peerListErrors.clear();
+    this.peerLists.clear(); this.peerListErrors.clear(); this.peerListCheckedAt.clear();
     await this.client.disconnect();
     this.setPhase("discovering");
     const discovered = await (this.options.discover ?? discoverServer)(this.options.home, this.options.serverStartupHint);
@@ -2511,6 +2513,7 @@ export class HostState {
   }
   private readonly peerLists = new Map<string, Awaited<ReturnType<T3Client["listPeerLinks"]>>["links"]>();
   private readonly peerListErrors = new Set<string>();
+  private readonly peerListCheckedAt = new Map<string, number>();
   private peerScope(threadId?: string) {
     const config = threadId && this.client.configForThread ? this.client.configForThread(threadId) : this.client.config;
     return { config, key: config?.environment?.environmentId ?? "local" };
@@ -2532,11 +2535,18 @@ export class HostState {
     return { environmentId: key, ...(denial ? { denial } : {}), loaded: !denial && this.peerLists.has(key), ...(this.peerListErrors.has(key) && !denial ? { error: "Could not load agent links." } : {}),
       links: links.map(link => ({ environmentId: link.environmentId, label: link.label, access: link.access, status: peerLinkHealth(link, DateTime.nowUnsafe()).kind, paired: pairedIds.has(link.environmentId) })), machines: denial ? [] : machines };
   }
+  async refreshPeerLinksIfStale(): Promise<void> {
+    if (this.phase !== "ready" || this.disposed) return;
+    const { config, key } = this.peerScope();
+    if (peerLinksDenial(config) || Date.now() - (this.peerListCheckedAt.get(key) ?? -Infinity) < PEER_LINK_REFRESH_MS) return;
+    await this.refreshPeerLinks();
+  }
   async refreshPeerLinks(threadId?: string): Promise<void> {
     if (threadId) this.requireThread(threadId);
     const { config, key } = this.peerScope(threadId), denial = peerLinksDenial(config);
-    if (denial) { this.peerLists.delete(key); this.emit(); return; }
+    if (denial) { this.peerLists.delete(key); this.peerListCheckedAt.delete(key); this.emit(); return; }
     if (!this.client.listPeerLinks) throw new Error("Linked environments are unavailable.");
+    this.peerListCheckedAt.set(key, Date.now());
     try {
       const result = await this.client.listPeerLinks(threadId);
       if (this.peerScope(threadId).key === key && !peerLinksDenial(this.peerScope(threadId).config)) { this.peerLists.set(key, result.links); this.peerListErrors.delete(key); }

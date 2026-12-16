@@ -2230,6 +2230,11 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Remote environments
 
+#### Unreleased — Machines startup cost
+
+- Load the native picker on first use. Defer peer health checks until activation and initial webview delivery, then reuse results for 30 seconds across focus changes.
+- Leave unused server MCP schemas out of both bundles and reuse status bar hover Markdown until its inputs change or a usage window resets.
+
 #### Unreleased — native Machines picker
 
 - Open Machines from the existing toolbar icon or Command Palette. Search by machine or role and select a row to open its actions. Back returns to the machine list.

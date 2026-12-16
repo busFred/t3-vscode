@@ -2,6 +2,8 @@ import { EnvironmentId, managedCapabilityDenial, type AuthMcpClientAccess, type 
 import { linkRequestAnswerInput, type LinkRequestItem } from "@t3tools/client-runtime/link-request";
 import { parseSemver } from "@t3tools/shared/semver";
 
+export const PEER_LINK_REFRESH_MS = 30_000;
+
 export const peerAccessLabels: Record<AuthMcpClientAccess, string> = { "read-only": "Read only", "approval-required": "Supervised", "auto-accept-edits": "Auto accept edits", auto: "Auto", "full-access": "Full access" };
 type LinkConfig = Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy">> | null | undefined;
 export function peerLinksDenial(config: LinkConfig): string | undefined {

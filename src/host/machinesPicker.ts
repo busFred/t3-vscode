@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import type { AuthMcpClientAccess } from "@t3tools/contracts";
 import type { HostStateSnapshot } from "../shared/bridge.js";
 import { machinePickerRow, mergeMachines, type MachineAction, type MachineRow } from "../shared/machines.js";
-import { peerAccessLabels } from "../shared/peerLinks.js";
+import { PEER_LINK_REFRESH_MS, peerAccessLabels } from "../shared/peerLinks.js";
 import type { registerEnvironmentCommands } from "./environmentCommands.js";
 import type { HostState } from "./hostState.js";
 
@@ -238,7 +238,7 @@ export function createMachinesPicker(host: MachinesHost, controls: EnvironmentCo
   return () => opening ??= (async () => {
     void refreshPeers();
     // Agent-link health is only available through a list call that probes peers.
-    const peerPoll = setInterval(() => { void refreshPeers(); }, 30_000);
+    const peerPoll = setInterval(() => { void refreshPeers(); }, PEER_LINK_REFRESH_MS);
     try { await open(); }
     finally { clearInterval(peerPoll); opening = undefined; }
   })();

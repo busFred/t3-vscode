@@ -7,7 +7,11 @@ import cssInjectedByJsPlugin from "vite-plugin-css-injected-by-js";
 // runtime — the host-generated HTML carries no <link> tags, so the CSP stays
 // tight (mirrors kimi-code/apps/vscode).
 export default defineConfig({
-  plugins: [react(), tailwindcss(), cssInjectedByJsPlugin()],
+  plugins: [react(), tailwindcss(), cssInjectedByJsPlugin(),
+    { name: "omit-unused-mcp-schemas", transform(_code, id) {
+      if (/[/\\]contracts[/\\]src[/\\]orchestratorMcp\.ts$/.test(id)) return { moduleSideEffects: false };
+    } },
+  ],
   build: {
     lib: {
       entry: "src/webview/main.tsx",

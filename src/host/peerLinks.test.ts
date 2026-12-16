@@ -9,7 +9,7 @@ import { viewsHarness } from "./testing/fakeTransport.js";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";
 import { SIDEBAR_VIEW_ID } from "./hostState.js";
 import { FakeWebview } from "./testing/fakeWebview.js";
-import { peerLinksDenial } from "../shared/peerLinks.js";
+import { PEER_LINK_REFRESH_MS, peerLinksDenial } from "../shared/peerLinks.js";
 
 const config = (extra: object = {}) => ({ environment: { environmentId: "audit", label: "Local", capabilities: { peerLinks: true } }, settings: { linkedEnvironmentsEnabled: true }, ...extra }) as ServerConfig;
 const link = Schema.decodeUnknownSync(PeerLinkSummary)({ environmentId: "build", label: "Build", urls: ["https://build.example"], access: "read-only", linkedAt: DateTime.makeUnsafe("2026-11-01T00:00:00Z"), expiresAt: DateTime.makeUnsafe("2099-11-01T00:00:00Z"), lastReachedAt: null, lastError: null, status: "reachable" });
@@ -100,6 +100,27 @@ test("Peer management refreshes the list, marks paired links, gates and never sn
   await assert.rejects(host.unlinkPeer("build"), /Enable Linked environments/);
   await view.request("refreshPeerLinks");
   assert.equal(calls.length, 5);
+});
+
+test("Background peer refreshes reuse results across focus changes", async t => {
+  const { host, client } = await viewsHarness(); t.after(() => host.dispose());
+  client.config = { ...client.config, ...config() };
+  let calls = 0;
+  client.listPeerLinks = async () => { calls++; return { links: [link] }; };
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  await Promise.all([host.refreshPeerLinksIfStale(), host.refreshPeerLinksIfStale()]);
+  assert.equal(calls, 1);
+  assert.equal(host.snapshot().peerLinks?.loaded, true);
+  t.mock.timers.tick(PEER_LINK_REFRESH_MS - 1);
+  await host.refreshPeerLinksIfStale();
+  assert.equal(calls, 1);
+  t.mock.timers.tick(1);
+  await host.refreshPeerLinksIfStale();
+  assert.equal(calls, 2);
+  await host.refreshPeerLinks();
+  assert.equal(calls, 3, "explicit refreshes after edits bypass the background throttle");
+  await host.refreshPeerLinksIfStale();
+  assert.equal(calls, 3, "the explicit refresh also keeps the focus path fresh");
 });
 
 test("Conversation peer choices query the owning environment and omit client-local routes", async t => {

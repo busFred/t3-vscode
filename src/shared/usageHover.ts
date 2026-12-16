@@ -3,14 +3,24 @@ import { accountWindows, perAccountRows, soonestReset, usageAccountName, WAITING
 
 const text = (value: string) => value.replace(/[\r\n]+/g, " ").replace(/[\\`*_{}\[\]()#+.!|:<>~&]/g, "\\$&");
 
-export function usageHoverMarkdown({ account, group, notices, dateFormat = "yyyy-MM-dd", timeFormat = "automatic", now = Date.now() }: {
+interface UsageHoverInput {
   readonly account: UsageMeterAccount;
   readonly group: UsageGroup | undefined;
   readonly notices: ReadonlyArray<string>;
   readonly dateFormat?: DateFormat | undefined;
   readonly timeFormat?: TimeFormat | undefined;
   readonly now?: number;
-}): string {
+}
+export function usageHoverKey({ account, group, notices, dateFormat, timeFormat }: UsageHoverInput, nextReset: number | null): string {
+  // The hover changes with the clock only when a reported reset passes.
+  return JSON.stringify([nextReset, dateFormat, timeFormat, notices,
+    account.label, account.email, account.plan, account.limits, group?.label, group?.plan,
+    group && group.reporting.length > 1
+      ? group.reporting.map(({ key, workspaceId, email, label, limits }) => [key, workspaceId, email, label, limits])
+      : undefined]);
+}
+
+export function usageHoverMarkdown({ account, group, notices, dateFormat = "yyyy-MM-dd", timeFormat = "automatic", now = Date.now() }: UsageHoverInput): string {
   const pooled = group && group.reporting.length > 1;
   const members = pooled ? group.reporting : [account];
   const provider = group?.label ?? account.label;
