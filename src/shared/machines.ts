@@ -24,7 +24,7 @@ export type MachineAction = Exclude<EnvironmentActionName, "add"> |
   "pairConversations" | "enableAgents" | "renewAgents" |
   "addProject" | "cancelClone" | "retryClone" | "clearClone" | "details";
 
-type MachineTone = "ok" | "warn" | "error";
+type MachineTone = "ok" | "warn" | "error" | "off";
 interface MachineStatus { readonly tone: MachineTone; readonly label: string }
 
 const conversationStatus: Record<EnvironmentRow["status"], MachineStatus> = {
@@ -33,7 +33,7 @@ const conversationStatus: Record<EnvironmentRow["status"], MachineStatus> = {
   reconnecting: { tone: "warn", label: "Reconnecting" },
   expiring: { tone: "warn", label: "Pairing expires soon" },
   expired: { tone: "error", label: "Pairing expired" },
-  disabled: { tone: "error", label: "Disabled" },
+  disabled: { tone: "off", label: "Disabled" },
 };
 const agentStatus: Record<string, MachineStatus> = {
   reachable: { tone: "ok", label: "Agent link reachable" },
@@ -41,7 +41,8 @@ const agentStatus: Record<string, MachineStatus> = {
   unreachable: { tone: "error", label: "Agent link unreachable" },
   expired: { tone: "error", label: "Agent link expired" },
 };
-const severity: Record<MachineTone, number> = { ok: 0, warn: 1, error: 2 };
+// A machine the user turned off is not a fault, so it ranks with ok and its grey dot wins the tie.
+const severity: Record<MachineTone, number> = { off: 0, ok: 0, warn: 1, error: 2 };
 
 export function machinePickerRow(machine: MachineRow, state: Pick<HostStateSnapshot, "phase" | "environments" | "peerLinks" | "projectMachines" | "localManagedPolicy">) {
   const { conversation, local, agents, environmentId } = machine;

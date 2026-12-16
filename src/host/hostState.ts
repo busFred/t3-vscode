@@ -2550,7 +2550,11 @@ export class HostState {
     try {
       const result = await this.client.listPeerLinks(threadId);
       if (this.peerScope(threadId).key === key && !peerLinksDenial(this.peerScope(threadId).config)) { this.peerLists.set(key, result.links); this.peerListErrors.delete(key); }
-    } catch { this.peerListErrors.add(key); }
+    } catch {
+      this.peerListErrors.add(key);
+      // A failed check is retried on the next focus instead of waiting out the cache.
+      this.peerListCheckedAt.delete(key);
+    }
     this.emit();
   }
   async linkPeer(input: unknown): Promise<void> {
