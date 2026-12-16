@@ -14,7 +14,7 @@ In T3 Code on the other machine, choose **Create link**. In VS Code, run **T3 VS
 
 Open **Machines** from the T3 VSCode view title, between the globe and Settings. A command-palette style list shows paired machines and agent links; type to filter it. **Conversations** means the machine’s chats are available in VS Code. **Agents** shows the access level for agents working on that machine. Use **Add machine…** to set up either capability.
 
-A connected machine missing the current repository shows a triangle on its icon. Use **Add this project…** to clone the repository there. The machine's actions show progress and offer Retry or Clear if the clone fails.
+A connected machine missing the current repository shows **Project missing**. Use **Add this project…** to clone the repository there. The machine's actions show progress and offer Retry or Clear if the clone fails.
 
 Choose **Add machine…**, enter its address, then select **Conversations in VS Code** and/or **Let agents use it** (both default on when allowed). Choose agent access and enter a fresh pairing code from the other machine’s **Settings → Connections → Create link** or `t3 pair`. When adding both, VS Code first signs in for conversations, then creates a separate code for agents using that session. If the second step fails, the conversation access is kept.
 
@@ -24,7 +24,7 @@ The Machines title icon shows overall connection health. Green means healthy, ye
 
 Each machine has its own dot: green is healthy, yellow is connecting or degraded, red failed or expired, and grey is turned off. Select a machine for its actions; **Machine details** shows the address and server version. Use **Rename** on a connected machine running T3 Code 0.1.15 or later. The name is shared across clients. Clear it to use the computer’s name.
 
-Use **Remove from VS Code** to hide conversations and remove the machine from **Run on**. Use **Remove agent access** to unlink agents. An expired link shows **Agents (expired)**. Click it to renew.
+Use **Remove from VS Code** to hide conversations and remove the machine from **Run on**. Use **Remove agent access** to unlink agents. An expired link offers **Renew agent access**.
 
 A machine running T3 Code 0.1.11 or later keeps this computer signed in while you use it: its pairing renews itself and only ends if the machine signs this computer out or it goes unused for 30 days. It then shows **Expired** with **Pair again** and stays in the list. If this computer's clock is off, or a proxy in front of the machine changes requests, it says so and keeps retrying instead.
 
