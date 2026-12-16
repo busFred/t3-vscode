@@ -2514,6 +2514,7 @@ export class HostState {
   private readonly peerLists = new Map<string, Awaited<ReturnType<T3Client["listPeerLinks"]>>["links"]>();
   private readonly peerListErrors = new Set<string>();
   private readonly peerListCheckedAt = new Map<string, number>();
+  private readonly peerListRequests = new Map<string, number>();
   private peerScope(threadId?: string) {
     const config = threadId && this.client.configForThread ? this.client.configForThread(threadId) : this.client.config;
     return { config, key: config?.environment?.environmentId ?? "local" };
@@ -2547,10 +2548,15 @@ export class HostState {
     if (denial) { this.peerLists.delete(key); this.peerListCheckedAt.delete(key); this.emit(); return; }
     if (!this.client.listPeerLinks) throw new Error("Linked environments are unavailable.");
     this.peerListCheckedAt.set(key, Date.now());
+    // Only the newest check may write: an older one finishing after a link change would restore stale links.
+    const request = (this.peerListRequests.get(key) ?? 0) + 1;
+    this.peerListRequests.set(key, request);
     try {
       const result = await this.client.listPeerLinks(threadId);
+      if (this.peerListRequests.get(key) !== request) return;
       if (this.peerScope(threadId).key === key && !peerLinksDenial(this.peerScope(threadId).config)) { this.peerLists.set(key, result.links); this.peerListErrors.delete(key); }
     } catch {
+      if (this.peerListRequests.get(key) !== request) return;
       this.peerListErrors.add(key);
       // A failed check is retried on the next focus instead of waiting out the cache.
       this.peerListCheckedAt.delete(key);

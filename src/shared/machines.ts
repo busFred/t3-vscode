@@ -41,7 +41,6 @@ const agentStatus: Record<string, MachineStatus> = {
   unreachable: { tone: "error", label: "Agent link unreachable" },
   expired: { tone: "error", label: "Agent link expired" },
 };
-// A machine the user turned off is not a fault, so it ranks with ok and its grey dot wins the tie.
 const severity: Record<MachineTone, number> = { off: 0, ok: 0, warn: 1, error: 2 };
 
 export function machinePickerRow(machine: MachineRow, state: Pick<HostStateSnapshot, "phase" | "environments" | "peerLinks" | "projectMachines" | "localManagedPolicy">) {
@@ -54,7 +53,8 @@ export function machinePickerRow(machine: MachineRow, state: Pick<HostStateSnaps
       : conversationStatus.connecting
     : conversation ? conversationStatus[conversation.status] : undefined;
   const agentHealth = agents ? agentStatus[agents.status] ?? agentStatus.unreachable! : undefined;
-  const status = conversationHealth && (!agentHealth || severity[conversationHealth.tone] >= severity[agentHealth.tone])
+  // A machine the user turned off shows grey, whatever its agent link reports.
+  const status = conversationHealth && (conversationHealth.tone === "off" || !agentHealth || severity[conversationHealth.tone] >= severity[agentHealth.tone])
     ? conversationHealth : agentHealth ?? conversationStatus.connecting;
   const description = local ? "This computer"
     : [machine.conversations ? "Conversations" : undefined, agents ? `Agents: ${peerAccessLabels[agents.access]}` : undefined].filter(Boolean).join(" · ");

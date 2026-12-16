@@ -56,6 +56,7 @@ test("Machine health, policy and capabilities determine the offered actions", ()
   assert.deepEqual(connected.buttons, ["rename", "reconnect", "disable", "remove"]);
   const disabled = machinePickerRow({ ...paired, conversation: { ...paired.conversation!, status: "disabled" } }, state);
   assert.deepEqual(disabled.actions, ["enable", "remove", "details"]);
+  assert.equal(disabled.status.tone, "off");
 });
 
 test("Machine actions retain clone options, progress and recovery", () => {

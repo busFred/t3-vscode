@@ -12,9 +12,9 @@ Running in the background is optional. On Linux or macOS, `t3 service install` i
 
 In T3 Code on the other machine, choose **Create link**. In VS Code, run **T3 VSCode: Add Environment from Pairing Link** and paste the link. HTTPS is required; HTTP is accepted only for loopback addresses. The local server is still found through the T3 home as above. **T3 VSCode: Manage Environments** enables, disables, reconnects or removes a paired machine; removing it here does not revoke the client in T3 Code on that machine.
 
-Open **Machines** from the T3 VSCode view title, between the globe and Settings. The dialog lists paired machines and agent links. **Conversations** means the machine’s chats are available in VS Code. **Agents** shows the access level for agents working on that machine. Use **Add machine…** to set up either capability.
+Open **Machines** from the T3 VSCode view title, between the globe and Settings. A command-palette style list shows paired machines and agent links; type to filter it. **Conversations** means the machine’s chats are available in VS Code. **Agents** shows the access level for agents working on that machine. Use **Add machine…** to set up either capability.
 
-A connected machine missing the current repository shows a triangle on its icon. Use **Add project** to clone the repository there. The row shows progress and offers Retry or Remove if the clone fails.
+A connected machine missing the current repository shows a triangle on its icon. Use **Add this project…** to clone the repository there. The machine's actions show progress and offer Retry or Clear if the clone fails.
 
 Choose **Add machine…**, enter its address, then select **Conversations in VS Code** and/or **Let agents use it** (both default on when allowed). Choose agent access and enter a fresh pairing code from the other machine’s **Settings → Connections → Create link** or `t3 pair`. When adding both, VS Code first signs in for conversations, then creates a separate code for agents using that session. If the second step fails, the conversation access is kept.
 
@@ -22,7 +22,7 @@ The sidebar **…** menu also offers **Add Environment from Pairing Link** and *
 
 The Machines title icon shows overall connection health. Green means healthy, yellow means connecting or nearing expiry, and red means a connection failed or expired. Disabled conversation connections and missing repositories are excluded. **Ignore** silences a conversation connection problem across profiles until it reconnects or is paired again.
 
-Each machine has its own light and actions. Hover its name for the address and server version. Use the pencil to rename a connected machine running T3 Code 0.1.15 or later. The name is shared across clients. Clear it to use the computer’s name.
+Each machine has its own dot: green is healthy, yellow is connecting or degraded, red failed or expired, and grey is turned off. Select a machine for its actions; **Machine details** shows the address and server version. Use **Rename** on a connected machine running T3 Code 0.1.15 or later. The name is shared across clients. Clear it to use the computer’s name.
 
 Use **Remove from VS Code** to hide conversations and remove the machine from **Run on**. Use **Remove agent access** to unlink agents. An expired link shows **Agents (expired)**. Click it to renew.
 
@@ -146,7 +146,7 @@ An already-missing environment only updates its record; it never causes checkout
 
 The dropdown lists providers (Claude, Codex…). Each combines its own harness account with every account a usage hub configured in T3 (**Settings → Usage providers**, such as CLI Proxy) reports for it; T3 VSCode needs no setup of its own. With several accounts, a small dropdown beside Refresh switches between **Pooled** (each window's average remaining, with the soonest account's reset; hover the reset to see which account) and **Per account** (one equal-length bar per account in every window; hover a bar for its email). A harness signed in with an API key reports no limits, so its windows read “unavailable” without an error; a hub that cannot be read still shows its error.
 
-The status bar shows a small provider icon followed by reported session/week/month percentages, such as `S 94% · W 77% · M 72%`. Unreported windows are omitted; a single window uses its full name, such as `Week 77%`, and no reported windows show `Usage unavailable`. Hover for the plan, percentage used, usage bars, and reset dates and times. Click to expand Account & Usage for that provider. Use the Command Palette's **T3 VSCode: Configure Status Meters** command or **Status meters** in Account & Usage to choose pooled or per-account meters, follow the focused chat, pin providers or accounts, and pick which windows appear. A pooled meter's tooltip lists each account. **T3 VSCode: Refresh Usage Meters** refreshes the figures immediately rather than waiting for the interval.
+The status bar shows a small provider icon followed by reported session/week/month percentages, such as `S 94% · W 77% · M 72%`. Unreported windows are omitted; a single window uses its full name, such as `Week 77%`, and no reported windows show `Usage unavailable`. Hover for the plan, percentage used, usage bars, and reset dates and times. Click to expand Account & Usage for that provider. Use the Command Palette's **T3 VSCode: Configure Status Meters** command or **Status meters** in Account & Usage to choose pooled or per-account meters, follow the focused chat, pin providers or accounts, and pick which windows appear. A pooled meter's tooltip shows one bar per limit, with a segment for each account. **T3 VSCode: Refresh Usage Meters** refreshes the figures immediately rather than waiting for the interval.
 
 ### Automatic refresh
 
