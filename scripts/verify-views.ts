@@ -740,7 +740,7 @@ try {
     { id: "five_hour", kind: "session" as const, label: "Session", usedPercent: session, resetsAt: hubTime(resetHours) },
     { id: "seven_day", kind: "weekly" as const, label: "Weekly", usedPercent: week, resetsAt: hubTime(144) },
   ];
-  // Include a paired machine when checking the sidebar layout.
+  // A paired machine keeps the sidebar tabs reachable without an in-webview machine list.
   (client as unknown as { remoteStatuses: () => ReadonlyArray<object> }).remoteStatuses = () => [{ environmentId: "remote-fixture", label: "hungtien-x1yg5", httpBaseUrl: "https://hungtien-x1yg5.example.ts.net:8317", enabled: true, state: "connected", expiresAt: null }];
   const configBeforeHub = client.config;
   client.config = { ...client.config, providers: [...client.config.providers.map((provider) => provider.instanceId === "codex-personal" ? { ...provider, usageLimits: { checkedAt: hubTime(0), windows: [], unavailable: { reason: "probeFailed" as const, message: "Codex could not read usage (JSON-RPC -32600)." } } } : provider)],
@@ -767,6 +767,7 @@ try {
   const summaryBox = await accountSidebar.locator(".account-usage > summary").boundingBox(), titleBox = await accountSidebar.locator(".account-usage > summary > strong").boundingBox();
   assert.ok(summaryBox && titleBox && titleBox.x - summaryBox.x === 20, `Account & Usage title inset ${titleBox && summaryBox ? titleBox.x - summaryBox.x : "?"}px`);
   assert.equal(await accountSidebar.locator(".sidebar-front .env-row, .sidebar-front .environments").count(), 0);
+  assert.equal(await accountSidebar.getByRole("dialog", { name: "Machines", exact: true }).count(), 0);
   await accountSidebar.getByText("61% left", { exact: true }).waitFor();
   await accountSidebar.screenshot({ path: `${evidence}/usage-hub-pooled.png` });
   await accountSidebar.getByRole("combobox", { name: "Multiple accounts" }).selectOption("perAccount");

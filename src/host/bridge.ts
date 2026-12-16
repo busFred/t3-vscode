@@ -94,7 +94,7 @@ export class BridgeHandler {
   private readonly showSettings: () => PromiseLike<unknown>;
   private readonly prompts: { rename: (title: string) => PromiseLike<string | undefined>; confirmDelete: (title: string) => PromiseLike<boolean>; snoozeUntil?: () => PromiseLike<string | undefined> };
   private readonly openDiff: (diff: TurnDiff, load: (file: TurnDiffFile) => Promise<ReviewDiffFileContentsResult>, path?: string) => Promise<void>;
-  private readonly viewActions: { openSessionTab?: (threadId: string, preview: boolean, sourceViewId?: string) => PromiseLike<string | void>; keepTab?: (viewId: string) => PromiseLike<unknown>; closeTaskTab?: (viewId: string) => void; editScheduledTask?: (request: ScheduledTaskEditorRequest, preview?: boolean) => PromiseLike<unknown> | unknown; openInTab?: (viewId: string, transfer?: DraftTransfer) => PromiseLike<unknown> | unknown; newChatTab?: (viewId: string) => PromiseLike<unknown> | unknown; newWorktreeChat?: (viewId: string, projectId: string, choice: unknown) => PromiseLike<unknown> | unknown; showUsage?: (viewId: string, accountKey?: string) => PromiseLike<unknown> | unknown; configureUsage?: () => PromiseLike<unknown>; addMachine?: (input: unknown) => PromiseLike<unknown>; environmentAction?: (action: string, environmentId?: string) => PromiseLike<unknown> };
+  private readonly viewActions: { openSessionTab?: (threadId: string, preview: boolean, sourceViewId?: string) => PromiseLike<string | void>; keepTab?: (viewId: string) => PromiseLike<unknown>; closeTaskTab?: (viewId: string) => void; editScheduledTask?: (request: ScheduledTaskEditorRequest, preview?: boolean) => PromiseLike<unknown> | unknown; openInTab?: (viewId: string, transfer?: DraftTransfer) => PromiseLike<unknown> | unknown; newChatTab?: (viewId: string) => PromiseLike<unknown> | unknown; newWorktreeChat?: (viewId: string, projectId: string, choice: unknown) => PromiseLike<unknown> | unknown; showUsage?: (viewId: string, accountKey?: string) => PromiseLike<unknown> | unknown; configureUsage?: () => PromiseLike<unknown> };
   constructor(hostState: HostState, registry: WebviewRegistry, showSettings: () => PromiseLike<unknown> = async () => (await import("vscode")).commands.executeCommand("workbench.action.openSettings", "@ext:hungtienhuang.t3-vscode"),
     prompts: BridgeHandler["prompts"] = {
       rename: async (title: string): Promise<string | undefined> => (await import("vscode")).window.showInputBox({ title: "Rename thread", value: title, validateInput: (value) => value.trim() ? null : "Enter a title." }),
@@ -110,7 +110,6 @@ export class BridgeHandler {
       newChatTab?: (viewId: string) => PromiseLike<unknown> | unknown; newWorktreeChat?: (viewId: string, projectId: string, choice: unknown) => PromiseLike<unknown> | unknown;
       showUsage?: (viewId: string, accountKey?: string) => PromiseLike<unknown> | unknown;
       configureUsage?: () => PromiseLike<unknown>;
-      addMachine?: (input: unknown) => PromiseLike<unknown>; environmentAction?: (action: string, environmentId?: string) => PromiseLike<unknown>;
     } = {}) { this.hostState = hostState; this.registry = registry; this.showSettings = showSettings; this.prompts = prompts; this.openDiff = openDiff; this.viewActions = viewActions; }
   async performThreadAction(id: string, action: string, title?: string, viewId = SIDEBAR_VIEW_ID): Promise<void> {
     const thread = this.hostState.snapshot(viewId).threads.find((thread) => thread.id === id);
@@ -242,7 +241,7 @@ export class BridgeHandler {
         case "keepTab": await this.viewActions.keepTab?.(viewId); break;
         case "closeTaskTab": this.viewActions.closeTaskTab?.(viewId); break;
         case "getState": break;
-        case "listCopyableFiles": return { id: message.id, result: await this.hostState.listCopyableFiles(viewId, isObject(raw) && isObject(raw.params) && raw.params.windowSource === true) };
+        case "listCopyableFiles": return { id: message.id, result: await this.hostState.listCopyableFiles(viewId) };
         case "searchThreads": {
           if (typeof params.query !== "string") throw new Error("Invalid search query.");
           return { id: message.id, result: await this.hostState.searchThreads(params.query, viewId) };
@@ -354,14 +353,13 @@ export class BridgeHandler {
         }
         case "chooseProject": await this.hostState.chooseProject(params.projectId === undefined ? undefined : stringParam(params, "projectId"), viewId); break;
         case "chooseMachine": await this.hostState.chooseMachine(stringParam(params, "environmentId"), viewId); break;
-        case "startClone": case "cloneToMachine": {
+        case "startClone": {
           if (params.protocol !== "ssh" && params.protocol !== "https") throw new Error("Choose SSH or HTTPS.");
           if (!Array.isArray(params.files) || !params.files.every((file) => typeof file === "string") || params.files.length > 200) throw new Error("Invalid files to copy.");
           const input = { environmentId: stringParam(params, "environmentId"), destinationPath: stringParam(params, "destinationPath"), protocol: params.protocol as "ssh" | "https", files: params.files as string[] };
-          await (message.method === "cloneToMachine" ? this.hostState.cloneToMachine(input, viewId) : this.hostState.startClone(input, viewId));
+          await this.hostState.startClone(input, viewId);
           break;
         }
-        case "machineCloneAction": await this.hostState.machineCloneAction(stringParam(params, "environmentId"), stringParam(params, "action")); break;
         case "cloneAction": await this.hostState.cloneAction(stringParam(params, "action"), viewId); break;
         case "sendMessage": {
           if (params.attachmentIds !== undefined && (!Array.isArray(params.attachmentIds) || params.attachmentIds.length > 100 || !params.attachmentIds.every((id) => typeof id === "string"))) throw new Error("Invalid message attachments.");
@@ -412,13 +410,6 @@ export class BridgeHandler {
           break;
         }
         case "refreshPeerLinks": await this.hostState.refreshPeerLinks(typeof params.threadId === "string" ? id() : undefined); break;
-        case "addMachine":
-          if (!this.viewActions.addMachine) throw new Error("Machines are unavailable.");
-          await this.viewActions.addMachine(params);
-          await this.hostState.refreshPeerLinks();
-          break;
-        case "linkPeer": await this.hostState.linkPeer(params); break;
-        case "unlinkPeer": await this.hostState.unlinkPeer(stringParam(params, "environmentId")); break;
         case "answerLinkRequest": {
           let input: PeerLinkRequestAnswerInput;
           try { input = Schema.decodeUnknownSync(PeerLinkRequestAnswerInput)({ threadId: id(), turnItemId: params.turnItemId, answer: params.answer }); }
@@ -481,10 +472,6 @@ export class BridgeHandler {
           const ids = Array.isArray(params.threadIds) ? params.threadIds.filter((id): id is string => typeof id === "string") : [];
           await this.hostState.watchSessions(ids, viewId); break;
         }
-        case "environmentAction":
-          if (!this.viewActions.environmentAction) throw new Error("Environments are unavailable.");
-          await this.viewActions.environmentAction(stringParam(params, "action"), params.environmentId === undefined ? undefined : stringParam(params, "environmentId"));
-          break;
         case "setUsagePanelAccounts": {
           if (params.value !== "pooled" && params.value !== "perAccount") throw new Error("Invalid usage display.");
           await this.hostState.setUsagePanelAccounts(params.value); break;

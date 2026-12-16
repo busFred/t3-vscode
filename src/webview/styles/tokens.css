@@ -118,8 +118,7 @@ select, input { color: inherit; background: var(--card); }
 .dedicated-sessions .history-shelf > summary { height: calc(var(--sidebar-band-height) - 1px); padding-block: 0; }
 .dedicated-sessions .history-settings { height: var(--sidebar-band-height); flex-shrink: 0; }
 .dedicated-sessions .history-settings .icon-button { height: min(27px, calc(var(--sidebar-band-height) - 1px)); }
-.connection-dot { height: 6px; width: 6px; border-radius: 50%; background: var(--primary); flex-shrink: 0; }
-.connection-dot { background: #22c55e; }
+.connection-dot { height: 6px; width: 6px; border-radius: 50%; background: rgb(0, 200, 83); flex-shrink: 0; }
 .empty-list { font-size: 0.6875rem; color: var(--muted-foreground); padding: 6px 14px; }
 .sidebar-footer { border-top: 1px solid var(--border); padding: 11px 8px; display: flex; align-items: center; gap: 6px; font-size: 0.6875rem; color: var(--muted-foreground); }
 .sidebar-count { margin-left: auto; }
@@ -450,44 +449,6 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .account-usage > summary > svg { transform: rotate(-90deg); }
 .account-usage[open] > summary > svg { transform: none; }
 .account-usage-body { padding: 0 10px 8px; }
-.peer-links { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
-.peer-links > strong { font-size: .75rem; }
-.peer-links .env-row { grid-template-columns: minmax(0, 1fr) auto; }
-.peer-links .env-name { grid-column: 1; flex-wrap: wrap; }
-.peer-links .env-meta { grid-column: 1; }
-.peer-links .env-row > button { grid-column: 2; grid-row: 1 / span 2; }
-.peer-links .env-row > div:last-child:not(.env-meta):not(.env-name) { grid-column: 1 / -1; }
-.peer-links fieldset { display: flex; flex-direction: column; gap: 8px; border: 0; padding: 6px; min-width: 0; }
-.peer-links fieldset label { display: flex; flex-direction: column; gap: 4px; font-size: .75rem; }
-.env-dot { display: inline-block; flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--vscode-testing-iconPassed, #388a34); }
-.env-dot.warn { background: var(--warning); }
-.env-dot.error { background: var(--destructive); }
-.env-dot.off { width: 5px; height: 5px; background: transparent; border: 1.5px solid var(--muted-foreground); }
-.env-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 1px 8px; align-items: center; padding: 5px 6px; border-radius: 4px; }
-.env-row:hover, .env-row:focus-within { background: var(--sidebar-row-hover); }
-.env-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: .75rem; }
-.env-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.env-chip { flex: none; padding: 0 5px; border-radius: 8px; font-size: .625rem; color: var(--muted-foreground); background: color-mix(in srgb, var(--foreground) 12%, transparent); white-space: nowrap; }
-.env-meta { grid-column: 2; min-width: 0; font-size: .6875rem; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.env-state { position: relative; grid-column: 3; grid-row: 1 / span 2; display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: .6875rem; color: var(--muted-foreground); white-space: nowrap; }
-.env-state > span { display: inline-flex; align-items: center; gap: 5px; }
-.env-state .env-warn { color: var(--warning); }
-.env-state .env-error { color: var(--destructive); }
-.env-row.ignored .env-state > span:not(.env-ignored):not(.env-hover-actions) { opacity: .6; }
-.env-state .text-button { font-size: .6875rem; }
-/* Faded rather than removed, so keyboard focus can reach the actions and reveal them. */
-.env-hover-actions { display: inline-flex; gap: 2px; position: absolute; right: 0; top: 50%; transform: translateY(-50%); opacity: 0; pointer-events: none; }
-.env-state.disabled .env-hover-actions { position: static; transform: none; opacity: 1; pointer-events: auto; }
-.env-hover-actions .icon-button, .env-state > .icon-button { width: 22px; height: 22px; }
-.env-hover-actions .icon-button.danger:hover { color: var(--destructive); }
-.env-row:hover .env-hover-actions, .env-row:focus-within .env-hover-actions { opacity: 1; pointer-events: auto; }
-.env-row:hover .env-resting, .env-row:focus-within .env-resting { visibility: hidden; }
-/* A machine needing attention keeps its status and text buttons at rest; on hover or focus the status steps aside for the icons, so nothing is covered and the row never widens. */
-.env-state:is(.reconnecting, .expiring, .expired) .env-hover-actions { display: none; position: static; transform: none; }
-.env-row:is(:hover, :focus-within) .env-state:is(.reconnecting, .expiring, .expired) .env-hover-actions { display: inline-flex; }
-.env-row:is(:hover, :focus-within) .env-state:is(.reconnecting, .expiring, .expired) > :is(.env-warn, .env-error) { display: none; }
-.env-add { display: flex; align-items: center; gap: 6px; margin: 6px 6px 2px; font-size: .75rem; }
-.env-hint { margin: 4px 6px 0; font-size: .6875rem; line-height: 1.45; color: var(--muted-foreground); }
 .account-usage-update { display: flex; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: .6875rem; }
 .account-usage-update > small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-usage-update .icon-button { width: 22px; height: 22px; }
@@ -1029,7 +990,6 @@ body:has(.image-caption-editor) .visual-expanded { z-index: 130; }
 .task-filter-row button { justify-self: start; }
 .scheduled-task-meta > .task-policy-notice { color: var(--vscode-editorWarning-foreground, #cca700); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.env-managed { display: block; overflow-wrap: anywhere; white-space: normal; color: var(--muted-foreground); }
 
 /* Thread-list tags and accessible pin handles. */
 .thread-tags { display: flex; gap: 4px; flex-wrap: wrap; padding-top: 2px; }
@@ -1050,43 +1010,6 @@ body:has(.image-caption-editor) .visual-expanded { z-index: 130; }
 .session-tree-row > .subagent-stop { position: absolute; right: 0; top: 0; bottom: 0; width: 24px; padding: 0; }
 .pin-drop-end { padding: 8px; border: 1px dashed var(--border); font-size: .75rem; }
 
-.machine-capabilities { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; white-space: normal; overflow: visible; }
-.machine-capabilities form, .machine-capabilities > div { flex-basis: 100%; min-width: 0; }
-.machines-dialog {
-  width: min(480px, calc(100vw - 16px));
-  max-width: none;
-  max-height: none;
-  margin: auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--foreground);
-  overflow: visible;
-}
-.machines-dialog::backdrop { background: #0008; }
-.machines-content {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100dvh - 16px);
-  background: var(--sidebar);
-  border: 1px solid var(--vscode-widget-border, var(--border));
-}
-.machines-dialog,
-.machines-content,
-.machines-content > header .icon-button,
-.machines-body :is(.env-chip, .env-add) {
-  border-radius: 0;
-  box-shadow: none;
-}
-.machines-content > header { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--border); }
-.machines-content h2 { margin: 0; font-size: .875rem; font-weight: 600; }
-.machines-body { min-height: 0; overflow: auto; padding: 8px; }
-.machines-body > .env-hint { margin: 0 6px 4px; }
-.machines-body .env-add { margin: 6px 6px 0; }
-.machines-body fieldset { min-width: 0; margin: 4px 0; border: 0; padding: 0; }
-.machines-body fieldset label { display: block; margin: 6px 0; }
-.machines-body fieldset input:not([type=checkbox]) { width: 100%; box-sizing: border-box; }
-.machines-error { color: var(--destructive); }
 /* Below any usable height the setup notice would push the Sessions tabs away; Settings still shows it. */
 @media (max-height: 120px) { .sidebar-front > .provider-setup { display: none; } }
 /* Keep usage rows compact in the sidebar. */
@@ -1097,12 +1020,6 @@ body:has(.image-caption-editor) .visual-expanded { z-index: 130; }
 .account-limit-account { margin: 0; line-height: 1.15; gap: 0 6px; }
 .account-limit-account .account-limit-value { line-height: 1.15; }
 .account-plan { line-height: 1.3; }
-.env-row { padding: 2px 6px; gap: 0 6px; line-height: 1.25; }
-.env-row .env-name, .env-row .env-meta { line-height: 1.25; }
-.machine-capabilities { gap: 1px 6px; line-height: 1.25; }
-.machine-capabilities .text-button { padding-block: 0; line-height: 1.25; }
-.env-chip { line-height: 1.4; }
-.env-add { margin-top: 1px; }
 /* Per-account windows fold to one line; bars keep a little air between them. */
 .account-limit-group > summary { display: flex; align-items: center; gap: 3px; margin-left: -3px; font-size: .6875rem; line-height: 1.25; cursor: pointer; list-style: none; }
 .account-limit-group > summary::-webkit-details-marker { display: none; }
@@ -1111,58 +1028,11 @@ body:has(.image-caption-editor) .visual-expanded { z-index: 130; }
 .account-limit-group:not([open]) > summary > .account-limit-value { color: var(--muted-foreground); }
 .account-limit-accounts { display: grid; row-gap: 3px; }
 
-.env-row { padding: 4px 6px; gap: 2px 6px; line-height: 1.4; }
-.env-row .env-name, .env-row .env-meta { line-height: 1.4; }
-.machine-capabilities { gap: 3px 8px; line-height: 1.4; }
-.machine-capabilities .text-button { line-height: 1.4; }
-.env-chip { line-height: 1.5; }
-.machine-remove-menu { width: min(260px, calc(100vw - 12px)); }
-.machine-remove-menu > button { display: grid; gap: 2px; width: 100%; text-align: left; white-space: normal; }
-.machine-remove-menu > button > small { color: var(--muted-foreground); font-size: .6875rem; line-height: 1.35; }
-.machine-remove-confirm { display: grid; gap: 6px; padding: 4px; font-size: .75rem; white-space: normal; }
-.machine-remove-confirm p { margin: 0; line-height: 1.4; }
-.machine-remove-confirm > div { display: flex; justify-content: flex-end; gap: 6px; }
-.machine-remove-confirm .danger { color: var(--destructive); }
-/* A machine's actions stay rendered while its remove menu is open, so the menu keeps its anchor and focus returns to it. */
-.env-row:has(.env-hover-actions [aria-expanded="true"]) .env-hover-actions { display: inline-flex; opacity: 1; pointer-events: auto; }
 /* Solid colors: status icons and labels at full strength, and chips in VS Code's own opaque badge colors. */
 .thread-meta > svg, .scheduled-task-meta > svg, .thread-machine > svg { opacity: 1; }
 .thread.active .thread-branch, .thread.active .thread-age, .thread.active .thread-waiting, .thread.active .thread-outcome, .thread.active .thread-machine, .session-task-group.nested > summary { opacity: 1; }
-.env-chip { background: var(--vscode-badge-background, #616161); color: var(--vscode-badge-foreground, #fff); }
 /* Opaque tints with the normal text color keep contrast in every theme (white on Light+'s warning yellow does not). */
 .restore-badge-you { background: color-mix(in srgb, var(--warning) 22%, var(--vscode-editor-background, #fff)); color: var(--foreground); }
 .restore-badge-conflict { background: color-mix(in srgb, var(--destructive) 18%, var(--vscode-editor-background, #fff)); color: var(--foreground); }
 /* Project pickers match the other sidebar inputs instead of a squat native select. */
 .task-project-select select { height: 28px; padding: 0 6px; border-radius: 4px; font-size: .75rem; background: var(--vscode-dropdown-background, var(--card)); color: var(--vscode-dropdown-foreground, var(--foreground)); border: 1px solid var(--vscode-dropdown-border, var(--input)); }
-/* This window's project on each machine. */
-.env-project { display: inline-flex; align-items: center; gap: 3px; }
-.env-project-add { display: inline-flex; align-items: center; gap: 3px; }
-.env-project-clone { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; font-size: .6875rem; color: var(--muted-foreground); }
-.env-project-clone > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.env-project-clone.failed { color: var(--destructive); }
-.env-project-unavailable { font-size: .6875rem; color: var(--muted-foreground); }
-/* Machine status: one solid light on the machine icon's bottom-right corner instead of a "Connected" label. */
-:root { --status-ok: rgb(0, 200, 83); --status-warn: rgb(255, 179, 0); --status-error: rgb(229, 57, 53); }
-.env-dot { background: var(--status-ok); }
-.env-dot.warn { background: var(--status-warn); }
-.env-dot.error { background: var(--status-error); }
-.connection-dot { background: var(--status-ok); }
-.env-icon { position: relative; grid-row: span 2; display: inline-flex; color: var(--muted-foreground); }
-.env-icon > .env-dot { position: absolute; right: -3px; bottom: -2px; width: 7px; height: 7px; box-shadow: 0 0 0 1.5px var(--sidebar, var(--vscode-sideBar-background)); }
-.env-icon > .env-dot.off { width: 5px; height: 5px; background: var(--sidebar, var(--vscode-sideBar-background)); }
-.env-icon > .env-project-missing { position: absolute; right: -6px; bottom: -3px; width: 17px; height: 17px; color: rgb(0, 130, 54); }
-/* Machine rows: actions always visible in solid colors on the name line; tags (and any problem) on the line below. */
-.env-row { grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; }
-.env-row > .env-icon { grid-row: 1 / span 2; align-self: start; margin-top: 3px; }
-.env-actions { grid-column: 3; grid-row: 1; display: flex; align-items: center; gap: 1px; }
-.env-actions .icon-button { width: 22px; height: 22px; color: var(--foreground); opacity: 1; }
-.env-actions .icon-button.danger { color: var(--status-error); }
-.env-actions .icon-button[aria-disabled="true"] { color: var(--muted-foreground); cursor: default; }
-.env-project { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; color: var(--foreground); }
-.machine-capabilities { grid-column: 2 / -1; grid-row: 2; align-items: center; }
-.env-status { font-size: .6875rem; }
-.env-status.env-warn { color: var(--warning); }
-.env-status.env-error { color: var(--destructive); }
-.env-chip-missing { border: 0; background: #c62828; color: #fff; cursor: pointer; font: inherit; font-size: .625rem; }
-.env-chip-missing:hover:not(:disabled) { background: #b71c1c; }
-.env-chip-missing:disabled { opacity: .55; cursor: default; }

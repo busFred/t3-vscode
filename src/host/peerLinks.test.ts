@@ -75,7 +75,7 @@ test("Pairing failures redact schema errors, typed failures, defects and synchro
   }
 });
 
-test("Peer management bridge refreshes list, marks paired links, gates and never snapshots codes or raw failures", async t => {
+test("Peer management refreshes the list, marks paired links, gates and never snapshots codes or raw failures", async t => {
   const { host, client } = await viewsHarness(); t.after(() => host.dispose());
   client.config = { ...client.config, ...config() };
   const calls: unknown[] = [];
@@ -85,18 +85,19 @@ test("Peer management bridge refreshes list, marks paired links, gates and never
   client.remoteStatuses = () => [{ environmentId: "build", label: "Build", httpBaseUrl: input.url, enabled: true, state: "connected", expiresAt: null }];
   const registry = new WebviewRegistry(), bridge = new BridgeHandler(host, registry), view = new FakeWebview();
   registry.add(SIDEBAR_VIEW_ID, view.webview); bridge.attach(view.webview, SIDEBAR_VIEW_ID);
+  const stop = host.onDidChangeState(() => bridge.pushState()); t.after(stop);
   await view.request("refreshPeerLinks");
   assert.deepEqual(host.snapshot().peerLinks?.links, [{ environmentId: "build", label: "Build", status: "reachable", access: "read-only", paired: true }]);
-  await view.request("linkPeer", input); await view.request("unlinkPeer", { environmentId: "build" });
+  await host.linkPeer(input); await host.unlinkPeer("build");
   assert.deepEqual(calls, ["list", input, "list", { environmentId: "build" }, "list"]);
   assert.equal(JSON.stringify(view.messages).includes(input.pairingCode), false);
   client.linkPeer = async () => { throw new Error(input.pairingCode); };
-  await assert.rejects(view.request("linkPeer", input), error => error instanceof Error && !error.message.includes(input.pairingCode));
+  await assert.rejects(host.linkPeer(input), error => error instanceof Error && !error.message.includes(input.pairingCode));
   client.config = { ...client.config, ...config({ settings: { linkedEnvironmentsEnabled: false } }) };
   assert.deepEqual(host.snapshot().peerLinks?.links, []);
   assert.deepEqual(host.snapshot().linkRequestPeers?.machines, []);
-  await assert.rejects(view.request("linkPeer", input), /Enable Linked environments/);
-  await assert.rejects(view.request("unlinkPeer", { environmentId: "build" }), /Enable Linked environments/);
+  await assert.rejects(host.linkPeer(input), /Enable Linked environments/);
+  await assert.rejects(host.unlinkPeer("build"), /Enable Linked environments/);
   await view.request("refreshPeerLinks");
   assert.equal(calls.length, 5);
 });
@@ -129,15 +130,16 @@ test("Known-machine link mints host-only code, masks failures and retains manual
   client.linkPeer = async value => { linked.push(value); };
   const registry = new WebviewRegistry(), bridge = new BridgeHandler(host, registry), view = new FakeWebview();
   registry.add(SIDEBAR_VIEW_ID, view.webview); bridge.attach(view.webview, SIDEBAR_VIEW_ID);
-  await view.request("linkPeer", { environmentId: "build", access: "approval-required" });
+  const stop = host.onDidChangeState(() => bridge.pushState()); t.after(stop);
+  await host.linkPeer({ environmentId: "build", access: "approval-required" });
   assert.deepEqual(minted, [["build", "approval-required"]]); assert.deepEqual(linked, [{ ...input, alternateUrls: [], expectedEnvironmentId: "build", expectedLabel: "Build" }]);
   assert.equal(JSON.stringify(view.messages).includes(input.pairingCode), false);
   assert.equal(JSON.stringify(host.snapshot()).includes(input.pairingCode), false);
   client.mintPeerPairingCodeOn = async () => { throw new Error(input.pairingCode); };
-  await assert.rejects(view.request("linkPeer", { environmentId: "build", access: "read-only" }), error => error instanceof Error && !error.message.includes(input.pairingCode));
+  await assert.rejects(host.linkPeer({ environmentId: "build", access: "read-only" }), error => error instanceof Error && !error.message.includes(input.pairingCode));
   assert.equal(linked.length, 1);
-  await view.request("linkPeer", input); assert.equal(linked.length, 2);
-  await assert.rejects(view.request("linkPeer", { environmentId: "audit", access: "read-only" }));
+  await host.linkPeer(input); assert.equal(linked.length, 2);
+  await assert.rejects(host.linkPeer({ environmentId: "audit", access: "read-only" }));
 });
 
 

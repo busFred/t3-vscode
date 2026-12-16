@@ -21,6 +21,7 @@ import { recordKey, renewDpopToken, revokeRemoteSession } from "./host/environme
 import { MultiEnvironmentClient } from "./host/multiEnvironmentClient.js";
 import { EnvironmentCatalog } from "./host/environmentCatalog.js";
 import { createSharedMachineList } from "./host/sharedMachineList.js";
+import { createMachinesPicker } from "./host/machinesPicker.js";
 import { registerEnvironmentCommands } from "./host/environmentCommands.js";
 import { getWorkspaceContext } from "./host/workspaceContext.js";
 import { Events, type ProjectSelection, type ProjectSummary } from "./shared/bridge.js";
@@ -94,6 +95,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     saveSearchPreferences: (preferences) => context.workspaceState.update("sessionSearchPreferences", preferences),
     saveModelPreferences: (preferences) => modelPreferences.save(preferences) }, client);
 
+  const showMachines = createMachinesPicker(hostState, environmentControls, context.extensionUri);
   const registry = new WebviewRegistry();
   const showSettings = () => vscode.commands.executeCommand("workbench.action.openSettings", `@ext:${context.extension.id}`);
   let provider: T3WebviewProvider;
@@ -107,8 +109,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     newWorktreeChat: (id, projectId, choice) => provider.createNewPanel(id, projectId, choice),
     editScheduledTask: (request, preview) => provider.editScheduledTask(request, preview),
     showUsage: (id, key) => provider.showUsage(key, id), configureUsage: () => meters.configure(),
-    addMachine: (input) => environmentControls.addMachine(input),
-    environmentAction: (action, environmentId) => environmentControls.environmentAction(action, environmentId),
   });
   provider = new T3WebviewProvider(context.extensionUri, registry, bridge, hostState, context.workspaceState);
   const notifications = new InputNotificationTracker();
@@ -151,10 +151,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("t3-vscode.reconnect", () => { client.reconnectRemotes(); return hostState?.reconnect(); }),
     vscode.commands.registerCommand("t3-vscode.newThread", () => provider.createNewPanel()),
     vscode.commands.registerCommand("t3-vscode.showThreads", () => provider.showThreads()),
-    vscode.commands.registerCommand("t3-vscode.showMachines", () => provider.showMachines()),
-    vscode.commands.registerCommand("t3-vscode.showMachines.ok", () => provider.showMachines()),
-    vscode.commands.registerCommand("t3-vscode.showMachines.warn", () => provider.showMachines()),
-    vscode.commands.registerCommand("t3-vscode.showMachines.error", () => provider.showMachines()),
+    vscode.commands.registerCommand("t3-vscode.showMachines", showMachines),
+    vscode.commands.registerCommand("t3-vscode.showMachines.ok", showMachines),
+    vscode.commands.registerCommand("t3-vscode.showMachines.warn", showMachines),
+    vscode.commands.registerCommand("t3-vscode.showMachines.error", showMachines),
     vscode.commands.registerCommand("t3-vscode.showUsage", (accountKey?: string) => provider.showUsage(accountKey)),
     // Refreshes every provider's figures now, rather than waiting for the interval or a connect.
     vscode.commands.registerCommand("t3-vscode.refreshUsage", async () => {

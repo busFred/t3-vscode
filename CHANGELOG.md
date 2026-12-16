@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Open **Machines** in a native picker with live status and keyboard navigation. Select a machine to manage pairing, access and projects.
+- Pooled status bar hovers show one segment per account, with expired reports marked as waiting.
+
 ## 0.3.18 — Prerelease
 
 - Open **Machines** from the view toolbar. Its status dot shows connection health, and the square dialog holds pairing, agent links, and machine actions.

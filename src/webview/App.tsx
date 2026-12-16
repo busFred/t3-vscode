@@ -15,7 +15,6 @@ import type { ThreadContextRecord } from "@t3tools/contracts";
 import { addEditorReference, discardRendererSideChatDraft, queueSideChatReference, readDraft, updateDraft } from "./composerDrafts";
 import type { DraftTransfer } from "../shared/viewDraft";
 import { SidebarView } from "./components/SidebarView";
-import { MachinesDialog } from "./components/MachinesDialog";
 import { ServerSetup } from "./components/ServerSetup";
 import { MathContextMenu } from "./components/MathContextMenu";
 import { ImageContextMenu } from "./components/ImageContextMenu";
@@ -28,7 +27,6 @@ export function App() {
   const [state, setState] = useState<HostStateSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [navigationRequest, setNavigationRequest] = useState(0);
-  const [machinesOpen, setMachinesOpen] = useState(false);
   const lastSidebarState = useRef<HostStateSnapshot | null>(null);
   const [taskRequest, setTaskRequest] = useState<ScheduledTaskEditorRequest | null>(null);
   const [usageRequest, setUsageRequest] = useState<{ accountKey?: string } | null>(null);
@@ -60,9 +58,6 @@ export function App() {
   }, [receive]);
   useEffect(() => bridge.on(Events.showNavigation, () => setNavigationRequest((value) => value + 1)), []);
   useEffect(() => bridge.on(Events.editScheduledTask, (data) => setTaskRequest(data as ScheduledTaskEditorRequest)), []);
-  useEffect(() => bridge.on(Events.showMachines, () => {
-    if (document.body.dataset.surface === "sidebar") { setError(null); setMachinesOpen(true); }
-  }), []);
   useEffect(() => bridge.on(Events.showUsage, (data) => setUsageRequest(typeof data === "string" ? { accountKey: data } : {})), []);
   useEffect(() => bridge.on(Events.openInTab, (data) => {
     const draftKey = typeof data === "string" ? data : state?.activeThreadId ?? "new";
@@ -110,9 +105,8 @@ export function App() {
     content = <><div className="retained-sidebar" style={{ display: state?.phase === "ready" ? "flex" : "none" }}><SidebarView key={remembered.environment?.environmentId} navigationRequest={navigationRequest} taskRequest={taskRequest} state={remembered} usageRequest={usageRequest} /></div>{state?.phase !== "ready" ? content : null}</>;
   }
   return <DateFormatContext.Provider value={state?.dateFormat ?? "yyyy-MM-dd"}><TimeFormatContext.Provider value={state?.timeFormat ?? "automatic"}><Actions value={run}><LinkRequestPeers value={state?.linkRequestPeers}><div className="app">
-    {error && !machinesOpen ? <div className="error-banner" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError(null)}><XIcon size={14} /></button></div> : null}
+    {error ? <div className="error-banner" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError(null)}><XIcon size={14} /></button></div> : null}
     {content}
-    {sidebar && machinesOpen ? <MachinesDialog state={state} error={error} onClose={() => setMachinesOpen(false)} /> : null}
     <MathContextMenu /><ImageContextMenu /><VisualDialog /><EquationPreview />
   </div></LinkRequestPeers></Actions></TimeFormatContext.Provider></DateFormatContext.Provider>;
 }

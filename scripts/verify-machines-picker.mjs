@@ -1,0 +1,173 @@
+/** Native Quick Picks and status hover in disposable VS Code storage, with deterministic T3 fixtures. */
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright-core";
+import { startIsolatedDisplay, isolatedDisplayEnvironment } from "./isolatedDisplay.mjs";
+
+const require = createRequire(import.meta.url);
+const { build } = createRequire(require.resolve("vite"))("esbuild");
+const root = resolve(import.meta.dirname, "..");
+const scratch = await mkdtemp(join(tmpdir(), "t3-vscode-picker-"));
+const dir = name => join(scratch, name);
+const evidence = process.env.T3_VSCODE_UI_EVIDENCE ?? dir("evidence");
+for (const directory of [dir("user/User"), dir("extensions"), dir("shared"), dir("home"), dir("t3"), dir("fixture/dist"), evidence]) {
+  await mkdir(directory, { recursive: true });
+}
+const manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+await writeFile(dir("fixture/package.json"), JSON.stringify({ ...manifest, main: "./fixture.cjs" }));
+await cp(join(root, "resources"), dir("fixture/resources"), { recursive: true });
+await cp(join(root, "dist/webview.js"), dir("fixture/dist/webview.js"));
+await writeFile(dir("user/User/settings.json"), JSON.stringify({
+  "t3-vscode.t3Home": dir("t3"), "t3-vscode.usage.pinnedProviders": ["codex"], "t3-vscode.refresh.defaultIntervalMinutes": 0,
+  "telemetry.telemetryLevel": "off", "update.mode": "none", "workbench.startupEditor": "none", "workbench.hover.delay": 100,
+  "workbench.colorTheme": "Dark Modern", "workbench.secondarySideBar.defaultVisibility": "hidden",
+  "workbench.experimental.modernUI": false, "window.dialogStyle": "custom", "chat.disableAIFeatures": true,
+}));
+await build({
+  entryPoints: [join(root, "scripts/verify-machines-picker.native.ts")], outfile: dir("fixture/fixture.cjs"),
+  bundle: true, platform: "node", format: "cjs", external: ["vscode"], logLevel: "warning",
+});
+const display = await startIsolatedDisplay(process.env.T3_VSCODE_TEST_DISPLAY);
+const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+  !key.startsWith("T3") && !["ELECTRON_RUN_AS_NODE", "VITE_HTTP_URL", "VITE_WS_URL"].includes(key)));
+const child = spawn(process.env.VSCODE_BIN ?? "/usr/share/code/code", [
+  "--no-sandbox", "--disable-gpu", "--password-store=basic", "--skip-welcome", "--skip-release-notes",
+  "--disable-workspace-trust", "--remote-debugging-port=0", `--user-data-dir=${dir("user")}`,
+  `--extensions-dir=${dir("extensions")}`, `--shared-data-dir=${dir("shared")}`,
+  `--extensionDevelopmentPath=${dir("fixture")}`, `--extensionTestsPath=${dir("fixture/fixture.cjs")}`,
+], { env: isolatedDisplayEnvironment(display.display, {
+  ...env, HOME: dir("home"), XDG_CONFIG_HOME: dir("home/config"), XDG_CACHE_HOME: dir("home/cache"),
+  XDG_DATA_HOME: dir("home/data"), T3CODE_HOME: dir("t3"), T3_PICKER_FIXTURE: scratch,
+}), stdio: ["ignore", "pipe", "pipe"] });
+let output = "";
+let launchError;
+child.on("error", error => { launchError = error; });
+for (const stream of [child.stdout, child.stderr]) stream.on("data", data => { output += data.toString(); });
+const exited = new Promise(resolveExit => child.once("exit", resolveExit));
+const until = async (description, read) => {
+  const deadline = Date.now() + 40_000;
+  while (Date.now() < deadline && child.exitCode === null) {
+    if (launchError) throw launchError;
+    const value = await read();
+    if (value) return value;
+    await delay(100);
+  }
+  throw new Error(`Could not find ${description}`);
+};
+
+let browser, page;
+try {
+  const websocket = await until("VS Code CDP", () => output.match(/DevTools listening on (ws:\S+)/)?.[1]);
+  browser = await chromium.connectOverCDP(websocket);
+  page = await until("VS Code workbench", () => browser.contexts().flatMap(context => context.pages()).find(p => p.url().includes("workbench")));
+  page.setDefaultTimeout(25_000);
+  await until("extension test activation", () => stat(dir("ready")).catch(() => undefined));
+  await page.bringToFront();
+  const widget = page.locator(".quick-input-widget").filter({ visible: true });
+  const input = widget.locator(".quick-input-box input");
+  const title = text => widget.locator(".quick-input-title").getByText(text, { exact: true });
+  const row = name => widget.locator(".monaco-list-row").filter({ has: widget.page().getByText(name, { exact: true }) });
+  const select = async name => { await input.fill(name); await row(name).waitFor(); await input.press("Enter"); };
+  const seen = async (name) => {
+    const lines = (await readFile(dir("actions.jsonl"), "utf8").catch(() => "")).trim().split("\n").filter(Boolean);
+    return lines.map(line => JSON.parse(line)).find(call => call[0] === name);
+  };
+  const launch = page.getByRole("button", { name: "Machines: Disconnected", exact: true });
+  await launch.click();
+  await title("Machines").waitFor();
+  const buildMachine = row("Build workstation"), render = row("Render server"), review = row("Review VM");
+  await row("Studio workstation").getByText("This computer", { exact: true }).waitFor();
+  await buildMachine.getByText("Conversations · Agents: Supervised", { exact: true }).waitFor();
+  await review.getByText("Agents: Read only", { exact: true }).waitFor();
+  const status = r => r.locator(".quick-input-list-icon").evaluate(icon => getComputedStyle(icon).backgroundImage);
+  assert.match(await status(buildMachine), /machines-ok-dark\.svg/);
+  assert.match(await status(render), /machines-warn-dark\.svg/);
+  assert.match(await status(review), /machines-error-dark\.svg/);
+  await row("Add machine…").waitFor();
+  await input.press("ArrowDown");
+  await buildMachine.getByRole("button", { name: "Rename", exact: true }).waitFor();
+  await widget.screenshot({ path: join(evidence, "05-machines-picker.png"), animations: "disabled" });
+
+  await input.fill("Render");
+  await render.waitFor();
+  await render.getByText("Connecting", { exact: true }).waitFor();
+  await writeFile(dir("connect"), "");
+  await render.getByRole("button", { name: "Reconnect", exact: true }).waitFor();
+  assert.match(await status(render), /machines-ok-dark\.svg/);
+  assert.equal(await input.inputValue(), "Render", "Live updates preserve the filter");
+  await select("Render server");
+  await title("Render server").waitFor();
+  await row("Enable agent access").waitFor();
+  await widget.screenshot({ path: join(evidence, "06-machine-actions.png"), animations: "disabled" });
+  await select("Add this project…");
+  await title("Destination folder").waitFor();
+  assert.equal(await input.inputValue(), "~/code/dashboard");
+  await input.press("Enter");
+  await select("HTTPS");
+  await title("Copy ignored files").waitFor();
+  await input.press("Enter");
+  assert.deepEqual(await until("clone action", () => seen("cloneToMachine")), ["cloneToMachine", {
+    environmentId: "render", destinationPath: "~/code/dashboard", protocol: "https", files: [".env"],
+  }]);
+  await title("Render server").waitFor();
+  await widget.getByRole("button", { name: /Back/ }).click();
+  await title("Machines").waitFor();
+
+  await input.fill("Build workstation");
+  await buildMachine.getByRole("button", { name: "Rename", exact: true }).click();
+  assert.deepEqual(await until("rename action", () => seen("environmentAction")), ["environmentAction", "rename", "build"]);
+  await title("Machines").waitFor();
+  await input.fill("Build workstation");
+  await buildMachine.getByRole("button", { name: "Remove…", exact: true }).click();
+  await row("Remove from VS Code").waitFor();
+  await row("Remove agent access").waitFor();
+  await input.press("Escape");
+  await title("Machines").waitFor();
+
+  await select("Add machine…");
+  await title("Machine address").waitFor();
+  await input.fill("https://fixture.example.test");
+  await input.press("Enter");
+  await select("Conversations and agents");
+  await select("Supervised");
+  await title("Pairing code").waitFor();
+  assert.equal(await input.getAttribute("type"), "password");
+  await input.fill("fixture-code");
+  await input.press("Enter");
+  assert.deepEqual(await until("pairing action", () => seen("addMachine")), ["addMachine", {
+    address: "https://fixture.example.test", code: "fixture-code", conversations: true, agents: true, access: "approval-required",
+  }]);
+  await title("Machines").waitFor();
+  await input.press("Escape");
+  await widget.waitFor({ state: "hidden" });
+
+  const meter = page.locator(".statusbar-item").filter({ hasText: "W 55%" });
+  await meter.hover();
+  const hover = page.locator(".monaco-hover").filter({ hasText: "Codex · 3 accounts" });
+  const week = hover.locator("p").filter({ has: page.locator("strong").getByText("Week", { exact: true }) });
+  await week.waitFor();
+  assert.match(await week.innerText(), /^Week · 45% used[\s\S]*Resets .*personal@example\.test/);
+  const bars = await hover.locator("code").allTextContents();
+  assert.deepEqual(bars.filter(code => /^[█░▒─]{8}$/.test(code)), [
+    "██░░░░░░", "█████░░░", "███████░", "██░░░░░░", "█████░░░", "▒▒▒▒▒▒▒▒",
+  ]);
+  assert.equal(await hover.getByText("Remaining by account").count(), 0);
+  await hover.getByRole("link", { name: "Manage", exact: true }).waitFor();
+  await hover.screenshot({ path: join(evidence, "07-usage-hover-segmented.png"), animations: "disabled" });
+  console.log(`PASS: native Machines picker, live status, keyboard selection, Back, item actions, masked pairing and segmented Markdown hover. Evidence: ${evidence}`);
+} catch (error) {
+  console.error(`Isolated VS Code fixture: ${scratch}\n${output.slice(-5000)}`);
+  await page?.screenshot({ path: dir("failure.png") }).catch(() => {});
+  throw error;
+} finally {
+  await writeFile(dir("done"), "");
+  await browser?.close();
+  const code = await Promise.race([exited, delay(6000, undefined, { ref: false })]);
+  if (code == null) child.kill("SIGTERM");
+  display.stop();
+}

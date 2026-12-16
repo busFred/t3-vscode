@@ -66,7 +66,7 @@ export class UsageStatusBar implements vscode.Disposable {
       item.name = `T3 VSCode · ${group ? groupTitle(group) : account.label}`;
       item.text = `$(t3-vscode-${account.brand})${alias} ${text}`;
       const tooltip = new vscode.MarkdownString(usageHoverMarkdown({
-        account, group, windows, now, notices: usageNotices(state, account.driver),
+        account, group, now, notices: usageNotices(state, account.driver),
         dateFormat: state.dateFormat, timeFormat: state.timeFormat,
       }));
       tooltip.isTrusted = { enabledCommands: ["t3-vscode.configureUsage"] };

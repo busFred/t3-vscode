@@ -213,7 +213,7 @@ test("Usage hover shows used quota, local reset times and safe management links"
       { id: "weekly", kind: "weekly", label: "Weekly", usedPercent: 25 },
     ] },
   }] });
-  const options = { account: account!, group: undefined, windows: ["session", "week"] as const,
+  const options = { account: account!, group: undefined,
     notices: ["[fake](command:untrusted)"], now: Date.parse(at) - 1000, dateFormat: "dd/MM/yyyy" as const, timeFormat: "24-hour" as const };
   const hover = usageHoverMarkdown(options);
   assert.match(hover, /\*\*Kimi · Pro\*\*[\s\S]*Quota reached/);
@@ -249,9 +249,13 @@ test("Expired quotas wait for a new report and do not block current pooled sessi
   assert.equal(meterText(pooled, ["month"], now), "Waiting to refresh");
   assert.deepEqual(perAccountRows(group, now).map(row => row.columns.map(column => column.window?.usedPercent)), [[80, 20], [null, 40], [null, null]]);
 
-  const hover = usageHoverMarkdown({ account: pooled, group, windows: ["session", "week", "month"], notices: [], now, timeFormat: "24-hour" });
-  assert.match(hover, /\*\*Month\*\* · Waiting to refresh/);
-  assert.ok(hover.includes("first@example\\.test · S 20% · W Waiting to refresh · M Waiting to refresh"));
+  const hover = usageHoverMarkdown({ account: pooled, group, notices: [], now, timeFormat: "24-hour" });
+  assert.match(hover, /^\*\*Codex · 2 accounts\*\*/);
+  assert.match(hover, /\*\*Session\*\* · 50% used {2}\n`█{10}░{2}` `█{2}░{10}`/);
+  assert.match(hover, /\*\*Week\*\* · 40% used {2}\n`▒{12}` `█{5}░{7}`/);
+  assert.match(hover, /\*\*Month\*\* · Waiting to refresh {2}\n`▒{12}` `▒{12}`/);
+  assert.match(hover, /`▒` Waiting/);
+  assert.doesNotMatch(hover, /Remaining by account/);
   assert.deepEqual(hover.split("\n").filter(line => line.startsWith("Resets ")), [
     "Resets 2026-12-16 14\\:00 · first@example\\.test",
     "Resets 2026-12-16 18\\:00 · second@example\\.test",
