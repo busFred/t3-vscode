@@ -160,6 +160,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   hostState.setWindowFocused(vscode.window.state.focused);
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider("t3.session", provider, { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false }),
+    vscode.window.registerWebviewPanelSerializer("t3Panel", provider),
     meters, { dispose: unlisten }, { dispose: unfocus },
     { dispose: () => { unready(); clearTimeout(peerRefreshTimer); } },
     vscode.window.registerWebviewViewProvider("t3.webview", provider, {

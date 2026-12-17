@@ -29,3 +29,8 @@ test("Each command is declared once in the manifest", () => {
   const declared = manifest.contributes.commands.map((command) => command.command);
   assert.deepEqual(declared.filter((command, index) => declared.indexOf(command) !== index), []);
 });
+
+test("t3Panel serializer is registered and backed by an activation event", () => {
+  assert.ok(manifest.activationEvents.includes("onWebviewPanel:t3Panel"));
+  assert.match(source, /registerWebviewPanelSerializer\("t3Panel"/);
+});

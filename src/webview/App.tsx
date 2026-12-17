@@ -88,6 +88,12 @@ export function App() {
     void run(Methods.getState);
     return () => { off(); offReference(); offSideChat(); offDiscardSideChats(); offDraft(); window.removeEventListener("focus", focus); window.removeEventListener("blur", blur); window.removeEventListener("pointerdown", focus); };
   }, [run, receive]);
+  useEffect(() => {
+    if (document.body.dataset.surface !== "panel" || state?.phase !== "ready") return;
+    const saved = bridge.readViewState<Record<string, unknown>>();
+    const next = state.activeThreadId ?? null;
+    if (saved?.panelThreadId !== next) bridge.saveViewState({ ...saved, panelThreadId: next });
+  }, [state?.phase, state?.activeThreadId]);
   const sidebar = document.body.dataset.surface === "sidebar";
   if (sidebar && state?.phase === "ready") lastSidebarState.current = state;
   let content;

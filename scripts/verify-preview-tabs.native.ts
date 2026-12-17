@@ -74,6 +74,12 @@ export async function run() {
     assert.equal(tabs().find(tab => tab.label === "Task two")!.isPreview, false);
     await provider.openSession("second", true); await tick();
     assert.equal(tabs().filter(tab => tab.label === "second conversation").length, 1);
+    const revivedPanel = vscode.window.createWebviewPanel("t3Panel", "T3 VSCode", vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
+    await provider.deserializeWebviewPanel(revivedPanel, { panelThreadId: "third" }); await tick();
+    assert.equal(revivedPanel.title, "third conversation");
+    const blankPanel = vscode.window.createWebviewPanel("t3Panel", "T3 VSCode", vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
+    await provider.deserializeWebviewPanel(blankPanel, undefined); await tick();
+    assert.equal(blankPanel.title, "New conversation");
     await writeFile(process.env.T3_PREVIEW_RESULT!, "Native session/task preview, promotion, History identity, tab reuse and untouched root/worktree chat cleanup checks passed.\n");
   } finally { await vscode.commands.executeCommand("workbench.action.closeAllEditors"); off(); registration.dispose(); await host.dispose(); }
 }
