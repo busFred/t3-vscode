@@ -122,6 +122,21 @@ function subscribe(key: string, listener: () => void) {
   subscribers.add(listener); return () => { subscribers!.delete(listener); if (!subscribers!.size) listeners.delete(key); };
 }
 const failedSaves = new Set<string>();
+const saving = new Set<Promise<void>>();
+let generation = 0;
+export async function finishDraftSaves(): Promise<void> {
+  await Promise.all([...restores.values()]);
+  await Promise.all([...saving]);
+  if (failedSaves.size || mutations.size || pendingReferences.size || sideChatInsertions.size)
+    throw new Error("Wait for draft recovery to finish before changing tabs.");
+}
+/** A sidebar webview is reused. Even two unbound drafts named "new" belong to different host views. */
+export function resetDraftCache(): void {
+  generation++;
+  drafts.clear(); recovery.clear(); selections.clear(); editorFocus.clear();
+  restores.clear(); mutations.clear(); failedSaves.clear(); saveVersions.clear();
+  pendingReferences.clear(); sideChatInsertions.clear();
+}
 const saveVersions = new Map<string, number>();
 let saveRetry: ReturnType<typeof setTimeout> | undefined;
 function retryFailedSaves(): void {
@@ -134,7 +149,7 @@ function persist(key: string): void {
   const draft = readDraft(key);
   const saved = { ...draft, attachments: (draft.attachments ?? []).map(file => { if (!file.attachment) return file; const { previewUrl: _preview, ...metadata } = file; return metadata; }) };
   const version = (saveVersions.get(key) ?? 0) + 1; saveVersions.set(key, version);
-  void bridge.request("saveComposerDraft", { draftKey: key, draft: saved, selection: selections.get(key) }).then(() => {
+  const save = bridge.request("saveComposerDraft", { draftKey: key, draft: saved, selection: selections.get(key) }).then(() => {
     if (saveVersions.get(key) !== version) return;
     failedSaves.delete(key);
     const status = recovery.get(key);
@@ -144,10 +159,13 @@ function persist(key: string): void {
     failedSaves.add(key); retryFailedSaves();
     recovery.set(key, { ...recovery.get(key)!, error: `Draft could not be saved: ${String(cause)}` }); notify(key);
   });
+  saving.add(save); void save.finally(() => saving.delete(save));
 }
 function restore(key: string): Promise<void> {
   if (restores.has(key)) return restores.get(key)!;
+  const scope = generation;
   const work = bridge.request<{ draft: ComposerDraft; selection?: TextSelection }>("restoreComposerDraft", { draftKey: key }).then(saved => {
+    if (scope !== generation) return;
     if (recovery.get(key)?.ready) {
       // Only merge uploads completed by the host while this tab was closed; never replace ongoing typing.
       const current = readDraft(key);
@@ -160,7 +178,7 @@ function restore(key: string): Promise<void> {
       if (pending.length) persist(key);
     }
     notify(key);
-  }).catch(cause => { recovery.set(key, { ready: false, recovered: false, error: `Draft recovery unavailable: ${String(cause)}` }); notify(key); }).finally(() => restores.delete(key));
+  }).catch(cause => { if (scope !== generation) return; recovery.set(key, { ready: false, recovered: false, error: `Draft recovery unavailable: ${String(cause)}` }); notify(key); }).finally(() => { if (scope === generation) restores.delete(key); });
   restores.set(key, work); return work;
 }
 export function useDraftRecovery(key: string): DraftRecovery {

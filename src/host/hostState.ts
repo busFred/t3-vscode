@@ -230,6 +230,7 @@ export class HostState {
   /** Scopes of this computer's session with the local server; empty when unknown. */
   private localScopes: ReadonlyArray<string> = [];
   private shell: OrchestrationV2ShellSnapshot | null = null;
+  private readonly parked = new Set<string>();
   private readonly views = new Map<string, ViewState>([[SIDEBAR_VIEW_ID, blankView()]]);
   private archive: OrchestrationV2ArchivedShellSnapshot | null = null;
   private archiveRefresh: ReturnType<typeof setTimeout> | null = null;
@@ -346,6 +347,33 @@ export class HostState {
     if (chat) delete view.draftEnvironmentId;
     this.views.set(viewId, view); this.emit();
   }
+  syncSidebarSelection(viewId: string): Promise<void> {
+    return this.enqueue(async () => {
+      const sidebar = this.requireView(SIDEBAR_VIEW_ID), id = this.requireView(viewId).activeThreadId;
+      if (sidebar.activeThreadId === id) return;
+      sidebar.activeThreadId = id;
+      delete sidebar.workspaceChoice;
+      await this.syncThreadSubscriptions();
+      this.emit();
+    });
+  }
+  /** Sidebar tabs own drafts and uploads even when the shared renderer is showing another tab. */
+  setChatParked(viewId: string, parked: boolean): Promise<void> {
+    return this.enqueue(async () => {
+      this.requireView(viewId);
+      if (parked === this.parked.has(viewId)) return;
+      if (parked) { this.cancelSessionSearch(viewId); this.setViewVisible(viewId, false); this.parked.add(viewId); }
+      else this.parked.delete(viewId);
+      try { await this.syncThreadSubscriptions(); }
+      catch (cause) { if (!parked) this.parked.add(viewId); throw cause; }
+    });
+  }
+  restoreParkedChat(viewId: string, threadId: string): void {
+    if (this.views.has(viewId)) throw new Error("This conversation view is already open.");
+    this.views.set(viewId, { ...blankView(), activeThreadId: threadId, chatActive: true, chatThreadId: threadId });
+    this.parked.add(viewId);
+  }
+  selectedThreadId(viewId: string): string | undefined { return this.views.get(viewId)?.activeThreadId; }
   /** A new editor inherits defaults, never the source conversation's binding guard. */
   beginNewChat(viewId: string, projectId?: string): void {
     const view = this.requireView(viewId);
@@ -379,7 +407,7 @@ export class HostState {
     this.watchedSessions.delete(viewId);
     if (viewId === SIDEBAR_VIEW_ID) return Promise.resolve();
     const closedThreadId = this.views.get(viewId)?.chatThreadId;
-    this.views.delete(viewId);
+    this.views.delete(viewId); this.parked.delete(viewId);
     for (const [listener, id] of this.listeners) if (id === viewId) this.listeners.delete(listener);
     if (this.disposed) return Promise.resolve();
     return this.enqueue(async () => {
@@ -1448,12 +1476,13 @@ export class HostState {
       .sort((a, b) => DateTime.toEpochMillis(b.updatedAt) - DateTime.toEpochMillis(a.updatedAt))[0]?.id;
   }
   private reconcileRemovedThreads(): void {
-    if ([...this.views.values()].some((view) => view.activeThreadId && !this.findThread(view.activeThreadId))) {
+    if ([...this.views].some(([id, view]) => !this.parked.has(id) && view.activeThreadId && !this.findThread(view.activeThreadId))) {
       void this.enqueue(() => this.reconcileViews()).catch((cause) => { if (!this.disposed) this.setPhase("error", describeError(cause)); });
     }
   }
   private async reconcileViews(selectSidebar = false): Promise<void> {
     for (const [viewId, view] of this.views) {
+      if (this.parked.has(viewId)) continue;
       if (view.activeThreadId && !this.findThread(view.activeThreadId)) {
         view.activeThreadId = viewId === SIDEBAR_VIEW_ID ? this.latestThreadId() : undefined;
       } else if (selectSidebar && viewId === SIDEBAR_VIEW_ID && !view.activeThreadId) {
@@ -1509,19 +1538,23 @@ export class HostState {
   }
   private async syncThreadSubscriptions(): Promise<void> {
     const watched = new Set([...this.watchedSessions.values()].flatMap((ids) => [...ids]));
+    const live = [...this.views].filter(([key]) => !this.parked.has(key));
     const selected = new Set<string>(this.client.connected
-      ? [...[...this.views.values()].map((view) => view.activeThreadId), ...watched].map((id) => this.findThread(id)?.id).filter((id) => id !== undefined) : []);
-    // History kept across a reconnect is only for conversations that are open again.
-    if (this.client.connected) for (const id of this.retainedHistory.keys()) if (!selected.has(id)) this.retainedHistory.delete(id);
+      ? [...live.map(([, view]) => view.activeThreadId), ...watched].map((id) => this.findThread(id)?.id).filter((id) => id !== undefined) : []);
+    const parkedThreads = new Set([...this.parked].map(key => this.views.get(key)?.activeThreadId));
+    // Keep earlier pages read by parked tabs, without keeping their live stream or row cache.
+    if (this.client.connected) for (const id of this.retainedHistory.keys()) if (!selected.has(id) && !parkedThreads.has(id)) this.retainedHistory.delete(id);
     for (const [id, state] of this.threads) {
       if (selected.has(id)) continue;
       // Delete first so callbacks and history responses in flight cannot revive this projection.
-      this.threads.delete(id); this.retainedHistory.delete(id); await state.subscription?.(); await state.promptSuggestionSubscription?.();
+      this.threads.delete(id);
+      if (parkedThreads.has(id)) this.retainHistory(state); else this.retainedHistory.delete(id);
+      await state.subscription?.(); await state.promptSuggestionSubscription?.();
     }
     for (const id of selected) {
-      const open = [...this.views.values()].some((view) => view.activeThreadId === id);
+      const open = live.some(([, view]) => view.activeThreadId === id);
       // Only a surface that renders a composer can offer a suggestion; a sessions-only view cannot.
-      const composed = [...this.views.entries()].some(([key, view]) => view.activeThreadId === id && this.options.rendersTranscript?.(key) !== false);
+      const composed = live.some(([key, view]) => view.activeThreadId === id && this.options.rendersTranscript?.(key) !== false);
       if (!open && !watched.has(id)) continue;
       const previous = this.threads.get(id);
       // Only a remote stream that ended with its connection is resumed; local subscriptions are never duplicated.

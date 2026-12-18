@@ -109,6 +109,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const bridge = new BridgeHandler(hostState, registry, showSettings, undefined, registerNativeDiff(context), {
     openSessionTab: (threadId, preview, sourceViewId) => provider.openSession(threadId, preview, sourceViewId),
     keepTab: (id) => provider.keepTab(id),
+    chatTab: (id, params) => provider.chatTab(id, params),
     closeTaskTab: (id) => provider.closeTaskTab(id),
     openInTab: (id, draft) => provider.createPanel(id, draft),
     newChatTab: (id) => provider.newChat(id),
@@ -136,7 +137,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   const unlisten = hostState.onDidChangeState((state) => {
     bridge.pushState();
-    provider.updateTitles();
+    provider.updateTitles(state);
     const status = state.environments?.indicator;
     if (machinesStatus !== status) {
       machinesStatus = status;
@@ -169,6 +170,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.window.registerWebviewViewProvider("t3.webview", provider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
+    vscode.commands.registerCommand("t3-vscode.moveToSecondarySidebar", (resource, target) => provider.moveToSecondarySidebar(resource, target)),
     vscode.commands.registerCommand("t3-vscode.openInTab", () => provider.createNewPanel()),
     vscode.commands.registerCommand("t3-vscode.openExistingChatInTab", (viewId?: string) => provider.createPanel(viewId ?? registry.focusedViewId)),
     vscode.commands.registerCommand("t3-vscode.pair", () => hostState?.pairNow()),

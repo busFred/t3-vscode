@@ -4,7 +4,9 @@ import { DateFormatContext, TimeFormatContext } from "./timeFormat";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { XIcon } from "lucide-react";
 import type { ScheduledTaskEditorRequest } from "../shared/scheduledTasks";
-import type { HostStateSnapshot, RpcMethod } from "../shared/bridge";
+import { ChatTabs } from "./components/ChatTabs";
+import { enterChat, listenForChatChange } from "./chatPresentation";
+import type { ChatTab, HostStateSnapshot, RpcMethod } from "../shared/bridge";
 import { bridge, Events, Methods } from "./bridge-client";
 import { Actions } from "./actions";
 import { ChatView } from "./components/ChatView";
@@ -24,6 +26,9 @@ import { settleDraftAttachments } from "./composerAttachments";
 import { receiveHostState } from "./latestHostState";
 
 export function App() {
+  const [tabs, setTabs] = useState<ReadonlyArray<ChatTab>>();
+  useEffect(listenForChatChange, []);
+  useEffect(() => bridge.on(Events.chatTabs, tabs => setTabs(tabs as ChatTab[])), []);
   const [state, setState] = useState<HostStateSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [navigationRequest, setNavigationRequest] = useState(0);
@@ -38,6 +43,11 @@ export function App() {
     root.style.setProperty("--font-size-code", `${appearance.fontSizeCode}px`);
   }, [appearance.fontSizeInterface, appearance.fontSizePrompt, appearance.fontSizeCode]);
   const receive = useCallback((next: HostStateSnapshot) => {
+    if (next.presentation) {
+      enterChat(next.presentation);
+      setTabs(next.presentation.tabs);
+      setError(null);
+    }
     receiveHostState(next);
     setState((previous) => previous && previous.revision > next.revision ? previous : next);
   }, []);
@@ -99,7 +109,12 @@ export function App() {
   if (sidebar && state?.phase === "ready") lastSidebarState.current = state;
   let content;
   if (!state) content = <StatusView title="Opening T3 VSCode…" detail="Connecting to the extension host." />;
-  else if (state.phase === "ready") content = document.body.dataset.surface === "sidebar" ? <SidebarView navigationRequest={navigationRequest} taskRequest={taskRequest} state={state} usageRequest={usageRequest} /> : document.body.dataset.surface === "task" ? <TaskEditorPanel state={state} request={taskRequest} /> : <ChatView state={state} />;
+  else if (state.phase === "ready") content = document.body.dataset.surface === "sidebar" ? <SidebarView navigationRequest={navigationRequest} taskRequest={taskRequest} state={state} usageRequest={usageRequest} /> : document.body.dataset.surface === "task" ? <TaskEditorPanel state={state} request={taskRequest} /> : <>
+    {tabs && <ChatTabs tabs={tabs} threads={state.threads} active={bridge.chatId} />}
+    {!tabs || tabs.some(tab => tab.id === bridge.chatId) ? <ChatView key={bridge.chatId} state={state} /> : <div className="chat-empty">
+      <button className="btn primary" onClick={() => void run("newChatTab")}>New chat</button>
+    </div>}
+  </>;
   else if (state.phase === "no-server" || state.phase === "error") content = <ServerSetup state={state} />;
   else content = <StatusView
     title={state.phase === "pairing" ? "Pairing with T3 Code…" : "Connecting to T3 Code…"}

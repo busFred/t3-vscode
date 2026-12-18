@@ -21,6 +21,7 @@ class Bridge {
   private readonly api: VsCodeApi | null =
     typeof acquireVsCodeApi === "function" ? acquireVsCodeApi() : null;
 
+  chatId: string | undefined;
   private requestId = 0;
   private readonly pending = new Map<
     string,
@@ -83,7 +84,7 @@ class Bridge {
         reject,
         timeout,
       });
-      api.postMessage({ id, method, params } as { id: string; method: string; params?: unknown });
+      api.postMessage({ id, method, params, ...(this.chatId ? { chatId: this.chatId } : {}) });
     });
   }
 

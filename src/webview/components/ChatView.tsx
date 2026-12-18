@@ -21,6 +21,8 @@ import { SessionFind, type SearchTarget } from "./SessionFind";
 import { useSearchPreferences } from "../searchPreferences";
 import { ScheduledTaskList } from "./ScheduledTaskList";
 import { SessionHistory } from "./SessionHistory";
+import { useMoveChatMenu } from "./ChatTabs";
+import { bridge } from "../bridge-client";
 import { WorktreeHeader } from "./WorktreeHeader";
 
 /** Short enough to stay readable as a draft token, and checked against the draft so one cannot shadow another. */
@@ -34,7 +36,9 @@ function quoteContextId(contexts: ReadonlyArray<ComposerContext>): string {
   return `quote_${crypto.randomUUID().replaceAll("-", "")}`;
 }
 export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
-  const newChatLabel = document.body.dataset.secondaryChat === "true" ? "New chat" : "Open New Chat in Editor Tab";
+  const secondary = document.body.dataset.secondaryChat === "true";
+  const move = useMoveChatMenu();
+  const newChatLabel = secondary ? "New chat" : "Open New Chat in Editor Tab";
   const [searchPreferences, setSearchPreferences] = useSearchPreferences(state);
   const [findOpen, setFindOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -90,8 +94,9 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   const parent = (thread?.relationshipToParent === "subagent" || thread?.relationshipToParent === "side-chat") ? state.threads.find((entry) => entry.id === thread.parentThreadId) : undefined;
   const project = state.projects.find((item) => item.id === (thread?.projectId ?? state.draft.projectId));
   return <div className="chat-view" onKeyDownCapture={(event) => { if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f" && thread) { event.preventDefault(); event.stopPropagation(); setHistoryOpen(false); setFindOpen(true); } }}>
-    <main className="chat-main" data-reading-layout="one" data-thread-id={state.activeThreadId ?? ""} onPointerDown={(event) => { if ((event.target as Element).closest(".composer-box")) setCitationTarget(null); }} onFocusCapture={(event) => { if ((event.target as Element).closest(".composer-box")) setCitationTarget(null); }}>
-      <header className="chat-header">
+    {move.popup}
+    <main {...(secondary ? { role: "tabpanel", id: "chat-panel", "aria-labelledby": bridge.chatId } : {})} className="chat-main" data-reading-layout="one" data-thread-id={state.activeThreadId ?? ""} onPointerDown={(event) => { if ((event.target as Element).closest(".composer-box")) setCitationTarget(null); }} onFocusCapture={(event) => { if ((event.target as Element).closest(".composer-box")) setCitationTarget(null); }}>
+      <header className="chat-header" onContextMenu={event => move.open(event, secondary ? bridge.chatId : undefined)}>
         <div className="chat-heading"><span className="project-label">{project?.title ?? state.draft.workspaceRoot?.split(/[\\/]/).filter(Boolean).at(-1) ?? "No project"}</span><span className="breadcrumb-divider">/</span><strong title={thread ? "Double-click to rename conversation" : undefined} onDoubleClick={thread ? (event) => {
           event.preventDefault();
           window.getSelection()?.removeAllRanges();

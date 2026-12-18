@@ -22,7 +22,18 @@ import type { ProviderModelPreferences } from "./modelPreferences.js";
 
 import type { ScheduledTasksState } from "./scheduledTasks.js";
 
+export interface ChatTab { readonly id: string; readonly threadId?: string }
+export interface ChatPosition {
+  readonly anchor?: { readonly key: string; readonly offset: number; readonly threadId: string };
+  readonly answers?: ReadonlyArray<readonly [string, Record<string, import("@t3tools/client-runtime/state/pending-user-input").PendingUserInputDraftAnswer>]>;
+}
+export interface ChatPresentation {
+  readonly id: string;
+  readonly tabs?: ReadonlyArray<ChatTab>;
+  readonly position?: ChatPosition;
+}
 export const Methods = {
+  chatTab: "chatTab", chatPrepared: "chatPrepared",
   conversationPullRequest: "conversationPullRequest",
   refreshWorktrees: "refreshWorktrees", configureWorktree: "configureWorktree", newWorktreeChat: "newWorktreeChat", worktreeAction: "worktreeAction", sessionBranch: "sessionBranch", saveWorktreeSettings: "saveWorktreeSettings", worktreeReview: "worktreeReview",
   rotateWebhookToken: "rotateWebhookToken", listWebhookDeliveries: "listWebhookDeliveries", getWebhookDelivery: "getWebhookDelivery", refreshScheduledTasks: "refreshScheduledTasks", saveScheduledTask: "saveScheduledTask", setScheduledTaskEnabled: "setScheduledTaskEnabled", runScheduledTask: "runScheduledTask", editScheduledTask: "editScheduledTask",
@@ -44,7 +55,7 @@ export const Methods = {
 export type RpcMethod = (typeof Methods)[keyof typeof Methods];
 export interface RpcMessage { readonly id: string; readonly method: RpcMethod; readonly params?: unknown }
 export interface RpcResult { readonly id: string; readonly result?: unknown; readonly error?: string }
-export const Events = { showTaskManager: "showTaskManager", editScheduledTask: "editScheduledTask", stateChanged: "stateChanged", showNavigation: "showNavigation", showUsage: "showUsage", insertReference: "insertReference", insertSideChatContext: "insertSideChatContext", discardSideChatDrafts: "discardSideChatDrafts", openInTab: "openInTab", initializeDraft: "initializeDraft" } as const;
+export const Events = { prepareChat: "prepareChat", resumeChat: "resumeChat", chatTabs: "chatTabs", showTaskManager: "showTaskManager", editScheduledTask: "editScheduledTask", stateChanged: "stateChanged", showNavigation: "showNavigation", showUsage: "showUsage", insertReference: "insertReference", insertSideChatContext: "insertSideChatContext", discardSideChatDrafts: "discardSideChatDrafts", openInTab: "openInTab", initializeDraft: "initializeDraft" } as const;
 export type BridgeEvent = (typeof Events)[keyof typeof Events];
 
 export interface ModelSelection {
@@ -277,6 +288,8 @@ export interface RestorePreview {
   readonly files: ReadonlyArray<RestoreAttributionFile>;
 }
 export interface HostStateSnapshot {
+  /** Sent only when the webview starts displaying a different chat tab. */
+  readonly presentation?: ChatPresentation;
   readonly worktrees?: import("./worktrees.js").WorktreesState;
   /** Sidebar-only checkout listings, fetched from each paired machine. */
   readonly machineCheckouts?: Readonly<Record<string, RemoteCheckouts>>;

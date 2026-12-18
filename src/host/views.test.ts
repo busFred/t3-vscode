@@ -203,3 +203,34 @@ test("Approvals and an in-flight history page stay with their conversation when 
   assert.equal(host.snapshot("tab-one").history.loading, false);
   assert.equal(host.snapshot().activeThreadId, "third");
 });
+
+test("Only the selected sidebar tab streams while parked tabs retain their own draft, cursor and attachment", async t => {
+  const { host, client } = await viewsHarness({ rendersTranscript: id => id !== SIDEBAR_VIEW_ID });
+  t.after(() => host.dispose());
+  host.registerView("one", SIDEBAR_VIEW_ID);
+  await host.restoreComposerDraft("first", "one");
+  const image = await host.uploadAttachment("draft.png", "image/png", new Uint8Array([1, 2, 3]), "one", "first");
+  const cursor = { start: 1, end: 3 };
+  host.saveComposerDraft("first", { text: "unsent", contexts: [], attachments: [image] }, cursor, "one");
+  host.restoreParkedChat("two", "second");
+  host.restoreParkedChat("three", "third");
+  assert.deepEqual([...client.threadHandlers.keys()], ["first"]);
+  await host.setChatParked("two", false);
+  await host.syncSidebarSelection("two");
+  await host.setChatParked("one", true);
+  assert.deepEqual([...client.threadHandlers.keys()], ["second"]);
+  assert.deepEqual([...client.promptSuggestionHandlers.keys()], ["second"]);
+  assert.equal(host.snapshot().activeThreadId, "second");
+  assert.equal((await host.restoreComposerDraft("second", "two")).draft.text, "");
+  await host.reconnect();
+  assert.deepEqual([...client.threadHandlers.keys()], ["second"]);
+  await host.setChatParked("one", false);
+  await host.syncSidebarSelection("one");
+  await host.removeView("two");
+  const saved = await host.restoreComposerDraft("first", "one");
+  assert.equal(saved.draft.text, "unsent");
+  assert.deepEqual(saved.selection, cursor);
+  assert.equal(saved.draft.attachments?.[0]?.attachment?.id, image.attachment?.id);
+  assert.deepEqual([...client.threadHandlers.keys()], ["first"]);
+  assert.deepEqual(client.deletedAttachments, []);
+});

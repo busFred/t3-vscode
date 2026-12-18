@@ -6,7 +6,7 @@ import type { ScheduledTaskEditorRequest } from "../shared/scheduledTasks.js";
 import { parseSearchFilters } from "../shared/sessionSearch.js";
 /** VS Code adapter for typed UI intents. Never exposes a generic T3 RPC tunnel. */
 import type * as vscode from "vscode";
-import { Events, isObject, paramsObject, stringParam, validateRpcMessage, type BridgeEvent, type HostStateSnapshot, type RpcResult } from "../shared/bridge.js";
+import { Events, isObject, paramsObject, stringParam, validateRpcMessage, type BridgeEvent, type ChatPosition, type ChatPresentation, type HostStateSnapshot, type RpcResult } from "../shared/bridge.js";
 import { SIDEBAR_VIEW_ID, type HostState } from "./hostState.js";
 import { resolveChatFileLink } from "./fileLinks.js";
 import type { TurnDiff, TurnDiffFile } from "./turnDiff.js";
@@ -23,6 +23,8 @@ import { parseCustomSnooze } from "../shared/threadAttention.js";
 import { TranscriptEncoder, type WireState } from "../shared/transcriptWire.js";
 
 export class WebviewRegistry {
+  private readonly presentations = new WeakMap<vscode.Webview, { current: ChatPresentation; pending: boolean }>();
+  private readonly preparing = new Map<string, { token: string; finish: (position: ChatPosition, error?: string) => void }>();
   private readonly webviews = new Map<string, vscode.Webview>();
   private readonly chatViews = new Set<string>();
   private readonly ready = new Set<string>();
@@ -41,7 +43,40 @@ export class WebviewRegistry {
   onDidFocusView(listener: () => void): () => void { this.focusListeners.add(listener); return () => this.focusListeners.delete(listener); }
   onDidReadyView(listener: () => void): () => void { this.readyListeners.add(listener); return () => this.readyListeners.delete(listener); }
   add(id: string, webview: vscode.Webview, acceptsChatFocus = true): void { this.webviews.set(id, webview); this.hidden.delete(id); this.stale.delete(id); if (acceptsChatFocus) this.chatViews.add(id); else this.chatViews.delete(id); this.ready.delete(id); }
-  remove(id: string): void { this.webviews.delete(id); this.hidden.delete(id); this.stale.delete(id); this.chatViews.delete(id); this.ready.delete(id); this.pending.delete(id); if (this.focused === id) { this.focused = SIDEBAR_VIEW_ID; this.focusListeners.forEach((listener) => listener()); } }
+  isReady(id: string): boolean { return this.ready.has(id); }
+  present(webview: vscode.Webview, current: ChatPresentation): void {
+    this.presentations.set(webview, { current, pending: true });
+  }
+  updateTabs(webview: vscode.Webview, tabs: NonNullable<ChatPresentation["tabs"]>): void {
+    const presentation = this.presentations.get(webview);
+    if (presentation) presentation.current = { ...presentation.current, tabs };
+  }
+  /** Pause edits until the last draft save and file read have reached the host. */
+  prepareChat(id: string): Promise<ChatPosition> {
+    const webview = this.webviews.get(id);
+    if (!webview || !this.ready.has(id)) return Promise.resolve({});
+    const token = crypto.randomUUID();
+    return new Promise((resolve, reject) => {
+      const finish = (position: ChatPosition, error?: string) => {
+        if (this.preparing.get(id)?.token !== token) return;
+        clearTimeout(timer); this.preparing.delete(id);
+        if (error) reject(new Error(error)); else resolve(position);
+      };
+      const timer = setTimeout(() => finish({}, "Chat did not respond. Try again when uploads finish."), 10000);
+      this.preparing.set(id, { token, finish });
+      void webview.postMessage({ event: Events.prepareChat, data: token }).then(
+        sent => { if (!sent) finish({}, "Reveal this conversation before moving it."); },
+        error => finish({}, String(error)));
+    });
+  }
+  prepared(id: string, params: Record<string, unknown>): void {
+    const pending = this.preparing.get(id);
+    if (!pending || params.token !== pending.token) return;
+    // This opaque renderer state only goes back to the same tab. It never becomes a host action.
+    pending.finish(isObject(params.position) ? params.position : {}, typeof params.error === "string" ? params.error : undefined);
+  }
+  resumeChat(id: string): void { void this.webviews.get(id)?.postMessage({ event: Events.resumeChat }); }
+  remove(id: string): void { this.preparing.get(id)?.finish({}, "The conversation closed."); this.webviews.delete(id); this.hidden.delete(id); this.stale.delete(id); this.chatViews.delete(id); this.ready.delete(id); this.pending.delete(id); if (this.focused === id) { this.focused = SIDEBAR_VIEW_ID; this.focusListeners.forEach((listener) => listener()); } }
   postWhenReady(id: string, event: BridgeEvent, data: unknown): void {
     if (this.ready.has(id)) { void this.webviews.get(id)?.postMessage({ event, data }); return; }
     const queue = this.pending.get(id) ?? []; queue.push({ event, data }); this.pending.set(id, queue);
@@ -69,7 +104,7 @@ export class WebviewRegistry {
       this.postState(viewId, stateForView);
     }
   }
-  private postState(viewId: string, stateForView: (viewId: string) => HostStateSnapshot): void {
+  postState(viewId: string, stateForView: (viewId: string) => HostStateSnapshot): void {
     const webview = this.webviews.get(viewId);
     if (webview) void webview.postMessage({ event: Events.stateChanged, data: this.encodeState(webview, stateForView(viewId)) });
   }
@@ -78,7 +113,11 @@ export class WebviewRegistry {
     let encoder = this.encoders.get(webview);
     if (!encoder) this.encoders.set(webview, encoder = new TranscriptEncoder());
     if (whole) encoder.reset();
-    return encoder.encode(state);
+    const presentation = this.presentations.get(webview);
+    // A push may precede script startup and be lost. Every fresh getState needs the tab identity too.
+    if (!presentation || (!whole && !presentation.pending)) return encoder.encode(state);
+    presentation.pending = false;
+    return encoder.encode({ ...state, presentation: presentation.current });
   }
 }
 /** Custom snooze: a duration or a local time, resolved with T3's own snooze rules. */
@@ -98,14 +137,8 @@ export class BridgeHandler {
   private readonly showSettings: () => PromiseLike<unknown>;
   private readonly prompts: { rename: (title: string) => PromiseLike<string | undefined>; confirmDelete: (title: string) => PromiseLike<boolean>; snoozeUntil?: () => PromiseLike<string | undefined> };
   private readonly openDiff: (diff: TurnDiff, load: (file: TurnDiffFile) => Promise<ReviewDiffFileContentsResult>, path?: string) => Promise<void>;
-  private readonly viewActions: { openSessionTab?: (threadId: string, preview: boolean, sourceViewId?: string) => PromiseLike<string | void>; keepTab?: (viewId: string) => PromiseLike<unknown>; closeTaskTab?: (viewId: string) => void; editScheduledTask?: (request: ScheduledTaskEditorRequest, preview?: boolean) => PromiseLike<unknown> | unknown; openInTab?: (viewId: string, transfer?: DraftTransfer) => PromiseLike<unknown> | unknown; newChatTab?: (viewId: string) => PromiseLike<unknown> | unknown; newWorktreeChat?: (viewId: string, projectId: string, choice: unknown) => PromiseLike<unknown> | unknown; showUsage?: (viewId: string, accountKey?: string) => PromiseLike<unknown> | unknown; configureUsage?: () => PromiseLike<unknown> };
-  constructor(hostState: HostState, registry: WebviewRegistry, showSettings: () => PromiseLike<unknown> = async () => (await import("vscode")).commands.executeCommand("workbench.action.openSettings", "@ext:hungtienhuang.t3-vscode"),
-    prompts: BridgeHandler["prompts"] = {
-      rename: async (title: string): Promise<string | undefined> => (await import("vscode")).window.showInputBox({ title: "Rename thread", value: title, validateInput: (value) => value.trim() ? null : "Enter a title." }),
-      confirmDelete: async (title: string): Promise<boolean> => (await (await import("vscode")).window.showWarningMessage(`Delete "${title}"?`, { modal: true }, "Delete thread")) === "Delete thread",
-      snoozeUntil: promptSnoozeUntil,
-    }, openDiff: BridgeHandler["openDiff"] = async () => { throw new Error("Native diff editor is unavailable."); },
-    viewActions: {
+  private readonly viewActions: {
+      chatTab?: (viewId: string, params: Record<string, unknown>) => Promise<void>;
       openSessionTab?: (threadId: string, preview: boolean, sourceViewId?: string) => PromiseLike<string | void>;
       keepTab?: (viewId: string) => PromiseLike<unknown>;
       closeTaskTab?: (viewId: string) => void;
@@ -114,7 +147,14 @@ export class BridgeHandler {
       newChatTab?: (viewId: string) => PromiseLike<unknown> | unknown; newWorktreeChat?: (viewId: string, projectId: string, choice: unknown) => PromiseLike<unknown> | unknown;
       showUsage?: (viewId: string, accountKey?: string) => PromiseLike<unknown> | unknown;
       configureUsage?: () => PromiseLike<unknown>;
-    } = {}) { this.hostState = hostState; this.registry = registry; this.showSettings = showSettings; this.prompts = prompts; this.openDiff = openDiff; this.viewActions = viewActions; }
+    };
+  constructor(hostState: HostState, registry: WebviewRegistry, showSettings: () => PromiseLike<unknown> = async () => (await import("vscode")).commands.executeCommand("workbench.action.openSettings", "@ext:hungtienhuang.t3-vscode"),
+    prompts: BridgeHandler["prompts"] = {
+      rename: async (title: string): Promise<string | undefined> => (await import("vscode")).window.showInputBox({ title: "Rename thread", value: title, validateInput: (value) => value.trim() ? null : "Enter a title." }),
+      confirmDelete: async (title: string): Promise<boolean> => (await (await import("vscode")).window.showWarningMessage(`Delete "${title}"?`, { modal: true }, "Delete thread")) === "Delete thread",
+      snoozeUntil: promptSnoozeUntil,
+    }, openDiff: BridgeHandler["openDiff"] = async () => { throw new Error("Native diff editor is unavailable."); },
+    viewActions: BridgeHandler["viewActions"] = {}) { this.hostState = hostState; this.registry = registry; this.showSettings = showSettings; this.prompts = prompts; this.openDiff = openDiff; this.viewActions = viewActions; }
   async performThreadAction(id: string, action: string, title?: string, viewId = SIDEBAR_VIEW_ID): Promise<void> {
     const thread = this.hostState.snapshot(viewId).threads.find((thread) => thread.id === id);
     if (!thread) throw new Error("This thread is not available in the current workspace.");
@@ -138,15 +178,26 @@ export class BridgeHandler {
       else await this.hostState.selectThread(created, viewId);
     }
   }
-  attach(webview: vscode.Webview, viewId: string): void {
-    webview.onDidReceiveMessage((raw: unknown) => {
+  attach(webview: vscode.Webview, viewId: string, shared = false): vscode.Disposable {
+    let attached = true;
+    const handler = webview.onDidReceiveMessage((raw: unknown) => {
+      if (shared && isObject(raw) && raw.chatId && raw.chatId !== viewId) {
+        void webview.postMessage({ id: raw.id, error: "This conversation is no longer active." });
+        return;
+      }
       void this.handle(raw, viewId).then(async (handled) => {
         const { state, ...result } = handled;
+        if (!attached) {
+          // The same sidebar now belongs to another tab. Never advance its encoder with a stale reply.
+          if (shared) await webview.postMessage(result);
+          return;
+        }
         // A (re)loaded webview starts with getState and holds no rows yet.
         await webview.postMessage(state ? { ...result, result: this.registry.encodeState(webview, state, isObject(raw) && raw.method === "getState") } : result);
-        if (!result.error && isObject(raw) && raw.method === "getState") this.registry.markReady(viewId);
+        if (attached && !result.error && isObject(raw) && raw.method === "getState") this.registry.markReady(viewId);
       });
     });
+    return { dispose() { attached = false; handler.dispose(); } };
   }
   private async handle(raw: unknown, viewId: string): Promise<RpcResult & { readonly state?: HostStateSnapshot }> {
     const message = validateRpcMessage(raw);
@@ -244,6 +295,12 @@ export class BridgeHandler {
         case "openTaskManager": await (await import("vscode")).commands.executeCommand("t3.webview.focus"); this.registry.postWhenReady(SIDEBAR_VIEW_ID, Events.showTaskManager, undefined); break;
         case "keepTab": await this.viewActions.keepTab?.(viewId); break;
         case "closeTaskTab": this.viewActions.closeTaskTab?.(viewId); break;
+        case "chatPrepared": this.registry.prepared(viewId, params); return { id: message.id };
+        case "chatTab": {
+          if (!this.viewActions.chatTab) throw new Error("Chat tabs are unavailable.");
+          await this.viewActions.chatTab(viewId, params);
+          return { id: message.id };
+        }
         case "getState": break;
         case "listCopyableFiles": return { id: message.id, result: await this.hostState.listCopyableFiles(viewId) };
         case "searchThreads": {
@@ -353,7 +410,7 @@ export class BridgeHandler {
         case "newThread": await this.hostState.newThread(params.projectId === undefined ? undefined : stringParam(params, "projectId"), viewId); break;
         case "newChatTab": {
           if (!this.viewActions.newChatTab) throw new Error("New chat tabs are unavailable in this view.");
-          await this.viewActions.newChatTab(viewId); break;
+          await this.viewActions.newChatTab(viewId); return { id: message.id };
         }
         case "chooseProject": await this.hostState.chooseProject(params.projectId === undefined ? undefined : stringParam(params, "projectId"), viewId); break;
         case "chooseMachine": await this.hostState.chooseMachine(stringParam(params, "environmentId"), viewId); break;

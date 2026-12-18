@@ -75,7 +75,13 @@ Font size changes apply immediately to every view and preserve conversations and
 
 ## Sessions sidebar
 
-Set `"t3-vscode.chatLocation": "secondarySideBar"` to open sessions and new chats in **T3 Chat** beside your code. Show the Secondary Side Bar from View → Appearance. Use `editor` (default) to return to tabs. On older VS Code versions, drag T3 Chat from Explorer to the Secondary Side Bar once. After a remote session, New Chat keeps the same machine selected in the sidebar. If a remote draft is already open, New Chat opens a separate tab to preserve it. Explicit editor commands, side chats and new worktree chats also open tabs.
+Set `"t3-vscode.chatLocation": "secondarySideBar"` to open sessions and new chats in **T3 Chat** beside your code. Show the Secondary Side Bar from **View → Appearance**. On older VS Code versions, drag T3 Chat from Explorer to the Secondary Side Bar once. Choose `editor` (the default) for new conversations to open in the editor area. Explicit editor commands, side chats and new worktree chats open in the editor.
+
+In **T3 Chat**, select a conversation tab or use **+** to start another. A new chat inherits the selected machine. Each tab keeps its own draft, references, attachments and reading position.
+
+- Drag tabs to reorder them. With a tab focused, use **←** or **→** to switch, **Home** or **End** to jump to the first or last tab, and **Shift+←** or **Shift+→** to move it.
+- Close a tab with **×**, middle-click or **Delete**. Reopen the conversation from **Sessions**.
+- Right-click a sidebar tab and choose **Move to Editor**. Right-click a T3 editor tab and choose **Move to Secondary Sidebar**. The same commands are available by right-clicking the conversation header. Moving a chat leaves the default location unchanged.
 
 The sidebar has **Sessions**, **Worktrees** and **Tasks** tabs, each with its own **+** action. Sessions begin directly below search, with one **New Thread** button beside the search field and no project-name row. **Settled** and **Archive** have separate lists. Session activity appears beside the provider: minutes, hours and days through 7 days, then a local date; hover for the exact time.
 
@@ -83,7 +89,7 @@ Use the sort button beside **+** to order sessions by last activity or title, as
 
 Use a session’s actions menu → **Tags → Add tag…** to add a tag, or remove an existing tag from the same menu. Click the tag icon left of the sort button to filter Sessions: check one or more tags (a session shows when it has any of them) or choose **Clear**. The same menu holds **Hide tagged threads** for each environment with hidden tags, which turns T3's hide setting on or off for that server and therefore also hides those threads in T3's web app. Drag a pinned session’s grip to reorder it, or focus the grip and use the up/down arrow keys.
 
-Select a session to open its editor tab; if it is already open, the extension reveals that tab. Use VS Code's editor groups, group locking and tab/window movement to arrange chat beside your code. The globe opens the current session in your default browser, using localhost for a loopback server so it can reuse your paired browser session. Working sessions show a static icon and elapsed minutes; a session that is only waiting on delegated subagents or other background work shows a calmer, muted "Waiting" badge instead; Input/Approval badges and VS Code notifications highlight sessions needing a response.
+Select a session to open its chat tab. Selecting it again reveals the open tab. Use VS Code's editor groups, group locking and tab/window movement to arrange chat beside your code. The globe opens the current session in your default browser, using localhost for a loopback server so it can reuse your paired browser session. Working sessions show a static icon and elapsed minutes; a session that is only waiting on delegated subagents or other background work shows a calmer, muted "Waiting" badge instead; Input/Approval badges and VS Code notifications highlight sessions needing a response.
 
 The sidebar title has **Reconnect**, **Open Web UI** and **Settings**, plus its overflow actions; the sidebar itself has no footer. Right-click a session to rename, pin, settle, archive, restore or delete it. The editor has its conversation breadcrumb, browser shortcut and thread actions.
 
@@ -164,11 +170,11 @@ Shared credentials are deduplicated; separate subscriptions keep separate meters
 
 ## Editor chats and drafts
 
-Open the **T3 VSCode** activity bar view. **T3 VSCode: Open New Chat in Editor Tab** creates a fresh conversation in the active editor group, even when another chat is already open. The chat-header **+** creates a new chat in that header's editor group.
+Open the **T3 VSCode** activity bar view. **T3 VSCode: Open New Chat in Editor Tab** creates a fresh conversation in the active editor group, even when another chat is already open. In an editor chat, **+** creates a new chat in the same editor group.
 
 Each chat header has a default-closed **History** picker for switching conversations within that tab, including when the sidebar is on another monitor. It keeps drafts with their conversations and provides search, status badges, collapsed subagents and separate Settled/Archive lists.
 
-Each editor tab retains its conversation and draft. Text, cursor position, references and attachments recover after closing the tab or restarting VS Code; concurrent tabs keep separate drafts. These recovery records belong to the extension and remain separate from T3 web UI drafts. Session selection and input notifications reveal an already open conversation instead of duplicating its tab. Creating another conversation leaves existing editor drafts intact. Double-click the chat header title to rename a conversation. Tab titles follow conversation names and live renames; closing a tab keeps conversations running in other views.
+Each chat tab retains its conversation and draft. Text, cursor position, references and attachments recover after closing the tab or restarting VS Code; concurrent tabs keep separate drafts. These recovery records belong to the extension and remain separate from T3 web UI drafts. Session selection and input notifications reveal an already open conversation instead of duplicating its tab. Creating another conversation leaves existing editor drafts intact. Double-click the chat header title to rename a conversation. Tab titles follow conversation names and live renames; closing a tab keeps conversations running in other views.
 
 Closing a newly created chat without typing, adding a reference/attachment or sending a message removes that untouched empty conversation after its last chat surface closes. Typing and later clearing still preserves it, as does managing the thread or renaming/pinning it in the Web UI. Preexisting empty conversations stay available.
 

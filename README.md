@@ -1,6 +1,6 @@
 # T3 VSCode
 
-A VS Code client for a separately running [T3 Code](https://github.com/pingdotgg/t3code) server: workspace sessions and agent chat in editor tabs, beside your code instead of in a browser. Colors follow your VS Code theme.
+A VS Code client for a separately running [T3 Code](https://github.com/pingdotgg/t3code) server: workspace sessions and agent chat in editor or sidebar tabs, beside your code instead of in a browser. Colors follow your VS Code theme.
 
 Install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=hungtienhuang.t3-vscode); each version is also a [GitHub release](https://github.com/busFred/t3-vscode/releases) with its VSIX.
 
@@ -41,7 +41,7 @@ Captured from the extension in an isolated VS Code window with synthetic convers
 | | |
 | --- | --- |
 | Sessions | Workspace-scoped projects, threads and subagents; rename, pin, settle, archive. |
-| Editor tabs | One conversation per tab, each with a durable draft and its own History picker. |
+| Chat tabs | Reorder conversations in T3 Chat or move them between the sidebar and editor. Each tab has its own draft and History picker. |
 | Rich transcripts | Markdown, code, tables, images, media, Mermaid, T3 HTML graphics, KaTeX math. |
 | Code-aware prompts | Ctrl/Cmd+K inserts a file reference; **Cite** quotes a reply; `@` files, `/` commands. |
 | Agent control | Server models, effort and permission modes, Stop, queue and steer, approvals. |

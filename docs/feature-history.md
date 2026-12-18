@@ -8,10 +8,10 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf, live subagent counts and optional secondary sidebar chat. | v0.0.7 | Unreleased |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | Unreleased |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.16 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
-| [Independent chat views](#independent-chat-views) | Chat tabs reopen their saved conversations after a window reload. Drafts recover text, references and attachments. | v0.0.2 | Unreleased |
+| [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | Unreleased |
 | [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | v0.3.15 |
 | [Pull requests on conversations](#pull-requests-on-conversations) | Linked change requests, checks, review guides and sign-in. | v0.3.7 | v0.3.7 |
 | [Guest sharing](#guest-sharing) | Guest links and owner review of guest messages. | v0.3.7 | v0.3.7 |
@@ -52,7 +52,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | v0.3.16 |
 | [Saved turn diffs](#saved-turn-diffs) | Shows agent-only response files, counts, the current checkpoint checkout branch and files merged in from a subagent checkout. | v0.0.6 | v0.3.0 |
 | [Revert and restore](#revert-and-restore) | "Edit from here" rewinds the conversation only; "Restore files to this point" is a separate, guarded extension-owned Git restore that keeps your edits where it can. | v0.2.2 | v0.3.0 |
-| [Conversation tab titles](#conversation-tab-titles) | Names editor tabs after their active conversations. | v0.0.2 | v0.0.8 |
+| [Conversation tab titles](#conversation-tab-titles) | Editor and sidebar tabs follow conversation titles. | v0.0.2 | Unreleased |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
 | [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.17 |
 | [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | Unreleased |
@@ -99,6 +99,14 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 - Preserve existing tabs, drafts, attachment ownership and current-conversation links while removing untouched new chats when closed.
 
 ### Sessions sidebar
+
+#### Unreleased — sidebar tabs
+
+- Snoozed, Settled and Archive keep separate headings when several lists are open. Each expanded list scrolls independently.
+- Gemini and Muse approved packaging. All 955 unit tests and the webview checks passed. Isolated VS Code checks covered native undo and redo, reordering, moving both ways, independent drafts, reading position and a layout fixture with 4, 54 and 395 entries.
+
+- Open or return to a conversation in **T3 Chat**. Use **+** for another tab, including a second draft on a paired machine. Drag tabs or use Shift with the arrow keys to reorder them.
+- Close a tab with its close button, middle-click or Delete. Only the active sidebar tab renders a transcript.
 
 #### Unreleased — secondary sidebar chat
 
@@ -296,6 +304,8 @@ Task entries open independent editor tabs with the same preview/keep behavior. E
 ### Independent chat views
 
 #### Unreleased
+
+- Move a chat between the editor and Secondary Side Bar from its tab or conversation header. The chat keeps its draft, attachments, cursor, unsent question answers and reading position. The default location stays the same.
 
 - Restored chat tabs open their saved conversation. A tab without a saved conversation stays blank even when a session is selected in the sidebar. During startup, a saved tab waits for its conversation to appear, including on a paired machine. It leaves the new-chat draft alone.
 
@@ -2136,6 +2146,10 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - "Edit from here" works on remote sessions. "Restore files to this point" is not available for them yet, because the extension-owned Git restore only operates on a local checkout.
 
 ### Conversation tab titles
+
+#### Unreleased
+
+- Sidebar tab titles follow conversation names and renames. Hover to read the full title.
 
 #### v0.0.2
 

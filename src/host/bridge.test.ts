@@ -147,3 +147,32 @@ test("Thread-list bridge rejects invalid pin destinations and missing subagent i
   await assert.rejects(view.request("stopSubagent", { threadId: "first", subagentId: " " }), /Missing/);
   assert.equal(client.commands.length, 0);
 });
+
+test("Rebinding a shared chat drops late replies and preserves its initial position across a cold getState", async t => {
+  const { host } = await viewsHarness(); t.after(() => host.dispose());
+  const registry = new WebviewRegistry(), web = new FakeWebview();
+  const bridge = new BridgeHandler(host, registry);
+  host.registerView("a", SIDEBAR_VIEW_ID); host.registerView("b"); await host.selectThread("second", "b");
+  registry.add("a", web.webview);
+  const old = bridge.attach(web.webview, "a", true);
+  const late = web.receive({ id: "late", method: "getState" });
+  old.dispose(); registry.remove("a");
+  registry.add("b", web.webview); bridge.attach(web.webview, "b", true);
+  const presentation = { id: "b", tabs: [{ id: "a" }, { id: "b" }], position: { anchor: { threadId: "second", key: "row", offset: -15 } } };
+  registry.present(web.webview, presentation);
+  bridge.pushState();
+  assert.equal((await late).result, undefined);
+  const current = await web.request("getState");
+  assert.deepEqual(current.presentation, presentation);
+  assert.equal(current.activeThreadId, "second");
+  assert.equal((await web.request("focusView")).presentation, undefined, "Streaming states do not carry tab metadata");
+  const stale = { id: "stale", method: "saveComposerDraft", chatId: "a", params: { draftKey: "new", draft: { text: "wrong", contexts: [] } } } as const;
+  assert.match((await web.receive(stale)).error!, /no longer active/);
+  assert.equal((await host.restoreComposerDraft("new", "b")).draft.text, "");
+  const pending = registry.prepareChat("b");
+  const request = web.messages.at(-1) as { event: string; data: string };
+  assert.equal(request.event, Events.prepareChat);
+  await web.request("chatPrepared", { token: request.data, position: presentation.position });
+  assert.deepEqual(await pending, presentation.position);
+  assert.equal(web.incomplete, 0);
+});

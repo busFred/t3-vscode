@@ -79,8 +79,9 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const setText = (value: string, edit: DraftTextEdit = "keep-focus") => { if (value.length) markTouched(); updateDraft(draftKey, (draft) => ({ ...draft, text: value }), edit); };
   useEffect(() => {
     const threadId = state.activeThreadId; if (!threadId) return;
+    const chatId = bridge.chatId;
     void bridge.request("composerState", { threadId, active: true }).catch(() => undefined);
-    return () => { void bridge.request("composerState", { threadId, active: false }).catch(() => undefined); };
+    return () => { if (chatId === bridge.chatId) void bridge.request("composerState", { threadId, active: false }).catch(() => undefined); };
   }, [state.activeThreadId]);
   useEffect(() => { if (text.length || contexts.length || attachments.length) markTouched(); }, [text, contexts, attachments]);
   const [busy, setBusy] = useState(false);

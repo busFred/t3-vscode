@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { createHash } from "node:crypto";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";
 import { HostState, SIDEBAR_VIEW_ID } from "./hostState.js";
-import { Events } from "../shared/bridge.js";
+import { Events, type ChatPosition, type ChatTab, type HostStateSnapshot } from "../shared/bridge.js";
 import type { FileReference } from "../shared/composerContext.js";
 import type { DraftTransfer } from "../shared/viewDraft.js";
 import type { ScheduledTaskEditorRequest } from "../shared/scheduledTasks.js";
@@ -14,58 +14,254 @@ import { usageAccounts } from "../shared/usage.js";
  * Sessions manages navigation. Editor tabs and the optional secondary view share the chat UI.
  */
 export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.CustomReadonlyEditorProvider, vscode.WebviewPanelSerializer {
-  private chat: { view: vscode.WebviewView; id: string } | undefined;
+  private chat: { view: vscode.WebviewView; id: string; binding: vscode.Disposable } | undefined;
   private readonly chatReady = new Set<() => void>();
+  private tabs: ChatTab[] = [];
+  private readonly positions = new Map<string, ChatPosition>();
+  private openingEmpty = false;
+  private restorePending = false;
+  private restoreTarget: ChatTab | undefined;
+  private activeTab: ChatTab | undefined;
+  private workspaceScope: string | undefined;
   private get useChatView(): boolean {
     return vscode.workspace.getConfiguration("t3-vscode").get("chatLocation") === "secondarySideBar";
   }
 
   resolveChatView(view: vscode.WebviewView): void {
     const id = `chat_${crypto.randomUUID()}`;
-    this.host.registerView(id, SIDEBAR_VIEW_ID);
-    this.chat = { view, id };
+    this.restorePending = !!this.selectionStorage?.get("sidebarChats");
+    const empty = this.openingEmpty || this.restorePending;
+    this.host.registerView(id, empty ? undefined : SIDEBAR_VIEW_ID);
+    if (!empty) this.tabs = [this.tab(id)];
     view.webview.options = this.webviewOptions();
-    this.registry.add(id, view.webview);
-    this.bridge.attach(view.webview, id);
+    this.bindChat(view, id, false);
     const sync = () => {
-      this.host.setViewVisible(id, view.visible);
-      this.registry.setVisible(id, view.visible);
+      if (this.chat?.view !== view) return;
+      this.host.setViewVisible(this.chat.id, view.visible);
+      this.registry.setVisible(this.chat.id, view.visible);
     };
     view.onDidChangeVisibility(sync);
     view.onDidDispose(() => {
-      if (this.chat?.id === id) this.chat = undefined;
-      this.registry.remove(id);
-      void this.host.removeView(id).catch(error => vscode.window.showErrorMessage(String(error)));
+      if (this.chat?.view !== view) return;
+      const active = this.chat.id;
+      this.chat.binding.dispose();
+      this.chat = undefined;
+      this.registry.remove(active);
+      for (const tab of new Set([active, ...this.tabs.map(t => t.id)])) {
+        this.positions.delete(tab);
+        void this.host.removeView(tab).catch(error => vscode.window.showErrorMessage(String(error)));
+      }
+      this.tabs = []; this.activeTab = undefined; this.restoreTarget = undefined;
     });
-    sync();
     view.webview.html = this.htmlFor(view.webview, "panel", true);
+    this.updateChatTitles(this.host.snapshot());
     for (const ready of this.chatReady) ready();
   }
 
-  private async showChat(): Promise<string> {
+  private tab(id: string): ChatTab {
+    const threadId = this.host.selectedThreadId(id);
+    return threadId ? { id, threadId } : { id };
+  }
+  private bindChat(view: vscode.WebviewView, id: string, ready: boolean): void {
+    this.activeTab = this.tabs.find(tab => tab.id === id);
+    this.restoreTarget = undefined;
+    this.chat = { view, id, binding: this.bridge.attach(view.webview, id, true) };
+    this.registry.add(id, view.webview);
+    const position = this.positions.get(id);
+    this.registry.present(view.webview, { id, tabs: this.tabs, ...(position ? { position } : {}) });
+    this.host.setViewVisible(id, view.visible);
+    this.registry.setVisible(id, view.visible);
+    if (ready) {
+      this.registry.postState(id, key => this.host.snapshot(key));
+      this.registry.markReady(id);
+    }
+  }
+
+  private updateChatTitles(state: HostStateSnapshot): void {
+    if (state.phase !== "ready") return;
+    this.workspaceScope = state.environment?.environmentId;
+    if (!this.chat) return;
+    if (this.restorePending) {
+      this.restorePending = false;
+      const saved = this.selectionStorage?.get<{ scope: string; active: number; threads: string[] }>("sidebarChats");
+      if (saved && saved.scope === this.workspaceScope && Array.isArray(saved.threads)) {
+        this.tabs = saved.threads.filter(id => typeof id === "string" && id).map(threadId => {
+          const id = `chat_${crypto.randomUUID()}`;
+          this.host.restoreParkedChat(id, threadId);
+          return { id, threadId };
+        });
+        this.restoreTarget = this.tabs[saved.active] ?? this.tabs[0];
+        this.registry.updateTabs(this.chat.view.webview, this.tabs);
+        this.registry.postWhenReady(this.chat.id, Events.chatTabs, this.tabs);
+      }
+    }
+    // A restored remote or archived conversation may not be in the initial shell.
+    const target = this.restoreTarget;
+    if (target && state.threads.some(thread => thread.id === target.threadId)) {
+      this.restoreTarget = undefined;
+      void this.enqueue(async () => {
+        if (this.chat && !this.activeTab && this.tabs.includes(target)) await this.activateChat(target.id);
+      }).catch(error => vscode.window.showErrorMessage(String(error)));
+    }
+    // Only the active thread can change through History or the first send on a paired machine.
+    const active = this.activeTab;
+    if (active && active.threadId !== this.host.selectedThreadId(active.id)) {
+      const next = this.tab(active.id);
+      this.tabs = this.tabs.map(tab => tab === active ? next : tab);
+      this.activeTab = next;
+      this.tabsChanged();
+      void this.host.syncSidebarSelection(active.id).catch(error => vscode.window.showErrorMessage(String(error)));
+    }
+  }
+  private tabsChanged(send = true): void {
+    if (!this.chat) return;
+    if (send) {
+      this.registry.updateTabs(this.chat.view.webview, this.tabs);
+      this.registry.postWhenReady(this.chat.id, Events.chatTabs, this.tabs);
+    }
+    const saved = this.tabs.filter(tab => tab.threadId);
+    const active = this.activeTab ? saved.indexOf(this.activeTab) : -1;
+    void this.selectionStorage?.update("sidebarChats", saved.length ? { scope: this.workspaceScope, active, threads: saved.map(t => t.threadId) } : undefined);
+    void vscode.commands.executeCommand("setContext", "t3-vscode.hasSidebarChats", this.tabs.length > 0);
+  }
+
+  private async showChat(empty = false): Promise<string> {
     if (this.chat) this.chat.view.show(false);
     else {
-      await vscode.commands.executeCommand("t3.chat.focus");
-      // VS Code may finish the focus command before resolving a cold webview.
-      if (!this.chat) await new Promise<void>((resolve) => {
-        const done = () => { clearTimeout(timer); this.chatReady.delete(done); resolve(); };
-        const timer = setTimeout(done, 5000);
-        this.chatReady.add(done);
-      });
+      this.openingEmpty = empty;
+      try {
+        await vscode.commands.executeCommand("setContext", "t3-vscode.hasSidebarChats", true);
+        await vscode.commands.executeCommand("t3.chat.focus");
+        // VS Code may finish the focus command before resolving a cold webview.
+        if (!this.chat) await new Promise<void>((resolve) => {
+          const done = () => { clearTimeout(timer); this.chatReady.delete(done); resolve(); };
+          const timer = setTimeout(done, 5000);
+          this.chatReady.add(done);
+        });
+      } finally { this.openingEmpty = false; }
     }
     if (!this.chat) throw new Error("Open T3 Chat in the Secondary Side Bar and try again.");
     this.registry.focus(this.chat.id);
     return this.chat.id;
   }
 
-  async newChat(sourceViewId?: string): Promise<string> {
-    if (!this.useChatView || (sourceViewId && this.panels.has(sourceViewId))) return this.createNewPanel(sourceViewId);
+  /** Rebind the one sidebar renderer. Its previous owner keeps its draft lease and machine choices. */
+  private async activateChat(id: string, remove?: string): Promise<void> {
+    const chat = this.chat;
+    if (!chat || chat.id === id) return;
+    const old = chat.id, keepOld = old !== remove && !!this.activeTab;
+    const panel = this.panels.get(id);
+    const next = this.tabs.find(t => t.id === id);
+    if (next?.threadId && !this.host.viewTitle(id).activeThreadId) throw new Error("This conversation is currently unavailable. Reconnect its machine and try again.");
+    let selectionStarted = false;
+    try {
+      if (next) await this.host.setChatParked(id, false);
+      if (panel) this.positions.set(id, await this.registry.prepareChat(id));
+      if (this.activeTab) this.positions.set(old, await this.registry.prepareChat(old));
+      selectionStarted = true;
+      await this.host.syncSidebarSelection(id);
+      if (keepOld) await this.host.setChatParked(old, true);
+      if (chat !== this.chat || (panel && this.panels.get(id) !== panel)) throw new Error("The conversation closed.");
+    } catch (error) {
+      this.registry.resumeChat(old);
+      if (panel) this.registry.resumeChat(id);
+      try {
+        if (chat === this.chat && selectionStarted) {
+          this.host.setViewVisible(old, chat.view.visible);
+          if (keepOld) await this.host.setChatParked(old, false);
+          if (chat === this.chat) await this.host.syncSidebarSelection(old);
+        }
+      } finally {
+        if (chat === this.chat && next) await this.host.setChatParked(id, true);
+      }
+      throw error;
+    }
+    const ready = this.registry.isReady(old);
+    chat.binding.dispose();
+    this.registry.remove(old);
+    this.host.setViewVisible(old, false);
+    if (panel) {
+      this.panels.delete(id);
+      this.editorUris.delete(id);
+      this.registry.remove(id);
+      panel.dispose();
+    }
+    if (remove) this.tabs = this.tabs.filter(t => t.id !== remove);
+    if (!next && !remove) this.tabs = [...this.tabs, this.tab(id)];
+    this.bindChat(chat.view, id, ready);
+    this.registry.focus(id);
+    this.tabsChanged(false);
+    if (!keepOld && old !== remove) {
+      await this.host.removeView(old);
+    }
+  }
+  async chatTab(source: string, params: Record<string, unknown>): Promise<void> {
     return this.enqueue(async () => {
-      const id = await this.showChat();
-      if (this.host.draftOnOtherMachine(id)) return await this.host.returnToRemoteDraft(id) ? id : this.createNewPanel(id);
-      const threadId = await this.host.newThread(undefined, id);
-      await this.host.composerState(threadId, true, false, id);
-      return id;
+      if (params.action === "sidebar") return this.movePanel(source);
+      const tab = this.tabs.find(t => t.id === params.id);
+      if (source !== this.chat?.id || !tab) throw new Error("This chat tab has closed.");
+      const index = this.tabs.indexOf(tab), id = tab.id;
+      if (params.action === "select") return this.activateChat(id);
+      if (params.action === "reorder") {
+        const target = this.tabs.findIndex(t => t.id === params.target);
+        if (target < 0 || target === index) return;
+        const tabs = this.tabs.slice();
+        tabs.splice(index, 1); tabs.splice(target, 0, tab);
+        this.tabs = tabs; this.tabsChanged();
+        return;
+      }
+      const move = params.action === "editor";
+      if (!move && params.action !== "close") throw new Error("Unknown chat tab action.");
+      if (move && tab.threadId && !this.host.viewTitle(id).activeThreadId) throw new Error("This conversation is unavailable.");
+      if (id === source) {
+        const others = [...this.tabs.slice(index + 1), ...this.tabs.slice(0, index).reverse()];
+        const next = others.find(t => !t.threadId || this.host.viewTitle(t.id).activeThreadId);
+        const target = next?.id ?? `chat_${crypto.randomUUID()}`;
+        if (!next) this.host.registerView(target);
+        try { await this.activateChat(target, id); }
+        catch (error) { if (!next) await this.host.removeView(target); throw error; }
+      } else {
+        if (move) await this.host.setChatParked(id, false);
+        this.tabs = this.tabs.filter(t => t.id !== id);
+        this.tabsChanged();
+      }
+      if (move) this.mountPanel(id, vscode.window.tabGroups.activeTabGroup.viewColumn);
+      else {
+        this.positions.delete(id);
+        await this.host.removeView(id);
+        if (tab.threadId && !this.tabs.some(t => t.threadId === tab.threadId)
+          && ![...this.panels.keys()].some(other => this.host.selectedThreadId(other) === tab.threadId))
+          await this.host.discardUnusedSideChat(tab.threadId);
+      }
+    });
+  }
+
+  private async movePanel(id: string): Promise<void> {
+    if (!this.panels.has(id) || this.taskRequests.has(id)) throw new Error("Choose a T3 conversation tab.");
+    await this.showChat(true);
+    if (!this.panels.has(id)) throw new Error("The conversation closed.");
+    await this.activateChat(id);
+  }
+
+  async moveToSecondarySidebar(resource?: vscode.Uri, context?: { editorIndex?: number }): Promise<void> {
+    const custom = resource && [...this.editorUris].find(([, uri]) => uri.toString() === resource.toString())?.[0];
+    if (custom) return this.enqueue(() => this.movePanel(custom));
+    // VS Code exposes no panel handle on TabInputWebview. Only accept a unique title in the clicked column.
+    const candidates = vscode.window.tabGroups.all.flatMap(group => {
+      const tab = context?.editorIndex === undefined ? group.activeTab : group.tabs[context.editorIndex];
+      if (!(tab?.input instanceof vscode.TabInputWebview) || !tab.input.viewType.endsWith("t3Panel")) return [];
+      return [...this.panels].filter(([id, panel]) => !this.editorUris.has(id) && panel.viewColumn === group.viewColumn && panel.title === tab.label && panel.active === (group.isActive && tab.isActive));
+    });
+    const id = candidates.length === 1 ? candidates[0]![0] : undefined;
+    if (!id) throw new Error("Right-click the conversation header and choose Move to Secondary Sidebar.");
+    await this.enqueue(() => this.movePanel(id));
+  }
+
+  async newChat(sourceViewId?: string): Promise<string> {
+    if ((sourceViewId && this.panels.has(sourceViewId)) || (!this.useChatView && (!sourceViewId || sourceViewId !== this.chat?.id))) return this.createNewPanel(sourceViewId);
+    return this.enqueue(async () => {
+      const source = await this.showChat(true);
+      return this.createNewPanel(source, undefined, undefined, true);
     });
   }
 
@@ -171,7 +367,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     }
     // A tab can change its session through History. Use a document identity per
     // tab, and reuse by its current session/task above instead of an obsolete URI.
-    const identity = request.threadId ?? request.task?.taskId ?? "new-task";
+    const identity = request.threadId ?? "task-editor";
     const uri = vscode.Uri.from({ scheme: "t3-session", authority: createHash("sha256").update(this.host.snapshot().home).digest("hex").slice(0, 16), path: `/${encodeURIComponent(identity)}/${crypto.randomUUID()}`, query: JSON.stringify(request) });
     await vscode.commands.executeCommand("vscode.openWith", uri, "t3.session", { preview, preserveFocus: preview, viewColumn: column });
     return [...this.editorUris].find(([, value]) => value.toString() === uri.toString())?.[0] ?? "";
@@ -188,6 +384,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     this.bridge = bridge;
     this.host = host;
     this.selectionStorage = selectionStorage;
+    if (selectionStorage?.get("sidebarChats")) void vscode.commands.executeCommand("setContext", "t3-vscode.hasSidebarChats", true);
     this.restoredSelections = selectionStorage?.get<Record<string, string>>("editorSessionSelections", {}) ?? {};
   }
 
@@ -205,7 +402,8 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     this.updateTitles();
   }
 
-  updateTitles(): void {
+  updateTitles(state?: HostStateSnapshot): void {
+    if (state) this.updateChatTitles(state);
     if (this.sidebar) this.sidebar.title = "T3 VSCode";
     for (const [id, panel] of this.panels) { const state = this.host.viewTitle(id, this.taskRequests.get(id)?.taskId);
       const resource = this.editorUris.get(id)?.toString();
@@ -234,7 +432,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     await vscode.commands.executeCommand("t3.webview.focus");
     this.registry.postWhenReady(SIDEBAR_VIEW_ID, Events.showUsage, key);
   }
-  async createNewPanel(sourceViewId?: string, projectId?: string, choice?: unknown): Promise<string> {
+  async createNewPanel(sourceViewId?: string, projectId?: string, choice?: unknown, sidebar = false): Promise<string> {
     // Capture the invoking group before project selection or server I/O can move focus.
     const column = (sourceViewId ? this.panels.get(sourceViewId)?.viewColumn : undefined) ?? vscode.window.tabGroups.activeTabGroup.viewColumn;
     const id = `panel_${crypto.randomUUID()}`;
@@ -248,7 +446,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
         const threadId = await this.host.newThread(projectId, id);
         await this.host.composerState(threadId, true, false, id);
       }
-      this.mountPanel(id, column);
+      if (sidebar) await this.activateChat(id); else this.mountPanel(id, column);
       return id;
     } catch (cause) {
       await this.host.removeView(id);
@@ -263,13 +461,21 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
       const thread = state.threads.find(entry => entry.id === threadId);
       const parentId = thread?.relationshipToParent === "side-chat" ? thread.parentThreadId : null;
       await this.host.selectThread(threadId, SIDEBAR_VIEW_ID);
-      if (this.useChatView && !parentId) {
-        const id = await this.showChat();
-        await this.host.selectThread(threadId, id);
-        return id;
-      }
       const existing = await this.revealSession(threadId, preview, sourceViewId);
       if (existing) return existing;
+      if ((this.useChatView && !parentId) || this.tabs.some(tab => tab.threadId === threadId)) {
+        await this.showChat(true);
+        const open = this.activeTab?.threadId === threadId ? this.activeTab : this.tabs.find(tab => tab.threadId === threadId);
+        if (open) { await this.activateChat(open.id); return open.id; }
+        const id = `chat_${crypto.randomUUID()}`;
+        this.host.registerView(id, this.chat!.id, false);
+        try {
+          await this.host.selectThread(threadId, id);
+          await this.host.composerState(threadId, true, false, id);
+          await this.activateChat(id);
+        } catch (error) { await this.host.removeView(id); throw error; }
+        return id;
+      }
       if (parentId) {
         // Beside is relative to the active editor group. Activate the parent even from Sessions.
         const parentVisible = this.chat?.view.visible && this.host.viewTitle(this.chat.id).activeThreadId === parentId;
@@ -288,9 +494,22 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     panel.reveal(panel.viewColumn, preview); this.registry.focus(id);
     return id;
   }
-  async insertReference(reference: FileReference): Promise<void> {
+  insertReference(reference: FileReference): Promise<void> {
+    return this.enqueue(() => this.insertIntoFocusedChat(reference));
+  }
+  private async insertIntoFocusedChat(reference: FileReference): Promise<void> {
     const focusedId = this.registry.focusedViewId;
-    const id = this.panels.has(focusedId) ? focusedId : this.useChatView ? await this.showChat() : await this.createPanel(SIDEBAR_VIEW_ID);
+    let id = this.panels.has(focusedId) ? focusedId : this.useChatView || focusedId === this.chat?.id ? await this.showChat() : await this.createPanel(SIDEBAR_VIEW_ID);
+    if (id === this.chat?.id && !this.activeTab) {
+      const target = this.restoreTarget ?? this.tabs[0];
+      if (target) { await this.activateChat(target.id); id = target.id; }
+      else {
+        const next = `chat_${crypto.randomUUID()}`;
+        this.host.registerView(next, SIDEBAR_VIEW_ID);
+        try { await this.activateChat(next); id = next; }
+        catch (error) { await this.host.removeView(next); throw error; }
+      }
+    }
     const threadId = this.host.snapshot(id).activeThreadId;
     if (threadId) await this.host.composerState(threadId, undefined, true, id);
     this.registry.postWhenReady(id, Events.insertReference, { draftKey: this.host.snapshot(id).activeThreadId ?? "new", reference: this.host.referenceForView(reference, id) });
@@ -320,21 +539,26 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     this.registry.add(id, panel.webview, !this.taskRequests.has(id));
     // A restored panel can finish connecting long after the user has switched tabs.
     if (!existing || this.editorUris.has(id) || panel.active) this.registry.focus(id);
-    this.bridge.attach(panel.webview, id);
+    const binding = this.bridge.attach(panel.webview, id);
+    const position = this.positions.get(id);
+    if (position) this.registry.present(panel.webview, { id, position });
     if (transfer) this.registry.postWhenReady(id, Events.initializeDraft, transfer);
     panel.webview.html = this.htmlFor(panel.webview, this.taskRequests.has(id) ? "task" : "panel");
     this.updateTitles();
     // A conversation counts as read only while its tab is on screen.
     this.host.setViewVisible(id, panel.visible); this.registry.setVisible(id, panel.visible);
-    panel.onDidChangeViewState(({ webviewPanel }) => { if (webviewPanel.active) this.registry.focus(id); this.host.setViewVisible(id, webviewPanel.visible); this.registry.setVisible(id, webviewPanel.visible); });
+    panel.onDidChangeViewState(({ webviewPanel }) => { if (this.panels.get(id) !== panel) return; if (webviewPanel.active) this.registry.focus(id); this.host.setViewVisible(id, webviewPanel.visible); this.registry.setVisible(id, webviewPanel.visible); });
     const initialThreadId = this.host.viewTitle(id).activeThreadId;
     panel.onDidDispose(() => {
+      binding.dispose();
+      if (this.panels.get(id) !== panel) return;
+      this.positions.delete(id);
       const activeThreadId = this.host.viewTitle(id).activeThreadId;
       this.host.setViewVisible(id, false);
       this.registry.remove(id); this.panels.delete(id); this.editorUris.delete(id); this.taskRequests.delete(id);
       void this.host.removeView(id).then(async () => {
         for (const threadId of new Set([initialThreadId, activeThreadId])) {
-          if (threadId && ![...this.panels.keys()].some(other => this.host.viewTitle(other).activeThreadId === threadId))
+          if (threadId && !this.tabs.some(t => t.threadId === threadId) && ![...this.panels.keys()].some(other => this.host.viewTitle(other).activeThreadId === threadId))
             await this.host.discardUnusedSideChat(threadId);
         }
       }).catch((cause) => vscode.window.showErrorMessage(String(cause)));

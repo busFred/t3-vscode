@@ -1,3 +1,4 @@
+import { savedAnchor } from "../chatPresentation";
 import { LinkRequestCard } from "./LinkRequestCard";
 import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import { McpAppFrame } from "./McpAppFrame";
@@ -352,20 +353,50 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   }, [working, activeHeader, rows]);
   useEffect(() => { const frame = requestAnimationFrame(updateSticky); return () => cancelAnimationFrame(frame); }, [updateSticky]);
   const exchanges = useMemo(() => messageExchanges(transcript, { skipInherited: isSideChat }), [transcript, isSideChat]);
-  const [viewedKey, setViewedKey] = useState<string | null>(null);
-  const [atEnd, setAtEnd] = useState(true); const [followEnd, setFollowEnd] = useState(true);
+  const anchor = savedAnchor(id);
+  const [viewedKey, setViewedKey] = useState<string | null>(anchor?.key ?? null);
+  const [atEnd, setAtEnd] = useState(!anchor); const [followEnd, setFollowEnd] = useState(!anchor);
   const [navigationNotice, setNavigationNotice] = useState<string | null>(null);
   const visible = useCallback((info: OnViewableItemsChangedInfo<DisplayRow>) => {
     const first = info.viewableItems.reduce<DisplayRow | null>((first, entry) => !first || entry.item.firstIndex < first.firstIndex ? entry.item : first, null);
     if (first) { setViewedKey(first.key); firstVisible.current = rows.findIndex(row => row.key === first.key); }
     requestAnimationFrame(updateSticky);
   }, [rows, updateSticky]);
-  useEffect(() => { setViewedKey(null); setAtEnd(true); setFollowEnd(true); setNavigationNotice(null); }, [id]);
+  useEffect(() => { setViewedKey(anchor?.key ?? null); setAtEnd(!anchor); setFollowEnd(!anchor); setNavigationNotice(null); }, [id, anchor]);
   // Each navigation (rail jump, Latest, search or citation reveal, wheel or touch scroll) supersedes a jump still re-aiming.
   const navigation = useRef(0);
   // The rail jumps on pointerdown; its own touch (fired after) or wheel bubbling here must not cancel that jump.
   const onRail = (target: EventTarget) => target instanceof Element && !!target.closest(".message-navigator");
   const currentRows = useRef(rows); currentRows.current = rows;
+  const restoring = useRef(false);
+  const readyToRestore = !!anchor && !!rows.length && !state.threadLoading;
+  useLayoutEffect(() => {
+    if (!readyToRestore || !anchor) return;
+    // Reflow between a narrow sidebar and the editor changes row heights. Correct the
+    // estimated index against the measured message until layout settles or the reader navigates.
+    const seq = navigation.current;
+    let frame = 0, attempts = 0, steady = 0;
+    restoring.current = true;
+    const align = () => {
+      if (seq !== navigation.current || ++attempts > 30) { restoring.current = false; return; }
+      const node: unknown = list.current?.getScrollableNode();
+      const index = currentRows.current.findIndex(row => row.key === anchor.key);
+      if (index < 0 || !(node instanceof HTMLElement)) { restoring.current = false; return; }
+      const row = node.querySelector<HTMLElement>(`[data-message-key="${CSS.escape(anchor.key)}"]`);
+      if (!row) {
+        if (attempts % 5 === 1) void list.current?.scrollToIndex({ index, animated: false }).catch(() => {});
+      } else {
+        const box = row.getBoundingClientRect(), viewport = node.getBoundingClientRect();
+        const offset = Math.max(-Math.max(0, box.height - 24), Math.min(anchor.offset, viewport.height / 2));
+        const error = box.top - viewport.top - offset;
+        if (Math.abs(error) > 1) { node.scrollTop += error; steady = 0; }
+        else if (++steady >= 6) { restoring.current = false; return; }
+      }
+      frame = requestAnimationFrame(align);
+    };
+    frame = requestAnimationFrame(align);
+    return () => { restoring.current = false; cancelAnimationFrame(frame); };
+  }, [anchor, readyToRestore]);
   const jump = useCallback((key: string) => {
     const index = rows.findIndex((row) => row.key === key); if (index < 0) return;
     onNavigate?.(); setFollowEnd(false); setNavigationNotice(null); setViewedKey(key);
@@ -417,7 +448,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   useEffect(() => { reading.current = false; }, [id]);
   // A short page can leave the reader near the top after it arrives, so keep loading until the view can scroll.
   useEffect(() => { const frame = requestAnimationFrame(loadEarlierAtTop); return () => cancelAnimationFrame(frame); }, [loadEarlierAtTop, state.transcript.length]);
-  const startReading = () => { reading.current = true; };
+  const startReading = () => { if (restoring.current) navigation.current++; reading.current = true; };
   const attempts = useRef<{ target: AssistantCitation | null; pages: number }>({ target: null, pages: 0 });
   const [citationNotice, setCitationNotice] = useState<string | null>(null);
   const sourceIndex = citationTarget ? rows.findIndex((group) => group.rows.some((row) => row.sourceThreadId === citationTarget.threadId && (row.item.type === "assistant_message" || row.item.type === "user_message") && row.item.messageId === citationTarget.messageId)) : -1;
@@ -537,9 +568,9 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
     <MessageNavigator key={`nav:${id}`} exchanges={exchanges} currentRow={rows.find((row) => row.key === viewedKey)?.firstIndex ?? state.transcript.length - 1} placement={placement} frame={railFrame} atEnd={atEnd} history={state.history} onJump={jump} onLatest={latest} onEarlier={() => { void run("loadHistory", { threadId: id }); }} />
     <LegendList ref={list} key={id} data={rows} keyExtractor={(row) => row.key} renderItem={renderItem} estimatedItemSize={100}
       {...(sourceIndex >= 0 || matchIndex >= 0 ? { alwaysRender: { keys: [...new Set([sourceIndex, matchIndex].filter((index) => index >= 0).map((index) => rows[index]!.key))] } } : {})}
-      initialScrollAtEnd={!searchTarget && followEnd && (!citationTarget || citationTarget.threadId !== id)} {...(!followEnd && viewedKey ? { initialScrollIndex: Math.max(0, rows.findIndex((row) => row.key === viewedKey)) } : {})} maintainScrollAtEnd={!searchTarget && followEnd && (!citationTarget || citationTarget.threadId !== id) ? { animated: false } : false} maintainScrollAtEndThreshold={0.15} maintainVisibleContentPosition
+      initialScrollAtEnd={!searchTarget && followEnd && (!citationTarget || citationTarget.threadId !== id)} {...(!followEnd && viewedKey ? { initialScrollIndex: { index: Math.max(0, rows.findIndex((row) => row.key === viewedKey)), viewOffset: viewedKey === anchor?.key ? anchor.offset : 0 } } : {})} maintainScrollAtEnd={!searchTarget && followEnd && (!citationTarget || citationTarget.threadId !== id) ? { animated: false } : false} maintainScrollAtEndThreshold={0.15} maintainVisibleContentPosition
       className="transcript-list" style={{ height: "100%" }} onViewableItemsChanged={visible} viewabilityConfig={{ itemVisiblePercentThreshold: 0 }}
-      onScroll={(event) => { updateSticky(); const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent; const node: unknown = list.current?.getScrollableNode(); const distance = node instanceof HTMLElement ? node.scrollHeight - node.scrollTop - node.clientHeight : contentSize.height - contentOffset.y - layoutMeasurement.height; const end = distance < 40; setAtEnd(end); if (end) setFollowEnd(true); loadEarlierAtTop(); }}
+      onScroll={(event) => { updateSticky(); const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent; const node: unknown = list.current?.getScrollableNode(); const distance = node instanceof HTMLElement ? node.scrollHeight - node.scrollTop - node.clientHeight : contentSize.height - contentOffset.y - layoutMeasurement.height; const end = distance < 40; setAtEnd(end); if (end && !restoring.current) setFollowEnd(true); loadEarlierAtTop(); }}
       ListHeaderComponent={header}
       ListFooterComponent={<div className="timeline-footer">
         {working && !activeHeader ? <div className="timeline-row"><AssistantHeader working status={runStatus} /></div> : null}
