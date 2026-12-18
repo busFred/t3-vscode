@@ -347,9 +347,13 @@ export class HostState {
     this.views.set(viewId, view); this.emit();
   }
   /** A new editor inherits defaults, never the source conversation's binding guard. */
-  beginNewChat(viewId: string): void {
+  beginNewChat(viewId: string, projectId?: string): void {
     const view = this.requireView(viewId);
     if (view.chatActive || view.sending) throw new Error("Create a new editor before choosing its checkout.");
+    if (projectId && !this.remoteProject(projectId)) {
+      delete view.draftEnvironmentId;
+      this.applyProjectSelection(view, { projectId });
+    }
     const draft = this.conversationDraft(view);
     view.draftProjectId = draft.projectId ?? undefined;
     view.draftWorkspaceRoot = draft.workspaceRoot;
@@ -438,6 +442,14 @@ export class HostState {
     const id = view.draftEnvironmentId;
     return id && this.client.remoteStatuses?.().some((entry) => entry.environmentId === id && entry.enabled) ? id : undefined;
   }
+  // A reused view remembers its next machine, but a selected local session owns its checkout.
+  private composerView(view: ViewState): ViewState {
+    if (!view.draftEnvironmentId || !view.activeThreadId || this.remoteThread(view.activeThreadId)) return view;
+    const thread = this.findThread(view.activeThreadId);
+    if (!thread) return view;
+    const { draftEnvironmentId: _remembered, ...local } = view;
+    return { ...local, draftProjectId: thread.projectId, draftWorkspaceRoot: undefined };
+  }
   /** A new editor tab bound for another machine needs no empty thread up front. */
   draftOnOtherMachine(viewId: string): boolean { return !!this.draftMachine(this.requireView(viewId)); }
   returnToRemoteDraft(viewId: string): Promise<boolean> {
@@ -447,6 +459,7 @@ export class HostState {
       if (!view.activeThreadId || !this.draftMachine(view)) return false;
       const previous = view.chatThreadId;
       this.cancelSessionSearch(viewId);
+      delete view.workspaceChoice;
       view.activeThreadId = undefined;
       view.chatThreadId = undefined;
       await this.syncThreadSubscriptions();
@@ -791,7 +804,7 @@ export class HostState {
       const local = environmentId === this.server?.descriptor.environmentId;
       const project = local ? undefined : this.machineProjects(environmentId)[0];
       if (!local && !project) throw new Error("That machine does not have this repository.");
-      if ((view.draftEnvironmentId ?? this.server?.descriptor.environmentId) === environmentId) return;
+      if ((this.composerView(view).draftEnvironmentId ?? this.server?.descriptor.environmentId) === environmentId) return;
       if (local) delete view.draftEnvironmentId; else view.draftEnvironmentId = environmentId;
       view.draftProjectId = project?.id; view.draftWorkspaceRoot = local ? undefined : project!.workspaceRoot;
       delete view.workspaceChoice;
@@ -1831,7 +1844,7 @@ export class HostState {
         }
         // A remote session's checkout is on its own machine; its server prepares the workspace.
         const local = !this.remoteThread(id);
-        const choice = view.workspaceChoice ?? this.conversationDraft(view).workspace;
+        const choice = view.workspaceChoice ?? this.conversationDraft(this.composerView(view)).workspace;
         if (!local) delete view.workspaceChoice;
         else if (this.worktrees && choice && (this.emptyThreads.has(id) || thread.itemCount === 0)) {
           const allocations = choice.runs?.flatMap(run => Array.from({ length: run.count }, () => run.modelSelection)) ?? [thread.modelSelection];
@@ -2007,7 +2020,7 @@ export class HostState {
     this.assertLocalThread(thread?.id, "Choosing a checkout");
     if (thread && !this.emptyThreads.has(thread.id) && thread.itemCount > 0) throw new Error("An existing conversation keeps its checkout. Start a new conversation or use Continue in worktree.");
     if (thread?.activeRunId || view.sending) throw new Error("Wait for the current operation before changing the workspace.");
-    const machine = this.draftMachine(view);
+    const machine = this.draftMachine(this.composerView(view));
     if (machine) {
       // The machine's server prepares this checkout when the first message is sent.
       if (projectId && this.remoteProject(projectId)?.environmentId !== machine) throw new Error("Choose a checkout on the machine this chat runs on.");
@@ -2017,7 +2030,7 @@ export class HostState {
       view.workspaceChoice = choice; this.emit(); return;
     }
     if (projectId && thread && thread.projectId !== projectId) throw new Error("Open a new chat for another project.");
-    if (projectId) this.applyProjectSelection(view, { projectId });
+    if (projectId && !(thread && view.draftEnvironmentId)) this.applyProjectSelection(view, { projectId });
     const project = projectId ?? thread?.projectId ?? this.conversationDraft(view).projectId;
     if (!project) throw new Error("Choose a project first.");
     if (choice.type === "existing") await this.worktrees.requireCheckout(project, choice.path!);
@@ -3429,7 +3442,7 @@ export class HostState {
   }
   private buildSnapshot(viewId: string): HostStateSnapshot {
     const sessionsOnly = this.options.rendersTranscript?.(viewId) === false;
-    const view = this.requireView(viewId), now = Date.now();
+    const view = this.composerView(this.requireView(viewId)), now = Date.now();
     const activeThreadId = this.findThread(view.activeThreadId)?.id;
     const state = activeThreadId ? this.threads.get(activeThreadId) : undefined;
     const projection = state?.projection;

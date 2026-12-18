@@ -417,7 +417,7 @@ test("A new chat can run on a paired machine with the same repository; its serve
 });
 
 test("New Chat can reuse the secondary sidebar after a remote send or a local session", async (t) => {
-  const f = await fixture(); t.after(f.cleanup);
+  const f = await fixture({ withWorktrees: true }); t.after(f.cleanup);
   const id = "chat";
   f.host.registerView(id, SIDEBAR_VIEW_ID, true);
   await f.host.chooseMachine("studio", id);
@@ -426,10 +426,26 @@ test("New Chat can reuse the secondary sidebar after a remote send or a local se
   assert.equal(f.host.snapshot(id).activeThreadId, "launched-1");
   for (const session of ["launched-1", "local-thread"]) {
     await f.host.selectThread(session, id);
+    if (session === "local-thread") {
+      const { draft } = f.host.snapshot(id);
+      assert.equal(draft.environmentId, undefined);
+      assert.equal(draft.remoteCheckouts, undefined);
+      assert.equal(draft.projectId, "local-project");
+      assert.equal(draft.workspaceRoot, f.repo);
+      f.host.registerView("checkout", id, false);
+      f.host.beginNewChat("checkout", "local-project");
+      assert.equal(f.host.draftOnOtherMachine("checkout"), false);
+      await f.host.configureWorktree({ type: "root" }, "local-project", id);
+      await assert.rejects(f.host.configureWorktree({ type: "root" }, "remote-match", id), /another project/);
+    }
     assert.equal(await f.host.returnToRemoteDraft(id), true);
     assert.equal(f.host.snapshot(id).activeThreadId, undefined);
     assert.equal(f.host.snapshot(id).draft.environmentId, "studio");
   }
+  await f.host.selectThread("local-thread", id);
+  await f.host.chooseMachine("studio", id);
+  assert.equal(f.host.snapshot(id).activeThreadId, undefined);
+  assert.equal(f.host.snapshot(id).draft.environmentId, "studio");
   await f.host.chooseMachine("audit", id);
   assert.equal(f.host.draftOnOtherMachine(id), false);
   assert.equal(f.client.commands.some((command) => command.type === "thread.create"), false);

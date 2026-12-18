@@ -241,7 +241,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     // Inherit project/model choices, but never the source chat's attachment ownership.
     this.host.registerView(id, sourceViewId ?? this.registry.focusedViewId, false);
     try {
-      this.host.beginNewChat(id);
+      this.host.beginNewChat(id, projectId);
       if (choice !== undefined) await this.host.configureWorktree(choice, projectId, id);
       // A chat bound for another machine has no thread until its first message launches one there.
       if (!this.host.draftOnOtherMachine(id)) {

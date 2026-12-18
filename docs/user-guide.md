@@ -75,7 +75,7 @@ Font size changes apply immediately to every view and preserve conversations and
 
 ## Sessions sidebar
 
-Set `"t3-vscode.chatLocation": "secondarySideBar"` to open sessions and new chats in **T3 Chat** beside your code. Show the Secondary Side Bar from View → Appearance. Use `editor` (default) to return to tabs. On older VS Code versions, drag T3 Chat from Explorer to the Secondary Side Bar once. Explicit editor commands, side chats, new remote chats and new worktree chats still open tabs.
+Set `"t3-vscode.chatLocation": "secondarySideBar"` to open sessions and new chats in **T3 Chat** beside your code. Show the Secondary Side Bar from View → Appearance. Use `editor` (default) to return to tabs. On older VS Code versions, drag T3 Chat from Explorer to the Secondary Side Bar once. After a remote session, New Chat keeps the same machine selected in the sidebar. If a remote draft is already open, New Chat opens a separate tab to preserve it. Explicit editor commands, side chats and new worktree chats also open tabs.
 
 The sidebar has **Sessions**, **Worktrees** and **Tasks** tabs, each with its own **+** action. Sessions begin directly below search, with one **New Thread** button beside the search field and no project-name row. **Settled** and **Archive** have separate lists. Session activity appears beside the provider: minutes, hours and days through 7 days, then a local date; hover for the exact time.
 
