@@ -110,7 +110,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   {
     key: "mod+enter",
     command: "composer.sendBackground",
-    when: "composerFocus && draftThreadRoute",
+    when: "composerFocus && draftThreadRoute && (!vscodeLayout || composerRequiresModifier)",
   },
   {
     key: "mod+alt+enter",
@@ -125,7 +125,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   {
     key: "mod+enter",
     command: "composer.sendAndNextThread",
-    when: "composerFocus && !draftThreadRoute && !turnRunning",
+    when: "composerFocus && !draftThreadRoute && !turnRunning && (!vscodeLayout || composerRequiresModifier)",
   },
   {
     key: "ctrl+enter",
@@ -152,6 +152,14 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
     command: "chatPane.focusPrevious",
     when: "vscodeLayout && !terminalFocus",
   },
+  { key: "ctrl+tab", command: "chatPane.nextRecentTab", when: "vscodeLayout && !terminalFocus" },
+  {
+    key: "ctrl+shift+tab",
+    command: "chatPane.previousRecentTab",
+    when: "vscodeLayout && !terminalFocus",
+  },
+  { key: "ctrl+pagedown", command: "chatPane.nextTab", when: "vscodeLayout && !terminalFocus" },
+  { key: "ctrl+pageup", command: "chatPane.previousTab", when: "vscodeLayout && !terminalFocus" },
   { key: "mod+alt+shift+w", command: "chatPane.close", when: "vscodeLayout && !terminalFocus" },
   {
     key: "mod+alt+shift+m",
@@ -185,7 +193,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   ...THREAD_JUMP_KEYBINDING_COMMANDS.map((command, index) => ({
     key: `mod+${index + 1}`,
     command,
-    when: "!modelPickerOpen && isDesktop",
+    when: "!modelPickerOpen && (isDesktop || vscodeLayout)",
   })),
   ...MODEL_PICKER_JUMP_KEYBINDING_COMMANDS.map((command, index) => ({
     key: `mod+${index + 1}`,
@@ -497,7 +505,7 @@ function sameWhenAst(
   }
 }
 
-function sameResolvedKeybindingRule(
+export function sameResolvedKeybindingRule(
   left: ResolvedKeybindingRule,
   right: ResolvedKeybindingRule,
 ): boolean {

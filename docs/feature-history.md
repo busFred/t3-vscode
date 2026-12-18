@@ -8,10 +8,10 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | Unreleased |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | v0.3.20 |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.16 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
-| [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | Unreleased |
+| [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | v0.3.20 |
 | [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | v0.3.15 |
 | [Pull requests on conversations](#pull-requests-on-conversations) | Linked change requests, checks, review guides and sign-in. | v0.3.7 | v0.3.7 |
 | [Guest sharing](#guest-sharing) | Guest links and owner review of guest messages. | v0.3.7 | v0.3.7 |
@@ -46,22 +46,22 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.9 |
 | [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | v0.3.19 |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
-| [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | Unreleased |
-| [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | Unreleased |
+| [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | v0.3.20 |
+| [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.3.20 |
 | [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | v0.3.15 |
 | [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | v0.3.16 |
 | [Saved turn diffs](#saved-turn-diffs) | Shows agent-only response files, counts, the current checkpoint checkout branch and files merged in from a subagent checkout. | v0.0.6 | v0.3.0 |
 | [Revert and restore](#revert-and-restore) | "Edit from here" rewinds the conversation only; "Restore files to this point" is a separate, guarded extension-owned Git restore that keeps your edits where it can. | v0.2.2 | v0.3.0 |
-| [Conversation tab titles](#conversation-tab-titles) | Editor and sidebar tabs follow conversation titles. | v0.0.2 | Unreleased |
+| [Conversation tab titles](#conversation-tab-titles) | Editor and sidebar tabs follow conversation titles. | v0.0.2 | v0.3.20 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
 | [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.17 |
-| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | Unreleased |
+| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | v0.3.20 |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
 | [Native themes and fonts](#native-themes-and-fonts) | Theme foregrounds and equal chat/search typography. | v0.0.1 | v0.1.13 |
 | [T3 VSCode branding](#t3-vscode-branding) | Extension identity, scannable README listing and a separate user guide for reference detail. | v0.0.7 | v0.1.19 |
-| [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and produces channel-specific VSIX installers. | v0.0.1 | v0.3.19 |
+| [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and produces channel-specific VSIX installers. | v0.0.1 | v0.3.20 |
 | [Release versioning](#release-versioning) | Keeps the owner-selected version, publishes only a specifically authorized version/channel, and tags each published version with a GitHub release. | v0.1.10 | v0.3.7 |
 | [Feature tracking and regression review](#feature-tracking-and-regression-review) | Maintains this history and requires an independent review before packaging. | v0.0.8 | v0.0.8 |
 | [Tab History](#tab-history) | Searchable conversation switching within each editor tab. | v0.1.13 | v0.1.22 |
@@ -100,7 +100,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 ### Sessions sidebar
 
-#### Unreleased — sidebar tabs
+#### v0.3.20 — sidebar tabs
 
 - Snoozed, Settled and Archive keep separate headings when several lists are open. Each expanded list scrolls independently.
 - Gemini and Muse approved packaging. All 955 unit tests and the webview checks passed. Isolated VS Code checks covered native undo and redo, reordering, moving both ways, independent drafts, reading position and a layout fixture with 4, 54 and 395 entries.
@@ -108,7 +108,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 - Open or return to a conversation in **T3 Chat**. Use **+** for another tab, including a second draft on a paired machine. Drag tabs or use Shift with the arrow keys to reorder them.
 - Close a tab with its close button, middle-click or Delete. Only the active sidebar tab renders a transcript.
 
-#### Unreleased — secondary sidebar chat
+#### v0.3.20 — secondary sidebar chat
 
 - Set `t3-vscode.chatLocation` to `secondarySideBar` to reuse T3 Chat for sessions, new chats and editor references. Editor tabs remain the default.
 - After a remote conversation, New Chat reopens the machine picker in the sidebar. If a remote draft is already open, New Chat opens a separate tab to preserve the draft.
@@ -303,7 +303,7 @@ Task entries open independent editor tabs with the same preview/keep behavior. E
 
 ### Independent chat views
 
-#### Unreleased
+#### v0.3.20
 
 - Move a chat between the editor and Secondary Side Bar from its tab or conversation header. The chat keeps its draft, attachments, cursor, unsent question answers and reading position. The default location stays the same.
 
@@ -1919,7 +1919,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Native file links
 
-#### Unreleased
+#### v0.3.20
 
 - Windows drive links in saved and new messages open with their original line and column. VSIX links reveal the package in the system file manager without installing it.
 - A Windows VS Code test exercised four path formats and confirmed that Explorer selected the requested VSIX without installing it.
@@ -1950,7 +1950,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Editor references
 
-#### Unreleased
+#### v0.3.20
 
 - The secondary sidebar inserts references in order after restoring the draft. Each insertion has its own undo step.
 
@@ -2147,7 +2147,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Conversation tab titles
 
-#### Unreleased
+#### v0.3.20
 
 - Sidebar tab titles follow conversation names and renames. Hover to read the full title.
 
@@ -2264,7 +2264,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Remote environments
 
-#### Unreleased
+#### v0.3.20
 
 - Pairing with an HTTPS server now signs the secure WebSocket upgrade for the correct URL. A local HTTPS test completed pairing and received the server configuration.
 
@@ -2510,6 +2510,11 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Extend `scripts/prepare-readme-fixture.ts` with a Git-backed demo workspace and a synthetic saved turn (baseline tree, two ready checkpoints and one completed run) and `scripts/capture-readme.mjs` with the matching capture steps; no capture calls a provider.
 
 ### Isolated development and packaging
+
+#### v0.3.20 — prerelease verification
+
+- Gemini 4 Neon and Muse Wonder Full independently approved the candidate with the T3 Code v0.1.16-rev.6 packages.
+- Type checks, all 955 unit tests, webview and composer checks, preview tabs, view checks and 14 two-server checks passed. Isolated VS Code passed native undo and redo without a waiver, sidebar reordering, moves in both directions with draft and reading position restored, and the expanded session lists.
 
 #### Unreleased — `verify-views.ts` found broken since before v0.3.11
 

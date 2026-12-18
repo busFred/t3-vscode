@@ -435,7 +435,7 @@ export const VoiceTranscriptionDestination = Schema.Union([
 export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination.Type;
 
 export const ClientSettingsFields = Schema.Struct({
-  // Bumped once by the decode-time upgrade below; see upgradeAppearanceDefaults.
+  // Tracks the decode-time upgrades below; see upgradeAppearanceDefaults.
   appearanceDefaultsVersion: Schema.Int.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
@@ -657,29 +657,29 @@ export const ClientSettingsFields = Schema.Struct({
   snapShotFlash: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   snapShotAnimations: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   wordWrap: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  // Opt-in TeX typesetting in rendered Markdown. Off keeps math parsing and
-  // KaTeX out of the render path entirely.
-  mathRenderingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  mathRenderingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 });
 type ClientSettingsFieldsType = typeof ClientSettingsFields.Type;
 
 // Settings are saved as one object, so anyone who ever saved one holds the old
-// contrast/glass defaults. Move exactly those old defaults to the new ones, once.
+// defaults. Apply each change once so later choices survive reloads.
 const LEGACY_APPEARANCE_CONTRAST = 100;
 const LEGACY_GLASS_OPACITY = 80;
-const APPEARANCE_DEFAULTS_VERSION = 1;
+const APPEARANCE_DEFAULTS_VERSION = 2;
 const upgradeAppearanceDefaults = (settings: ClientSettingsFieldsType): ClientSettingsFieldsType =>
   settings.appearanceDefaultsVersion >= APPEARANCE_DEFAULTS_VERSION
     ? settings
     : {
         ...settings,
         appearanceDefaultsVersion: APPEARANCE_DEFAULTS_VERSION,
+        mathRenderingEnabled: true,
         appearanceContrast:
+          settings.appearanceDefaultsVersion < 1 &&
           settings.appearanceContrast === LEGACY_APPEARANCE_CONTRAST
             ? DEFAULT_APPEARANCE_CONTRAST
             : settings.appearanceContrast,
         glassOpacity:
-          settings.glassOpacity === LEGACY_GLASS_OPACITY
+          settings.appearanceDefaultsVersion < 1 && settings.glassOpacity === LEGACY_GLASS_OPACITY
             ? DEFAULT_GLASS_OPACITY
             : settings.glassOpacity,
       };

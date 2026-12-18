@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.3.20 — Prerelease
 
+- Open several chats in the secondary sidebar. Drag tabs or press Shift with the arrow keys to reorder them.
+- Move a chat between the editor and sidebar from the tab or chat header. Drafts, attachments and reading position travel with it. The undo history starts fresh when the composer reopens.
+- Expand Snoozed, Settled and Archive together without overlapping rows.
 - Restore conversation tabs after reloading VS Code, including chats on machines that reconnect later.
 - Choose the secondary sidebar for conversations with `t3-vscode.chatLocation`. Drafts and undo history survive references inserted as the sidebar opens.
 - Connect to paired HTTPS servers and open Windows file links at the requested line and column. Installer links reveal the package in Explorer.
+- Bundled T3 Code fork client packages now come from v0.1.16-rev.6.
 
 ## 0.3.19 — Prerelease
 

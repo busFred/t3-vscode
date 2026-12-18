@@ -480,6 +480,10 @@
       "types": "./src/usageLimits.ts",
       "import": "./src/usageLimits.ts"
     },
+    "./linuxAppImage": {
+      "types": "./src/linuxAppImage.ts",
+      "import": "./src/linuxAppImage.ts"
+    },
     "./desktopCliShim": {
       "types": "./src/desktopCliShim.ts",
       "import": "./src/desktopCliShim.ts"
