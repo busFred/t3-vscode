@@ -17,7 +17,9 @@
   "categories": [
     "Other"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onWebviewPanel:t3Panel"
+  ],
   "contributes": {
     "viewsContainers": {
       "activitybar": [

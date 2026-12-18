@@ -13,7 +13,7 @@ import { usageAccounts } from "../shared/usage.js";
  * bundle, same BridgeHandler — only the container differs (architecture doc §5).
  * The sidebar manages sessions; editor panels render conversations.
  */
-export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.CustomReadonlyEditorProvider {
+export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.CustomReadonlyEditorProvider, vscode.WebviewPanelSerializer {
   private sidebar: vscode.WebviewView | undefined;
   private readonly editorUris = new Map<string, vscode.Uri>();
   private readonly taskRequests = new Map<string, ScheduledTaskEditorRequest>();
@@ -51,6 +51,30 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
       this.mountPanel(id, panel.viewColumn ?? vscode.ViewColumn.Active, undefined, panel);
       if (request.task) this.registry.postWhenReady(id, Events.editScheduledTask, request.task);
     } catch (error) { this.taskRequests.delete(id); this.editorUris.delete(id); await this.host.removeView(id); throw error; }
+  }
+  async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: unknown): Promise<void> {
+    const threadId = typeof (state as { panelThreadId?: unknown } | undefined)?.panelThreadId === "string"
+      ? (state as { panelThreadId: string }).panelThreadId
+      : undefined;
+    const id = `panel_${crypto.randomUUID()}`;
+    // Only the saved panel state can select a conversation during restore.
+    this.host.registerView(id, undefined, false);
+    if (threadId && this.host.snapshot().phase === "ready") {
+      await this.host.selectThread(threadId, id).catch(() => {});
+      this.mountPanel(id, panel.viewColumn ?? vscode.ViewColumn.Active, undefined, panel);
+      return;
+    }
+    this.mountPanel(id, panel.viewColumn ?? vscode.ViewColumn.Active, undefined, panel);
+    if (!threadId) return;
+    // Restored panels may revive before the host finishes connecting.
+    const off = this.host.onDidChangeState((snapshot) => {
+      if (!this.panels.has(id)) { off(); disposed.dispose(); return; }
+      if (snapshot.phase !== "ready") return;
+      off();
+      disposed.dispose();
+      if (!this.host.viewTitle(id).activeThreadId) void this.host.selectThread(threadId, id).catch(() => {});
+    });
+    const disposed = panel.onDidDispose(() => { off(); disposed.dispose(); });
   }
   async keepTab(id: string): Promise<void> {
     const uri = this.editorUris.get(id), panel = this.panels.get(id);
