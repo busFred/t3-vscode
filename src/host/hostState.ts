@@ -440,6 +440,21 @@ export class HostState {
   }
   /** A new editor tab bound for another machine needs no empty thread up front. */
   draftOnOtherMachine(viewId: string): boolean { return !!this.draftMachine(this.requireView(viewId)); }
+  returnToRemoteDraft(viewId: string): Promise<boolean> {
+    return this.enqueue(async () => {
+      const view = this.requireView(viewId);
+      // A second New Chat must leave an open remote draft in place.
+      if (!view.activeThreadId || !this.draftMachine(view)) return false;
+      const previous = view.chatThreadId;
+      this.cancelSessionSearch(viewId);
+      view.activeThreadId = undefined;
+      view.chatThreadId = undefined;
+      await this.syncThreadSubscriptions();
+      this.emit();
+      if (previous) await this.cleanupEmptyThread(previous);
+      return true;
+    });
+  }
   /** Providers a view's new conversation can use: its chosen machine's, or this computer's. */
   private draftConfig(view: ViewState) {
     const machine = this.draftMachine(view);

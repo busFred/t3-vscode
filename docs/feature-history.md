@@ -103,6 +103,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 #### Unreleased — secondary sidebar chat
 
 - Set `t3-vscode.chatLocation` to `secondarySideBar` to reuse T3 Chat for sessions, new chats and editor references. Editor tabs remain the default.
+- After a remote conversation, New Chat reopens the machine picker in the sidebar. If a remote draft is already open, New Chat opens a separate tab to preserve the draft.
 
 #### v0.3.19 — running subagent count
 

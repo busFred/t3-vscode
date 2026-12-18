@@ -62,7 +62,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     if (!this.useChatView || (sourceViewId && this.panels.has(sourceViewId))) return this.createNewPanel(sourceViewId);
     return this.enqueue(async () => {
       const id = await this.showChat();
-      if (this.host.draftOnOtherMachine(id)) return this.createNewPanel(id);
+      if (this.host.draftOnOtherMachine(id)) return await this.host.returnToRemoteDraft(id) ? id : this.createNewPanel(id);
       const threadId = await this.host.newThread(undefined, id);
       await this.host.composerState(threadId, true, false, id);
       return id;
