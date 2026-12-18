@@ -404,3 +404,10 @@ The README names no version (owner request, November 3, 2026): the Marketplace l
 - Passed typecheck and 948 unit tests; `verify-edh.mjs --undo-only` passed 18/18 in isolated VS Code (Xvfb, seeded isolated T3 home, `CHROMIUM_PATH` set) without a waiver. A first run under heavy machine load timed out closing a side-chat tab after 8 passing checks; the rerun passed in full.
 - VSIX `target-installer/t3-vscode-0.3.19.vsix`: 55 entries, version 0.3.19, publisher `hungtienhuang`, `preview: true`; SHA-256 `69f1d6238a0387e7c42077352429ecaebc083648ef39ac5fde75f457eae3c95a`. `vsce publish --pre-release` reported success.
 - Right after upload, `vsce show` still listed 0.3.18 as the newest version; the 0.3.19 listing was pending, so Marketplace installation is not yet claimed verified.
+
+## 0.3.20 prerelease-channel publication
+
+- The owner authorized 0.3.20 for the prerelease channel only. The Marketplace accepted the upload on December 18, 2026. The first public listing check still showed 0.3.19.
+- Annotated tag `v0.3.20` points to `00ef53d`. The bundled packages match T3 Code v0.1.16-rev.6 at `10a6c66fbd`.
+- Gemini 4 Neon and Muse Wonder Full approved the final changes. All 955 unit tests and 14 two-server checks passed, along with the build, type checks, webview, composer, view and preview tests. Isolated VS Code verified native undo without a waiver, sidebar moves, reordering, draft and scroll restoration and expanded lists.
+- The prerelease installer has 55 entries. The GitHub download matched the uploaded file byte for byte. SHA-256 `d8d4b186957ca3053f1b8c54578df43bc7243e8858e5d4793eb3547b75a32658`.
