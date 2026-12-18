@@ -18,6 +18,22 @@ export const readDraft = (key: string): ComposerDraft => drafts.get(key) ?? EMPT
 export const readDraftSelection = (key: string): TextSelection | undefined => selections.get(key);
 export function rememberDraftSelection(key: string, selection: TextSelection): void { const previous = selections.get(key); selections.set(key, selection); if (previous?.start !== selection.start || previous?.end !== selection.end) persist(key); }
 export function takeEditorReferenceFocus(key: string): number | undefined { const cursor = editorFocus.get(key); editorFocus.delete(key); return cursor; }
+// A newly revealed secondary view can receive references before the native input has restored its draft.
+const pendingReferences = new Map<string, FileReference[]>();
+export function deferSidebarReference(key: string, reference: FileReference): boolean {
+  if (draftReady(key) && draftTextEditor(key)) return false;
+  const queue = pendingReferences.get(key) ?? [];
+  queue.push(reference);
+  pendingReferences.set(key, queue);
+  return true;
+}
+export function flushSidebarReferences(key: string): void {
+  const queue = pendingReferences.get(key);
+  if (!queue) return;
+  pendingReferences.delete(key);
+  for (const reference of queue) addEditorReference(key, reference);
+  window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: key } }));
+}
 export function addEditorReference(key: string, reference: FileReference): number {
   let cursor = 0;
   // The caller focuses the composer for this reference, so the insertion may take the focus it needs to stay undoable.
@@ -89,7 +105,7 @@ export function addDraftContext(key: string, context: ComposerContext): void {
   updateDraft(key, (draft) => ({ ...draft, contexts: [...draft.contexts, context] }));
 }
 export function discardRendererSideChatDraft(key: string): void {
-  selections.delete(key); editorFocus.delete(key); sideChatInsertions.delete(key);
+  selections.delete(key); editorFocus.delete(key); sideChatInsertions.delete(key); pendingReferences.delete(key);
   mutations.delete(key); failedSaves.delete(key); recovery.delete(key);
   saveVersions.set(key, (saveVersions.get(key) ?? 0) + 1);
   drafts.delete(key); notify(key);

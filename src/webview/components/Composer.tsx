@@ -6,7 +6,7 @@ import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon
 import type { ComposerSuggestion, HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests } from "./PendingRequests";
-import { applySideChatReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, takeEditorReferenceFocus, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit } from "../composerDrafts";
+import { applySideChatReferences, flushSidebarReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, takeEditorReferenceFocus, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, fileReferenceOccurrences, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type FileReference } from "../../shared/composerContext";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
@@ -332,10 +332,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         }
       });
     }; window.addEventListener("t3-focus-composer", focus);
+    if (recovery.ready) queueMicrotask(() => {
+      if (draftTextEditor(draftKey) === editText) flushSidebarReferences(draftKey);
+    });
     const pending = takeEditorReferenceFocus(draftKey);
     if (pending !== undefined) focus(new CustomEvent("t3-focus-composer", { detail: { draftKey, cursor: pending } }));
     return () => window.removeEventListener("t3-focus-composer", focus);
-  }, [draftKey, onSelectionChange]);
+  }, [draftKey, onSelectionChange, recovery.ready, editText]);
   // A height dragged with the grip holds while the text changes; otherwise the box grows with the text.
   const [liveHeight, setLiveHeight] = useState<number | null | undefined>(undefined);
   const chosenHeight = liveHeight !== undefined ? liveHeight : editingPreferences.height === null ? null : clampComposerHeight(editingPreferences.height);

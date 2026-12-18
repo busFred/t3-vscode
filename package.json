@@ -22,6 +22,9 @@
   ],
   "contributes": {
     "viewsContainers": {
+      "secondarySidebar": [
+        { "id": "t3-chat", "title": "T3 Chat", "icon": "resources/t3-icon.svg" }
+      ],
       "activitybar": [
         {
           "id": "t3-sidebar",
@@ -31,6 +34,14 @@
       ]
     },
     "views": {
+      "t3-chat": [
+        {
+          "type": "webview",
+          "id": "t3.chat",
+          "name": "T3 Chat",
+          "when": "config.t3-vscode.chatLocation == secondarySideBar"
+        }
+      ],
       "t3-sidebar": [
         {
           "type": "webview",
@@ -262,6 +273,14 @@
         "title": "Appearance",
         "order": 1,
         "properties": {
+          "t3-vscode.chatLocation": {
+            "type": "string",
+            "enum": ["editor", "secondarySideBar"],
+            "enumDescriptions": ["Open conversations in editor tabs.", "Reuse T3 Chat in the Secondary Side Bar."],
+            "default": "editor",
+            "scope": "window",
+            "description": "Where to open conversations from Sessions."
+          },
           "t3-vscode.fontSizeInterface": {
             "type": "integer",
             "default": 16,

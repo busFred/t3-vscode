@@ -12,7 +12,7 @@ import { StatusView } from "./components/StatusView";
 import { DEFAULT_APPEARANCE } from "../shared/appearance";
 import type { InsertReferenceEvent } from "../shared/composerContext";
 import type { ThreadContextRecord } from "@t3tools/contracts";
-import { addEditorReference, discardRendererSideChatDraft, queueSideChatReference, readDraft, updateDraft } from "./composerDrafts";
+import { addEditorReference, deferSidebarReference, discardRendererSideChatDraft, queueSideChatReference, readDraft, updateDraft } from "./composerDrafts";
 import type { DraftTransfer } from "../shared/viewDraft";
 import { SidebarView } from "./components/SidebarView";
 import { ServerSetup } from "./components/ServerSetup";
@@ -70,6 +70,7 @@ export function App() {
     });
     const offReference = bridge.on(Events.insertReference, (data) => {
       const event = data as InsertReferenceEvent;
+      if (document.body.dataset.secondaryChat === "true" && deferSidebarReference(event.draftKey, event.reference)) return;
       const cursor = addEditorReference(event.draftKey, event.reference);
       window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: event.draftKey, cursor } }));
     });

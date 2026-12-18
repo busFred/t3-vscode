@@ -11,9 +11,64 @@ import { usageAccounts } from "../shared/usage.js";
 /**
  * Sidebar WebviewViewProvider + editor-tab WebviewPanel host. Same HTML, same
  * bundle, same BridgeHandler — only the container differs (architecture doc §5).
- * The sidebar manages sessions; editor panels render conversations.
+ * Sessions manages navigation. Editor tabs and the optional secondary view share the chat UI.
  */
 export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.CustomReadonlyEditorProvider, vscode.WebviewPanelSerializer {
+  private chat: { view: vscode.WebviewView; id: string } | undefined;
+  private readonly chatReady = new Set<() => void>();
+  private get useChatView(): boolean {
+    return vscode.workspace.getConfiguration("t3-vscode").get("chatLocation") === "secondarySideBar";
+  }
+
+  resolveChatView(view: vscode.WebviewView): void {
+    const id = `chat_${crypto.randomUUID()}`;
+    this.host.registerView(id, SIDEBAR_VIEW_ID);
+    this.chat = { view, id };
+    view.webview.options = this.webviewOptions();
+    this.registry.add(id, view.webview);
+    this.bridge.attach(view.webview, id);
+    const sync = () => {
+      this.host.setViewVisible(id, view.visible);
+      this.registry.setVisible(id, view.visible);
+    };
+    view.onDidChangeVisibility(sync);
+    view.onDidDispose(() => {
+      if (this.chat?.id === id) this.chat = undefined;
+      this.registry.remove(id);
+      void this.host.removeView(id).catch(error => vscode.window.showErrorMessage(String(error)));
+    });
+    sync();
+    view.webview.html = this.htmlFor(view.webview, "panel", true);
+    for (const ready of this.chatReady) ready();
+  }
+
+  private async showChat(): Promise<string> {
+    if (this.chat) this.chat.view.show(false);
+    else {
+      await vscode.commands.executeCommand("t3.chat.focus");
+      // VS Code may finish the focus command before resolving a cold webview.
+      if (!this.chat) await new Promise<void>((resolve) => {
+        const done = () => { clearTimeout(timer); this.chatReady.delete(done); resolve(); };
+        const timer = setTimeout(done, 5000);
+        this.chatReady.add(done);
+      });
+    }
+    if (!this.chat) throw new Error("Open T3 Chat in the Secondary Side Bar and try again.");
+    this.registry.focus(this.chat.id);
+    return this.chat.id;
+  }
+
+  async newChat(sourceViewId?: string): Promise<string> {
+    if (!this.useChatView || (sourceViewId && this.panels.has(sourceViewId))) return this.createNewPanel(sourceViewId);
+    return this.enqueue(async () => {
+      const id = await this.showChat();
+      if (this.host.draftOnOtherMachine(id)) return this.createNewPanel(id);
+      const threadId = await this.host.newThread(undefined, id);
+      await this.host.composerState(threadId, true, false, id);
+      return id;
+    });
+  }
+
   private sidebar: vscode.WebviewView | undefined;
   private readonly editorUris = new Map<string, vscode.Uri>();
   private readonly taskRequests = new Map<string, ScheduledTaskEditorRequest>();
@@ -181,11 +236,17 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
       const thread = state.threads.find(entry => entry.id === threadId);
       const parentId = thread?.relationshipToParent === "side-chat" ? thread.parentThreadId : null;
       await this.host.selectThread(threadId, SIDEBAR_VIEW_ID);
+      if (this.useChatView && !parentId) {
+        const id = await this.showChat();
+        await this.host.selectThread(threadId, id);
+        return id;
+      }
       const existing = await this.revealSession(threadId, preview, sourceViewId);
       if (existing) return existing;
       if (parentId) {
         // Beside is relative to the active editor group. Activate the parent even from Sessions.
-        if (!await this.revealSession(parentId, false, sourceViewId)) await this.openResource({ threadId: parentId }, false);
+        const parentVisible = this.chat?.view.visible && this.host.viewTitle(this.chat.id).activeThreadId === parentId;
+        if (!parentVisible && !await this.revealSession(parentId, false, sourceViewId)) await this.openResource({ threadId: parentId }, false);
       }
       return this.openResource({ threadId }, preview && !parentId, parentId ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active);
     });
@@ -202,7 +263,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   }
   async insertReference(reference: FileReference): Promise<void> {
     const focusedId = this.registry.focusedViewId;
-    const id = this.panels.has(focusedId) ? focusedId : await this.createPanel(SIDEBAR_VIEW_ID);
+    const id = this.panels.has(focusedId) ? focusedId : this.useChatView ? await this.showChat() : await this.createPanel(SIDEBAR_VIEW_ID);
     const threadId = this.host.snapshot(id).activeThreadId;
     if (threadId) await this.host.composerState(threadId, undefined, true, id);
     this.registry.postWhenReady(id, Events.insertReference, { draftKey: this.host.snapshot(id).activeThreadId ?? "new", reference: this.host.referenceForView(reference, id) });
@@ -259,7 +320,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     };
   }
 
-  private htmlFor(webview: vscode.Webview, surface: "sidebar" | "panel" | "task"): string {
+  private htmlFor(webview: vscode.Webview, surface: "sidebar" | "panel" | "task", secondary = false): string {
     const mathCssUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "math", "katex.css"));
     const visualsUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "mermaid.js"));
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "webview.js"));
@@ -284,7 +345,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   <title>T3 VSCode</title>
   <link rel="stylesheet" href="${mathCssUri}" />
 </head>
-<body data-surface="${surface}" data-mermaid-url="${visualsUri}">
+<body data-secondary-chat="${secondary}" data-surface="${surface}" data-mermaid-url="${visualsUri}">
   <div id="root"></div>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
