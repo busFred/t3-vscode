@@ -94,6 +94,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     saveSearchPreferences: (preferences) => context.workspaceState.update("sessionSearchPreferences", preferences),
     saveModelPreferences: (preferences) => modelPreferences.save(preferences) }, client);
 
+  const host = hostState;
+  let machinesPicker: Promise<() => Promise<void>> | undefined;
+  const showMachines = async () => {
+    machinesPicker ??= import("./host/machinesPicker.js").then(({ createMachinesPicker }) =>
+      createMachinesPicker(host, environmentControls, context.extensionUri),
+    ).catch(cause => { machinesPicker = undefined; throw cause; });
+    await (await machinesPicker)();
+  };
   const registry = new WebviewRegistry();
   const showSettings = () => vscode.commands.executeCommand("workbench.action.openSettings", `@ext:${context.extension.id}`);
   let provider: T3WebviewProvider;
@@ -107,14 +115,38 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     newWorktreeChat: (id, projectId, choice) => provider.createNewPanel(id, projectId, choice),
     editScheduledTask: (request, preview) => provider.editScheduledTask(request, preview),
     showUsage: (id, key) => provider.showUsage(key, id), configureUsage: () => meters.configure(),
-    addMachine: (input) => environmentControls.addMachine(input),
-    environmentAction: (action, environmentId) => environmentControls.environmentAction(action, environmentId),
   });
   provider = new T3WebviewProvider(context.extensionUri, registry, bridge, hostState, context.workspaceState);
   const notifications = new InputNotificationTracker();
+  let machinesStatus: string | undefined;
+  let machinePeerScope: string | undefined;
+  let initialViewReady = false;
+  let startupComplete = false;
+  let peerRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleMachinePeers = () => {
+    if (!initialViewReady || !startupComplete || !machinePeerScope || peerRefreshTimer) return;
+    // Give the renderer time to paint the initial state before asking T3 to probe peers.
+    peerRefreshTimer = setTimeout(() => {
+      peerRefreshTimer = undefined;
+      if (machinePeerScope) void hostState?.refreshPeerLinksIfStale().catch(() => undefined);
+    }, 200);
+  };
+  const unready = registry.onDidReadyView(() => {
+    if (!initialViewReady) { initialViewReady = true; scheduleMachinePeers(); }
+  });
   const unlisten = hostState.onDidChangeState((state) => {
     bridge.pushState();
     provider.updateTitles();
+    const status = state.environments?.indicator;
+    if (machinesStatus !== status) {
+      machinesStatus = status;
+      void vscode.commands.executeCommand("setContext", "t3-vscode.machinesStatus", status);
+    }
+    const peerScope = state.phase === "ready" && !state.peerLinks?.denial ? state.peerLinks?.environmentId : undefined;
+    if (peerScope !== machinePeerScope) {
+      machinePeerScope = peerScope;
+      scheduleMachinePeers();
+    }
     meters.update();
     for (const thread of notifications.update(state)) {
       void vscode.window.showInformationMessage(`T3 VSCode: "${thread.title || "Untitled session"}" needs ${thread.pendingRuntimeRequest?.kind === "user_input" ? "your input" : "your approval"}.`, "Open session").then(async (choice) => {
@@ -128,7 +160,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   hostState.setWindowFocused(vscode.window.state.focused);
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider("t3.session", provider, { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false }),
+    vscode.window.registerWebviewPanelSerializer("t3Panel", provider),
     meters, { dispose: unlisten }, { dispose: unfocus },
+    { dispose: () => { unready(); clearTimeout(peerRefreshTimer); } },
     vscode.window.registerWebviewViewProvider("t3.chat", {
       resolveWebviewView: view => provider.resolveChatView(view),
     }, { webviewOptions: { retainContextWhenHidden: true } }),
@@ -141,6 +175,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("t3-vscode.reconnect", () => { client.reconnectRemotes(); return hostState?.reconnect(); }),
     vscode.commands.registerCommand("t3-vscode.newThread", () => provider.newChat()),
     vscode.commands.registerCommand("t3-vscode.showThreads", () => provider.showThreads()),
+    vscode.commands.registerCommand("t3-vscode.showMachines", showMachines),
+    vscode.commands.registerCommand("t3-vscode.showMachines.ok", showMachines),
+    vscode.commands.registerCommand("t3-vscode.showMachines.warn", showMachines),
+    vscode.commands.registerCommand("t3-vscode.showMachines.error", showMachines),
     vscode.commands.registerCommand("t3-vscode.showUsage", (accountKey?: string) => provider.showUsage(accountKey)),
     // Refreshes every provider's figures now, rather than waiting for the interval or a connect.
     vscode.commands.registerCommand("t3-vscode.refreshUsage", async () => {
@@ -204,6 +242,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.window.onDidChangeWindowState(event => {
       if (windowFocused === event.focused) return;
       windowFocused = event.focused; void sharedMachines.refresh();
+      if (event.focused) scheduleMachinePeers();
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("t3-vscode.forkFeatures")) {
@@ -243,6 +282,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     { dispose: () => { watchLinks(); sharedMachines.dispose(); } }, ...environmentControls.disposables);
   void syncEnvironments();
   await hostState.start();
+  startupComplete = true;
+  scheduleMachinePeers();
 }
 
 export async function deactivate(): Promise<void> {

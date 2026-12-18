@@ -1,6 +1,6 @@
 import { AuthMcpClientAccess } from "@t3tools/contracts";
 import { conversationPullRequests, pullRequestHost, pullRequestOperations, type PullRequestOperation } from "../shared/pullRequests.js";
-import { peerLinksDenial, peerReachableUrls, type PeerLinksState } from "../shared/peerLinks.js";
+import { PEER_LINK_REFRESH_MS, peerLinksDenial, peerReachableUrls, type PeerLinksState } from "../shared/peerLinks.js";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadTag, clampManagedRuntimeMode, isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial, managedCapabilityDenial, pendingGuestMessageCount, type ThreadGuestShare } from "@t3tools/contracts";
 import { hiddenThreadKeys } from "@t3tools/client-runtime/state/thread-tag-filter";
@@ -302,7 +302,9 @@ export class HostState {
     };
     client.onConfig = config => {
       const environmentId = config.environment?.environmentId;
-      if (environmentId && peerLinksDenial(config)) { this.peerLists.delete(environmentId); this.peerListErrors.delete(environmentId); }
+      if (environmentId && peerLinksDenial(config)) {
+        this.peerLists.delete(environmentId); this.peerListErrors.delete(environmentId); this.peerListCheckedAt.delete(environmentId);
+      }
       this.scheduleEmit();
     };
     this.refreshIntervalsChanged();
@@ -1104,7 +1106,7 @@ export class HostState {
       if (task.kind === "subagent" && "childThreadId" in task && task.childThreadId && !activity.has(task.childThreadId)) activity.set(task.childThreadId, { status: "running", startedAt: null });
     return activity;
   }
-  private environmentsSection(): Pick<HostStateSnapshot, "environments"> {
+  private environmentsSection(peers: PeerLinksState): Pick<HostStateSnapshot, "environments"> {
     const statuses = this.client.remoteStatuses?.();
     if (!statuses) return {};
     const now = Date.now(), descriptor = this.server?.descriptor;
@@ -1115,7 +1117,10 @@ export class HostState {
       return { environmentId: entry.environmentId, label: entry.label, host: hostOf(entry.httpBaseUrl), status, expiresAt: entry.expiresAt,
         ignored: entry.ignoredStatus === status, ...(entry.state === "connected" && config?.environment?.capabilities?.environmentName === true && this.client.settingsWritable?.(entry.environmentId) !== false ? { canRename: true } : {}), ...(this.client.configForEnvironment?.(entry.environmentId)?.managedPolicy?.organization ? { managedOrganization: this.client.configForEnvironment!(entry.environmentId)!.managedPolicy!.organization } : {}), ...(entry.serverVersion ? { serverVersion: entry.serverVersion } : {}), ...(detail ? { detail } : {}) };
     });
-    return { environments: { rows, indicator: environmentIndicator(rows),
+    const indicator = environmentIndicator(this.phase, rows.map((row, index) => ({
+      ...row, disconnected: statuses[index]?.state === "error",
+    })), peers);
+    return { environments: { rows, indicator,
       ...(descriptor && this.server ? { local: { label: this.localLabel() ?? descriptor.label, host: hostOf(this.server.origin), serverVersion: descriptor.serverVersion,
         ...(this.client.connected && this.client.config?.environment?.capabilities?.environmentName === true && grantsSettingsWrite(this.localScopes) ? { canRename: true } : {}) } } : {}) } };
   }
@@ -1146,7 +1151,7 @@ export class HostState {
     // A session-wide MCP app approval belongs to one connected session, not to the next one.
     clearMcpAppSessionApprovals();
     await this.stopSubscriptions();
-    this.peerLists.clear(); this.peerListErrors.clear();
+    this.peerLists.clear(); this.peerListErrors.clear(); this.peerListCheckedAt.clear();
     await this.client.disconnect();
     this.setPhase("discovering");
     const discovered = await (this.options.discover ?? discoverServer)(this.options.home, this.options.serverStartupHint);
@@ -2508,6 +2513,8 @@ export class HostState {
   }
   private readonly peerLists = new Map<string, Awaited<ReturnType<T3Client["listPeerLinks"]>>["links"]>();
   private readonly peerListErrors = new Set<string>();
+  private readonly peerListCheckedAt = new Map<string, number>();
+  private readonly peerListRequests = new Map<string, number>();
   private peerScope(threadId?: string) {
     const config = threadId && this.client.configForThread ? this.client.configForThread(threadId) : this.client.config;
     return { config, key: config?.environment?.environmentId ?? "local" };
@@ -2526,18 +2533,34 @@ export class HostState {
     // For remote conversations the local server is also a known machine.
     const primary = this.client.config?.environment;
     if (primary && primary.environmentId !== key && !machines.some(machine => machine.environmentId === primary.environmentId)) machines.push({ environmentId: primary.environmentId, label: primary.label, urls: peerReachableUrls(this.client.config?.directEndpoints?.map(endpoint => endpoint.httpBaseUrl) ?? []), linked: false, paired: true });
-    return { environmentId: key, ...(denial ? { denial } : {}), loaded: !denial && this.peerLists.has(key), ...(this.peerListErrors.has(key) && !denial ? { error: "Could not load linked environments." } : {}),
+    return { environmentId: key, ...(denial ? { denial } : {}), loaded: !denial && this.peerLists.has(key), ...(this.peerListErrors.has(key) && !denial ? { error: "Could not load agent links." } : {}),
       links: links.map(link => ({ environmentId: link.environmentId, label: link.label, access: link.access, status: peerLinkHealth(link, DateTime.nowUnsafe()).kind, paired: pairedIds.has(link.environmentId) })), machines: denial ? [] : machines };
+  }
+  async refreshPeerLinksIfStale(): Promise<void> {
+    if (this.phase !== "ready" || this.disposed) return;
+    const { config, key } = this.peerScope();
+    if (peerLinksDenial(config) || Date.now() - (this.peerListCheckedAt.get(key) ?? -Infinity) < PEER_LINK_REFRESH_MS) return;
+    await this.refreshPeerLinks();
   }
   async refreshPeerLinks(threadId?: string): Promise<void> {
     if (threadId) this.requireThread(threadId);
     const { config, key } = this.peerScope(threadId), denial = peerLinksDenial(config);
-    if (denial) { this.peerLists.delete(key); this.emit(); return; }
+    if (denial) { this.peerLists.delete(key); this.peerListCheckedAt.delete(key); this.emit(); return; }
     if (!this.client.listPeerLinks) throw new Error("Linked environments are unavailable.");
+    this.peerListCheckedAt.set(key, Date.now());
+    // Only the newest check may write: an older one finishing after a link change would restore stale links.
+    const request = (this.peerListRequests.get(key) ?? 0) + 1;
+    this.peerListRequests.set(key, request);
     try {
       const result = await this.client.listPeerLinks(threadId);
+      if (this.peerListRequests.get(key) !== request) return;
       if (this.peerScope(threadId).key === key && !peerLinksDenial(this.peerScope(threadId).config)) { this.peerLists.set(key, result.links); this.peerListErrors.delete(key); }
-    } catch { this.peerListErrors.add(key); }
+    } catch {
+      if (this.peerListRequests.get(key) !== request) return;
+      this.peerListErrors.add(key);
+      // A failed check is retried on the next focus instead of waiting out the cache.
+      this.peerListCheckedAt.delete(key);
+    }
     this.emit();
   }
   async linkPeer(input: unknown): Promise<void> {
@@ -3027,7 +3050,10 @@ export class HostState {
       const thread = this.requireThread(id);
       if (!thread.pinnedAt || thread.archivedAt) throw new Error("Only active pinned threads can be reordered.");
       const allPins = sortPinnedThreadsByOrderKey(this.visibleThreads().filter(entry => entry.pinnedAt && !entry.archivedAt).map(entry => ({
-        ...entry, createdAt: DateTime.formatIso(entry.createdAt), environmentId: this.remoteThread(entry.id)?.environmentId ?? this.server?.descriptor.environmentId ?? "",
+        id: entry.id,
+        pinOrderKey: entry.pinOrderKey,
+        createdAt: DateTime.formatIso(entry.createdAt),
+        environmentId: this.remoteThread(entry.id)?.environmentId ?? this.server?.descriptor.environmentId ?? "",
       })));
       const visibleIds = new Set(this.snapshot().threads.filter(entry => !entry.hiddenByTag).map(entry => entry.id));
       const pins = allPins.filter(entry => visibleIds.has(entry.id));
@@ -3285,6 +3311,8 @@ export class HostState {
         const projection = this.threads.get(thread.id)?.projection;
         const hasRunningSubagentItem = !!projection?.visibleTurnItems.some((row) => row.item.type === "subagent" && statusIsWorking(row.item.status));
         const pendingBackgroundTasks = thread.pendingBackgroundTasks ?? [];
+        const backgroundSubagents = pendingBackgroundTasks.filter((task) => task.kind === "subagent").length;
+        const runningSubagentCount = thread.runningSubagentCount ?? backgroundSubagents;
         const remote = this.remoteThread(thread.id);
         const forceStop = this.forceStopRun(thread.id);
         const sideChatBlock = this.sideChatBlock(thread);
@@ -3356,8 +3384,9 @@ export class HostState {
           providerNativeSubagent: thread.lineage.relationshipToParent === "subagent" && thread.creationSource === "provider",
           activityRunStatus: thread.activityRunStatus ?? null,
           ...(hasRunningSubagentItem ? { waitingOnSubagents: true } : {}),
+          ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
           ...(pendingBackgroundTasks.length ? { backgroundWork: {
-            subagents: pendingBackgroundTasks.filter((task) => task.kind === "subagent").length,
+            subagents: backgroundSubagents,
             monitors: pendingBackgroundTasks.filter((task) => task.kind === "monitor").length,
             commands: pendingBackgroundTasks.filter((task) => task.kind === "command").length,
             tasks: pendingBackgroundTasks.filter((task) => task.kind === "background_task").length,
@@ -3417,8 +3446,9 @@ export class HostState {
     const observedActive = threadActiveRun(projection);
     const acknowledgedWorking = accepted && !observedActive && !(acceptedRun && ["completed", "failed", "cancelled", "interrupted", "rolled_back"].includes(acceptedRun.status)) ? accepted : undefined;
     if (accepted && !acknowledgedWorking && activeThreadId) this.acceptedMessages.delete(activeThreadId);
+    const peerLinks = this.peerLinksSnapshot();
     return {
-      peerLinks: this.peerLinksSnapshot(), linkRequestPeers: this.peerLinksSnapshot(activeThreadId),
+      peerLinks, linkRequestPeers: this.peerLinksSnapshot(activeThreadId),
       ...(acknowledgedWorking ? { acknowledgedWorking } : {}),
       ...(this.worktrees ? { worktrees: this.worktrees.snapshot() } : {}),
       ...(viewId === SIDEBAR_VIEW_ID ? { machineCheckouts: this.sidebarMachineCheckouts() } : {}),
@@ -3442,7 +3472,7 @@ export class HostState {
       projects: this.visibleProjects().map((project) => { const remote = this.remoteProject(project.id);
         return { id: project.id, title: project.title, workspaceRoot: project.workspaceRoot, ...(remote ? { environmentLabel: remote.label, environmentId: remote.environmentId } : {}) }; }),
       ...(activeThreadId && this.remoteThread(activeThreadId) ? { remoteSession: this.remoteThread(activeThreadId)! } : {}),
-      ...this.environmentsSection(),
+      ...this.environmentsSection(peerLinks),
       ...(() => { const projectMachines = viewId === SIDEBAR_VIEW_ID ? this.projectMachines() : undefined; return projectMachines ? { projectMachines } : {}; })(),
       threads: this.threadList(threads, { now, visibleThreadIds, environmentOf, stopTargets, delegatedChildren, descriptor, hiddenKeys, subagentActivity }),
       // A new conversation offers its chosen machine's providers.

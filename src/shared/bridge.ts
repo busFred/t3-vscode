@@ -30,16 +30,16 @@ export const Methods = {
   sessionSearchPreviews: "sessionSearchPreviews", setSearchPreferences: "setSearchPreferences",
   restoreComposerDraft: "restoreComposerDraft", saveComposerDraft: "saveComposerDraft", chatAsset: "chatAsset", mcpAppRequest: "mcpAppRequest", composerState: "composerState", pickAttachments: "pickAttachments", uploadAttachment: "uploadAttachment", releaseAttachment: "releaseAttachment",
   getState: "getState", loadArchive: "loadArchive", selectThread: "selectThread", sendMessage: "sendMessage", addSideChatContext: "addSideChatContext",
-  newThread: "newThread", newChatTab: "newChatTab", chooseProject: "chooseProject", chooseMachine: "chooseMachine", startClone: "startClone", cloneToMachine: "cloneToMachine", machineCloneAction: "machineCloneAction", cloneAction: "cloneAction", listCopyableFiles: "listCopyableFiles", startPairing: "startPairing", reconnect: "reconnect",
+  newThread: "newThread", newChatTab: "newChatTab", chooseProject: "chooseProject", chooseMachine: "chooseMachine", startClone: "startClone", cloneAction: "cloneAction", listCopyableFiles: "listCopyableFiles", startPairing: "startPairing", reconnect: "reconnect",
   setModel: "setModel", setModelOption: "setModelOption", toggleFavoriteModel: "toggleFavoriteModel", setModelVisibility: "setModelVisibility", moveModel: "moveModel", reorderModel: "reorderModel", setModes: "setModes", openSettings: "openSettings", focusView: "focusView", interrupt: "interrupt", forceStop: "forceStop",
-  respondToRequest: "respondToRequest", answerSecretRequest: "answerSecretRequest", answerLinkRequest: "answerLinkRequest", refreshPeerLinks: "refreshPeerLinks", addMachine: "addMachine", linkPeer: "linkPeer", unlinkPeer: "unlinkPeer", dismissRequest: "dismissRequest",
+  respondToRequest: "respondToRequest", answerSecretRequest: "answerSecretRequest", answerLinkRequest: "answerLinkRequest", refreshPeerLinks: "refreshPeerLinks", dismissRequest: "dismissRequest",
   loadHistory: "loadHistory", loadItemDetail: "loadItemDetail",
   createGuestShare: "createGuestShare", threadAction: "threadAction", forkFromResponse: "forkFromResponse", openLink: "openLink", copyText: "copyText", saveImage: "saveImage", openImage: "openImage", openInTab: "openInTab", openSessionTab: "openSessionTab", keepTab: "keepTab", openTaskManager: "openTaskManager", closeTaskTab: "closeTaskTab",
   searchThreads: "searchThreads", composerSuggestions: "composerSuggestions", openTurnDiff: "openTurnDiff", turnDiffSummary: "turnDiffSummary", openMergeDiff: "openMergeDiff", refreshUsage: "refreshUsage",
   queueAction: "queueAction", reorderPins: "reorderPins", stopSubagent: "stopSubagent",
   revertConversation: "revertConversation", dismissRewindMarker: "dismissRewindMarker", restorePreview: "restorePreview", restoreFiles: "restoreFiles", openRestoreDiff: "openRestoreDiff", compareRestoredFile: "compareRestoredFile",
   openWebUi: "openWebUi", threadLink: "threadLink", childRequestDetail: "childRequestDetail", configureUsage: "configureUsage", setUsagePanelAccounts: "setUsagePanelAccounts", showUsage: "showUsage",
-  environmentAction: "environmentAction", watchSessions: "watchSessions",
+  watchSessions: "watchSessions",
 } as const;
 export type RpcMethod = (typeof Methods)[keyof typeof Methods];
 export interface RpcMessage { readonly id: string; readonly method: RpcMethod; readonly params?: unknown }
@@ -188,6 +188,8 @@ export interface ThreadSummary {
   readonly sideChatAttention?: "input" | "approval";
   readonly providerNativeSubagent?: boolean;
   readonly activityRunStatus?: string | null;
+  /** Running subagents reported by the thread shell. Omitted when zero. */
+  readonly runningSubagentCount?: number;
   /** Set when the thread itself is idle but a visible descendant subagent is still working. */
   readonly waitingOnSubagents?: boolean;
   /** The server's post-settlement background roster (subagents/monitors/tasks that still hold completion), when the server reports one. */

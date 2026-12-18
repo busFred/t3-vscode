@@ -38,27 +38,38 @@ test("disabled takes precedence over every other state", () => {
   assert.equal(environmentDisplayStatus({ state: "disabled", enabled: true, expiresAt: null }, NOW), "disabled");
 });
 
-const row = (status: EnvironmentDisplayStatus, ignored = false) => ({ status, ignored });
+const row = (status: EnvironmentDisplayStatus, ignored = false, disconnected = false) => ({ status, ignored, disconnected });
+const health = (rows: Parameters<typeof environmentIndicator>[1]) => environmentIndicator("ready", rows, { links: [] });
 test("environmentIndicator is ok for no rows and for healthy rows", () => {
-  assert.equal(environmentIndicator([]), "ok");
-  assert.equal(environmentIndicator([row("connected"), row("connecting")]), "ok");
+  assert.equal(health([]), "ok");
+  assert.equal(health([row("connected"), row("connecting")]), "warn");
 });
 
 test("environmentIndicator: reconnecting and expiring warn, expired is an error, red beats yellow", () => {
-  assert.equal(environmentIndicator([row("connected"), row("reconnecting")]), "warn");
-  assert.equal(environmentIndicator([row("expiring")]), "warn");
-  assert.equal(environmentIndicator([row("expired")]), "error");
-  assert.equal(environmentIndicator([row("reconnecting"), row("expiring"), row("expired"), row("connected")]), "error");
-  assert.equal(environmentIndicator([row("expired"), row("reconnecting")]), "error");
+  assert.equal(health([row("connected"), row("reconnecting")]), "warn");
+  assert.equal(health([row("expiring")]), "warn");
+  assert.equal(health([row("expired")]), "error");
+  assert.equal(health([row("reconnecting"), row("expiring"), row("expired"), row("connected")]), "error");
+  assert.equal(health([row("expired"), row("reconnecting")]), "error");
+  assert.equal(health([row("reconnecting", false, true)]), "error");
 });
 
 test("environmentIndicator skips ignored rows and never counts disabled ones", () => {
-  assert.equal(environmentIndicator([row("expired", true)]), "ok");
-  assert.equal(environmentIndicator([row("expired", true), row("reconnecting")]), "warn");
-  assert.equal(environmentIndicator([row("expired", true), row("expiring", true), row("reconnecting", true)]), "ok");
-  assert.equal(environmentIndicator([row("expired"), row("reconnecting", true)]), "error");
-  assert.equal(environmentIndicator([row("disabled"), row("disabled", true)]), "ok");
-  assert.equal(environmentIndicator([row("disabled"), row("expiring")]), "warn");
+  assert.equal(health([row("expired", true)]), "ok");
+  assert.equal(health([row("expired", true), row("reconnecting")]), "warn");
+  assert.equal(health([row("expired", true), row("expiring", true), row("reconnecting", true)]), "ok");
+  assert.equal(health([row("expired"), row("reconnecting", true)]), "error");
+  assert.equal(health([row("disabled"), row("disabled", true)]), "ok");
+  assert.equal(health([row("disabled"), row("expiring")]), "warn");
+});
+
+test("the Machines indicator includes the local connection and agent-link health", () => {
+  const link = { environmentId: "remote", label: "Remote", access: "read-only", paired: false } as const;
+  assert.equal(environmentIndicator("no-server", [row("connected")], { links: [] }), "error");
+  assert.equal(environmentIndicator("connecting", [], { links: [] }), "warn");
+  assert.equal(environmentIndicator("ready", [], { links: [{ ...link, status: "reachable" }] }), "ok");
+  assert.equal(environmentIndicator("ready", [], { links: [{ ...link, status: "unreachable" }] }), "error");
+  assert.equal(environmentIndicator("ready", [], { links: [], error: "Could not load agent links." }), "warn");
 });
 
 test("expiryLabel wording across the day and hour boundaries", () => {

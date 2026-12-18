@@ -10,6 +10,8 @@ import type {
   AuthCreateAppInviteInput,
   AuthRevokeAppInviteInput,
   AuthRefreshPeerLinkExpiryInput,
+  AuthLinkPeerInput,
+  AuthPeerLinkPreference,
   AuthRevokePairingLinkInput,
 } from "@t3tools/contracts";
 import { WS_METHODS } from "@t3tools/contracts";
@@ -193,6 +195,32 @@ export function createAuthEnvironmentAtoms<R, E>(
           timeoutMs: ACCESS_REQUEST_TIMEOUT_MS,
           requestInit: NO_REDIRECTS,
           request: ({ client, headers }) => client.takePendingAppInvites({ headers }),
+        }),
+    }),
+    setPeerLinkPreference: createEnvironmentCommand(runtime, {
+      label: "environment-data:server:access-set-peer-link-preference",
+      execute: (input: AuthPeerLinkPreference) =>
+        executeConnectedEnvironmentHttpRequest({
+          group: "access",
+          method: "POST",
+          url: (urls) => urls.setPeerLinkPreference(),
+          timeoutMs: ACCESS_REQUEST_TIMEOUT_MS,
+          requestInit: NO_REDIRECTS,
+          request: ({ client, headers }) =>
+            client.setPeerLinkPreference({ headers, payload: input }),
+        }),
+    }),
+    // Unlike the interactive link RPC, this endpoint atomically keeps a concurrent link and its access level.
+    linkUnlessLinked: createEnvironmentCommand(runtime, {
+      label: "environment-data:server:access-link-unless-linked",
+      execute: (input: AuthLinkPeerInput) =>
+        executeConnectedEnvironmentHttpRequest({
+          group: "access",
+          method: "POST",
+          url: (urls) => urls.linkPeer(),
+          timeoutMs: ACCESS_REQUEST_TIMEOUT_MS,
+          requestInit: NO_REDIRECTS,
+          request: ({ client, headers }) => client.linkPeer({ headers, payload: input }),
         }),
     }),
     /** Has the environment ask a linked one when its link there ends; older servers answer 404. */

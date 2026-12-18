@@ -68,14 +68,16 @@ export class T3Client {
     try {
       const access = await auth.current();
       const clientMetadata = { label: "VS Code", deviceType: "desktop" } as const;
+      // The DPoP upgrade proof derives its HTTP scheme from the WebSocket protocol.
+      const wsBaseUrl = server.origin.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
       const proof = auth.proof;
       // A key-bound ticket also needs a proof on the upgrade, which rides in the socket URL.
       const socketUrl = new URL(await this.run(auth.scheme === "DPoP" && proof
         ? RemoteAuth.resolveRemoteDpopWebSocketConnectionUrl({
-          httpBaseUrl: server.origin, wsBaseUrl: server.origin, accessToken: access.token, clientMetadata,
+          httpBaseUrl: server.origin, wsBaseUrl, accessToken: access.token, clientMetadata,
           createProof: (input) => Effect.promise(() => proof(input.method, input.url, input.accessToken)),
         })
-        : RemoteAuth.resolveRemoteWebSocketConnectionUrl({ httpBaseUrl: server.origin, wsBaseUrl: server.origin, bearerToken: access.token, clientMetadata })));
+        : RemoteAuth.resolveRemoteWebSocketConnectionUrl({ httpBaseUrl: server.origin, wsBaseUrl, bearerToken: access.token, clientMetadata })));
       socketUrl.searchParams.set("orchestrationProtocol", "2");
       const session = await this.run(Effect.gen(function* () {
         // Every opt-in below is a field an older server's schema strips, so it keeps sending full payloads.
@@ -87,7 +89,7 @@ export class T3Client {
             ? { _tag: "Dpop", accessToken: access.token, expiresAtEpochMs: access.expiresAt ?? Date.now() }
             : { _tag: "Bearer", token: access.token },
           target: new PrimaryConnectionTarget({ environmentId: server.descriptor.environmentId,
-            label: server.descriptor.label, httpBaseUrl: server.origin, wsBaseUrl: server.origin }),
+            label: server.descriptor.label, httpBaseUrl: server.origin, wsBaseUrl }),
         });
       }));
       const config = await this.run(session.initialConfig);

@@ -7,6 +7,7 @@
 !SUPPORT.md
 !docs/screenshots/*.png
 !dist/extension.mjs
+!dist/extension-*.mjs
 !dist/webview.js
 !dist/mermaid.js
 !dist/math/**
@@ -15,5 +16,6 @@
 !resources/t3-extension.png
 !resources/t3-tab-light.svg
 !resources/t3-tab-dark.svg
+!resources/machines-*.svg
 !resources/provider-icons.woff
 !vendor/LICENSE.t3code

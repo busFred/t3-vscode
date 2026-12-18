@@ -1,8 +1,17 @@
-export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
+export const BUILT_IN_THEME_IDS = [
+  "t3-chat",
+  "grove",
+  "ocean",
+  "ember",
+  "iris",
+  "vscode-modern",
+] as const;
 
 export const MOBILE_DEFAULT_THEME_ID = "t3-code";
 
-export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...BUILT_IN_THEME_IDS] as const;
+export const MOBILE_BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
+export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...MOBILE_BUILT_IN_THEME_IDS] as const;
+export type MobileBuiltInThemeId = (typeof MOBILE_BUILT_IN_THEME_IDS)[number];
 
 /** Reserve appearance keywords, built-ins, and legacy aliases so custom themes cannot capture stored preferences. */
 export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
@@ -918,12 +927,321 @@ export const IRIS_THEME: ThemeDefinition = {
   sidebarArtwork: true,
 };
 
+const VSCODE_MODERN_THEME: ThemeDefinition = {
+  id: "vscode-modern",
+  label: "VS Code Modern",
+  appearance: "light",
+  colors: {
+    canvas: "#ffffff",
+    chrome: "#f8f8f8",
+    toolbar: "#f8f8f8",
+    toolbarForeground: "oklch(0.198769 0.009305 255.625)",
+    toolbarBorder: "#e5e5e5",
+    toolbarControl: "oklch(0.95 0.0104 246.719)",
+    toolbarControlForeground: "oklch(0.198769 0.009305 255.625)",
+    toolbarControlHover: "oklch(0.91 0.0128 246.719)",
+    surface: "#ffffff",
+    surfaceRaised: "oklch(0.979129 0 0)",
+    surfaceOverlay: "oklch(0.979129 0 0)",
+    text: "oklch(0.352325 0 0)",
+    textMuted: "oklch(0.352325 0 0)",
+    border: "#e5e5e5",
+    input: "#ffffff",
+    focus: "oklch(0.491465 0.15959 254.594)",
+    accent: "oklch(0.491465 0.15959 254.594)",
+    accentForeground: "oklch(1 0 0)",
+    secondary: "oklch(0.94 0.016044 246.719)",
+    secondaryForeground: "oklch(0.2 0.008022 246.719)",
+    muted: "oklch(0.96 0.011231 246.719)",
+    mutedForeground: "oklch(0.535496 0.009373 249.188)",
+    placeholder: "oklch(0.527736 0.008316 251.966)",
+    secondaryLabel: "oklch(0.557121 0.004283 255.481)",
+    iconMuted: "oklch(0.557121 0.004283 255.481)",
+    error: "oklch(0.591562 0.204065 27.107)",
+    errorForeground: "oklch(0.509494 0.208583 28.513)",
+    errorSurface: "oklch(0.96279 0.017982 14.097)",
+    warning: "oklch(0.57563 0.129213 64.936)",
+    warningForeground: "oklch(0.557046 0.158291 45.359)",
+    warningSurface: "oklch(0.978777 0.018384 78.87)",
+    update: "oklch(0.895013 0.032089 246.719)",
+    updateForeground: "oklch(0.2 0.008022 246.719)",
+    updateSurface: "oklch(0.91 0.017649 246.719)",
+    accentSurface: "oklch(0.930999 0 0)",
+    accentSurfaceForeground: "oklch(0.2 0.008022 246.719)",
+    messageSurface: "oklch(0.9 0.019253 246.719)",
+    messageForeground: "oklch(0.2 0.008022 246.719)",
+    messageAction: "oklch(0.491465 0.15959 254.594)",
+    messageActionForeground: "oklch(1 0 0)",
+    messageActionHover: "oklch(0.79 0.06 296.719)",
+    codeBackground: "oklch(0.979129 0 0)",
+    codeForeground: "oklch(0.198769 0.009305 255.625)",
+    searchMatchBackground: "oklch(0.779835 0.032089 245.216)",
+    searchMatchForeground: "oklch(0.352325 0 0)",
+    searchMatchActiveBackground: "oklch(0.598883 0.03276 248.373)",
+    searchMatchActiveForeground: "oklch(0 0 0)",
+    sidebar: "#f8f8f8",
+    sidebarForeground: "oklch(0.352325 0 0)",
+    sidebarMutedForeground: "oklch(0.525859 0.009366 249.303)",
+    sidebarControlSurface: "oklch(0.93 0.012 246.719)",
+    sidebarRowHover: "oklch(0.961151 0 0)",
+    sidebarRowActive: "oklch(0.961151 0 0)",
+    sidebarRowSelected: "#e8e8e8",
+    sidebarBorder: "oklch(0.921906 0 0)",
+    terminalBackground: "oklch(0.979129 0 0)",
+    terminalForeground: "oklch(0.352325 0 0)",
+    terminalCursor: "oklch(0.491465 0.15959 254.594)",
+    terminalSelection: "oklch(0.88 0.017649 246.719)",
+    terminalScrollbar: "oklch(0.84 0.008 246.719)",
+    terminalScrollbarHover: "oklch(0.78 0.008 246.719)",
+  },
+  variants: {
+    dark: {
+      canvas: "#1f1f1f",
+      chrome: "#181818",
+      toolbar: "#181818",
+      toolbarForeground: "oklch(0.950547 0.010894 234.82)",
+      toolbarBorder: "#2b2b2b",
+      toolbarControl: "oklch(0.329292 0.01272 242.581)",
+      toolbarControlForeground: "oklch(0.950547 0.010894 234.82)",
+      toolbarControlHover: "oklch(0.379292 0.015655 242.581)",
+      surface: "#1f1f1f",
+      surfaceRaised: "oklch(0.243535 0 0)",
+      surfaceOverlay: "oklch(0.239292 0 0)",
+      text: "#cccccc",
+      textMuted: "oklch(0.696007 0 0)",
+      border: "#2b2b2b",
+      input: "#313131",
+      focus: "#0078d4",
+      accent: "#0078d4",
+      accentForeground: "oklch(1 0 0)",
+      secondary: "oklch(0.339292 0.022237 242.581)",
+      secondaryForeground: "oklch(0.95 0.011119 242.581)",
+      muted: "oklch(0.299292 0.015566 242.581)",
+      mutedForeground: "oklch(0.672678 0.012286 237.351)",
+      placeholder: "oklch(0.67968 0 0)",
+      secondaryLabel: "oklch(0.649003 0.006455 234.798)",
+      iconMuted: "oklch(0.649003 0.006455 234.798)",
+      error: "oklch(0.665118 0.204594 26.96)",
+      errorForeground: "oklch(0.702184 0.189226 22.228)",
+      errorSurface: "oklch(0.301482 0.045397 17.005)",
+      warning: "oklch(0.772406 0.172798 65.367)",
+      warningForeground: "oklch(0.829017 0.171221 81.038)",
+      warningSurface: "oklch(0.33145 0.04466 77.028)",
+      update: "oklch(0.30253 0.044474 242.581)",
+      updateForeground: "oklch(0.95 0.011119 242.581)",
+      updateSurface: "oklch(0.379292 0.024461 242.581)",
+      accentSurface: "oklch(0.369292 0.024461 242.581)",
+      accentSurfaceForeground: "oklch(0.95 0.011119 242.581)",
+      messageSurface: "oklch(0.399292 0.026685 242.581)",
+      messageForeground: "oklch(0.95 0.011119 242.581)",
+      messageAction: "oklch(0.567687 0.166545 251.313)",
+      messageActionForeground: "oklch(1 0 0)",
+      messageActionHover: "oklch(0.42253 0.06 292.581)",
+      codeBackground: "oklch(0.28908 0 0)",
+      codeForeground: "oklch(0.950547 0.010894 234.82)",
+      searchMatchBackground: "oklch(0.459231 0.044505 243.032)",
+      searchMatchForeground: "oklch(0.990339 0.008411 325.64)",
+      searchMatchActiveBackground: "oklch(0.565233 0.118422 74.927)",
+      searchMatchActiveForeground: "oklch(1 0 0)",
+      sidebar: "#181818",
+      sidebarForeground: "oklch(0.845222 0 0)",
+      sidebarMutedForeground: "oklch(0.684651 0.011419 236.427)",
+      sidebarControlSurface: "oklch(0.339292 0.014677 242.581)",
+      sidebarRowHover: "oklch(0.319292 0.020013 242.581)",
+      sidebarRowActive: "oklch(0.359292 0.024461 242.581)",
+      sidebarRowSelected: "#37373d",
+      sidebarBorder: "#2b2b2b",
+      terminalBackground: "oklch(0.209036 0 0)",
+      terminalForeground: "oklch(0.845222 0 0)",
+      terminalCursor: "oklch(0.30253 0.044474 242.581)",
+      terminalSelection: "oklch(0.419292 0.024461 242.581)",
+      terminalScrollbar: "oklch(0.459292 0.009784 242.581)",
+      terminalScrollbarHover: "oklch(0.539292 0.009784 242.581)",
+    },
+  },
+  syntax: {
+    light: {
+      comment: {
+        color: "#008000",
+      },
+      string: {
+        color: "#a31515",
+      },
+      "string.escape": {
+        color: "#ee0000",
+      },
+      "string.regex": {
+        color: "#811f3f",
+      },
+      number: {
+        color: "#098658",
+      },
+      boolean: {
+        color: "#0000ff",
+      },
+      constant: {
+        color: "#0070c1",
+      },
+      keyword: {
+        color: "#0000ff",
+      },
+      "keyword.declaration": {
+        color: "#0000ff",
+      },
+      "keyword.import": {
+        color: "#0000ff",
+      },
+      operator: {
+        color: "#000000",
+      },
+      function: {
+        color: "#795e26",
+      },
+      type: {
+        color: "#267f99",
+      },
+      variable: {
+        color: "#001080",
+      },
+      "variable.parameter": {
+        color: "#001080",
+      },
+      "variable.special": {
+        color: "#0000ff",
+      },
+      property: {
+        color: "#001080",
+      },
+      tag: {
+        color: "#800000",
+      },
+      attribute: {
+        color: "#e50000",
+      },
+      namespace: {
+        color: "#267f99",
+      },
+      title: {
+        color: "#800000",
+        font_weight: 700,
+      },
+      emphasis: {
+        color: "#800080",
+        font_style: "italic",
+      },
+      "emphasis.strong": {
+        color: "#000080",
+        font_weight: 700,
+      },
+      "text.literal": {
+        color: "#800000",
+      },
+      "diff.plus": {
+        color: "#098658",
+      },
+      "diff.minus": {
+        color: "#a31515",
+      },
+      foreground: {
+        color: "#3b3b3b",
+      },
+    },
+    dark: {
+      comment: {
+        color: "#6a9955",
+      },
+      string: {
+        color: "#ce9178",
+      },
+      "string.escape": {
+        color: "#d7ba7d",
+      },
+      "string.regex": {
+        color: "#d16969",
+      },
+      number: {
+        color: "#b5cea8",
+      },
+      boolean: {
+        color: "#569cd6",
+      },
+      constant: {
+        color: "#4fc1ff",
+      },
+      keyword: {
+        color: "#569cd6",
+      },
+      "keyword.declaration": {
+        color: "#569cd6",
+      },
+      "keyword.import": {
+        color: "#569cd6",
+      },
+      operator: {
+        color: "#d4d4d4",
+      },
+      function: {
+        color: "#dcdcaa",
+      },
+      type: {
+        color: "#4ec9b0",
+      },
+      variable: {
+        color: "#9cdcfe",
+      },
+      "variable.parameter": {
+        color: "#9cdcfe",
+      },
+      "variable.special": {
+        color: "#569cd6",
+      },
+      property: {
+        color: "#9cdcfe",
+      },
+      tag: {
+        color: "#569cd6",
+      },
+      attribute: {
+        color: "#9cdcfe",
+      },
+      namespace: {
+        color: "#4ec9b0",
+      },
+      title: {
+        color: "#569cd6",
+        font_weight: 700,
+      },
+      emphasis: {
+        color: "#c586c0",
+        font_style: "italic",
+      },
+      "emphasis.strong": {
+        color: "#569cd6",
+        font_weight: 700,
+      },
+      "text.literal": {
+        color: "#ce9178",
+      },
+      "diff.plus": {
+        color: "#b5cea8",
+      },
+      "diff.minus": {
+        color: "#ce9178",
+      },
+      foreground: {
+        color: "#cccccc",
+      },
+    },
+  },
+};
+
 export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
   EMBER_THEME,
   IRIS_THEME,
+  VSCODE_MODERN_THEME,
 ];
 
 export function getThemeColorsForAppearance(

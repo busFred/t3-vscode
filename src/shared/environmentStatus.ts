@@ -1,4 +1,5 @@
-/** Presentation of paired T3 machines for the sidebar's Environments section. */
+import type { HostPhase } from "./bridge.js";
+import type { PeerLinksState } from "./peerLinks.js";
 import { AuthSettingsWriteScope } from "@t3tools/contracts";
 
 /**
@@ -17,7 +18,7 @@ export interface EnvironmentRow {
   readonly environmentId: string; readonly label: string; readonly host: string; readonly serverVersion?: string;
   readonly managedOrganization?: string;
   readonly status: EnvironmentDisplayStatus; readonly detail?: string; readonly expiresAt: number | null;
-  /** The user ignored this exact problem; it no longer colours the section's dot. */
+  /** The user ignored this exact problem; it no longer colours the toolbar dot. */
   readonly ignored: boolean;
   /** Connected to a server that takes a new name (T3 0.1.15). */
   readonly canRename?: boolean;
@@ -34,11 +35,16 @@ export function environmentDisplayStatus(input: { readonly state: RemoteConnecti
   return input.expiresAt !== null && input.expiresAt - now <= EXPIRY_WARNING_MS ? "expiring" : "connected";
 }
 
-/** The worst problem nobody ignored: an expired pairing outranks a temporary one. Disabled machines never count. */
-export function environmentIndicator(rows: ReadonlyArray<Pick<EnvironmentRow, "status" | "ignored">>): EnvironmentIndicator {
-  const open = rows.filter((row) => !row.ignored);
-  if (open.some((row) => row.status === "expired")) return "error";
-  return open.some((row) => row.status === "reconnecting" || row.status === "expiring") ? "warn" : "ok";
+export function environmentIndicator(
+  phase: HostPhase,
+  rows: ReadonlyArray<Pick<EnvironmentRow, "status" | "ignored"> & { readonly disconnected: boolean }>,
+  peers: Pick<PeerLinksState, "links" | "error">,
+): EnvironmentIndicator {
+  const open = rows.filter(row => !row.ignored && row.status !== "disabled");
+  if (phase === "error" || phase === "no-server"
+    || open.some(row => row.disconnected || row.status === "expired")
+    || peers.links.some(link => link.status !== "reachable")) return "error";
+  return phase !== "ready" || peers.error || open.some(row => row.status !== "connected") ? "warn" : "ok";
 }
 
 export function expiryLabel(expiresAt: number, now: number): string {

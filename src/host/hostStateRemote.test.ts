@@ -249,9 +249,9 @@ test("environments rows carry host, status, detail, version and expiry for each 
 test("environments indicator follows the worst open problem", async (t) => {
   const f = await fixture(); t.after(f.cleanup);
   assert.equal(f.host.snapshot().environments?.indicator, "ok");
-  f.client.statuses = [{ ...STUDIO, state: "error", error: "Connection lost." }];
+  f.client.statuses = [{ ...STUDIO, state: "connecting" }];
   assert.equal(f.host.snapshot().environments?.indicator, "warn");
-  f.client.statuses = [{ ...STUDIO, state: "error", error: "x" }, { ...STUDIO, environmentId: "b", label: "B", state: "expired" }];
+  f.client.statuses = [{ ...STUDIO, state: "error" }, { ...STUDIO, environmentId: "b", label: "B", state: "connecting" }];
   assert.equal(f.host.snapshot().environments?.indicator, "error");
 });
 
@@ -268,7 +268,7 @@ test("a row is ignored only when ignoredStatus equals its current status", async
   // A different problem than the one ignored still counts.
   env = ignoredOf({ ignoredStatus: "expiring" });
   assert.equal(env.rows[0]!.ignored, false);
-  assert.equal(env.indicator, "warn");
+  assert.equal(env.indicator, "error");
   env = ignoredOf({ state: "expired", ignoredStatus: "reconnecting" });
   assert.equal(env.rows[0]!.status, "expired");
   assert.equal(env.rows[0]!.ignored, false);

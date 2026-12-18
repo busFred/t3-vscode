@@ -8,10 +8,10 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf and optional secondary sidebar chat. | v0.0.7 | Unreleased |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf, live subagent counts and optional secondary sidebar chat. | v0.0.7 | Unreleased |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.16 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
-| [Independent chat views](#independent-chat-views) | Independent tab drafts with local recovery for text, references and attachments. | v0.0.2 | v0.2.2 |
+| [Independent chat views](#independent-chat-views) | Chat tabs reopen their saved conversations after a window reload. Drafts recover text, references and attachments. | v0.0.2 | Unreleased |
 | [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | v0.3.15 |
 | [Pull requests on conversations](#pull-requests-on-conversations) | Linked change requests, checks, review guides and sign-in. | v0.3.7 | v0.3.7 |
 | [Guest sharing](#guest-sharing) | Guest links and owner review of guest messages. | v0.3.7 | v0.3.7 |
@@ -44,9 +44,9 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.16 |
 | [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.7 |
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.9 |
-| [Status bar meters](#status-bar-meters) | Shows pooled provider or per-account usage with configurable providers, accounts, windows and automatic refresh. | v0.0.7 | v0.3.7 |
+| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | v0.3.19 |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
-| [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code's editor. | v0.0.1 | v0.3.15 |
+| [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | Unreleased |
 | [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.2.0 |
 | [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | v0.3.15 |
 | [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | v0.3.16 |
@@ -55,13 +55,13 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Conversation tab titles](#conversation-tab-titles) | Names editor tabs after their active conversations. | v0.0.2 | v0.0.8 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
 | [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.17 |
-| [Remote environments](#remote-environments) | One Machines list separates Conversations and agent access, with remote chat, cloning, renaming and opt-in shared machine lifecycle. | v0.3.0 | v0.3.17 |
+| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | v0.3.19 |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
 | [Native themes and fonts](#native-themes-and-fonts) | Theme foregrounds and equal chat/search typography. | v0.0.1 | v0.1.13 |
 | [T3 VSCode branding](#t3-vscode-branding) | Extension identity, scannable README listing and a separate user guide for reference detail. | v0.0.7 | v0.1.19 |
-| [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and produces channel-specific VSIX installers. | v0.0.1 | v0.3.16 |
+| [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and produces channel-specific VSIX installers. | v0.0.1 | v0.3.19 |
 | [Release versioning](#release-versioning) | Keeps the owner-selected version, publishes only a specifically authorized version/channel, and tags each published version with a GitHub release. | v0.1.10 | v0.3.7 |
 | [Feature tracking and regression review](#feature-tracking-and-regression-review) | Maintains this history and requires an independent review before packaging. | v0.0.8 | v0.0.8 |
 | [Tab History](#tab-history) | Searchable conversation switching within each editor tab. | v0.1.13 | v0.1.22 |
@@ -103,7 +103,10 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 #### Unreleased — secondary sidebar chat
 
 - Set `t3-vscode.chatLocation` to `secondarySideBar` to reuse T3 Chat for sessions, new chats and editor references. Editor tabs remain the default.
-- Independent review found no remaining blockers after fixes for cold reference undo and remote drafts. Type checking, builds, focused host tests and browser undo checks passed. The full UI run timed out on timestamp formatting. Native VS Code undo verification requires an isolated X display, unavailable on this Windows host, so no VSIX was built.
+
+#### v0.3.19 — running subagent count
+
+- Show a bot and the running subagent count beside the provider icon. Hide the count at zero. Use the shell's count or the pending background roster on older servers.
 
 #### v0.3.14 — stopped runs and snooze wording
 
@@ -288,6 +291,10 @@ Task entries open independent editor tabs with the same preview/keep behavior. E
 - Match a remote project to the window by Git repository identity (upstream or origin remote) instead of workspace path, since remote paths differ from local ones. Local matching by canonical path is unchanged.
 
 ### Independent chat views
+
+#### Unreleased
+
+- Restored chat tabs open their saved conversation. A tab without a saved conversation stays blank even when a session is selected in the sidebar.
 
 #### Unreleased — `verify-views.ts` queue section is unstable (resolved)
 
@@ -1824,6 +1831,16 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Status bar meters
 
+#### v0.3.19 — pooled usage hover
+
+- Show the account count and one segment per reporting account for each window. Hatch reports waiting to refresh.
+- Keep the pooled percentage, the next reset and its account, and management links in the hover.
+
+#### v0.3.18 — usage hover
+
+- Show the provider and plan, usage bars, reset times and the next account to reset. Keep account links in the hover and remaining allowance in the status bar.
+- Show **Waiting to refresh** for expired reports in the status bar, hover and Account & Usage. An expired weekly limit no longer affects the pool's current windows.
+
 #### v0.3.7
 
 - Keep usage pins workspace-aware; legacy account pins continue to match their workspaces.
@@ -1888,6 +1905,11 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 ## VS Code integration
 
 ### Native file links
+
+#### Unreleased (v0.3.17 local build)
+
+- Windows drive links in saved and new messages open with their original line and column. VSIX links reveal the package in the system file manager without installing it.
+- Independent regression review found no blockers. Type checking, browser link and safety checks (en-US), mocked VSIX reveal, composer undo and isolated Windows VS Code native undo in both tab types passed.
 
 #### v0.3.15 — T3 Code 0.1.11 fixes
 
@@ -2221,6 +2243,22 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Remote environments
 
+#### v0.3.19 — Machines startup cost
+
+- Load the native picker on first use. Defer peer health checks until activation and initial webview delivery, then reuse results for 30 seconds across focus changes.
+- Leave unused server MCP schemas out of both bundles and reuse status bar hover Markdown until its inputs change or a usage window resets.
+
+#### v0.3.19 — native Machines picker
+
+- Open Machines from the existing toolbar icon or Command Palette. Search by machine or role and select a row to open its actions. Back returns to the machine list.
+- Show live connection status and keep separate controls for conversations, agent access and cloning. Add machine uses native prompts and masks the pairing code.
+
+#### v0.3.18 — Machines title action
+
+- Open Machines from the view title between Open Web UI and Settings. The icon's dot shows machine health.
+- Move the machine list, pairing, agent links and project actions into a dialog. Show Labs instructions only for older servers that require the switch.
+- Give the Machines dialog a flat 1 px theme border and square corners on Close, badges and Add machine.
+
 #### v0.3.17 — rename machines
 
 - A connected machine whose server advertises `environmentName` (T3 Code 0.1.15), including this computer, gets a Rename (pencil) button in the Machines list. It saves `environmentName` in that machine's server settings, as T3 Code's Rename environment dialog does; empty uses the computer's name. Older servers show no button.
@@ -2466,6 +2504,12 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
   was not run here: it needs real VS Code. The separate native-undo gate
   (`scripts/verify-native-undo.mjs`, via `verify-edh.mjs --undo-only`) still must be run in real
   VS Code before any VSIX.
+
+#### v0.3.18 — fork vendor synchronization
+
+- Pin the client packages to T3 Code fork v0.1.16-rev.2 in [vendor/VERSION.json](../vendor/VERSION.json). The fork can automatically link paired machines for agent access.
+- Keep the Labs setting readable from older servers.
+- Fresh-context regression review approved `a814183..bcc6ab4` for packaging (9.5/10). All four findings were fixed, and the full browser UI suite passed, including image-paste undo and redo.
 
 #### v0.3.16 — fork vendor synchronization
 

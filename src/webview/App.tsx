@@ -89,6 +89,12 @@ export function App() {
     void run(Methods.getState);
     return () => { off(); offReference(); offSideChat(); offDiscardSideChats(); offDraft(); window.removeEventListener("focus", focus); window.removeEventListener("blur", blur); window.removeEventListener("pointerdown", focus); };
   }, [run, receive]);
+  useEffect(() => {
+    if (document.body.dataset.surface !== "panel" || state?.phase !== "ready") return;
+    const saved = bridge.readViewState<Record<string, unknown>>();
+    const next = state.activeThreadId ?? null;
+    if (saved?.panelThreadId !== next) bridge.saveViewState({ ...saved, panelThreadId: next });
+  }, [state?.phase, state?.activeThreadId]);
   const sidebar = document.body.dataset.surface === "sidebar";
   if (sidebar && state?.phase === "ready") lastSidebarState.current = state;
   let content;
@@ -107,6 +113,7 @@ export function App() {
   }
   return <DateFormatContext.Provider value={state?.dateFormat ?? "yyyy-MM-dd"}><TimeFormatContext.Provider value={state?.timeFormat ?? "automatic"}><Actions value={run}><LinkRequestPeers value={state?.linkRequestPeers}><div className="app">
     {error ? <div className="error-banner" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError(null)}><XIcon size={14} /></button></div> : null}
-    {content}<MathContextMenu /><ImageContextMenu /><VisualDialog /><EquationPreview />
+    {content}
+    <MathContextMenu /><ImageContextMenu /><VisualDialog /><EquationPreview />
   </div></LinkRequestPeers></Actions></TimeFormatContext.Provider></DateFormatContext.Provider>;
 }

@@ -1,4 +1,12 @@
-import type { EnvironmentId, PeerLinkName, PeerLinkSummary } from "@t3tools/contracts";
+import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
+import * as Result from "effect/Result";
+import { linkWithMintedCode } from "./linkBatch.ts";
+import type {
+  PeerLinkCreateInput,
+  EnvironmentId,
+  PeerLinkName,
+  PeerLinkSummary,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import type { ConnectionCatalogEntry } from "./connection/catalog.ts";
@@ -162,4 +170,101 @@ export function createLinkedEnvironmentAutoAdder(
     removeOrphaned: (readEntries: Input["readEntries"]) =>
       removeOrphaned("orphaned", { readEntries }),
   });
+}
+
+type PairedMachine = {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly urls: ReadonlyArray<string>;
+  readonly entry: ConnectionCatalogEntry;
+  readonly connected: boolean;
+  readonly capable: boolean;
+  readonly writable: boolean;
+};
+
+export async function linkPairedMachine(input: {
+  readonly machine: Pick<PairedMachine, "environmentId" | "label" | "urls">;
+  readonly connectionUrl: string | undefined;
+  readonly mint: () => Promise<{ readonly credential: string; readonly id: string } | null>;
+  readonly link: (request: PeerLinkCreateInput) => Promise<boolean>;
+  readonly revoke: (id: string) => Promise<unknown>;
+}) {
+  if (!input.connectionUrl || !carriesCredentialsSafely(input.connectionUrl)) return false;
+  const urls = input.machine.urls.filter(carriesCredentialsSafely);
+  if (!urls.length) return false;
+  const minted = await input.mint();
+  if (!minted) return false;
+  const outcome = await linkWithMintedCode({
+    machine: { ...input.machine, urls },
+    access: "full-access",
+    mint: async () => Result.succeed(minted.credential),
+    link: async (request) =>
+      (await input.link(request)) ? Result.succeed(undefined) : Result.fail(undefined),
+  });
+  if (outcome.kind === "linked") return true;
+  await input.revoke(minted.id).catch(() => undefined);
+  return false;
+}
+
+export function createPairedMachineLinker(
+  link: (source: EnvironmentId, machine: PairedMachine, wanted: () => boolean) => Promise<boolean>,
+  notify: (source: EnvironmentId, count: number) => void,
+) {
+  type Input = {
+    readonly source: EnvironmentId;
+    readonly enabled: boolean;
+    readonly machines: ReadonlyArray<PairedMachine>;
+    readonly links: ReadonlyArray<Pick<PeerLinkSummary, "environmentId">> | null;
+    readonly excluded: (id: EnvironmentId) => boolean;
+  };
+  const tried = new Set<EnvironmentId>();
+  let current: Input | undefined;
+  const wanted = (source: EnvironmentId, id: EnvironmentId) =>
+    current?.source === source &&
+    current.enabled &&
+    current.links !== null &&
+    !current.links.some((item) => item.environmentId === id) &&
+    !current.excluded(id) &&
+    current.machines.some(
+      (machine) =>
+        machine.environmentId === id && machine.connected && machine.capable && machine.writable,
+    );
+  const run = latestPerKey(async (source: EnvironmentId, machines: Input["machines"]) => {
+    let count = 0;
+    for (const machine of machines) {
+      const id = machine.environmentId;
+      if (
+        id === source ||
+        tried.has(id) ||
+        !machine.entry.enabled ||
+        !machine.urls.length ||
+        !connectionRoutes(machine.entry).some(({ profile }) => {
+          const route = Option.getOrNull(profile);
+          return (
+            route?._tag === "SshConnectionProfile" ||
+            (route?._tag === "BearerConnectionProfile" &&
+              !route.learned &&
+              !route.autoAddedVia &&
+              !route.authorization &&
+              !route.pairedOver)
+          );
+        }) ||
+        !wanted(source, id)
+      )
+        continue;
+      tried.add(id);
+      if (await link(source, machine, () => wanted(source, id))) count++;
+    }
+    if (count) notify(source, count);
+  });
+  return (input: Input | undefined) => {
+    if (!input?.enabled || current?.source !== input.source) tried.clear();
+    current = input;
+    if (!input?.enabled) return Promise.resolve();
+    for (const id of tried) {
+      if (!input.machines.some((machine) => machine.environmentId === id && machine.connected))
+        tried.delete(id);
+    }
+    return run(input.source, input.machines);
+  };
 }

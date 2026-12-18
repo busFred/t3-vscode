@@ -149,6 +149,24 @@ test("A child named in a parent's background roster shows as working although no
   assert.equal(client.threadHandlers.has(PARENT), false);
 });
 
+test("Unopened sessions show the server's live subagent count, with a legacy roster fallback", async (t) => {
+  const { host, client } = await viewsHarness(); t.after(() => host.dispose());
+  const parent = client.shell.threads.find((thread) => thread.id === PARENT)!;
+  const pendingBackgroundTasks = [
+    { kind: "subagent", taskId: "agent", childThreadId: ThreadId.make(CHILD) },
+    { kind: "command", taskId: "command" },
+  ] as const;
+  let sequence = client.shell.snapshotSequence;
+  for (const [count, expected] of [[4, 4], [1, 1], [0, undefined], [undefined, 1]] as const) {
+    client.shellHandler!({ kind: "thread.updated", sequence: ++sequence, location: "active",
+      thread: { ...parent, pendingBackgroundTasks, ...(count === undefined ? {} : { runningSubagentCount: count }) } });
+    assert.equal(row(host, PARENT).runningSubagentCount, expected);
+  }
+  client.shellHandler!({ kind: "thread.updated", sequence: ++sequence, location: "active", thread: parent });
+  assert.equal(row(host, PARENT).runningSubagentCount, undefined);
+  assert.equal(client.threadHandlers.has(PARENT), false);
+});
+
 test("Background roster entries of other kinds, or without a child thread, do not mark any child working", async (t) => {
   const h = await viewsHarness(); t.after(() => h.host.dispose());
   const { host, client } = h;

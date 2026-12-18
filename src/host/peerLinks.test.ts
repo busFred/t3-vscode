@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { PeerLinkSummary, WS_METHODS, type ServerConfig } from "@t3tools/contracts";
+import { decodeSparseServerSettings, PeerLinkSummary, ServerSettingsFullWire, WS_METHODS, type ServerConfig } from "@t3tools/contracts";
 import { T3Client } from "./t3Client.js";
 import { viewsHarness } from "./testing/fakeTransport.js";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";
 import { SIDEBAR_VIEW_ID } from "./hostState.js";
 import { FakeWebview } from "./testing/fakeWebview.js";
-import { peerLinksDenial } from "../shared/peerLinks.js";
+import { PEER_LINK_REFRESH_MS, peerLinksDenial } from "../shared/peerLinks.js";
 
 const config = (extra: object = {}) => ({ environment: { environmentId: "audit", label: "Local", capabilities: { peerLinks: true } }, settings: { linkedEnvironmentsEnabled: true }, ...extra }) as ServerConfig;
 const link = Schema.decodeUnknownSync(PeerLinkSummary)({ environmentId: "build", label: "Build", urls: ["https://build.example"], access: "read-only", linkedAt: DateTime.makeUnsafe("2026-11-01T00:00:00Z"), expiresAt: DateTime.makeUnsafe("2099-11-01T00:00:00Z"), lastReachedAt: null, lastError: null, status: "reachable" });
@@ -51,8 +51,20 @@ test("Peer setting, capability and managed-policy guards reject before transport
     await assert.rejects(client.answerLinkRequest({ threadId: "first", turnItemId: "link", answer: { type: "decline" } }));
   }
   assert.equal(calls.length, 0);
-  assert.match(peerLinksDenial(config({ settings: { linkedEnvironmentsEnabled: false } }))!, /tasks already running finish/);
+  assert.match(peerLinksDenial(config({ settings: { linkedEnvironmentsEnabled: false } }))!, /Settings → Labs/);
+  const newer = config({ settings: { linkedEnvironmentsEnabled: false } });
+  assert.equal(peerLinksDenial({ ...newer, environment: { ...newer.environment, serverVersion: "0.1.16" } }), undefined);
   assert.match(peerLinksDenial(config({ managedPolicy: { organization: "Acme", lockedSettings: [], limits: { clients: ["local"] } } }))!, /Acme/);
+});
+
+test("Full and sparse settings retain the older server's linked-environments gate", () => {
+  const current = config();
+  const oldEnvironment = { ...current.environment, serverVersion: "0.1.15" };
+  for (const decode of [Schema.decodeUnknownSync(ServerSettingsFullWire), decodeSparseServerSettings]) {
+    assert.equal(peerLinksDenial({ ...current, environment: oldEnvironment, settings: decode({ linkedEnvironmentsEnabled: true }) }), undefined);
+    assert.match(peerLinksDenial({ ...current, environment: oldEnvironment, settings: decode({ linkedEnvironmentsEnabled: false }) })!, /Settings → Labs/);
+    assert.equal(peerLinksDenial({ ...current, environment: { ...oldEnvironment, serverVersion: "0.1.16" }, settings: decode({}) }), undefined);
+  }
 });
 
 test("Pairing failures redact schema errors, typed failures, defects and synchronous throws", async () => {
@@ -63,7 +75,7 @@ test("Pairing failures redact schema errors, typed failures, defects and synchro
   }
 });
 
-test("Peer management bridge refreshes list, marks paired links, gates and never snapshots codes or raw failures", async t => {
+test("Peer management refreshes the list, marks paired links, gates and never snapshots codes or raw failures", async t => {
   const { host, client } = await viewsHarness(); t.after(() => host.dispose());
   client.config = { ...client.config, ...config() };
   const calls: unknown[] = [];
@@ -73,20 +85,42 @@ test("Peer management bridge refreshes list, marks paired links, gates and never
   client.remoteStatuses = () => [{ environmentId: "build", label: "Build", httpBaseUrl: input.url, enabled: true, state: "connected", expiresAt: null }];
   const registry = new WebviewRegistry(), bridge = new BridgeHandler(host, registry), view = new FakeWebview();
   registry.add(SIDEBAR_VIEW_ID, view.webview); bridge.attach(view.webview, SIDEBAR_VIEW_ID);
+  const stop = host.onDidChangeState(() => bridge.pushState()); t.after(stop);
   await view.request("refreshPeerLinks");
   assert.deepEqual(host.snapshot().peerLinks?.links, [{ environmentId: "build", label: "Build", status: "reachable", access: "read-only", paired: true }]);
-  await view.request("linkPeer", input); await view.request("unlinkPeer", { environmentId: "build" });
+  await host.linkPeer(input); await host.unlinkPeer("build");
   assert.deepEqual(calls, ["list", input, "list", { environmentId: "build" }, "list"]);
   assert.equal(JSON.stringify(view.messages).includes(input.pairingCode), false);
   client.linkPeer = async () => { throw new Error(input.pairingCode); };
-  await assert.rejects(view.request("linkPeer", input), error => error instanceof Error && !error.message.includes(input.pairingCode));
+  await assert.rejects(host.linkPeer(input), error => error instanceof Error && !error.message.includes(input.pairingCode));
   client.config = { ...client.config, ...config({ settings: { linkedEnvironmentsEnabled: false } }) };
   assert.deepEqual(host.snapshot().peerLinks?.links, []);
   assert.deepEqual(host.snapshot().linkRequestPeers?.machines, []);
-  await assert.rejects(view.request("linkPeer", input), /Enable Linked environments/);
-  await assert.rejects(view.request("unlinkPeer", { environmentId: "build" }), /Enable Linked environments/);
+  await assert.rejects(host.linkPeer(input), /Enable Linked environments/);
+  await assert.rejects(host.unlinkPeer("build"), /Enable Linked environments/);
   await view.request("refreshPeerLinks");
   assert.equal(calls.length, 5);
+});
+
+test("Background peer refreshes reuse results across focus changes", async t => {
+  const { host, client } = await viewsHarness(); t.after(() => host.dispose());
+  client.config = { ...client.config, ...config() };
+  let calls = 0;
+  client.listPeerLinks = async () => { calls++; return { links: [link] }; };
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  await Promise.all([host.refreshPeerLinksIfStale(), host.refreshPeerLinksIfStale()]);
+  assert.equal(calls, 1);
+  assert.equal(host.snapshot().peerLinks?.loaded, true);
+  t.mock.timers.tick(PEER_LINK_REFRESH_MS - 1);
+  await host.refreshPeerLinksIfStale();
+  assert.equal(calls, 1);
+  t.mock.timers.tick(1);
+  await host.refreshPeerLinksIfStale();
+  assert.equal(calls, 2);
+  await host.refreshPeerLinks();
+  assert.equal(calls, 3, "explicit refreshes after edits bypass the background throttle");
+  await host.refreshPeerLinksIfStale();
+  assert.equal(calls, 3, "the explicit refresh also keeps the focus path fresh");
 });
 
 test("Conversation peer choices query the owning environment and omit client-local routes", async t => {
@@ -117,15 +151,16 @@ test("Known-machine link mints host-only code, masks failures and retains manual
   client.linkPeer = async value => { linked.push(value); };
   const registry = new WebviewRegistry(), bridge = new BridgeHandler(host, registry), view = new FakeWebview();
   registry.add(SIDEBAR_VIEW_ID, view.webview); bridge.attach(view.webview, SIDEBAR_VIEW_ID);
-  await view.request("linkPeer", { environmentId: "build", access: "approval-required" });
+  const stop = host.onDidChangeState(() => bridge.pushState()); t.after(stop);
+  await host.linkPeer({ environmentId: "build", access: "approval-required" });
   assert.deepEqual(minted, [["build", "approval-required"]]); assert.deepEqual(linked, [{ ...input, alternateUrls: [], expectedEnvironmentId: "build", expectedLabel: "Build" }]);
   assert.equal(JSON.stringify(view.messages).includes(input.pairingCode), false);
   assert.equal(JSON.stringify(host.snapshot()).includes(input.pairingCode), false);
   client.mintPeerPairingCodeOn = async () => { throw new Error(input.pairingCode); };
-  await assert.rejects(view.request("linkPeer", { environmentId: "build", access: "read-only" }), error => error instanceof Error && !error.message.includes(input.pairingCode));
+  await assert.rejects(host.linkPeer({ environmentId: "build", access: "read-only" }), error => error instanceof Error && !error.message.includes(input.pairingCode));
   assert.equal(linked.length, 1);
-  await view.request("linkPeer", input); assert.equal(linked.length, 2);
-  await assert.rejects(view.request("linkPeer", { environmentId: "audit", access: "read-only" }));
+  await host.linkPeer(input); assert.equal(linked.length, 2);
+  await assert.rejects(host.linkPeer({ environmentId: "audit", access: "read-only" }));
 });
 
 

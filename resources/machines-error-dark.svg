@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Microsoft VS Code Codicons, vm.svg (CC BY 4.0): https://github.com/microsoft/vscode-codicons/blob/main/src/icons/vm.svg
+       https://creativecommons.org/licenses/by/4.0/ — adapted with a colored status dot. -->
+  <mask id="badge"><path fill="#fff" d="M0 0h16v16H0z"/><circle cx="12.75" cy="12.75" r="3.25"/></mask>
+  <g fill="#c5c5c5" mask="url(#badge)"><path d="M3 1C1.895 1 1 1.895 1 3V10C1 11.105 1.895 12 3 12H5V14H3.5C3.224 14 3 14.224 3 14.5C3 14.776 3.224 15 3.5 15H12.5C12.776 15 13 14.776 13 14.5C13 14.224 12.776 14 12.5 14H11V12H13C14.105 12 15 11.105 15 10V3C15 1.895 14.105 1 13 1H3ZM10 12V14H6V12H10ZM2 3C2 2.448 2.448 2 3 2H13C13.552 2 14 2.448 14 3V10C14 10.552 13.552 11 13 11H3C2.448 11 2 10.552 2 10V3Z"/></g>
+  <circle cx="12.75" cy="12.75" r="2.5" fill="#ff6666"/>
+</svg>
