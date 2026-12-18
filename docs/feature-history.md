@@ -46,7 +46,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.9 |
 | [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | v0.3.19 |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
-| [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code's editor. | v0.0.1 | v0.3.15 |
+| [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | Unreleased |
 | [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.2.0 |
 | [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | v0.3.15 |
 | [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | v0.3.16 |
@@ -1897,6 +1897,11 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 ## VS Code integration
 
 ### Native file links
+
+#### Unreleased (v0.3.17 local build)
+
+- Windows drive links in saved and new messages open with their original line and column. VSIX links reveal the package in the system file manager without installing it.
+- Independent regression review found no blockers. Type checking, browser link and safety checks (en-US), mocked VSIX reveal, composer undo and isolated Windows VS Code native undo in both tab types passed.
 
 #### v0.3.15 — T3 Code 0.1.11 fixes
 

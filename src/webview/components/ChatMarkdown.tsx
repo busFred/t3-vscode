@@ -6,6 +6,8 @@ import rehypeKatex from "rehype-katex";
 import { normalizeMathMarkdown } from "../../shared/mathMarkdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
+import type { Root, RootContent } from "hast";
+import { remarkKeepWindowsPaths } from "../../../vendor/shared/src/markdownWindowsPaths.ts";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import { collectAssistantCitations, parseAssistantCitationHref } from "../../shared/messageCitations.js";
 import { useActions } from "../actions";
@@ -137,11 +139,26 @@ function useThrottledTail(text: string, throttle: boolean): string {
   return throttle ? shown : text;
 }
 
+// Markdown encodes backslashes as %5C. Convert only absolute drive links before
+// sanitization treats the drive letter as a protocol. Keep the host's position suffix.
+function windowsFileLinks() {
+  function visit(node: Root | RootContent) {
+    if (node.type === "element" && node.tagName === "a") {
+      const href = node.properties.href;
+      if (typeof href === "string" && /^\/?[a-z]:(?:[/\\]|%5c)/i.test(href)) {
+        node.properties.href = "file:///" + href.replace(/^\//, "").replace(/\\|%5c/gi, "/");
+      }
+    }
+    if ("children" in node) node.children.forEach(visit);
+  }
+  return visit;
+}
+
 // Sent messages keep the spaces typed at the start of a line (T3 0.1.11); replies keep CommonMark's reading.
-const USER_REMARK_PLUGINS = [remarkGfm, remarkEnableLeadingWhitespace, remarkKeepLeadingWhitespace, remarkMath];
-const REPLY_REMARK_PLUGINS = [remarkGfm, remarkMath];
+const USER_REMARK_PLUGINS = [remarkGfm, remarkKeepWindowsPaths, remarkEnableLeadingWhitespace, remarkKeepLeadingWhitespace, remarkMath];
+const REPLY_REMARK_PLUGINS = [remarkGfm, remarkKeepWindowsPaths, remarkMath];
 const MarkdownBlock = memo(function MarkdownBlock({ text, user }: { text: string; user: boolean }) {
-  return <ReactMarkdown remarkPlugins={user ? USER_REMARK_PLUGINS : REPLY_REMARK_PLUGINS} rehypePlugins={[rehypeRaw, [rehypeSanitize, user ? userSanitizeSchema : sanitizeSchema], [rehypeKatex, { strict: "ignore", trust: false, throwOnError: false }]]}
+  return <ReactMarkdown remarkPlugins={user ? USER_REMARK_PLUGINS : REPLY_REMARK_PLUGINS} rehypePlugins={[rehypeRaw, windowsFileLinks, [rehypeSanitize, user ? userSanitizeSchema : sanitizeSchema], [rehypeKatex, { strict: "ignore", trust: false, throwOnError: false }]]}
     urlTransform={(url, key) => url.startsWith("file:") || url.startsWith("t3-citation:") || url.startsWith("t3-context:") || (key === "src" && /^data:(image|video|audio)\//i.test(url)) ? url : defaultUrlTransform(url)}
     components={components}>{text}</ReactMarkdown>;
 });

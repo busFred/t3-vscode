@@ -23,6 +23,7 @@ const diff = row("file_change", { fileName: "src/host/t3Client.ts", additions: 2
 // MCP/OpenCode tools return image blocks in their own output (T3 0.1.8).
 const toolImages = row("dynamic_tool", { toolName: "screenshot", status: "completed", title: "screenshot", input: { url: "https://example.test" },
   output: { content: [{ type: "text", text: "captured" }, { type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" }] } });
+assistant.item.text += "\n\n[Windows docs](D:/code/docs/development.md:156) [Installer](D:/code/build.vsix) [Hidden](<C:\\src\\.config\\a b.ts#L2C3>) [Unsafe](javascript:alert) [Command](command:delete)";
 const fixtures = { user, assistant, command, diff, toolImages };
 const initial = {
   revision: 1, phase: "ready", home: "/tmp/t3-vscode-fixture", workspaceRoots: [], appearance, environment: { environmentId: "fixture", label: "Local development", serverVersion: "0.0.46" },
@@ -153,6 +154,16 @@ try {
   await page.getByRole("textbox", { name: "Message", exact: true }).waitFor();
   await page.getByText("The core chat is ready.", { exact: false }).waitFor();
   assert.ok(await page.locator(".markdown strong").count());
+  for (const [label, href] of [
+    ["Windows docs", "file:///D:/code/docs/development.md:156"],
+    ["Installer", "file:///D:/code/build.vsix"],
+    ["Hidden", "file:///C:/src/.config/a%20b.ts#L2C3"],
+    ["the client", "src/host/t3Client.ts"],
+  ]) {
+    await page.getByRole("link", { name: label, exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => window.__requests.findLast(request => request.method === "openLink")?.params), { href, threadId: "thread-one" });
+  }
+  for (const label of ["Unsafe", "Command"]) assert.equal(await page.getByText(label, { exact: true }).getAttribute("href"), null);
   await verifyMessageOptions(page);
   await page.getByRole("button", { name: "Ran 1 command · 1 tool call" }).click();
   await page.getByRole("button", { name: "pnpm run typecheck" }).click();
