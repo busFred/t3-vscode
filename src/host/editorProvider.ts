@@ -57,7 +57,8 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
       ? (state as { panelThreadId: string }).panelThreadId
       : undefined;
     const id = `panel_${crypto.randomUUID()}`;
-    this.host.registerView(id, SIDEBAR_VIEW_ID, false);
+    // Only the saved panel state can select a conversation during restore.
+    this.host.registerView(id, undefined, false);
     if (threadId && this.host.snapshot().phase === "ready") {
       await this.host.selectThread(threadId, id).catch(() => {});
       this.mountPanel(id, panel.viewColumn ?? vscode.ViewColumn.Active, undefined, panel);

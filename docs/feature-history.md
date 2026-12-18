@@ -11,7 +11,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf and live subagent counts. | v0.0.7 | v0.3.19 |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.16 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
-| [Independent chat views](#independent-chat-views) | Independent tab drafts with local recovery for text, references and attachments. | v0.0.2 | v0.2.2 |
+| [Independent chat views](#independent-chat-views) | Chat tabs reopen their saved conversations after a window reload. Drafts recover text, references and attachments. | v0.0.2 | Unreleased |
 | [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | v0.3.15 |
 | [Pull requests on conversations](#pull-requests-on-conversations) | Linked change requests, checks, review guides and sign-in. | v0.3.7 | v0.3.7 |
 | [Guest sharing](#guest-sharing) | Guest links and owner review of guest messages. | v0.3.7 | v0.3.7 |
@@ -287,6 +287,10 @@ Task entries open independent editor tabs with the same preview/keep behavior. E
 - Match a remote project to the window by Git repository identity (upstream or origin remote) instead of workspace path, since remote paths differ from local ones. Local matching by canonical path is unchanged.
 
 ### Independent chat views
+
+#### Unreleased
+
+- Restored chat tabs open their saved conversation. A tab without a saved conversation stays blank even when a session is selected in the sidebar.
 
 #### Unreleased — `verify-views.ts` queue section is unstable (resolved)
 
