@@ -47,7 +47,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | v0.3.19 |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | Unreleased |
-| [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.2.0 |
+| [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | Unreleased |
 | [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | v0.3.15 |
 | [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | v0.3.16 |
 | [Saved turn diffs](#saved-turn-diffs) | Shows agent-only response files, counts, the current checkpoint checkout branch and files merged in from a subagent checkout. | v0.0.6 | v0.3.0 |
@@ -55,7 +55,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Conversation tab titles](#conversation-tab-titles) | Names editor tabs after their active conversations. | v0.0.2 | v0.0.8 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
 | [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.17 |
-| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | v0.3.19 |
+| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | Unreleased |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
@@ -294,7 +294,7 @@ Task entries open independent editor tabs with the same preview/keep behavior. E
 
 #### Unreleased
 
-- Restored chat tabs open their saved conversation. A tab without a saved conversation stays blank even when a session is selected in the sidebar.
+- Restored chat tabs open their saved conversation. A tab without a saved conversation stays blank even when a session is selected in the sidebar. During startup, a saved tab waits for its conversation to appear, including on a paired machine. It leaves the new-chat draft alone.
 
 #### Unreleased — `verify-views.ts` queue section is unstable (resolved)
 
@@ -1906,10 +1906,10 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Native file links
 
-#### Unreleased (v0.3.17 local build)
+#### Unreleased
 
 - Windows drive links in saved and new messages open with their original line and column. VSIX links reveal the package in the system file manager without installing it.
-- Independent regression review found no blockers. Type checking, browser link and safety checks (en-US), mocked VSIX reveal, composer undo and isolated Windows VS Code native undo in both tab types passed.
+- A Windows VS Code test exercised four path formats and confirmed that Explorer selected the requested VSIX without installing it.
 
 #### v0.3.15 — T3 Code 0.1.11 fixes
 
@@ -1936,6 +1936,10 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Map file links in remote sessions into the matching local checkout instead of resolving them on the remote machine.
 
 ### Editor references
+
+#### Unreleased
+
+- The secondary sidebar inserts references in order after restoring the draft. Each insertion has its own undo step.
 
 #### v0.2.0
 
@@ -2242,6 +2246,10 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Keep local discovery through the T3 home unchanged. Add pairing of other machines by link; see [Remote environments](#remote-environments).
 
 ### Remote environments
+
+#### Unreleased
+
+- Pairing with an HTTPS server now signs the secure WebSocket upgrade for the correct URL. A local HTTPS test completed pairing and received the server configuration.
 
 #### v0.3.19 — Machines startup cost
 

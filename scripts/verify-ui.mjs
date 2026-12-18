@@ -54,7 +54,7 @@ function mockBridge() {
   window.__requests = []; window.__drafts = {};
   if (location.pathname === "/secondary-chat") {
     document.body.dataset.secondaryChat = "true";
-    window.__restoreDelay = 350;
+    window.__holdRestore = true;
     window.__drafts["thread-one"] = { draft: { text: "Review ", contexts: [] } };
   }
   window.__initialForWide = window.__state;
@@ -72,6 +72,7 @@ function mockBridge() {
       window.__sideChatFixture.onAdd();
       window.postMessage({ id: request.id, result: true }, "*"); return;
     }
+    if (request.method === "restoreComposerDraft" && window.__holdRestore) return;
     if (request.method === "restoreComposerDraft") { setTimeout(() => window.postMessage({ id: request.id, result: { draft: window.__drafts[params.draftKey]?.draft ?? { text: "", contexts: [] }, selection: window.__drafts[params.draftKey]?.selection } }, '*'), window.__restoreDelay ?? 0); return; }
     // Replies with a value rather than a state, as a dialog outcome would; the view must keep its state.
     if (request.method === "saveImage") { window.postMessage({ id: request.id, result: true }, '*'); return; }
@@ -149,24 +150,45 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 const errors = [];
 try {
   const chat = await browser.newPage({ viewport: { width: 360, height: 800 } });
-  await chat.goto(`http://127.0.0.1:${server.address().port}/secondary-chat`);
-  await chat.waitForFunction(() => window.__requests.some(request => request.method === "restoreComposerDraft"));
   const input = chat.getByRole("textbox", { name: "Message", exact: true });
-  for (const label of ["cold.ts", "warm.ts"]) {
-    await chat.evaluate(label => window.postMessage({ event: "insertReference", data: {
-      draftKey: "thread-one", reference: { type: "file", label, uri: "file:///tmp/t3-vscode/" + label, path: "/tmp/t3-vscode/" + label },
-    } }, "*"), label);
-    await chat.waitForFunction(label => document.querySelector('textarea[aria-label="Message"]')?.value.includes(label), label, { timeout: 5000 });
-    const inserted = await input.inputValue();
-    assert.ok(inserted.startsWith("Review "));
-    await input.press("Control+z");
-    assert.equal(await input.inputValue(), "Review ");
-    await input.press("Control+y");
-    assert.equal(await input.inputValue(), inserted);
-    await input.press("Control+z");
+  const checkHistory = async (shortcut, expected) => {
+    await input.press(shortcut);
+    assert.equal(await input.inputValue(), expected);
+  };
+  const restored = "Review ", first = restored + "@cold.ts ", second = first + "@second.ts ";
+  // Deliver a reference after the restore promise resolves but before React commits the writable field.
+  // Cover both an empty queue and an older reference already waiting for the restored draft.
+  for (const queued of [false, true]) {
+    await chat.goto(`http://127.0.0.1:${server.address().port}/secondary-chat`);
+    await chat.waitForFunction(() => window.__requests.some(request => request.method === "restoreComposerDraft"));
+    const stillRestoring = await chat.evaluate(async queued => {
+      const deliver = data => window.dispatchEvent(new MessageEvent("message", { source: window, data }));
+      window.__reference = label => deliver({ event: "insertReference", data: {
+        draftKey: "thread-one", reference: { type: "file", label, uri: "file:///tmp/t3-vscode/" + label, path: "/tmp/t3-vscode/" + label },
+      } });
+      const { id } = window.__requests.find(request => request.method === "restoreComposerDraft");
+      if (queued) window.__reference("cold.ts");
+      deliver({ id, result: window.__drafts["thread-one"] });
+      await Promise.resolve();
+      const restoring = document.querySelector('textarea[aria-label="Message"]').readOnly;
+      window.__reference(queued ? "second.ts" : "cold.ts");
+      return restoring;
+    }, queued);
+    assert.ok(stillRestoring, "The reference must arrive before the textarea is writable");
+    await chat.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value.includes("cold.ts"), null, { timeout: 5000 });
+    assert.equal(await input.inputValue(), queued ? second : first, "References queued during restore stay in order");
+    if (queued) await checkHistory("Control+z", first);
+    await checkHistory("Control+z", restored);
+    await checkHistory("Control+y", first);
+    if (queued) await checkHistory("Control+y", second);
   }
+  await chat.evaluate(() => window.__reference("warm.ts"));
+  const warm = second + "@warm.ts ";
+  assert.equal(await input.inputValue(), warm);
+  await checkHistory("Control+z", second);
+  await checkHistory("Control+y", warm);
   await chat.close();
-  console.log("PASS: secondary chat restores the draft and undoes cold and warm references.");
+  console.log("PASS: secondary chat restores the draft and undoes cold, queued and warm references separately.");
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });

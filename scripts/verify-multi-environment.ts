@@ -296,7 +296,7 @@ async function main(): Promise<void> {
       await stopServer(B);
       await until("remote state error", () => recordNow()?.state === "error", 20_000);
       const state = await waitHost("environments reconnecting", (s) => s.environments?.rows.find((e) => e.environmentId === record.environmentId)?.status === "reconnecting" && s, 10_000);
-      must(state.environments?.indicator === "warn", `indicator=${state.environments?.indicator} while B is down`);
+      must(state.environments?.indicator === "error", `indicator=${state.environments?.indicator} while B is down`);
       must(state.threads.some((t) => t.id === bThread), "B's thread disappeared while B is down");
       must(state.phase === "ready", `local phase became ${state.phase}`);
       const error = await h.threadAction(bThread, "rename", "while down").then(() => undefined, (cause: Error) => cause);

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Restore conversation tabs after reloading VS Code, including chats on machines that reconnect later.
+- Choose the secondary sidebar for conversations with `t3-vscode.chatLocation`. Drafts and undo history survive references inserted as the sidebar opens.
+- Connect to paired HTTPS servers and open Windows file links at the requested line and column. Installer links reveal the package in Explorer.
+
 ## 0.3.19 — Prerelease
 
 - Sessions show a bot and the number of running subagents when any are active.

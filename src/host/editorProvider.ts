@@ -114,22 +114,49 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     const id = `panel_${crypto.randomUUID()}`;
     // Only the saved panel state can select a conversation during restore.
     this.host.registerView(id, undefined, false);
-    if (threadId && this.host.snapshot().phase === "ready") {
-      await this.host.selectThread(threadId, id).catch(() => {});
+    if (!threadId) {
       this.mountPanel(id, panel.viewColumn ?? vscode.ViewColumn.Active, undefined, panel);
       return;
     }
-    this.mountPanel(id, panel.viewColumn ?? vscode.ViewColumn.Active, undefined, panel);
-    if (!threadId) return;
-    // Restored panels may revive before the host finishes connecting.
+    // A ready composer without a selection would clear panelThreadId and claim a new-chat draft.
+    // The local host can be ready before a paired machine or the archive has supplied this thread.
+    let closed = false;
+    let selecting: Promise<void> | undefined;
+    const showStatus = (connecting: boolean) => {
+      const message = connecting ? "Restoring conversation…" :
+        "This conversation is currently unavailable. It will open here when it appears in Sessions. Check the workspace or run “Reconnect to T3 Server” from the Command Palette.";
+      const html = `<!doctype html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'"></head><body><p>${message}</p></body></html>`;
+      if (panel.webview.html !== html) panel.webview.html = html;
+    };
     const off = this.host.onDidChangeState((snapshot) => {
-      if (!this.panels.has(id)) { off(); disposed.dispose(); return; }
-      if (snapshot.phase !== "ready") return;
-      off();
-      disposed.dispose();
-      if (!this.host.viewTitle(id).activeThreadId) void this.host.selectThread(threadId, id).catch(() => {});
+      if (selecting) return;
+      if (snapshot.phase !== "ready" || !snapshot.threads.some(thread => thread.id === threadId)) {
+        showStatus(snapshot.phase === "discovering" || snapshot.phase === "connecting" || snapshot.phase === "pairing");
+        return;
+      }
+      // The listener runs synchronously on registration. Only finish it after selection settles.
+      selecting = this.host.selectThread(threadId, id).then(() => {
+        if (closed) return;
+        const selected = this.host.snapshot(id);
+        if (selected.phase !== "ready" || selected.activeThreadId !== threadId) {
+          selecting = undefined;
+          showStatus(false);
+          return;
+        }
+        off();
+        disposed.dispose();
+        this.mountPanel(id, panel.viewColumn ?? vscode.ViewColumn.Active, undefined, panel);
+      }, () => {
+        selecting = undefined;
+        if (!closed) showStatus(false);
+      });
     });
-    const disposed = panel.onDidDispose(() => { off(); disposed.dispose(); });
+    const disposed = panel.onDidDispose(() => {
+      closed = true;
+      off();
+      void this.host.removeView(id).catch(cause => vscode.window.showErrorMessage(String(cause)));
+    });
+    await selecting;
   }
   async keepTab(id: string): Promise<void> {
     const uri = this.editorUris.get(id), panel = this.panels.get(id);
@@ -291,7 +318,8 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     this.panels.set(id, panel);
     panel.webview.options = this.webviewOptions();
     this.registry.add(id, panel.webview, !this.taskRequests.has(id));
-    this.registry.focus(id);
+    // A restored panel can finish connecting long after the user has switched tabs.
+    if (!existing || this.editorUris.has(id) || panel.active) this.registry.focus(id);
     this.bridge.attach(panel.webview, id);
     if (transfer) this.registry.postWhenReady(id, Events.initializeDraft, transfer);
     panel.webview.html = this.htmlFor(panel.webview, this.taskRequests.has(id) ? "task" : "panel");

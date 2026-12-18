@@ -1,4 +1,4 @@
-/** Native Ctrl+Z in the editor-tab composer: real workbench clicks and keystrokes, so VS Code's own undo routing is exercised. */
+/** Native Ctrl+Z in the editor and secondary sidebar composers: real workbench clicks and keystrokes, so VS Code's own undo routing is exercised. */
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -346,4 +346,50 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
   await typeAndUndo(existing, 'existing session (preview tab)');
   await insertions(existing, 'session custom-editor tab');
   if (failures.length) throw new AggregateError(failures, 'Native insertion undo regressions');
+
+  // Close the last chat tab so Ctrl+K must reveal T3 Chat and restore this session's draft.
+  await reset(existing);
+  const row = `.thread[data-thread-id="${fixture.threadId}"]`;
+  await click(sidebar, row);
+  await sidebar.wait(`document.querySelector('${row}[aria-current="page"]')`);
+  const sessionTab = await conversationTab(existing);
+  await sessionTab.hover();
+  await sessionTab.locator('.tab-actions .action-label[aria-label^="Close"]').click();
+  await sessionTab.waitFor({ state: 'detached' });
+
+  const settingsPath = join(home, 'workspace/.vscode/settings.json');
+  const original = await readFile(settingsPath, 'utf8');
+  try {
+    // The font change in the same workspace write tells us when the extension has seen the new settings.
+    await writeFile(settingsPath, JSON.stringify({ ...JSON.parse(original), 't3-vscode.chatLocation': 'secondarySideBar', 't3-vscode.fontSizePrompt': 15 }));
+    await sidebar.wait('document.documentElement.style.getPropertyValue("--font-size-prompt") === "15px"');
+    const reference = async () => {
+      await openReferenceFile();
+      await workbench.keyboard.press('Control+Home');
+      await workbench.keyboard.press('Shift+End');
+      await workbench.keyboard.press('Control+k');
+    };
+    const checkReference = async (view, before) => {
+      const inserted = before + ' @undo-reference.ts:1 ';
+      await expected(view, inserted);
+      await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000);
+      for (const redo of ['Control+y', 'Control+Shift+z']) {
+        await workbench.keyboard.press('Control+z'); await expected(view, before);
+        await workbench.keyboard.press(redo); await expected(view, inserted);
+      }
+    };
+    await reference();
+    const chat = await findWebview('panel');
+    await chat.wait(`document.body.dataset.secondaryChat === "true" && document.querySelector(".chat-main")?.dataset.threadId === ${JSON.stringify(fixture.threadId)} && document.querySelector('${message}')`);
+    await checkReference(chat, baseline);
+    await workbench.keyboard.press('Control+z'); await expected(chat, baseline);
+    await workbench.keyboard.insertText(' More');
+    const typed = baseline + ' More';
+    await expected(chat, typed);
+    await reference();
+    await checkReference(chat, typed);
+    await workbench.keyboard.press('Control+z'); await expected(chat, typed);
+    await workbench.keyboard.press('Control+z'); await expected(chat, baseline);
+    console.log('PASS: secondary sidebar Ctrl+K on first reveal and after typing, restored draft, focus, one-step undo and both redo shortcuts');
+  } finally { await writeFile(settingsPath, original); }
 }

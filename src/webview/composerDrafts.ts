@@ -21,7 +21,7 @@ export function takeEditorReferenceFocus(key: string): number | undefined { cons
 // A newly revealed secondary view can receive references before the native input has restored its draft.
 const pendingReferences = new Map<string, FileReference[]>();
 export function deferSidebarReference(key: string, reference: FileReference): boolean {
-  if (draftReady(key) && draftTextEditor(key)) return false;
+  if (!pendingReferences.has(key) && draftReady(key) && draftTextEditor(key)) return false;
   const queue = pendingReferences.get(key) ?? [];
   queue.push(reference);
   pendingReferences.set(key, queue);
