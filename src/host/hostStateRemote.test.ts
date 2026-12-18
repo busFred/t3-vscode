@@ -93,7 +93,7 @@ class RemoteTransport extends FakeTransport {
 }
 
 interface Fixture { host: HostState; client: RemoteTransport; repo: string; cleanup(): Promise<void> }
-async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string; origin?: string | null; withWorktrees?: boolean } = {}): Promise<Fixture> {
+async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string; origin?: string | null; withWorktrees?: boolean; localWorktree?: boolean } = {}): Promise<Fixture> {
   const base = await mkdtemp(join(tmpdir(), "t3-remote-host-"));
   const root = await realpath(base), repo = join(root, "repo");
   await mkdir(repo);
@@ -112,7 +112,7 @@ async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string
       { ...v2Project, id: ProjectId.make("remote-other"), title: "other", workspaceRoot: "/home/dev/other", repositoryIdentity: identity("github.com/acme/other") },
     ],
     threads: [
-      { ...v2ThreadShell, id: ThreadId.make("local-thread"), projectId: ProjectId.make("local-project"), title: "local thread", modelSelection: { instanceId: provider.instanceId, model: provider.models[0]!.slug } },
+      { ...v2ThreadShell, id: ThreadId.make("local-thread"), projectId: ProjectId.make("local-project"), title: "local thread", ...(options.localWorktree ? { worktreePath: join(root, "checkout") } : {}), modelSelection: { instanceId: provider.instanceId, model: provider.models[0]!.slug } },
       { ...v2ThreadShell, id: ThreadId.make("remote-thread"), projectId: ProjectId.make("remote-match"), title: "remote thread", modelSelection: remoteModel },
       { ...v2ThreadShell, id: ThreadId.make("other-thread"), projectId: ProjectId.make("remote-other"), title: "other thread", modelSelection: remoteModel },
     ] as never,
@@ -417,7 +417,7 @@ test("A new chat can run on a paired machine with the same repository; its serve
 });
 
 test("New Chat can reuse the secondary sidebar after a remote send or a local session", async (t) => {
-  const f = await fixture({ withWorktrees: true }); t.after(f.cleanup);
+  const f = await fixture({ withWorktrees: true, localWorktree: true }); t.after(f.cleanup);
   const id = "chat";
   f.host.registerView(id, SIDEBAR_VIEW_ID, true);
   await f.host.chooseMachine("studio", id);
@@ -432,6 +432,18 @@ test("New Chat can reuse the secondary sidebar after a remote send or a local se
       assert.equal(draft.remoteCheckouts, undefined);
       assert.equal(draft.projectId, "local-project");
       assert.equal(draft.workspaceRoot, f.repo);
+      const path = join(f.repo, "..", "checkout", "a.ts");
+      const reference = f.host.referenceForView({ type: "file", uri: "file://" + path, path, label: path }, id);
+      assert.equal(reference.label, "a.ts");
+      await f.host.configureWorktree({ type: "new", baseRef: "main" }, "local-project", id);
+      await f.host.composerSuggestions("slash-command", "", true, id);
+      assert.equal(f.client.providerRefreshes.at(-1)?.cwd, f.repo);
+      await f.host.composerSuggestions("path", "src", false, id);
+      assert.deepEqual(f.client.pathSearches.filter(search => search.query === "src").map(search => search.cwd), [f.repo]);
+      f.host.registerView("next-remote", id, false);
+      f.host.beginNewChat("next-remote");
+      assert.equal(f.host.snapshot("next-remote").draft.environmentId, "studio");
+      assert.deepEqual(f.host.snapshot("next-remote").draft.workspace, { type: "root" });
       f.host.registerView("checkout", id, false);
       f.host.beginNewChat("checkout", "local-project");
       assert.equal(f.host.draftOnOtherMachine("checkout"), false);

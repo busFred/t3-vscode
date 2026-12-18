@@ -354,6 +354,10 @@ export class HostState {
       delete view.draftEnvironmentId;
       this.applyProjectSelection(view, { projectId });
     }
+    if (view.draftEnvironmentId) {
+      if (!this.composerView(view).draftEnvironmentId) delete view.workspaceChoice;
+      view.activeThreadId = undefined;
+    }
     const draft = this.conversationDraft(view);
     view.draftProjectId = draft.projectId ?? undefined;
     view.draftWorkspaceRoot = draft.workspaceRoot;
@@ -552,7 +556,8 @@ export class HostState {
   /** Clones this extension started, and the ignored files to copy from this computer once each finishes. */
   private readonly cloneCopies = new Map<string, { environmentId: string; cwd: string; sourceRoot: string; files: ReadonlyArray<string>; phase: "pending" | "copying" | "done" | "failed"; error?: string; seen?: boolean }>();
   /** This window's repository: the draft's own local project when it has one, else a local project with a Git remote to clone from. */
-  private cloneSourceProject(view?: ViewState) {
+  private cloneSourceProject(source?: ViewState) {
+    const view = source && this.composerView(source);
     const projects = this.visibleLocalProjects().filter((project) => project.repositoryIdentity?.locator.remoteUrl);
     const chosen = view && !this.draftMachine(view) ? this.conversationDraft(view).projectId : undefined;
     const roots = new Set(this.workspaceRoots().map((root) => this.pathIdentity(root)));
@@ -1669,7 +1674,8 @@ export class HostState {
     const compatible = modes.includes(preferred) ? preferred : modes.includes("approval-required") ? "approval-required" : modes[0]!;
     return clampManagedRuntimeMode(config?.managedPolicy, compatible, modes) ?? compatible;
   }
-  private conversationDraft(view: ViewState): ConversationDraft {
+  private conversationDraft(source: ViewState): ConversationDraft {
+    const view = this.composerView(source);
     const machine = this.draftMachine(view), machines = this.machineChoices(machine);
     if (machine) {
       // The machine's own copy of the repository; its checkouts, models and modes come from its server.
@@ -1844,7 +1850,7 @@ export class HostState {
         }
         // A remote session's checkout is on its own machine; its server prepares the workspace.
         const local = !this.remoteThread(id);
-        const choice = view.workspaceChoice ?? this.conversationDraft(this.composerView(view)).workspace;
+        const choice = view.workspaceChoice ?? this.conversationDraft(view).workspace;
         if (!local) delete view.workspaceChoice;
         else if (this.worktrees && choice && (this.emptyThreads.has(id) || thread.itemCount === 0)) {
           const allocations = choice.runs?.flatMap(run => Array.from({ length: run.count }, () => run.modelSelection)) ?? [thread.modelSelection];
@@ -2229,8 +2235,9 @@ export class HostState {
     return project ? this.repositoryRoot(project) ?? undefined : undefined;
   }
   private referenceRoot(viewId: string): string | null {
-    const view = this.requireView(viewId), thread = this.findThread(view.activeThreadId), draft = this.conversationDraft(view);
+    const view = this.requireView(viewId), thread = this.findThread(view.activeThreadId);
     if (thread && thread.itemCount > 0) return this.workspaceForThread(thread.id);
+    const draft = this.conversationDraft(view);
     const choice = view.workspaceChoice ?? draft.workspace;
     if (choice?.type === "new" || choice?.type === "pr" || choice?.type === "branch") return null;
     if (choice?.type === "existing") return choice.path ?? null;
