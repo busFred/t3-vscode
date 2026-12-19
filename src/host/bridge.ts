@@ -40,7 +40,8 @@ export class WebviewRegistry {
   private focused = SIDEBAR_VIEW_ID;
   private readonly focusListeners = new Set<() => void>();
   get focusedViewId(): string { return this.chatViews.has(this.focused) ? this.focused : SIDEBAR_VIEW_ID; }
-  focus(id: string): void { this.setKeyboardFocus(id, true); if (this.chatViews.has(id) && this.focused !== id) { this.focused = id; this.focusListeners.forEach((listener) => listener()); } }
+  /** The chat that receives chat commands; revealing a tab with preserved focus picks it without giving it the keyboard. */
+  focus(id: string): void { if (this.chatViews.has(id) && this.focused !== id) { this.focused = id; this.focusListeners.forEach((listener) => listener()); } }
   /** Chat views whose document holds keyboard focus; drives the `t3-vscode.chatFocused` context. */
   private readonly keyboardFocus = new Set<string>();
   private readonly keyboardListeners = new Set<(focused: boolean) => void>();
@@ -104,6 +105,7 @@ export class WebviewRegistry {
     if (first) this.readyListeners.forEach(listener => listener());
   }
   setVisible(id: string, visible: boolean): void {
+    if (!visible) this.setKeyboardFocus(id, false);
     if (!visible) { this.hidden.add(id); return; }
     this.hidden.delete(id);
     if (this.stale.delete(id) && this.stateSource) this.postState(id, this.stateSource);
@@ -447,7 +449,8 @@ export class BridgeHandler {
           await this.openDiff(diff, async () => ({ oldContents: "This merge was applied to the working tree without a saved \"before\" snapshot; showing the recorded patch instead.", newContents: merge.patchText }));
           break;
         }
-        case "focusView": this.registry.focus(viewId); break;
+        // Sent by the webview itself when its document takes focus, so it is the only report of keyboard focus.
+        case "focusView": this.registry.focus(viewId); this.registry.setKeyboardFocus(viewId, true); break;
         case "blurView": this.registry.setKeyboardFocus(viewId, false); break;
         case "loadArchive": await this.hostState.loadArchive(); break;
         case "selectThread": await this.hostState.selectThread(id(), viewId); break;

@@ -177,13 +177,17 @@ test("Rebinding a shared chat drops late replies and preserves its initial posit
   assert.equal(web.incomplete, 0);
 });
 
-test("Chat keyboard focus follows focus and blur reports, ignores non-chat views and clears on close", () => {
+test("Chat keyboard focus follows only real focus reports and clears on blur, hide and close", () => {
   const registry = new WebviewRegistry(); const changes: boolean[] = [];
   registry.onDidChangeKeyboardFocus((focused) => changes.push(focused));
   registry.add("chat", new FakeWebview().webview); registry.add("sessions", new FakeWebview().webview, false);
-  registry.focus("sessions"); assert.equal(registry.chatHasKeyboardFocus, false);
-  registry.focus("chat"); assert.equal(registry.chatHasKeyboardFocus, true); assert.equal(registry.focusedViewId, "chat");
+  // Choosing which chat receives commands (a preview opened with preserved focus) is not keyboard focus.
+  registry.focus("chat"); assert.equal(registry.focusedViewId, "chat"); assert.equal(registry.chatHasKeyboardFocus, false);
+  registry.setKeyboardFocus("sessions", true); assert.equal(registry.chatHasKeyboardFocus, false);
+  registry.setKeyboardFocus("chat", true); assert.equal(registry.chatHasKeyboardFocus, true);
   registry.setKeyboardFocus("chat", false); assert.equal(registry.chatHasKeyboardFocus, false);
-  registry.focus("chat"); registry.remove("chat");
-  assert.deepEqual(changes, [true, false, true, false]);
+  registry.setKeyboardFocus("chat", true); registry.setVisible("chat", false); assert.equal(registry.chatHasKeyboardFocus, false, "a hidden chat has no focus");
+  registry.setVisible("chat", true); registry.setKeyboardFocus("chat", true); registry.remove("chat");
+  assert.equal(registry.chatHasKeyboardFocus, false);
+  assert.deepEqual(changes, [true, false, true, false, true, false]);
 });

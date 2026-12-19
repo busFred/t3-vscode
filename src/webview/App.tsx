@@ -97,7 +97,8 @@ export function App() {
       updateDraft(transfer.draftKey, () => transfer.draft);
     });
     let notified = false;
-    const focus = () => { if (!notified) { notified = true; void run(Methods.focusView); } };
+    // A real focus always reports: hiding the view clears the host's keyboard focus without a blur here.
+    const focus = (event: Event) => { if (event.type === "focus" || !notified) { notified = true; void run(Methods.focusView); } };
     // Keyboard focus decides where Ctrl+Shift+, / . go: VS Code draws webviews outside their view pane, so its own focus context misses them.
     const blur = () => { notified = false; void bridge.request(Methods.blurView).catch(() => undefined); };
     window.addEventListener("focus", focus); window.addEventListener("blur", blur); window.addEventListener("pointerdown", focus);
