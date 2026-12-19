@@ -153,6 +153,42 @@ test("An empty window starts No project chats with their first message, each in 
   assert.equal(client.commands.filter((command) => command.type === "thread.create").length, 0);
 });
 
+test("A launched No project chat is followed from the shell stream, without re-reading the session list", async (t) => {
+  const client = new FakeTransport();
+  client.config = { ...client.config, scratchWorkspaceRoot: "/tmp/fake-t3-test/scratch" };
+  const { host } = await harness({ pickProject: async () => ({ noProject: true }) }, client);
+  t.after(() => host.dispose());
+  await host.chooseProject();
+  assert.equal(await host.startNewChat(), undefined);
+  // The server answers the launch before its shell stream lists the new conversation.
+  const launch = client.launchThread;
+  let announce!: () => void;
+  const launched = new Promise<void>((resolve) => {
+    client.launchThread = async (input) => {
+      const handler = client.shellHandler, before = client.shell;
+      client.shellHandler = null;
+      const result = await launch(input);
+      const listed = client.shell;
+      client.shell = before; client.shellHandler = handler;
+      announce = () => { client.shell = listed; handler?.({ kind: "snapshot", snapshot: listed }); };
+      resolve();
+      return result;
+    };
+  });
+  let reads = 0;
+  const read = client.snapshotShell.bind(client);
+  client.snapshotShell = async () => { reads += 1; return read(); };
+  const sent = host.sendMessage("First No project message");
+  await launched;
+  const readsAtLaunch = reads;
+  // Without attachments the rest of the send is promise work, all done before this check-phase callback.
+  await new Promise((resolve) => setImmediate(resolve));
+  announce();
+  await sent;
+  assert.equal(reads, readsAtLaunch);
+  assert.equal(host.snapshot().activeThreadId, "local-launch-1");
+});
+
 function workspaceFixture() {
   const client = new FakeTransport();
   client.shell = { ...client.shell, projects: [

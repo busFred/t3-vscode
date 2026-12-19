@@ -56,6 +56,7 @@ class RemoteTransport extends FakeTransport {
         const threadId = ThreadId.make(`launched-${this.launches.length}`);
         this.threadOwners.set(threadId, { environmentId, label: status.label });
         this.shell = { ...this.shell, threads: [...this.shell.threads, { ...v2ThreadShell, id: threadId, projectId: ProjectId.make(input.projectId), title: input.title, modelSelection: input.modelSelection as never }] };
+        this.shellHandler?.({ kind: "snapshot", snapshot: this.shell });
         return { threadId, projection: null, resumed: false };
       },
       listRefs: async () => ({ refs: this.remoteRefs, isRepo: true, hasPrimaryRemote: true, nextCursor: null, totalCount: this.remoteRefs.length }),
