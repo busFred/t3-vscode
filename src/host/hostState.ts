@@ -318,6 +318,7 @@ export class HostState {
     this.setup = connectionSetup(options.home, options.serverStartupHint);
     this.searchPreferences = resolveSearchPreferences(options.searchPreferences);
     client.onClose = () => {
+      this.stopShellThreadWaits();
       if (this.recovery) return;
       void this.enqueue(() => this.recoverConnection()).catch((cause) => {
         if (!this.disposed) this.setPhase("error", describeError(cause));
@@ -1360,7 +1361,7 @@ export class HostState {
       if (entersActive && this.archive) this.archive = { ...this.archive, threads: this.archive.threads.filter((thread) => thread.id !== item.thread.id) };
       if (leavesActive) this.scheduleArchiveRefresh();
     }
-    for (const [threadId, listed] of this.shellThreadWaiters) if (this.findThread(threadId)) listed();
+    for (const [threadId, listed] of this.shellThreadWaiters) if (this.findThread(threadId)) listed("listed");
     this.scheduleEmit();
   }
   private worktreeScopeKey(): string {
@@ -1551,15 +1552,19 @@ export class HostState {
     const thread = this.allThreads().find((entry) => entry.id === id);
     return !thread || !!thread.archivedAt || !!thread.deletedAt;
   }
-  private readonly shellThreadWaiters = new Map<string, () => void>();
-  /** Resolves true once the shell stream lists `threadId`, or false after `timeoutMs`. */
-  private shellListsThread(threadId: string, timeoutMs: number): Promise<boolean> {
-    if (this.findThread(threadId)) return Promise.resolve(true);
+  private readonly shellThreadWaiters = new Map<string, (outcome: "listed" | "stopped") => void>();
+  /**
+   * Resolves once the shell stream lists `threadId`, after `timeoutMs`, or when the connection drops or the host
+   * closes. The wait holds the shared queue, so a drop must end it for recovery to start.
+   */
+  private shellListsThread(threadId: string, timeoutMs: number): Promise<"listed" | "timeout" | "stopped"> {
+    if (this.findThread(threadId)) return Promise.resolve("listed");
     return new Promise((resolve) => {
-      const timer = setTimeout(() => { this.shellThreadWaiters.delete(threadId); resolve(false); }, timeoutMs);
-      this.shellThreadWaiters.set(threadId, () => { clearTimeout(timer); this.shellThreadWaiters.delete(threadId); resolve(true); });
+      const timer = setTimeout(() => { this.shellThreadWaiters.delete(threadId); resolve("timeout"); }, timeoutMs);
+      this.shellThreadWaiters.set(threadId, (outcome) => { clearTimeout(timer); this.shellThreadWaiters.delete(threadId); resolve(outcome); });
     });
   }
+  private stopShellThreadWaits(): void { for (const stop of this.shellThreadWaiters.values()) stop("stopped"); }
   private findThread(id: string | undefined): OrchestrationV2ThreadShell | undefined {
     return id === undefined ? undefined : this.visibleThreadById().get(id);
   }
@@ -2109,7 +2114,7 @@ export class HostState {
       this.acceptedMessages.set(result.threadId, { messageId, startedAt: new Date().toISOString() });
       await this.completeSentDraft(attachmentIds, "new", viewId);
       // The shell subscription lists the new conversation shortly; follow it as a typed first message would.
-      if (!await this.shellListsThread(result.threadId, 10_000)) this.shell = await this.client.snapshotShell().catch(() => this.shell);
+      if (await this.shellListsThread(result.threadId, 10_000) === "timeout") this.shell = await this.client.snapshotShell().catch(() => this.shell);
       if (this.findThread(result.threadId) && this.views.get(viewId) === view) { view.activeThreadId = result.threadId; if (view.chatActive) view.chatThreadId = result.threadId; await this.syncThreadSubscriptions(); }
     } finally { view.sending = false; this.emit(); }
   }
@@ -2141,7 +2146,7 @@ export class HostState {
       await this.completeSentDraft(attachmentIds, "new", viewId);
       // Follow the new conversation once that machine's shell lists it. The wait is bounded because it holds the shared
       // queue; a machine slower than that still has the message, and the conversation joins Sessions when it reports it.
-      if (!await this.shellListsThread(result.threadId, 10_000)) this.shell = await this.client.snapshotShell().catch(() => this.shell);
+      if (await this.shellListsThread(result.threadId, 10_000) === "timeout") this.shell = await this.client.snapshotShell().catch(() => this.shell);
       if (this.findThread(result.threadId) && this.views.get(viewId) === view) { view.activeThreadId = result.threadId; if (view.chatActive) view.chatThreadId = result.threadId; await this.syncThreadSubscriptions(); }
     } finally { view.sending = false; this.emit(); }
   }
@@ -4035,6 +4040,7 @@ export class HostState {
     }
   }
   async dispose(): Promise<void> {
+    this.stopShellThreadWaits();
     if (this.worktreeRefreshTimer) clearTimeout(this.worktreeRefreshTimer);
     if (this.worktreePoll) clearTimeout(this.worktreePoll);
     this.composerDrafts.dispose();

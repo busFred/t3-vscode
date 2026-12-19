@@ -189,6 +189,43 @@ test("A launched No project chat is followed from the shell stream, without re-r
   assert.equal(host.snapshot().activeThreadId, "local-launch-1");
 });
 
+test("A dropped connection or closing the host stops waiting for a launched chat to be listed", async (t) => {
+  const client = new FakeTransport();
+  client.config = { ...client.config, scratchWorkspaceRoot: "/tmp/fake-t3-test/scratch" };
+  const { host } = await harness({ pickProject: async () => ({ noProject: true }) }, client);
+  t.after(() => host.dispose());
+  await host.chooseProject();
+  // The server accepts each launch, but its shell stream never lists the new conversation.
+  const launch = client.launchThread;
+  let markLaunched = () => {};
+  let launched = new Promise<void>((resolve) => { markLaunched = resolve; });
+  client.launchThread = async (input) => {
+    const handler = client.shellHandler, before = client.shell;
+    client.shellHandler = null;
+    const result = await launch(input);
+    client.shell = before; client.shellHandler = handler;
+    markLaunched();
+    return result;
+  };
+  // Without attachments the rest of a send is promise work, all done before a check-phase callback.
+  const settled = (promise: Promise<unknown>) => Promise.race([promise.then(() => true), new Promise<false>((resolve) => setImmediate(() => resolve(false)))]);
+  assert.equal(await host.startNewChat(), undefined);
+  const first = host.sendMessage("Sent just before the drop");
+  await launched;
+  assert.equal(await settled(first), false, "the send waits for the stream to list the chat");
+  const ready = waitFor(host, (state) => state.phase === "ready" && client.connections === 2);
+  client.connected = false; client.onClose?.();
+  assert.equal(await settled(first), true, "a drop ends the wait so recovery can start");
+  await ready;
+  launched = new Promise<void>((resolve) => { markLaunched = resolve; });
+  assert.equal(await host.startNewChat(), undefined);
+  const second = host.sendMessage("Sent while the window closes");
+  await launched;
+  assert.equal(await settled(second), false);
+  await host.dispose();
+  assert.equal(await settled(second), true, "closing the host ends the wait");
+});
+
 function workspaceFixture() {
   const client = new FakeTransport();
   client.shell = { ...client.shell, projects: [

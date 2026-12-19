@@ -2433,7 +2433,8 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
   now skip every Git and worktree step (`src/host/worktreeHost.test.ts` runs with the coordinator wired).
 - Review fix: after the launch, the chat is followed once the shell stream lists it (bounded at 10 s, one
   list read only if it never does) instead of re-reading the whole session list every 250 ms. A first
-  message on a paired machine follows its chat the same way.
+  message on a paired machine follows its chat the same way. A dropped connection or closing the window
+  ends that wait at once, so recovery and "Reconnecting…" are no longer held back by it.
 - Native validation of the whole path (`verify-edh.mjs --move-only --type-first`, source linked by
   `prepare-move-fixture.ts --link-only`): in an empty VS Code window a new chat showed No project with
   no thread, the first message typed there (GPT-6 Luna, low) started it in its own folder, a follow-up
