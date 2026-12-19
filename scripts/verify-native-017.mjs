@@ -134,7 +134,8 @@ async function run({ home, workbench, sidebar, findWebview, runCommand, clipboar
     await openReferenceFile();
     await runCommand('T3 VSCode: Thread Actions');
     await quickInput.waitFor();
-    const title = await quickInput.locator('.quick-input-title').textContent();
+    // VS Code shows the picker before it fills in the title.
+    const title = await quickInput.locator('.quick-input-title').filter({ hasText: /\S/ }).textContent();
     for (let attempt = 0; attempt < 5 && await quickInput.count(); attempt++) { await workbench.keyboard.press('Escape'); await pause(500); }
     await quickInput.waitFor({ state: 'hidden' });
     return title ?? '';
