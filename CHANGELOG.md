@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.21 — Prerelease
+
+- **Continue a No project chat on another machine** (T3 Code 0.1.17): the chat menu and **Thread Actions** offer it for a No project chat when its server runs T3 Code 0.1.17 or later and has a linked machine. The conversation and its folder move; the copy here becomes read-only.
+- New No project chats start with their first message, as in T3 Code, which gives each its own folder under No project, so they can move. Chats started earlier keep working but stay in the shared folder.
+- **`/fork`** starts a new chat from the last completed reply.
+- **Copy link** now sits in the thread menu itself; the rest moved to **Copy other**.
+- **Ctrl+Shift+,** and **Ctrl+Shift+.** lower and raise the reasoning effort while a T3 chat has focus, in editor tabs and the Secondary Side Bar (Control on macOS too).
+- **Pasted API keys**: on servers that support it, recognized keys pasted into the message box become chips instead of text. **Secure key** / **Secure all** stores them in private files on the server and adds a reference to the message; one key pasted while the agent asks for a secret fills that request. Ctrl/Cmd+Shift+V pastes as is. Undo still removes each paste or reference in one step.
+- **Broadcast mode (beta)**: **T3 VSCode: Toggle Broadcast Mode (Beta)** masks detected emails, IP addresses, API keys and amounts while you share your screen, in the chat views and in what VS Code draws for the extension (tab titles, status bar meters, pickers, notifications and tooltips). Copied and sent text is unchanged.
+- Long conversations stay responsive while several tabs show them, and chats stay visible while the connection recovers; a cleanly closed server connection now reconnects.
+- Usage hovers show remaining quota and let you pick the provider to track on this machine. Repository labels drop the owner unless two owners share a name.
+- The T3 VSCode output channel logs connections, retries, closures, pairing failures and slow snapshots for this machine and paired machines, with short machine identifiers instead of addresses. If all retries fail, setup shows the last problem.
+- Windows: generating license notices no longer fails to start pnpm.
+- Bundled T3 Code fork client packages now come from v0.1.17-rev.0.
+
 ## 0.3.20 — Prerelease
 
 - Open several chats in the secondary sidebar. Drag tabs or press Shift with the arrow keys to reorder them.

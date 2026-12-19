@@ -8,11 +8,11 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | Unreleased |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | v0.3.21 |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.16 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
-| [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | Unreleased |
-| [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | Unreleased |
+| [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | v0.3.21 |
+| [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | v0.3.21 |
 | [Pull requests on conversations](#pull-requests-on-conversations) | Linked change requests, checks, review guides and sign-in. | v0.3.7 | v0.3.7 |
 | [Guest sharing](#guest-sharing) | Guest links and owner review of guest messages. | v0.3.7 | v0.3.7 |
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
@@ -31,8 +31,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.17 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure. | v0.0.1 | v0.1.23 |
-| [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | Unreleased |
-| [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | Unreleased |
+| [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.21 |
+| [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.21 |
 | [Markdown and media](#markdown-and-media) | Formatted text, code, underline, tables, images, video and audio. | v0.0.1 | v0.3.15 |
 | [Collapsed activity](#collapsed-activity) | Timed thought/tool groups; settled rounds fold behind one toggle, keeping steer replies and answers visible. | v0.0.1 | v0.1.13 |
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
@@ -42,27 +42,27 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions. | v0.0.8 | v0.0.9 |
 | [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | v0.3.16 |
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.16 |
-| [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | Unreleased |
+| [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.21 |
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.9 |
-| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | Unreleased |
+| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | v0.3.21 |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | v0.3.20 |
 | [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.3.20 |
 | [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | v0.3.15 |
-| [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | Unreleased |
+| [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | v0.3.21 |
 | [Saved turn diffs](#saved-turn-diffs) | Shows agent-only response files, counts, the current checkpoint checkout branch and files merged in from a subagent checkout. | v0.0.6 | v0.3.0 |
 | [Revert and restore](#revert-and-restore) | "Edit from here" rewinds the conversation only; "Restore files to this point" is a separate, guarded extension-owned Git restore that keeps your edits where it can. | v0.2.2 | v0.3.0 |
 | [Conversation tab titles](#conversation-tab-titles) | Editor and sidebar tabs follow conversation titles. | v0.0.2 | v0.3.20 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
-| [Broadcast mode](#broadcast-mode) | Beta: masks detected emails, IP addresses, API keys and amounts on screen while sharing it. | Unreleased | Unreleased |
-| [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | Unreleased |
-| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | Unreleased |
+| [Broadcast mode](#broadcast-mode) | Beta: masks detected emails, IP addresses, API keys and amounts on screen while sharing it. | v0.3.21 | v0.3.21 |
+| [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.21 |
+| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | v0.3.21 |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
 | [Native themes and fonts](#native-themes-and-fonts) | Theme foregrounds and equal chat/search typography. | v0.0.1 | v0.1.13 |
 | [T3 VSCode branding](#t3-vscode-branding) | Extension identity, scannable README listing and a separate user guide for reference detail. | v0.0.7 | v0.1.19 |
-| [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and builds VSIX installers with dependency notices on Windows and Linux. | v0.0.1 | Unreleased |
+| [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and builds VSIX installers with dependency notices on Windows and Linux. | v0.0.1 | v0.3.21 |
 | [Release versioning](#release-versioning) | Keeps the owner-selected version, publishes only a specifically authorized version/channel, and tags each published version with a GitHub release. | v0.1.10 | v0.3.7 |
 | [Feature tracking and regression review](#feature-tracking-and-regression-review) | Maintains this history and requires an independent review before packaging. | v0.0.8 | v0.0.8 |
 | [Tab History](#tab-history) | Searchable conversation switching within each editor tab. | v0.1.13 | v0.1.22 |
@@ -101,11 +101,11 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 ### Sessions sidebar
 
-#### Unreleased — shorter repository labels
+#### v0.3.21 — shorter repository labels
 
 - Show repository names without their owners unless different owners share the same name. Keep custom project titles.
 
-#### Unreleased — Faster updates across tabs
+#### v0.3.21 — Faster updates across tabs
 
 Sessions shares its list and workspace lookups across views while a reply streams. Bursts of session updates now trigger one check of the selected conversations and worktrees.
 
@@ -312,7 +312,7 @@ Task entries open independent editor tabs with the same preview/keep behavior. E
 
 ### Independent chat views
 
-#### Unreleased — Keep chats open during recovery
+#### v0.3.21 — Keep chats open during recovery
 
 After a local disconnect, chat tabs and Sessions stay visible with a small Reconnecting… status. You can keep editing your draft and send it once the connection returns.
 
@@ -428,7 +428,7 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation management
 
-#### Unreleased — Copy link in the thread menu (T3 0.1.17)
+#### v0.3.21 — Copy link in the thread menu (T3 0.1.17)
 
 - **Copy link** moves out of the Copy submenu into the thread menu itself, as in T3 Code 0.1.17
   ("copy a thread link straight from the thread menu"). The submenu becomes **Copy other** (Path,
@@ -1248,7 +1248,7 @@ Ctrl/Cmd+click (or Alt+Enter) on an inline image reference opens an image-captio
 
 ### Clipboard paste and file picker
 
-#### Unreleased — pasted API keys (T3 0.1.17)
+#### v0.3.21 — pasted API keys (T3 0.1.17)
 
 - When the conversation's server keeps pasted keys in files (T3 Code 0.1.17's `secrets.storePasted`,
   advertised as `pastedSecretFiles`), pasting text holding recognized API keys (one per line, alone
@@ -1367,7 +1367,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Streaming and progressive history
 
-#### Unreleased
+#### v0.3.21
 
 - Open tabs share the conversation and pending requests. Streaming updates replace only changed rows, so keeping an approval or question open no longer makes every refresh rebuild a long conversation.
 - The T3 VSCode log records the transcript row count for snapshots and full updates that take over 250 ms.
@@ -1758,7 +1758,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Effort and permission controls
 
-#### Unreleased — effort shortcuts (T3 0.1.17)
+#### v0.3.21 — effort shortcuts (T3 0.1.17)
 
 - **Ctrl+Shift+,** lowers and **Ctrl+Shift+.** raises the reasoning effort without opening the
   picker, as in T3 Code 0.1.17 (Control on macOS too). Levels follow the model's catalog order and
@@ -1923,7 +1923,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Status bar meters
 
-#### Unreleased — remaining usage and provider choice
+#### v0.3.21 — remaining usage and provider choice
 
 - Show remaining quota in hover bars and choose a provider from the hover. The choice stays on this machine; configured meters return if that provider is unavailable.
 
@@ -2151,7 +2151,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Response forks
 
-#### Unreleased — `/fork` (T3 0.1.17)
+#### v0.3.21 — `/fork` (T3 0.1.17)
 
 - Typing **/fork** as the whole message and sending it starts a new chat from the last completed
   agent reply, as T3 Code 0.1.17's "Fork from the composer" does. It uses the same path as the
@@ -2274,7 +2274,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Broadcast mode
 
-#### Unreleased — introduced (T3 0.1.17, beta)
+#### v0.3.21 — introduced (T3 0.1.17, beta)
 
 - **T3 VSCode: Toggle Broadcast Mode (Beta)** and the `t3-vscode.broadcastMode` setting (off by
   default) mask sensitive details while sharing the screen, as T3 Code 0.1.17's Labs setting
@@ -2308,7 +2308,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Local connection and pairing
 
-#### Unreleased — Connection diagnostics and retries
+#### v0.3.21 — Connection diagnostics and retries
 
 The T3 VSCode output channel records connections, closures, ping timeouts, pairing failures, retry outcomes and snapshots that take over 250 ms. If all three retries fail, setup shows the last problem.
 
@@ -2398,7 +2398,7 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
 
 ### Remote environments
 
-#### Unreleased — move a No project chat to another machine (T3 0.1.17)
+#### v0.3.21 — move a No project chat to another machine (T3 0.1.17)
 
 - A **No project** chat's menu (and the native **Thread Actions** picker) offers **Continue on
   another machine…**, as T3 Code 0.1.17 does for a No project thread and its files. A native pick
@@ -2438,7 +2438,7 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
   copy departed and the destination holds it with its folder. On a 0.1.16-rev.6 server with the same
   kind of chat and link, the menu has no such action.
 
-#### Unreleased — Paired machine diagnostics
+#### v0.3.21 — Paired machine diagnostics
 
 The T3 VSCode output channel records paired machine connections, retries, closures and expired or revoked pairings. Each machine has a short identifier so logs omit its address and credentials.
 
@@ -2689,7 +2689,7 @@ The T3 VSCode output channel records paired machine connections, retries, closur
 
 ### Isolated development and packaging
 
-#### Unreleased — `verify-ui.mjs` Sessions search stop (resolved)
+#### v0.3.21 — `verify-ui.mjs` Sessions search stop (resolved)
 
 - The long-known stop at the Sessions search step (the "subagent-archive stop") was the fixture,
   not the view: Sessions asks for message-content hits 150 ms after typing, and the fixture's
@@ -2698,7 +2698,7 @@ The T3 VSCode output channel records paired machine connections, retries, closur
   debounce fired before the next step. The fixture now answers `searchThreads` with a list, as the
   host does. Reproduced on `0fd552c` with its own vendor (3 of 3 runs); three consecutive passes after.
 
-#### Unreleased — Windows dependency notices
+#### v0.3.21 — Windows dependency notices
 
 - Run the pnpm command shim through cmd.exe on Windows. The notice generator retained 266 production dependency entries locally.
 
