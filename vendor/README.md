@@ -53,6 +53,7 @@ up, so `src/shared/sourceText.ts` initializes English once; the extension and we
 reader; `src/types/koffi.d.ts` stands in for the devDependency the sync drops.
 To sync an upstream sync branch that no fork release tag reaches, pass its upstream version:
 `node scripts/sync-vendor.mjs <checkout> <commit> 0.1.17`.
+The vendored 0.1.17 copy comes from the released tag: `node scripts/sync-vendor.mjs <checkout> v0.1.17-rev.0`.
 `scripts/vendor-closure.mjs` computes that file set; its only external
 dependency is Effect. Their package.json files are trimmed to package identity, the reached `exports`
 and the dependencies those files import.

@@ -371,7 +371,7 @@ export interface ProjectGroup<TProject extends EnvironmentProject = EnvironmentP
   readonly archived: boolean;
 }
 
-export function disambiguateRepositoryGroupLabels<TProject extends EnvironmentProject>(
+function disambiguateRepositoryGroupLabels<TProject extends EnvironmentProject>(
   groups: ReadonlyArray<ProjectGroup<TProject>>,
 ): ReadonlyArray<ProjectGroup<TProject>> {
   const ownersByName = new Map<string, Set<string>>();
