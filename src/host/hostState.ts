@@ -3634,12 +3634,24 @@ export class HostState {
     if (previous && (Object.keys(row) as Array<keyof TranscriptItem>).every((key) => previous[key] === row[key]) && Object.keys(previous).length === Object.keys(row).length) return previous;
     this.transcriptRows.set(row.item, row); return row;
   }
+  /** This client's own display settings, read live: none of them waits for the server. */
+  private clientDisplay() {
+    return {
+      searchPreferences: this.searchPreferences,
+      messageNavigation: resolveMessageNavigation(this.options.messageNavigation?.()), sendShortcut: resolveSendShortcut(this.options.sendShortcut?.()),
+      broadcastMode: this.options.broadcastMode?.() === true, taskDefaultSpeed: resolveTaskDefaultSpeed(this.options.taskDefaultSpeed?.()),
+      usagePanelAccounts: resolveAccountsDisplay(this.options.usagePanelAccounts?.() ?? this.usagePanelAccounts),
+      dateFormat: resolveDateFormat(this.options.dateFormat?.()), timeFormat: resolveTimeFormat(this.options.timeFormat?.()),
+      appearance: resolveAppearance(this.options.appearance?.() ?? DEFAULT_APPEARANCE),
+    } satisfies Partial<HostStateSnapshot>;
+  }
   snapshot(viewId = SIDEBAR_VIEW_ID): HostStateSnapshot {
     // Listeners of one emit (bridge push, tab titles, status bar) share each view's snapshot.
     const cached = this.emitting?.get(viewId);
     if (cached) return cached;
     const retained = this.recovery?.views.get(viewId);
-    if (retained) return { ...retained, revision: this.revision, reconnecting: true };
+    // The retained conversation stays as it was, but settings of this client (broadcast mode above all) apply now.
+    if (retained) return { ...retained, ...this.clientDisplay(), revision: this.revision, reconnecting: true };
     const start = performance.now();
     const state = this.buildSnapshot(viewId);
     const elapsed = performance.now() - start;
@@ -3816,11 +3828,10 @@ export class HostState {
       ...(viewId === SIDEBAR_VIEW_ID ? { machineCheckouts: this.sidebarMachineCheckouts() } : {}),
       revision: this.revision, clipboardNonce: this.clipboardNonce, phase: this.phase, home: this.options.home,
       connectionSetup: { ...this.setup, ...(this.connectionProblem ? { problem: this.connectionProblem } : {}) },
-      searchPreferences: this.searchPreferences,
       ...(this.sessionSearches.get(viewId) ? { sessionSearch: this.sessionSearches.get(viewId)!.state } : {}),
-      workspaceRoots: this.workspaceRoots(), messageNavigation: resolveMessageNavigation(this.options.messageNavigation?.()), sendShortcut: resolveSendShortcut(this.options.sendShortcut?.()),
-      ...((activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.pastedSecretFiles === true ? { pastedSecretFiles: true } : {}), broadcastMode: this.options.broadcastMode?.() === true, taskDefaultSpeed: resolveTaskDefaultSpeed(this.options.taskDefaultSpeed?.()), usagePanelAccounts: resolveAccountsDisplay(this.options.usagePanelAccounts?.() ?? this.usagePanelAccounts),
-      dateFormat: resolveDateFormat(this.options.dateFormat?.()), timeFormat: resolveTimeFormat(this.options.timeFormat?.()), appearance: resolveAppearance(this.options.appearance?.() ?? DEFAULT_APPEARANCE),
+      workspaceRoots: this.workspaceRoots(),
+      ...((activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.pastedSecretFiles === true ? { pastedSecretFiles: true } : {}),
+      ...this.clientDisplay(),
       ...(this.notice ? { notice: this.notice } : {}),
       ...((activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.managedPolicy ? { managedPolicy: (activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))!.managedPolicy } : {}),
       ...(this.client.config?.managedPolicy ? { localManagedPolicy: this.client.config.managedPolicy } : {}),

@@ -346,6 +346,25 @@ test("Views reuse session summaries across text deltas and invalidate them for p
   assert.equal(host.snapshot().threads[0]?.title, "Renamed");
 });
 
+test("Client display settings stay live while a reconnecting view shows its retained conversation", async (t) => {
+  const client = new FakeTransport();
+  let broadcasting = false, discoveries = 0, release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const host = new HostState({ home: "/tmp/fake-t3-test", credentials, reconnectDelayMs: 0, broadcastMode: () => broadcasting, sendShortcut: () => broadcasting ? "mod-enter" : "enter",
+    discover: async () => { if (++discoveries > 1) await gate; return { ok: true, server }; } }, client);
+  t.after(() => { release(); return host.dispose(); });
+  await host.start();
+  client.connected = false;
+  client.onClose?.();
+  await waitFor(host, (state) => state.reconnecting === true);
+  // Turning broadcast mode on mid-reconnect must mask at once, not when recovery ends.
+  broadcasting = true; host.refreshAppearance();
+  const during = host.snapshot();
+  assert.equal(during.reconnecting, true);
+  assert.equal(during.broadcastMode, true);
+  assert.equal(during.sendShortcut, "mod-enter");
+  release();
+});
 test("Automatic recovery keeps the conversation visible through two failures, then restores the live view", async (t) => {
   const client = new FakeTransport(), logs: string[] = [];
   let discoveries = 0;
