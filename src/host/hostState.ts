@@ -426,6 +426,7 @@ export class HostState {
   }
   removeView(viewId: string): Promise<void> {
     this.cancelSessionSearch(viewId);
+    this.pastedSecretThreads.delete(viewId);
     this.visibleViews.delete(viewId);
     this.watchedSessions.delete(viewId);
     if (viewId === SIDEBAR_VIEW_ID) return Promise.resolve();
@@ -2223,6 +2224,8 @@ export class HostState {
     });
   }
   private async completeSentDraft(attachmentIds: ReadonlyArray<string>, draftKey: string, owner: string): Promise<void> {
+    // The new chat is now a conversation; the tab's next new chat files its keys under a fresh id.
+    if (draftKey === "new") this.pastedSecretThreads.delete(owner);
     for (const id of attachmentIds) { const upload = this.uploads.get(id); if (upload) upload.sent = true; }
     const record = this.composerDrafts.owned(this.draftScope(), draftKey, owner);
     if (record) {
@@ -2889,7 +2892,7 @@ export class HostState {
     if (thread.handoff && thread.handoff.state !== "failed") return "This chat is already moving.";
     return null;
   }
-  /** A new chat has no thread yet; its keys are filed under one stable id per view, which only salts the file name. */
+  /** A new chat has no thread yet; its keys are filed under one stable id per tab and new chat, which only salts the file name. */
   private readonly pastedSecretThreads = new Map<string, string>();
   /**
    * T3 0.1.17: a key pasted into the composer goes to an owner-only file on the machine that will run

@@ -706,7 +706,8 @@ test("A stale archive request cannot overwrite the reconnected snapshot", async 
 test("Pasted keys are stored on a T3 0.1.17 server under the conversation, or one stable id for a new chat", async (t) => {
   const { host, client } = await harness(); t.after(() => host.dispose());
   const stored: Array<[string, string, string | undefined]> = [];
-  Object.assign(client, { storePastedSecret: async (threadId: string, value: string, environmentId?: string) => { stored.push([threadId, value, environmentId]); return "/secrets/files/0"; } });
+  const storePastedSecret = async (threadId: string, value: string, environmentId?: string) => { stored.push([threadId, value, environmentId]); return "/secrets/files/0"; };
+  Object.assign(client, { storePastedSecret });
   assert.equal(host.snapshot().pastedSecretFiles, undefined);
   await assert.rejects(host.storePastedSecret("sk-value"), /Update T3 Code/);
   client.config = { ...client.config, pastedSecretFiles: true };
@@ -718,4 +719,23 @@ test("Pasted keys are stored on a T3 0.1.17 server under the conversation, or on
   const [first, second] = stored.slice(-2);
   assert.ok(first![0] && first![0] !== host.snapshot().activeThreadId); assert.equal(first![0], second![0]);
   assert.equal(stored.length, 3); assert.equal(stored.some(([, value]) => value === "sk-value"), true);
+  // A closed tab leaves no id behind: a tab reopened under the same id starts fresh.
+  await host.removeView("new-chat");
+  host.registerView("new-chat");
+  await host.storePastedSecret("three", "new-chat");
+  assert.notEqual(stored.at(-1)![0], first![0]);
+  // Once its first message makes a conversation, the next new chat gets its own id too.
+  const launching = new FakeTransport();
+  launching.config = { ...launching.config, scratchWorkspaceRoot: "/tmp/fake-t3-test/scratch", pastedSecretFiles: true };
+  Object.assign(launching, { storePastedSecret });
+  const { host: noProject } = await harness({ pickProject: async () => ({ noProject: true }) }, launching);
+  t.after(() => noProject.dispose());
+  await noProject.chooseProject();
+  assert.equal(await noProject.startNewChat(), undefined);
+  await noProject.storePastedSecret("four");
+  const sentChat = stored.at(-1)![0];
+  await noProject.sendMessage("first");
+  assert.equal(await noProject.startNewChat(), undefined);
+  await noProject.storePastedSecret("five");
+  assert.notEqual(stored.at(-1)![0], sentChat);
 });
