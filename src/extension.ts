@@ -208,6 +208,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       void hostState?.workspaceChanged().catch((cause) => vscode.window.showErrorMessage(String(cause)));
     }),
+    // T3 0.1.17 effort shortcuts; the manifest scopes their keys to a focused T3 chat.
+    vscode.commands.registerCommand("t3-vscode.increaseEffort", () => registry.postWhenReady(registry.focusedViewId, Events.stepEffort, 1)),
+    vscode.commands.registerCommand("t3-vscode.decreaseEffort", () => registry.postWhenReady(registry.focusedViewId, Events.stepEffort, -1)),
     vscode.commands.registerCommand("t3-vscode.threadActions", async () => {
       const state = hostState?.snapshot();
       const thread = state?.threads.find((item) => item.id === state.activeThreadId);

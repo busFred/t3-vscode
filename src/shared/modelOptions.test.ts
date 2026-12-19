@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
-import { effortDescriptor, effortOptionLabel, isPremiumSpeed, selectionForModel, selectionWithSpeed, speedChoiceLabel, speedControl, standardSpeedOption, withStandardSpeed } from "./modelOptions.js";
+import { effortDescriptor, effortOptionLabel, isPremiumSpeed, selectionForModel, steppedEffort, selectionWithSpeed, speedChoiceLabel, speedControl, standardSpeedOption, withStandardSpeed } from "./modelOptions.js";
 import { scoreModelPickerSearch } from "../webview/components/t3/modelPickerSearch.js";
 
 const model = { slug: "test", name: "Test", isCustom: false, capabilities: { optionDescriptors: [
@@ -94,4 +94,15 @@ test("Choosing Server default removes a lone speed option instead of leaving it 
   assert.deepEqual(selectionWithSpeed({ instanceId: "p", model: "astra" }, control, "fast").options, [{ id: "serviceTier", value: "fast" }]);
   assert.deepEqual(selectionWithSpeed(pinned, control, "ultrafast").options, [{ id: "serviceTier", value: "ultrafast" }]);
   assert.deepEqual(selectionWithSpeed({ instanceId: "p", model: "test" }, speedControl(model, null)!, "off").options, [{ id: "fastMode", value: false }]);
+});
+test("Effort shortcuts step through levels in catalog order, wrap, and skip Ultrathink", () => {
+  const levels = { options: [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }, { id: "ultrathink", label: "Ultrathink" }], promptInjectedValues: ["ultrathink"] };
+  assert.equal(steppedEffort(levels, "low", 1), "medium");
+  assert.equal(steppedEffort(levels, "medium", -1), "low");
+  assert.equal(steppedEffort(levels, "high", 1), "low");
+  assert.equal(steppedEffort(levels, "low", -1), "high");
+  assert.equal(steppedEffort(levels, "ultrathink", -1), "high");
+  assert.equal(steppedEffort(levels, "", 1), "low");
+  assert.equal(steppedEffort({ options: [{ id: "high", label: "High" }] }, "high", 1), undefined);
+  assert.equal(steppedEffort(undefined, "high", 1), undefined);
 });

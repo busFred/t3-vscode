@@ -42,7 +42,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions. | v0.0.8 | v0.0.9 |
 | [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | v0.3.16 |
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.16 |
-| [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.7 |
+| [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | Unreleased |
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.9 |
 | [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | Unreleased |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
@@ -1716,6 +1716,18 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Replace browser-copy instructions with the extension's local model controls. Validation is recorded below before the removal commit.
 
 ### Effort and permission controls
+
+#### Unreleased — effort shortcuts (T3 0.1.17)
+
+- **Ctrl+Shift+,** lowers and **Ctrl+Shift+.** raises the reasoning effort without opening the
+  picker, as in T3 Code 0.1.17 (Control on macOS too). Levels follow the model's catalog order and
+  wrap around. Ultrathink, which T3 writes into the prompt, is skipped, and a prompt that already
+  starts with a typed Ultrathink is left alone, so a keypress never edits the draft.
+- They are VS Code keybindings (**T3 VSCode: Composer: Increase/Decrease Effort**, rebindable in
+  Keyboard Shortcuts) that apply only while a T3 chat has focus: a focused T3 sidebar view, or a T3
+  chat tab with no text editor, input, terminal, side bar or panel focused. VS Code's own bindings
+  for these keys (in-place replace and breadcrumbs) need a text editor, so they keep working there.
+- Validation: `src/shared/modelOptions.test.ts` covers the stepping order.
 
 #### Unreleased — options in the model picker; all four permission levels
 

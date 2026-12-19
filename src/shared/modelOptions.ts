@@ -25,6 +25,19 @@ export function ultracodeOption(model: ServerProviderModel | undefined, selectio
   return { id: descriptor.id, value: getProviderOptionCurrentValue(descriptor) === true, label: descriptor.label, description: descriptor.description };
 }
 
+/**
+ * T3 0.1.17 Ctrl+Shift+, and Ctrl+Shift+.: the next effort level in catalog order, wrapping around.
+ * Prompt-injected levels (Ultrathink) are skipped, so a keypress never edits the draft.
+ */
+export function steppedEffort(descriptor: Pick<SelectProviderOptionDescriptor, "options" | "promptInjectedValues"> | undefined, current: string, direction: 1 | -1): string | undefined {
+  if (!descriptor) return undefined;
+  const choices = descriptor.options.filter((option) => !descriptor.promptInjectedValues?.includes(option.id));
+  if (choices.length < 2) return undefined;
+  const ordered = direction > 0 ? descriptor.options : [...descriptor.options].reverse();
+  const position = ordered.findIndex((option) => option.id === current);
+  return [...ordered.slice(position + 1), ...ordered.slice(0, Math.max(position, 0))].find((option) => choices.includes(option))?.id;
+}
+
 /** Option label, marked when the server advertises it as the model's default. */
 export function effortOptionLabel(option: { label: string; isDefault?: boolean | undefined }): string {
   return option.isDefault ? `${option.label} (Default)` : option.label;

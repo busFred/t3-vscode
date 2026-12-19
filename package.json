@@ -86,6 +86,16 @@
         "category": "T3 VSCode"
       },
       {
+        "command": "t3-vscode.increaseEffort",
+        "title": "Composer: Increase Effort",
+        "category": "T3 VSCode"
+      },
+      {
+        "command": "t3-vscode.decreaseEffort",
+        "title": "Composer: Decrease Effort",
+        "category": "T3 VSCode"
+      },
+      {
         "command": "t3-vscode.pair",
         "title": "Pair with T3 Server",
         "category": "T3 VSCode",
@@ -192,6 +202,30 @@
         "key": "alt+k",
         "mac": "alt+k",
         "when": "editorTextFocus"
+      },
+      {
+        "command": "t3-vscode.decreaseEffort",
+        "key": "ctrl+shift+,",
+        "mac": "ctrl+shift+,",
+        "when": "focusedView == t3.webview || focusedView == t3.chat"
+      },
+      {
+        "command": "t3-vscode.decreaseEffort",
+        "key": "ctrl+shift+,",
+        "mac": "ctrl+shift+,",
+        "when": "(activeWebviewPanelId == t3Panel || activeCustomEditorId == t3.session) && !editorTextFocus && !inputFocus && !terminalFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus"
+      },
+      {
+        "command": "t3-vscode.increaseEffort",
+        "key": "ctrl+shift+.",
+        "mac": "ctrl+shift+.",
+        "when": "focusedView == t3.webview || focusedView == t3.chat"
+      },
+      {
+        "command": "t3-vscode.increaseEffort",
+        "key": "ctrl+shift+.",
+        "mac": "ctrl+shift+.",
+        "when": "(activeWebviewPanelId == t3Panel || activeCustomEditorId == t3.session) && !editorTextFocus && !inputFocus && !terminalFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus"
       }
     ],
     "menus": {

@@ -3,7 +3,7 @@ import { ImageCaptionEditor } from "./ImageCaptionEditor";
 import { bridge } from "../bridge-client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon, FolderIcon, XIcon, FileIcon, ImageIcon, WandSparklesIcon, ZapIcon, ReplyIcon, MessagesSquareIcon } from "lucide-react";
-import type { ComposerSuggestion, HostStateSnapshot } from "../../shared/bridge";
+import { Events, type ComposerSuggestion, type HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests } from "./PendingRequests";
 import { applySideChatReferences, flushSidebarReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, takeEditorReferenceFocus, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit } from "../composerDrafts";
@@ -11,7 +11,7 @@ import { latestHostState } from "../latestHostState";
 import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, fileReferenceOccurrences, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type FileReference } from "../../shared/composerContext";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { applyClaudePromptEffortPrefix, getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
-import { effortDescriptor, effortOptionLabel, isPremiumSpeed, speedChoiceLabel, speedControl, ultracodeOption } from "../../shared/modelOptions";
+import { effortDescriptor, effortOptionLabel, isPremiumSpeed, speedChoiceLabel, speedControl, steppedEffort, ultracodeOption } from "../../shared/modelOptions";
 import { ModelPicker } from "./ModelPicker";
 import { AUTO_COMPOSER_CEILING, ComposerResize, MIN_COMPOSER_HEIGHT, clampComposerHeight } from "./ComposerResize";
 import { promptStart } from "../../shared/sideChats";
@@ -544,6 +544,14 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     }
     setBusy(true); void run("setModelOption", { ...target, optionId: effort.id, value }).finally(() => setBusy(false));
   };
+  const stepEffort = useRef<(direction: 1 | -1) => void>(() => undefined);
+  stepEffort.current = (direction) => {
+    // A typed Ultrathink is the prompt's own text; stepping away would rewrite the draft.
+    if (optionsDisabled || disabled || promptEffort) return;
+    const next = steppedEffort(effort, effortValue, direction);
+    if (next) chooseEffort(next);
+  };
+  useEffect(() => bridge.on(Events.stepEffort, (direction) => { if (direction === 1 || direction === -1) stepEffort.current(direction); }), []);
   const ultracode = ultracodeOption(model, selection);
   const pickerExtras = {
     reasoning: effort ? <div role="group" aria-label="Effort level" data-value={effortValue} title={effort.description ?? effort.label}><header>Reasoning</header>
