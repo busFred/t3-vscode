@@ -316,6 +316,8 @@ Task entries open independent editor tabs with the same preview/keep behavior. E
 
 After a local disconnect, chat tabs and Sessions stay visible with a small Reconnecting… status. You can keep editing your draft and send it once the connection returns.
 
+- Review fix: approval, question, secret, delegated-approval and link-request actions wait the same way. Their buttons are disabled with "Answer when it reconnects" while answers stay editable, and they return with the connection (`scripts/verify-ui.mjs`).
+
 #### v0.3.20
 
 - Move a chat between the editor and Secondary Side Bar from its tab or conversation header. The chat keeps its draft, attachments, cursor, unsent question answers and reading position. The default location stays the same.
@@ -1271,6 +1273,8 @@ Ctrl/Cmd+click (or Alt+Enter) on an inline image reference opens an image-captio
 - A single key pasted on its own while the agent's secret request is open fills that request's
   empty field instead, as in T3; the user still chooses **Save**. This works on servers without
   `pastedSecretFiles` too, since secret requests predate it.
+- Review fix: a new chat's stand-in id for key files is dropped when its tab closes and when its first
+  message makes it a conversation, so it no longer outlives the tab or is shared by later new chats.
 - T3 0.1.17's "resize image attachments" setting is not added: the extension already uploads images
   at their original size, which is that setting's off state.
 - VS Code delivers paste through `execCommand('paste')`, which rejects a nested `insertText`, so
@@ -1926,6 +1930,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 #### v0.3.21 — remaining usage and provider choice
 
 - Show remaining quota in hover bars and choose a provider from the hover. The choice stays on this machine; configured meters return if that provider is unavailable.
+- Review fix: the choice only decides which provider shows. It stands in for the active conversation's provider, so per-account display and pinned accounts still apply within it; **Follow configured meters** restores every pinned meter.
 
 #### v0.3.19 — pooled usage hover
 
@@ -2426,6 +2431,9 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
 - Review fix: with the worktree coordinator enabled (as in production) a follow-up in such a chat failed
   with "Not a Git project", because the send treated its Scratch folder as a checkout. No project chats
   now skip every Git and worktree step (`src/host/worktreeHost.test.ts` runs with the coordinator wired).
+- Review fix: after the launch, the chat is followed once the shell stream lists it (bounded at 10 s, one
+  list read only if it never does) instead of re-reading the whole session list every 250 ms. A first
+  message on a paired machine follows its chat the same way.
 - Native validation of the whole path (`verify-edh.mjs --move-only --type-first`, source linked by
   `prepare-move-fixture.ts --link-only`): in an empty VS Code window a new chat showed No project with
   no thread, the first message typed there (GPT-6 Luna, low) started it in its own folder, a follow-up
