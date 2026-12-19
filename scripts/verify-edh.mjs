@@ -22,6 +22,7 @@ const visualsOnly = process.argv.includes('--visuals-only');
 const cleanupOnly = process.argv.includes('--cleanup-only');
 const editorControlsOnly = process.argv.includes('--editor-controls-only');
 const undoOnly = process.argv.includes('--undo-only');
+const t3017Only = process.argv.includes('--t3-017-only');
 const screenshotsOnly = process.argv.includes('--screenshots-only');
 const testModel = process.env.T3_VSCODE_TEST_MODEL || 'gpt-6-luna';
 if (!setupOnly) {
@@ -36,7 +37,7 @@ await mkdir(join(profile, "User"));
 await mkdir(join(home, "workspace"), { recursive: true });
 if (process.argv.includes("--deep")) await rm(join(home, "workspace/roundtrip.txt"), { force: true });
 // Carry Default preferences into disposable storage; never share its extension catalog.
-for (const file of screenshotsOnly || undoOnly ? [] : ["settings.json", "keybindings.json"]) {
+for (const file of screenshotsOnly || undoOnly || t3017Only ? [] : ["settings.json", "keybindings.json"]) {
   await cp(join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "Code/User", file), join(profile, "User", file)).catch((error) => { if (error.code !== "ENOENT") throw error; });
 }
 const require = createRequire(import.meta.url);
@@ -57,7 +58,7 @@ await writeFile(join(home, "workspace/.vscode/settings.json"), JSON.stringify({
   "workbench.iconTheme": null,
   "diffEditor.renderSideBySide": true, "diffEditor.useInlineViewWhenSpaceIsLimited": false,
   "chat.disableAIFeatures": true,
-  ...(undoOnly ? { "t3-vscode.chatLocation": "editor" } : {}),
+  ...(undoOnly || t3017Only ? { "t3-vscode.chatLocation": "editor" } : {}),
   ...(screenshotsOnly ? { "t3-vscode.usage.followActiveConversation": false } : {}),
 }));
 const portServer = createServer();
@@ -346,6 +347,9 @@ try {
     // Unlocks `pnpm package` for exactly this source (scripts/nativeUndoGate.mjs).
     const { recordNativeUndoPass } = await import('./nativeUndoGate.mjs');
     await recordNativeUndoPass(fileURLToPath(new URL('..', import.meta.url)), { vscode: process.env.VSCODE_BIN ?? '/usr/share/code/code' });
+  } else if (t3017Only) {
+    const { verifyNative017 } = await import('./verify-native-017.mjs');
+    await verifyNative017({ home, workbench, sidebar, findWebview, runCommand, environment });
   } else if (editorControlsOnly) {
     const { verifyNativeEditorControls } = await import('./verify-native-editor-controls.mjs');
     await verifyNativeEditorControls({ evidence, workbench, sidebar, findWebview, chooseLiveTestModel, runCommand });
