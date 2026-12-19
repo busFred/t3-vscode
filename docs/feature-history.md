@@ -12,7 +12,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.16 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | Unreleased |
-| [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | v0.3.15 |
+| [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | Unreleased |
 | [Pull requests on conversations](#pull-requests-on-conversations) | Linked change requests, checks, review guides and sign-in. | v0.3.7 | v0.3.7 |
 | [Guest sharing](#guest-sharing) | Guest links and owner review of guest messages. | v0.3.7 | v0.3.7 |
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
@@ -426,6 +426,13 @@ Session resources retain the current History selection for restoration. Opening 
 - Fix Ctrl/Cmd+C copying nothing when the conversation is opened as an editor tab instead of the sidebar. No listener, keybinding or CSS in this extension explained the difference; VS Code's own editor-tab webview panels do not forward the native copy keystroke to the OS clipboard the way the sidebar view does. Added an explicit capture-phase handler in `AssistantSelectionMenu` that, on Ctrl/Cmd+C with a non-collapsed selection inside the transcript and no input/textarea/editable field focused, copies `selection.toString()` through the existing `copyText` bridge action and prevents the default. Runs on both surfaces; harmless where native copy already works.
 
 ### Conversation management
+
+#### Unreleased — Copy link in the thread menu (T3 0.1.17)
+
+- **Copy link** moves out of the Copy submenu into the thread menu itself, as in T3 Code 0.1.17
+  ("copy a thread link straight from the thread menu"). The submenu becomes **Copy other** (Path,
+  Branch, Thread ID). The native **Thread Actions** picker gains the same **Copy link** entry.
+- Validation: `scripts/verify-views.ts` checks the top-level item and the renamed submenu.
 
 #### v0.3.15 — thread menu placement
 

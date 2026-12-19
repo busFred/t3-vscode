@@ -614,14 +614,16 @@ try {
   const titleColour = (id: string) => manager.locator(`[data-thread-id="${id}"] .thread-title`).evaluate((node) => getComputedStyle(node).color);
   assert.equal(await titleColour("second"), await manager.evaluate(() => getComputedStyle(document.querySelector(".session-list")!).color), "a read row's title keeps the list's own colour, not a muted one");
   await renamedTarget.click({ button: "right" });
-  const copyItem = manager.getByRole("menuitem", { name: "Copy", exact: true });
+  // Copy link sits in the menu itself, as in T3 0.1.17; the other values stay under Copy other.
+  await manager.getByRole("menuitem", { name: "Copy link", exact: true }).waitFor();
+  const copyItem = manager.getByRole("menuitem", { name: "Copy other", exact: true });
   await copyItem.focus(); await manager.keyboard.press("ArrowRight");
-  await manager.getByRole("menu", { name: "Copy", exact: true }).waitFor();
+  await manager.getByRole("menu", { name: "Copy other", exact: true }).waitFor();
   assert.equal(await manager.evaluate(() => document.activeElement?.textContent), "Path");
-  // Link opens the conversation from outside T3 Code (T3 0.1.7); Branch is absent without one.
-  assert.deepEqual(await manager.getByRole("menu", { name: "Copy", exact: true }).getByRole("menuitem").allTextContents(), ["Path", "Thread ID", "Link"]);
+  // Branch is absent without one.
+  assert.deepEqual(await manager.getByRole("menu", { name: "Copy other", exact: true }).getByRole("menuitem").allTextContents(), ["Path", "Thread ID"]);
   await manager.keyboard.press("ArrowLeft");
-  await manager.getByRole("menu", { name: "Copy", exact: true }).waitFor({ state: "detached" });
+  await manager.getByRole("menu", { name: "Copy other", exact: true }).waitFor({ state: "detached" });
   assert.equal(await copyItem.evaluate((node) => document.activeElement === node), true, "ArrowLeft returns to the parent item");
   await copyItem.press("ArrowRight"); await manager.keyboard.press("ArrowDown");
   assert.equal(await manager.evaluate(() => document.activeElement?.textContent), "Thread ID");

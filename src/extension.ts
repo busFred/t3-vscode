@@ -223,7 +223,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         ...(!thread.archived && !thread.sideChatBlock ? [{ label: "$(comment-discussion) Start side chat", action: "start-side-chat" }] : []),
         ...(thread.canMarkUnread ? [{ label: "$(mail) Mark unread", action: "mark-unread" }] : []),
         ...(thread.autoSettle !== undefined ? [{ label: thread.autoSettle ? "$(watch) Turn auto-settle off" : "$(watch) Turn auto-settle on", action: thread.autoSettle ? "auto-settle-off" : "auto-settle-on" }] : []),
-        { label: "$(clippy) Copy…", action: "copy-menu" },
+        { label: "$(link) Copy link", action: "copy-link" },
+        { label: "$(clippy) Copy other…", action: "copy-menu" },
         { label: thread.archived ? "$(archive) Restore thread" : "$(archive) Archive thread", action: thread.archived ? "unarchive" : "archive" },
         { label: "$(trash) Delete thread", action: "delete" },
       ], { title: thread.title, placeHolder: "Thread actions" });
@@ -235,9 +236,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         if (preset) await bridge.performThreadAction(thread.id, "snooze", preset.until);
         return;
       }
+      if (choice.action === "copy-link") {
+        try { await vscode.env.clipboard.writeText(hostState.threadLink(thread.id)); }
+        catch (cause) { await vscode.window.showErrorMessage(cause instanceof Error ? cause.message : String(cause)); }
+        return;
+      }
       if (choice.action === "copy-menu") {
         const path = thread.worktreePath ?? state?.projects.find((project) => project.id === thread.projectId)?.workspaceRoot;
-        const item = await vscode.window.showQuickPick([...(path ? [{ label: "Path", value: path }] : []), ...(thread.branch ? [{ label: "Branch", value: thread.branch }] : []), { label: "Thread ID", value: thread.id }].map((entry) => ({ ...entry, description: entry.value })), { title: `Copy from ${thread.title}` });
+        const item = await vscode.window.showQuickPick([...(path ? [{ label: "Path", value: path }] : []), ...(thread.branch ? [{ label: "Branch", value: thread.branch }] : []), { label: "Thread ID", value: thread.id }].map((entry) => ({ ...entry, description: entry.value })), { title: `Copy other from ${thread.title}` });
         if (item) await vscode.env.clipboard.writeText(item.value);
         return;
       }
