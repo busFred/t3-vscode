@@ -16,6 +16,10 @@ import { ModelPicker } from "./ModelPicker";
 import { AUTO_COMPOSER_CEILING, ComposerResize, MIN_COMPOSER_HEIGHT, clampComposerHeight } from "./ComposerResize";
 import { promptStart } from "../../shared/sideChats";
 import { detectComposerTrigger, isForkComposerCommand } from "../../shared/composerSuggestions";
+import { appendEdit, pastedKeyEdit, pastedSecretReferenceFiles, pendingKeysBlock, savedKeyReferences, type PastedKey } from "../../shared/pastedKeys";
+import { addPendingKeys, isPendingKey, updatePendingKeys, usePendingKeys } from "../pendingKeys";
+import { PastedKeyChips } from "./PastedKeyChips";
+import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerSuggestions } from "./ComposerSuggestions";
@@ -67,6 +71,12 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const onSelectionChange = useCallback((selection: TextSelection) => { rememberDraftSelection(draftKey, selection); notifySelection(selection); }, [draftKey, notifySelection]);
   const recovery = useDraftRecovery(draftKey);
   const { text, contexts, attachments = [] } = useComposerDraft(draftKey);
+  const keys = usePendingKeys(draftKey);
+  const savedKeyNames = keys.length ? pastedSecretReferenceFiles(text).map((ref) => ref.name) : [];
+  const [securingKeys, setSecuringKeys] = useState(false);
+  const liveDraftKey = useRef(draftKey); liveDraftKey.current = draftKey;
+  /** Ctrl/Cmd+Shift+V pastes as is, as in T3: the next paste skips key detection. */
+  const pasteAsTextUntil = useRef(0);
   const visibleContexts = contexts.map((context, index) => ({ context, index })).filter(({ context }) => contextIsReferenced(text, context));
   const quoteNumbers = useMemo(() => assistantQuoteNumbers(text, contexts), [text, contexts]);
   const [captionReference, setCaptionReference] = useState<{ reference: ReturnType<typeof collectComposerContextReferences>[number]; src?: string | undefined } | null>(null);
@@ -409,6 +419,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const promptSuggestion = suggested && !text.trim() && !attachments.length && !disabled && !setupBlocked
     && suggested.runId !== dismissedSuggestionRun && suggested.text.trim() ? suggested : null;
   const send = async (intent: "send" | "alternate" | "next" = "send") => {
+    if (keys.length && !disabled) { setAttachmentError(pendingKeysBlock(keys, savedKeyNames)); textarea.current?.focus(); return; }
     if ((!formatComposerMessage(text, contexts) && !attachments.length) || disabled || setupBlocked || !selection || picking || placingPicked) return;
     setBusy(true);
     // T3 0.1.17 `/fork`: a new chat from the last completed reply, through the Response forks path.
@@ -456,6 +467,40 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     // Past the last session T3 Code opens a new conversation rather than wrapping to the top.
     if (sent && advance !== undefined && mounted.current) { void run(advance ? "selectThread" : "newChatTab", advance ? { threadId: advance } : undefined); return; }
     textarea.current?.focus();
+  };
+  const removeKey = (id: number) => updatePendingKeys(draftKey, (current) => current.filter((key) => key.id !== id));
+  const renameKey = (id: number, name: string) => updatePendingKeys(draftKey, (current) => current.map((key) => key.id === id ? { ...key, name } : key));
+  const pastePlainKey = (id: number) => {
+    const item = keys.find((key) => key.id === id);
+    if (!item) return;
+    applyEdit(appendEdit(textarea.current?.value ?? text, item.text, "\n")); removeKey(id);
+  };
+  // A duplicate replaces the saved reference of that name, or the earlier pending key.
+  const replaceKey = (id: number) => {
+    const item = keys.find((key) => key.id === id);
+    if (!item) return;
+    const saved = pastedSecretReferenceFiles(textarea.current?.value ?? text).find((ref) => ref.name === item.name);
+    if (saved) applyEdit({ start: saved.start, end: saved.end, text: "", selection: { start: saved.start, end: saved.start } });
+    else { const original = keys.find((key) => key.name === item.name); if (original && original.id !== id) removeKey(original.id); }
+  };
+  const secureKeys = async () => {
+    if (securingKeys || !keys.length) return;
+    const owner = draftKey, saved: Array<{ key: PastedKey; file: string }> = [];
+    setSecuringKeys(true); setAttachmentError(null);
+    try {
+      for (const key of keys) {
+        const result = await bridge.request<{ file: string }>("storePastedSecret", { value: key.value });
+        if (!isPendingKey(owner, key)) return;
+        saved.push({ key, file: result.file });
+      }
+    } catch { setAttachmentError("Could not secure all keys. Try again."); }
+    finally { setSecuringKeys(false); }
+    // The references belong to the draft that pasted the keys; another draft keeps them pending.
+    if (!mounted.current || liveDraftKey.current !== owner) return;
+    const { edit, inserted } = savedKeyReferences(textarea.current?.value ?? text, saved);
+    if (!edit) return;
+    applyEdit(edit);
+    updatePendingKeys(owner, (current) => current.filter((key) => !inserted.includes(key)));
   };
   const addFiles = (files: ReadonlyArray<File>, useSelectedTextAsImageDescription = false) => {
     if (disabled || !files.length) return;
@@ -589,6 +634,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       }}><WandSparklesIcon size={12} /><span>{promptSuggestion.text}</span></button>
         <button type="button" className="icon-button" aria-label="Dismiss suggested prompt" onClick={() => setDismissedSuggestionRun(promptSuggestion.runId)}><XIcon size={12} /></button></div> : null}
       {suggestionsOpen ? <ComposerSuggestions items={items} selected={highlighted} pending={suggestions.pending} error={suggestions.error} onSelect={chooseSuggestion} onHighlight={setSuggestionIndex} /> : null}
+      {keys.length ? <PastedKeyChips keys={keys} savedNames={savedKeyNames} busy={securingKeys || busy} canSecure={state.pastedSecretFiles === true} onSecure={() => { void secureKeys(); }}
+        onRemove={removeKey} onPlain={pastePlainKey} onRename={renameKey} onReplace={replaceKey} /> : null}
       {attachments.length || visibleContexts.length ? <div className="composer-chips" role="group" aria-label="Message attachments and references">
         {attachments.map((file) => {
           const lead = <>{file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : file.mimeType.startsWith("image/") ? <ImageIcon size={12} /> : <FileIcon size={12} />}<span className="attachment-name">{file.name}</span></>;
@@ -635,7 +682,12 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           const payload = html.includes("data-t3-composer=") ? parseComposerClipboardHtml(html, state.clipboardNonce) : undefined;
           if (payload) { event.preventDefault(); pasteClipboard(payload); return; }
           const files = event.clipboardData.files.length ? [...event.clipboardData.files] : [...event.clipboardData.items].map((item) => item.kind === "file" ? item.getAsFile() : null).filter((file): file is File => file !== null);
-          if (files.length) { event.preventDefault(); addFiles(files, true); }
+          if (files.length) { event.preventDefault(); addFiles(files, true); return; }
+          const asText = Date.now() < pasteAsTextUntil.current; pasteAsTextUntil.current = 0;
+          // T3 0.1.17: detected keys become chips and only the rest is pasted, as one native edit.
+          const pasted = !asText && state.pastedSecretFiles && !disabled && !picking
+            ? pastedKeyEdit(event.clipboardData.getData("text/plain"), { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }) : null;
+          if (pasted) { event.preventDefault(); markTouched(); setAttachmentError(null); addPendingKeys(draftKey, pasted.keys); if (pasted.edit) applyEdit(pasted.edit); }
         }}
         aria-controls={suggestionsOpen ? "composer-suggestions" : undefined} aria-expanded={suggestionsOpen} aria-autocomplete="list" aria-activedescendant={suggestionsOpen && items.length ? `composer-suggestion-${highlighted}` : undefined}
         onSelect={(event) => { setCursor(event.currentTarget.selectionStart); onSelectionChange({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }); }} onChange={(event) => {
@@ -648,6 +700,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           if (repair) requestAnimationFrame(() => { if (textarea.current?.value === value) repairNumbering(); });
         }} onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        if (isPasteAsTextShortcut(event, isMac)) pasteAsTextUntil.current = Date.now() + 1000;
         if (event.key === "Enter" && event.altKey) {
           if (activateInlineReference(event.currentTarget.selectionStart)) { event.preventDefault(); return; }
         }

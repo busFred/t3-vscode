@@ -49,7 +49,7 @@ export const Methods = {
   searchThreads: "searchThreads", composerSuggestions: "composerSuggestions", openTurnDiff: "openTurnDiff", turnDiffSummary: "turnDiffSummary", openMergeDiff: "openMergeDiff", refreshUsage: "refreshUsage",
   queueAction: "queueAction", reorderPins: "reorderPins", stopSubagent: "stopSubagent",
   revertConversation: "revertConversation", dismissRewindMarker: "dismissRewindMarker", restorePreview: "restorePreview", restoreFiles: "restoreFiles", openRestoreDiff: "openRestoreDiff", compareRestoredFile: "compareRestoredFile",
-  openWebUi: "openWebUi", threadLink: "threadLink", childRequestDetail: "childRequestDetail", configureUsage: "configureUsage", setUsagePanelAccounts: "setUsagePanelAccounts", showUsage: "showUsage",
+  openWebUi: "openWebUi", threadLink: "threadLink", storePastedSecret: "storePastedSecret", childRequestDetail: "childRequestDetail", configureUsage: "configureUsage", setUsagePanelAccounts: "setUsagePanelAccounts", showUsage: "showUsage",
   watchSessions: "watchSessions",
 } as const;
 export type RpcMethod = (typeof Methods)[keyof typeof Methods];
@@ -315,6 +315,8 @@ export interface HostStateSnapshot {
   readonly dateFormat?: DateFormat;
   readonly appearance: AppearanceSettings;
   readonly messageNavigation?: MessageNavigationPlacement;
+  /** The conversation's server keeps pasted API keys in files (`secrets.storePasted`, T3 0.1.17). */
+  readonly pastedSecretFiles?: boolean;
   /** `t3-vscode.broadcastMode` (beta): mask detected emails, IP addresses and keys on screen. */
   readonly broadcastMode?: boolean;
   /** When Enter sends a message (`t3-vscode.sendShortcut`). */

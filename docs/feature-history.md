@@ -31,7 +31,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.17 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure. | v0.0.1 | v0.1.23 |
-| [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.17 |
+| [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | Unreleased |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.17 |
 | [Markdown and media](#markdown-and-media) | Formatted text, code, underline, tables, images, video and audio. | v0.0.1 | v0.3.15 |
 | [Collapsed activity](#collapsed-activity) | Timed thought/tool groups; settled rounds fold behind one toggle, keeping steer replies and answers visible. | v0.0.1 | v0.1.13 |
@@ -1247,6 +1247,27 @@ Ctrl/Cmd+click (or Alt+Enter) on an inline image reference opens an image-captio
 - Collapse each attached file reference of a sent message into one row showing its path and a summary, expanding to the snapshot. The payload previously rendered at the same weight as the prose, so a message with two references looked several times longer than what was typed. A block is hidden only when the real send formatter reproduces it byte for byte, so nothing the user wrote can be swallowed.
 
 ### Clipboard paste and file picker
+
+#### Unreleased — pasted API keys (T3 0.1.17)
+
+- When the conversation's server keeps pasted keys in files (T3 Code 0.1.17's `secrets.storePasted`,
+  advertised as `pastedSecretFiles`), pasting text holding recognized API keys (one per line, alone
+  or as `NAME=value`; T3's own detector, which skips public `VITE_*`-style names) keeps those lines
+  out of the draft and shows each key as a chip. The other lines are pasted as usual. Older servers
+  paste everything as text, and **Ctrl+Shift+V** (**Cmd+Shift+V** on macOS) skips detection.
+- A chip shows the key's last four characters (with a reveal toggle), renames it, warns about a
+  duplicate name (**Replace existing**), removes it, or pastes it as is after a confirmation.
+  **Secure key** / **Secure all (n)** stores each key in a private file on the machine that runs
+  the chat (the chat's own machine, or a new chat's chosen machine) and appends T3's reference,
+  `NAME (saved in `…`; read it inside commands and never print it)`, to the draft. Sending is
+  blocked while keys wait ("Secure or remove pending keys before sending.").
+- Native undo: pending keys live outside the draft and its undo history. The rest of a paste, the
+  appended references, a plain paste and **Replace existing** are each one native textarea edit;
+  a key-only paste over a caret makes no edit at all.
+- Not ported: filling an open secret request's empty field from a single pasted key.
+- Validation: `src/shared/pastedKeys.test.ts` (paste split, duplicates, renames, references),
+  `src/host/hostState.test.ts` (capability gate and which id files a new chat's keys) and a new
+  key-paste scenario in `scripts/verify-composer-undo.ts`.
 
 #### v0.3.17 — too-large files become their local path in Full access
 

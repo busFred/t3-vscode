@@ -219,6 +219,39 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.getByRole("button", { name: "Remove nested-paste.png", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
 
+  // T3 0.1.17 pasted API keys: a detected key waits as a chip outside the draft and its undo history.
+  // The rest of the paste, and later the secured key's file reference, are one native edit each.
+  const storedKeys: string[] = [];
+  Object.assign(client, { storePastedSecret: async (_threadId: string, value: string) => { storedKeys.push(value); return `/tmp/t3/secrets/files/${"0".repeat(32)}`; } });
+  const configBeforeKeys = client.config;
+  client.config = { ...client.config, pastedSecretFiles: true }; host.refreshAppearance();
+  const apiKey = `sk-or-v1-${"0123456789abcdef".repeat(4)}`;
+  await reset(""); await message.focus();
+  await message.pressSequentially("Before a key.");
+  // A synthetic paste has no default action, so it is retried until the server's support has arrived.
+  await page.waitForFunction((key) => {
+    const element = document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement;
+    if (!document.querySelector(".pasted-keys")) {
+      const transfer = new DataTransfer(); transfer.setData("text/plain", `\nNOTE=1\nOPENROUTER_API_KEY=${key}`);
+      element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+    }
+    return !!document.querySelector(".pasted-keys");
+  }, apiKey, { polling: 100 });
+  await expected("Before a key.\nNOTE=1\n");
+  await page.getByRole("button", { name: /^OPENROUTER_API_KEY/ }).waitFor();
+  await message.press("Control+z"); await expected("Before a key.");
+  await message.press("Control+y"); await expected("Before a key.\nNOTE=1\n");
+  await page.getByRole("button", { name: "Secure key", exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector(".pasted-keys"));
+  const securedDraft = await message.inputValue();
+  assert.equal(securedDraft, `Before a key.\nNOTE=1\nOPENROUTER_API_KEY (saved in \`/tmp/t3/secrets/files/${"0".repeat(32)}\`; read it inside commands and never print it) `);
+  assert.deepEqual(storedKeys, [apiKey]); assert.ok(!securedDraft.includes(apiKey), "the key itself never enters the draft");
+  await focused();
+  await message.press("Control+z"); await expected("Before a key.\nNOTE=1\n");
+  await message.press("Control+y"); await expected(securedDraft);
+  client.config = configBeforeKeys; host.refreshAppearance();
+  console.log("PASS: a pasted API key stays out of the draft; the rest of the paste and its secured reference each undo in one step.");
+
   // A quoted citation stays a single undo step, same as the picked-file reference above.
   await reset(""); await message.focus();
   await message.pressSequentially("Before quote after.");

@@ -25,7 +25,7 @@ export interface RemoteEnvironmentStatus {
   readonly expiresAt: number | null; readonly ignoredStatus?: IgnorableEnvironmentStatus;
 }
 export interface ThreadEnvironment { readonly environmentId: string; readonly label: string }
-type RemoteClient = Partial<Pick<T3Client, "mintPeerPairingCode" | "forceStopThread" | "listPeerLinks" | "updateSettings" | "threadHandoffOptions" | "threadHandoffStart" | "threadHandoffAdopt">> & Pick<T3Client, "pullRequestRequest" | "createGuestShare" | "connect" | "disconnect" | "connected" | "onClose" | "onConfig" | "config" | "snapshotShell" | "subscribeShell" | "subscribeThread"
+type RemoteClient = Partial<Pick<T3Client, "mintPeerPairingCode" | "forceStopThread" | "listPeerLinks" | "updateSettings" | "threadHandoffOptions" | "threadHandoffStart" | "threadHandoffAdopt" | "storePastedSecret">> & Pick<T3Client, "pullRequestRequest" | "createGuestShare" | "connect" | "disconnect" | "connected" | "onClose" | "onConfig" | "config" | "snapshotShell" | "subscribeShell" | "subscribeThread"
   | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "answerLinkRequest" | "getHistory" | "getTurnItem" | "searchThreads" | "searchThreadStream" | "createAssetUrl" | "uploadAttachment"
   | "deleteAttachment" | "getTurnDiff" | "subscribeWorktreeSetup" | "cancelWorktreeSetup" | "launchThread" | "listRefs" | "searchPaths" | "refreshProviders"
   | "startProjectClone" | "cancelProjectClone" | "retryProjectClone" | "subscribeProjectClones" | "writeProjectFile" | "deleteProject">;
@@ -537,6 +537,12 @@ export class MultiEnvironmentClient {
     const client = this.forThread(id);
     if (!client.threadHandoffStart) throw new Error("Moving threads is unavailable for this environment.");
     return client.threadHandoffStart(id, environmentId);
+  }
+  /** A thread's own machine stores its keys; a new chat's comes from its chosen machine (`environmentId`). */
+  storePastedSecret(id: string, value: string, environmentId?: string) {
+    const client = environmentId ? this.forEnvironment(environmentId) : this.forThread(id);
+    if (!client.storePastedSecret) throw new Error("Update T3 Code on this machine to secure pasted keys.");
+    return client.storePastedSecret(id, value);
   }
   /** Best effort, as in T3: without a connection there, the moved thread offers adoption itself. */
   async adoptThreadHandoff(environmentId: string, id: string): Promise<void> {

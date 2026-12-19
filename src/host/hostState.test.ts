@@ -634,3 +634,19 @@ test("A stale archive request cannot overwrite the reconnected snapshot", async 
   assert.equal(host.snapshot().threads.some(thread => thread.id === "stale-archive"), false);
   assert.equal(host.snapshot().archiveLoaded, true);
 });
+test("Pasted keys are stored on a T3 0.1.17 server under the conversation, or one stable id for a new chat", async (t) => {
+  const { host, client } = await harness(); t.after(() => host.dispose());
+  const stored: Array<[string, string, string | undefined]> = [];
+  Object.assign(client, { storePastedSecret: async (threadId: string, value: string, environmentId?: string) => { stored.push([threadId, value, environmentId]); return "/secrets/files/0"; } });
+  assert.equal(host.snapshot().pastedSecretFiles, undefined);
+  await assert.rejects(host.storePastedSecret("sk-value"), /Update T3 Code/);
+  client.config = { ...client.config, pastedSecretFiles: true };
+  assert.equal(host.snapshot().pastedSecretFiles, true);
+  assert.deepEqual(await host.storePastedSecret("sk-value"), { file: "/secrets/files/0" });
+  assert.equal(stored.at(-1)?.[0], host.snapshot().activeThreadId);
+  host.registerView("new-chat");
+  await host.storePastedSecret("one", "new-chat"); await host.storePastedSecret("two", "new-chat");
+  const [first, second] = stored.slice(-2);
+  assert.ok(first![0] && first![0] !== host.snapshot().activeThreadId); assert.equal(first![0], second![0]);
+  assert.equal(stored.length, 3); assert.equal(stored.some(([, value]) => value === "sk-value"), true);
+});

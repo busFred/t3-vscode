@@ -14,7 +14,7 @@ import {
   OrchestrationV2ThreadLaunchInput, VcsCreateWorktreeInput, VcsListRefsInput, GitPreparePullRequestThreadInput, GitRunStackedActionInput, ServerSettingsPatch, type WorktreeSetupStreamEvent,
   ORCHESTRATION_V2_WS_METHODS as V2, WS_METHODS,
   McpAppCallToolInput, McpAppToolInfoInput, McpAppReadResourceInput, McpAppUpdateModelContextInput,
-  PeerLinkCreateInput, PeerLinkRemoveInput, PeerLinkRequestAnswerInput, SecretRequestAnswerInput, SecretRequestError, EnvironmentAuthorizationError,
+  PeerLinkCreateInput, PeerLinkRemoveInput, PeerLinkRequestAnswerInput, SecretRequestAnswerInput, SecretStorePastedInput, SecretRequestError, EnvironmentAuthorizationError,
   ORCHESTRATION_PROTOCOL_HEADER, ORCHESTRATION_PROTOCOL_VERSION_TEXT,
   type OrchestrationV2ShellSnapshot, type OrchestrationV2ShellStreamItem,
   type OrchestrationV2ThreadStreamItem, type ServerConfig, type OrchestrationV2SearchThreadResult,
@@ -204,6 +204,11 @@ export class T3Client {
   }
   threadHandoffStart(id: string, environmentId: string) {
     return this.run(this.requireSession().client[WS_METHODS.threadHandoffStart]({ threadId: threadId(id), environmentId: EnvironmentId.make(environmentId) }));
+  }
+  /** T3 0.1.17 keeps a key pasted into the composer in an owner-only file and returns its path. */
+  async storePastedSecret(id: string, value: string): Promise<string> {
+    const input = Schema.decodeUnknownSync(SecretStorePastedInput)({ threadId: id, value });
+    return (await this.run(this.requireSession().client[WS_METHODS.secretsStorePasted](input))).file;
   }
   /** Run on the destination: the user who moved a thread makes it theirs there. */
   async threadHandoffAdopt(id: string): Promise<void> {

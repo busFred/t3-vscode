@@ -578,6 +578,12 @@ export class BridgeHandler {
           if (this.viewActions.showUsage) await this.viewActions.showUsage(viewId, params.accountKey as string | undefined);
           else await (await import("vscode")).commands.executeCommand("t3-vscode.showUsage", params.accountKey);
           break;
+        case "storePastedSecret": {
+          // Never echo the value: an error that quoted it would reach logs and notifications.
+          const value = typeof params.value === "string" ? params.value.trim() : "";
+          if (!value || value.length > 4096) throw new Error("Paste a key of at most 4,096 characters.");
+          return { id: message.id, result: await this.hostState.storePastedSecret(value, viewId) };
+        }
         case "threadLink": return { id: message.id, result: this.hostState.threadLink(stringParam(params, "threadId")) };
         case "childRequestDetail": return { id: message.id, result: await this.hostState.childRequestDetail(stringParam(params, "threadId"), stringParam(params, "requestId"), viewId) };
         case "openWebUi": await (await import("vscode")).env.openExternal((await import("vscode")).Uri.parse(this.hostState.webUiUrl(viewId))); break;
