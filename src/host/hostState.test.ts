@@ -237,6 +237,30 @@ test("A dropped connection or closing the host stops waiting for a launched chat
   assert.equal(await settled(second), true, "closing the host ends the wait");
 });
 
+test("Closing the host as a launch answers skips waiting for the chat to be listed", async (t) => {
+  const client = new FakeTransport();
+  client.config = { ...client.config, scratchWorkspaceRoot: "/tmp/fake-t3-test/scratch" };
+  const { host } = await harness({ pickProject: async () => ({ noProject: true }) }, client);
+  t.after(() => host.dispose());
+  await host.chooseProject();
+  const launch = client.launchThread;
+  let closed: Promise<void> | undefined;
+  client.launchThread = async (input) => {
+    const handler = client.shellHandler, before = client.shell;
+    client.shellHandler = null;
+    const result = await launch(input);
+    client.shell = before; client.shellHandler = handler;
+    closed = host.dispose();
+    return result;
+  };
+  assert.equal(await host.startNewChat(), undefined);
+  const sent = host.sendMessage("Sent as the window closes");
+  // Without attachments the rest of a send is promise work, all done before a check-phase callback.
+  const settled = await Promise.race([sent.then(() => true), new Promise<false>((resolve) => setImmediate(() => resolve(false)))]);
+  assert.equal(settled, true);
+  await closed;
+});
+
 function workspaceFixture() {
   const client = new FakeTransport();
   client.shell = { ...client.shell, projects: [
