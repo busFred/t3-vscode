@@ -23,6 +23,8 @@ const cleanupOnly = process.argv.includes('--cleanup-only');
 const editorControlsOnly = process.argv.includes('--editor-controls-only');
 const undoOnly = process.argv.includes('--undo-only');
 const t3017Only = process.argv.includes('--t3-017-only');
+// An empty window, where No project chats are listed.
+const moveOnly = process.argv.includes('--move-only');
 const screenshotsOnly = process.argv.includes('--screenshots-only');
 const testModel = process.env.T3_VSCODE_TEST_MODEL || 'gpt-6-luna';
 if (!setupOnly) {
@@ -37,7 +39,7 @@ await mkdir(join(profile, "User"));
 await mkdir(join(home, "workspace"), { recursive: true });
 if (process.argv.includes("--deep")) await rm(join(home, "workspace/roundtrip.txt"), { force: true });
 // Carry Default preferences into disposable storage; never share its extension catalog.
-for (const file of screenshotsOnly || undoOnly || t3017Only ? [] : ["settings.json", "keybindings.json"]) {
+for (const file of screenshotsOnly || undoOnly || t3017Only || moveOnly ? [] : ["settings.json", "keybindings.json"]) {
   await cp(join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "Code/User", file), join(profile, "User", file)).catch((error) => { if (error.code !== "ENOENT") throw error; });
 }
 const require = createRequire(import.meta.url);
@@ -81,7 +83,7 @@ const child = spawn(process.env.VSCODE_BIN ?? "/usr/share/code/code", [
   // and its keyring are untouched.
   "--password-store=basic",
   `--user-data-dir=${profile}`, `--extensions-dir=${profile}/extensions`, `--shared-data-dir=${profile}/shared-data`, `--remote-debugging-port=${port}`,
-  `--extensionDevelopmentPath=${fileURLToPath(new URL("..", import.meta.url))}`, join(home, "workspace"),
+  `--extensionDevelopmentPath=${fileURLToPath(new URL("..", import.meta.url))}`, ...(moveOnly ? [] : [join(home, "workspace")]),
 ], { env: environment, stdio: ["ignore", "pipe", "pipe"] });
 child.stdout.pipe(log); child.stderr.pipe(log);
 let launchError;
@@ -347,6 +349,9 @@ try {
     // Unlocks `pnpm package` for exactly this source (scripts/nativeUndoGate.mjs).
     const { recordNativeUndoPass } = await import('./nativeUndoGate.mjs');
     await recordNativeUndoPass(fileURLToPath(new URL('..', import.meta.url)), { vscode: process.env.VSCODE_BIN ?? '/usr/share/code/code' });
+  } else if (moveOnly) {
+    const { verifyNativeMove } = await import('./verify-native-move.mjs');
+    await verifyNativeMove({ home, workbench, sidebar, expectHidden: process.argv.includes('--expect-hidden') });
   } else if (t3017Only) {
     const { verifyNative017 } = await import('./verify-native-017.mjs');
     await verifyNative017({ home, workbench, sidebar, findWebview, runCommand, environment });
