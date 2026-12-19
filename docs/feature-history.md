@@ -1264,10 +1264,20 @@ Ctrl/Cmd+click (or Alt+Enter) on an inline image reference opens an image-captio
 - Native undo: pending keys live outside the draft and its undo history. The rest of a paste, the
   appended references, a plain paste and **Replace existing** are each one native textarea edit;
   a key-only paste over a caret makes no edit at all.
-- Not ported: filling an open secret request's empty field from a single pasted key.
+- A single key pasted on its own while the agent's secret request is open fills that request's
+  empty field instead, as in T3; the user still chooses **Save**. This works on servers without
+  `pastedSecretFiles` too, since secret requests predate it.
+- T3 0.1.17's "resize image attachments" setting is not added: the extension already uploads images
+  at their original size, which is that setting's off state.
+- VS Code delivers paste through `execCommand('paste')`, which rejects a nested `insertText`, so
+  the rest of a key paste lands just after that command returns, as image paste does. Real VS Code
+  caught this (the edit had missed the undo history); the browser check now models the nesting.
 - Validation: `src/shared/pastedKeys.test.ts` (paste split, duplicates, renames, references),
   `src/host/hostState.test.ts` (capability gate and which id files a new chat's keys) and a new
-  key-paste scenario in `scripts/verify-composer-undo.ts`.
+  key-paste, nested key-paste and secret-request fill scenarios in `scripts/verify-composer-undo.ts`.
+  In real VS Code against a server built from the fork's 0.1.17 sync branch (`verify-edh.mjs
+  --t3-017-only`), an OS-clipboard paste became a chip, **Secure key** wrote the key to the referenced
+  server file, and each edit undid and redid in one step.
 
 #### v0.3.17 — too-large files become their local path in Full access
 

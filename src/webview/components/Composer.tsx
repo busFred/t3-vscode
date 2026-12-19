@@ -19,6 +19,7 @@ import { detectComposerTrigger, isForkComposerCommand } from "../../shared/compo
 import { appendEdit, pastedKeyEdit, pastedSecretReferenceFiles, pendingKeysBlock, savedKeyReferences, type PastedKey } from "../../shared/pastedKeys";
 import { addPendingKeys, isPendingKey, updatePendingKeys, usePendingKeys } from "../pendingKeys";
 import { PastedKeyChips } from "./PastedKeyChips";
+import { fillPendingSecretRequest } from "../secretFill";
 import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { useBridgeQuery } from "../useBridgeQuery";
@@ -684,10 +685,18 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           const files = event.clipboardData.files.length ? [...event.clipboardData.files] : [...event.clipboardData.items].map((item) => item.kind === "file" ? item.getAsFile() : null).filter((file): file is File => file !== null);
           if (files.length) { event.preventDefault(); addFiles(files, true); return; }
           const asText = Date.now() < pasteAsTextUntil.current; pasteAsTextUntil.current = 0;
-          // T3 0.1.17: detected keys become chips and only the rest is pasted, as one native edit.
-          const pasted = !asText && state.pastedSecretFiles && !disabled && !picking
+          const pasted = !asText && !disabled && !picking
             ? pastedKeyEdit(event.clipboardData.getData("text/plain"), { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }) : null;
-          if (pasted) { event.preventDefault(); markTouched(); setAttachmentError(null); addPendingKeys(draftKey, pasted.keys); if (pasted.edit) applyEdit(pasted.edit); }
+          // T3 0.1.17: one key alone fills an open secret request's empty field; the draft is untouched.
+          if (pasted && thread && pasted.keys.length === 1 && !pasted.rest && fillPendingSecretRequest(thread.id, pasted.keys[0]!.value)) { event.preventDefault(); return; }
+          // Otherwise detected keys become chips and only the rest is pasted, as one native edit.
+          if (pasted && state.pastedSecretFiles) {
+            event.preventDefault(); markTouched(); setAttachmentError(null); addPendingKeys(draftKey, pasted.keys);
+            // VS Code delivers paste through execCommand('paste') and rejects a nested insertText, so the rest lands
+            // once that command returns, as the image paste path does; otherwise it would miss the undo history.
+            const rest = pasted.edit;
+            if (rest) setTimeout(() => applyEdit(rest), 0);
+          }
         }}
         aria-controls={suggestionsOpen ? "composer-suggestions" : undefined} aria-expanded={suggestionsOpen} aria-autocomplete="list" aria-activedescendant={suggestionsOpen && items.length ? `composer-suggestion-${highlighted}` : undefined}
         onSelect={(event) => { setCursor(event.currentTarget.selectionStart); onSelectionChange({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }); }} onChange={(event) => {

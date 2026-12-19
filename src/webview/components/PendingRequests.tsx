@@ -1,4 +1,5 @@
 import { secretRequestPrivacyNote } from "@t3tools/client-runtime/secret-request";
+import { registerSecretFill } from "../secretFill";
 import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-requests";
 import { resolvePendingUserInputAnswer, setPendingUserInputCustomAnswer, togglePendingUserInputOptionSelection, isPendingUserInputOptionSelected, type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 /** T3's docked approval/question flow, with responses sent through the host. */
@@ -166,6 +167,16 @@ function SecretRequestCard({ request, threadId, open, onToggle }: { request: Pen
   const [failed, setFailed] = useState(false);
   const trimmed = secret.trim();
   useEffect(() => () => { setSecret(""); if (field.current) field.current.value = ""; }, []);
+  // A single key pasted into the composer fills this field while it is empty (T3 0.1.17).
+  const fill = useRef<(value: string) => boolean>(() => false);
+  fill.current = (value) => {
+    if (secret || busy) return false;
+    if (!open) onToggle();
+    setSecret(value); setFailed(false);
+    requestAnimationFrame(() => field.current?.focus());
+    return true;
+  };
+  useEffect(() => registerSecretFill(threadId, (value) => fill.current(value)), [threadId]);
   const answer = (value: { type: "save"; secret: string } | { type: "decline" }) => {
     setBusy(true); setFailed(false);
     void run("answerSecretRequest", { threadId, turnItemId: request.turnItemId, answer: value }).then((ok) => {

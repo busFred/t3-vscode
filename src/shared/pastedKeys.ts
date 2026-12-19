@@ -12,13 +12,13 @@ export interface PastedKey { readonly id: number; readonly name: string; readonl
 type PastedKeyInput = Omit<PastedKey, "id">;
 
 /** The keys a plain-text paste carries, and the edit that pastes the rest; null leaves the paste to the browser. */
-export function pastedKeyEdit(plain: string, selection: TextSelection): { keys: ReadonlyArray<PastedKeyInput>; edit: MarkdownEdit | null } | null {
+export function pastedKeyEdit(plain: string, selection: TextSelection): { keys: ReadonlyArray<PastedKeyInput>; rest: string; edit: MarkdownEdit | null } | null {
   const paste = detectPastedSecrets(plain);
   if (!paste) return null;
   const end = selection.start + paste.text.length;
   // Nothing left to paste over a collapsed caret is no edit at all, so no empty undo step.
   const edit = paste.text || selection.start !== selection.end ? { start: selection.start, end: selection.end, text: paste.text, selection: { start: end, end } } : null;
-  return { keys: paste.secrets.map(({ name, value, text: line }) => ({ name, value, text: line })), edit };
+  return { keys: paste.secrets.map(({ name, value, text: line }) => ({ name, value, text: line })), rest: paste.text, edit };
 }
 
 /** Pending keys whose name a saved reference or an earlier pending key already uses. */

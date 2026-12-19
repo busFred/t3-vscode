@@ -219,6 +219,30 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.getByRole("button", { name: "Remove nested-paste.png", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
 
+  // T3 0.1.17: one key pasted while the agent asks for a secret fills that request's empty field
+  // instead of the draft, even where the server cannot store pasted keys itself.
+  const held = (host as unknown as { threads: Map<string, { projection: import("@t3tools/contracts").OrchestrationV2ThreadProjection; sequence: number }> }).threads.get(threadId)!;
+  const { projection: beforeSecret, sequence: secretSequence } = held;
+  const secretItem = Schema.decodeUnknownSync(OrchestrationV2TurnItem)({ id: "undo-secret", threadId, runId: null, nodeId: null, providerThreadId: null, providerTurnId: null, nativeItemRef: null, parentItemId: null,
+    ordinal: 100_000, status: "completed", title: null, startedAt: v2Now, completedAt: null, updatedAt: v2Now, type: "secret_request", label: "Verify token", reason: "Isolated verification", secretStatus: "pending" });
+  client.threadHandlers.get(threadId)!({ kind: "snapshot", snapshotSequence: secretSequence, projection: { ...beforeSecret, turnItems: [...beforeSecret.turnItems, secretItem],
+    visibleTurnItems: [...beforeSecret.visibleTurnItems, { item: secretItem, position: beforeSecret.visibleTurnItems.length, sourceItemId: secretItem.id, sourceThreadId: secretItem.threadId, visibility: "local" }] } });
+  const secretField = page.getByRole("textbox", { name: "Verify token", exact: true });
+  await secretField.waitFor();
+  const fillKey = `sk-or-v1-${"fedcba9876543210".repeat(4)}`;
+  await reset(""); await message.focus();
+  await message.pressSequentially("Before a secret paste.");
+  await message.evaluate((element: HTMLTextAreaElement, key: string) => {
+    const transfer = new DataTransfer(); transfer.setData("text/plain", key);
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+  }, fillKey);
+  await page.waitForFunction((key) => (document.querySelector('input.secret-input') as HTMLInputElement | null)?.value === key, fillKey);
+  assert.equal(await message.inputValue(), "Before a secret paste.", "a key that fills a secret request never enters the draft");
+  assert.equal(await page.locator(".pasted-keys").count(), 0, "no chip when the key filled the request");
+  client.threadHandlers.get(threadId)!({ kind: "snapshot", snapshotSequence: secretSequence, projection: beforeSecret });
+  await secretField.waitFor({ state: "detached" });
+  console.log("PASS: one key pasted during a secret request fills its empty field and leaves the draft alone.");
+
   // T3 0.1.17 pasted API keys: a detected key waits as a chip outside the draft and its undo history.
   // The rest of the paste, and later the secured key's file reference, are one native edit each.
   const storedKeys: string[] = [];
@@ -249,6 +273,21 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await focused();
   await message.press("Control+z"); await expected("Before a key.\nNOTE=1\n");
   await message.press("Control+y"); await expected(securedDraft);
+  // VS Code delivers paste through execCommand('paste'): the same split must still undo in one step when nested.
+  await reset(""); await message.focus();
+  await message.pressSequentially("Nested key.");
+  await message.evaluate((element: HTMLTextAreaElement, key: string) => {
+    const transfer = new DataTransfer(); transfer.setData("text/plain", `\nX=1\nOPENROUTER_API_KEY=${key}`);
+    window.addEventListener("input", () => element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true })), { once: true });
+    document.execCommand("insertText", false, " ");
+  }, apiKey);
+  await expected("Nested key. \nX=1\n");
+  await page.getByRole("button", { name: /^OPENROUTER_API_KEY/ }).waitFor();
+  await message.press("Control+z"); await expected("Nested key. ");
+  await message.press("Control+y"); await expected("Nested key. \nX=1\n");
+  await page.getByRole("button", { name: /^OPENROUTER_API_KEY/ }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector(".pasted-keys"));
   client.config = configBeforeKeys; host.refreshAppearance();
   console.log("PASS: a pasted API key stays out of the draft; the rest of the paste and its secured reference each undo in one step.");
 
