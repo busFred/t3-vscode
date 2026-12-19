@@ -2,6 +2,7 @@ import type { ChatPosition, ChatPresentation } from "../shared/bridge";
 import { bridge, Events } from "./bridge-client";
 import { finishAttachmentWork } from "./composerAttachments";
 import { finishDraftSaves, resetDraftCache } from "./composerDrafts";
+import { discardPendingKeys } from "./pendingKeys";
 import { captureAnswers, restoreAnswers } from "./questionAnswers";
 import { latestHostState } from "./latestHostState";
 
@@ -27,7 +28,7 @@ function pause(paused: boolean): void {
 }
 export function enterChat(next: ChatPresentation): void {
   if (bridge.chatId === next.id) return;
-  if (bridge.chatId) resetDraftCache();
+  if (bridge.chatId) { resetDraftCache(); discardPendingKeys(); }
   bridge.chatId = next.id;
   position = next.position;
   restoreAnswers(position?.answers);

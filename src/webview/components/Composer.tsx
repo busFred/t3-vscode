@@ -486,7 +486,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   };
   const secureKeys = async () => {
     if (securingKeys || !keys.length) return;
-    const owner = draftKey, saved: Array<{ key: PastedKey; file: string }> = [];
+    const owner = draftKey, chat = bridge.chatId, saved: Array<{ key: PastedKey; file: string }> = [];
     setSecuringKeys(true); setAttachmentError(null);
     try {
       for (const key of keys) {
@@ -497,7 +497,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     } catch { setAttachmentError("Could not secure all keys. Try again."); }
     finally { setSecuringKeys(false); }
     // The references belong to the draft that pasted the keys; another draft keeps them pending.
-    if (!mounted.current || liveDraftKey.current !== owner) return;
+    if (!mounted.current || liveDraftKey.current !== owner || bridge.chatId !== chat) return;
     const { edit, inserted } = savedKeyReferences(textarea.current?.value ?? text, saved);
     if (!edit) return;
     applyEdit(edit);
