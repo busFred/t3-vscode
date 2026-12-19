@@ -451,7 +451,7 @@ export class BridgeHandler {
         case "blurView": this.registry.setKeyboardFocus(viewId, false); break;
         case "loadArchive": await this.hostState.loadArchive(); break;
         case "selectThread": await this.hostState.selectThread(id(), viewId); break;
-        case "newThread": await this.hostState.newThread(params.projectId === undefined ? undefined : stringParam(params, "projectId"), viewId); break;
+        case "newThread": await this.hostState.startNewChat(params.projectId === undefined ? undefined : stringParam(params, "projectId"), viewId); break;
         case "newChatTab": {
           if (!this.viewActions.newChatTab) throw new Error("New chat tabs are unavailable in this view.");
           await this.viewActions.newChatTab(viewId); return { id: message.id };

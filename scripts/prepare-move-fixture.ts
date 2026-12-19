@@ -5,15 +5,14 @@
  *   pnpm exec tsx scripts/prepare-move-fixture.ts --base-dir <source> [--peer-dir <destination> --peer-code <code> [--peer-url <https url>]]
  *   pnpm exec tsx scripts/prepare-move-fixture.ts --base-dir <source> --peer-dir <destination> --check
  *
- * The first form starts a No project chat titled "Move verification" on the source the way T3's own
- * clients do (a launch with one live turn on the inexpensive test model, which gives it its own folder) and, with a peer, links the source to it using a
+ * The first form starts a No project chat titled "Move verification" on the source through the extension's
+ * own path (No project, then a first message on the inexpensive test model, which launches it in its own folder) and, with a peer, links the source to it using a
  * pairing code from the destination's own `t3 pair`. T3 refuses to link to a loopback address, so the
  * destination must listen on another local address; the extension only discovers loopback servers, so
  * this script never connects to the destination itself. `--check` reads the destination's database
  * read-only to confirm the chat continues there, and the source shell to confirm it departed.
  */
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { readFile, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -22,7 +21,7 @@ import { HostState } from "../src/host/hostState.js";
 import { T3Client } from "../src/host/t3Client.js";
 import type { PairedSession } from "../src/host/pairing.js";
 import type { HostStateSnapshot } from "../src/shared/bridge.js";
-import { liveTestSelection } from "./liveTestModel.js";
+import { configureLiveTestModel } from "./liveTestModel.js";
 
 const TITLE = "Move verification";
 const argument = (name: string) => { const index = process.argv.indexOf(name); return index < 0 ? undefined : process.argv[index + 1]; };
@@ -74,16 +73,20 @@ try {
     // A rerun (for example after linking failed) reuses the chat it already made.
     const existing = await readFile(metadataPath, "utf8").then((text) => (JSON.parse(text) as { threadId: string }).threadId, () => undefined);
     const threadId = existing && from.host.snapshot().threads.some((thread) => thread.id === existing) ? existing : await (async () => {
-      // Started as T3's own clients start a No project chat: a launch with its first message, which gives the
-      // chat its own folder under No project. Only such a chat can move.
-      const projectId = await from.client.ensureScratchProject();
-      const result = await from.client.launchThread({ commandId: randomUUID(), creationSource: "web", projectId, title: TITLE, generateTitle: false,
-        modelSelection: liveTestSelection(from.host.snapshot()), runtimeMode: "approval-required", interactionMode: "default", workspaceStrategy: { type: "root" },
-        initialMessage: { messageId: randomUUID(), text: "Reply with exactly OK.", attachments: [] } });
-      await waitFor(from.host, (state) => state.threads.some((thread) => thread.id === result.threadId), "the chat");
-      await from.host.selectThread(result.threadId);
-      await waitFor(from.host, (state) => !state.threads.find((thread) => thread.id === result.threadId)?.activeRunId && state.transcript.some((row) => row.item.type === "assistant_message"), "the reply");
-      return result.threadId as string;
+      // Started the extension's own way: choose No project and send a first message, which the server's launch
+      // turns into a conversation with its own folder under No project. Only such a chat can move.
+      await from.host.chooseProject();
+      await configureLiveTestModel(from.host);
+      assert.equal(await from.host.startNewChat(), undefined, "a No project chat has no thread before its first message");
+      await from.host.sendMessage("Reply with exactly OK.");
+      const id = from.host.snapshot().activeThreadId;
+      assert.ok(id, "the first message started the chat");
+      assert.ok(from.host.snapshot().threads.find((thread) => thread.id === id)?.worktreePath, "the chat has its own folder");
+      await waitFor(from.host, (state) => !state.threads.find((thread) => thread.id === id)?.activeRunId && state.transcript.some((row) => row.item.type === "assistant_message"), "the reply");
+      // Rename once the generated title has landed, so it cannot replace this one.
+      await waitFor(from.host, (state) => state.threads.find((thread) => thread.id === id)?.title !== "New thread", "the generated title", 60_000).catch(() => undefined);
+      await from.host.threadAction(id, "rename", TITLE);
+      return id;
     })();
     await writeFile(metadataPath, JSON.stringify({ threadId, title: TITLE }));
     if (peer) {

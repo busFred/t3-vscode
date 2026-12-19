@@ -102,13 +102,16 @@ test("The first message without a project uses Scratch and preserves draft model
   assert.equal(client.commands.length, 0);
   assert.equal(client.shell.projects.length, 0);
   await host.sendMessage("hello without a project");
-  const created = client.commands.find((command) => command.type === "thread.create");
-  assert.equal(created?.projectId, "scratch-project");
-  assert.deepEqual(created?.modelSelection, selection);
-  assert.equal(created?.runtimeMode, "full-access");
-  assert.equal(created?.interactionMode, "plan");
-  assert.equal(client.commands.findLast((command) => command.type === "message.dispatch")?.threadId, created?.threadId);
-  assert.equal(host.snapshot().threads.find((thread) => thread.id === created?.threadId)?.interactionMode, "plan");
+  // T3's launch creates the conversation in its own Scratch folder and sends the message in the same step.
+  const launched = client.localLaunches[0]!.input;
+  assert.equal(launched.projectId, "scratch-project");
+  assert.deepEqual(launched.modelSelection, selection);
+  assert.equal(launched.runtimeMode, "full-access");
+  assert.equal(launched.interactionMode, "plan");
+  assert.deepEqual(launched.workspaceStrategy, { type: "root" });
+  assert.equal(launched.initialMessage?.text, "hello without a project");
+  assert.equal(client.commands.filter((command) => command.type === "thread.create" || command.type === "message.dispatch").length, 0);
+  assert.equal(host.snapshot().activeThreadId, "local-launch-1");
   assert.equal(client.scratchCalls, 1);
   assert.equal(client.projectCreates, 0);
 });
@@ -125,18 +128,29 @@ test("An open workspace cannot create a conversation in Scratch", async (t) => {
   assert.equal(client.scratchCalls, 0);
   assert.equal(client.commands.length, 0);
 });
-test("An empty window can choose No project and reuse the server's Scratch project", async (t) => {
+test("An empty window starts No project chats with their first message, each in its own folder, as T3 does", async (t) => {
   const client = new FakeTransport();
   client.config = { ...client.config, scratchWorkspaceRoot: "/tmp/fake-t3-test/scratch" };
   const { host } = await harness({ pickProject: async () => ({ noProject: true }) }, client);
   t.after(() => host.dispose());
   await host.chooseProject();
-  await host.newThread();
-  await host.newThread();
-  assert.equal(client.scratchCalls, 2);
+  // No empty placeholder: the server's launch creates the conversation, its folder and the first message together.
+  assert.equal(await host.startNewChat(), undefined);
+  assert.equal(host.snapshot().activeThreadId, undefined);
+  await host.sendMessage("First No project message");
+  const first = host.snapshot().activeThreadId!;
+  assert.deepEqual(client.localLaunches.map(({ text, worktreePath }) => ({ text, worktreePath })), [{ text: "First No project message", worktreePath: "/tmp/fake-t3-test/scratch/launched-1" }]);
+  assert.equal(host.snapshot().threads.find((thread) => thread.id === first)?.worktreePath, "/tmp/fake-t3-test/scratch/launched-1");
+  // Later messages go to that conversation as usual.
+  await host.sendMessage("Follow-up", first);
+  assert.ok(client.commands.some((command) => command.type === "message.dispatch" && command.threadId === first));
+  // A new chat from a No project chat is No project too, and reuses the server's Scratch project.
+  assert.equal(await host.startNewChat(), undefined);
+  await host.sendMessage("Second No project chat");
+  assert.equal(client.localLaunches.length, 2); assert.notEqual(host.snapshot().activeThreadId, first);
   assert.equal(client.projectCreates, 0);
   assert.equal(host.snapshot().projects.filter((project) => project.title === "No project").length, 1);
-  assert.ok(client.commands.every((command) => command.type !== "thread.create" || command.projectId === "scratch-project"));
+  assert.equal(client.commands.filter((command) => command.type === "thread.create").length, 0);
 });
 
 function workspaceFixture() {

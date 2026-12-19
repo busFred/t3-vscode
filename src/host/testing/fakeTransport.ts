@@ -9,6 +9,7 @@ import type { DiscoveredServer } from "../serverDiscovery.js";
 export const provider: ServerProvider = { instanceId: ProviderInstanceId.make("kimi"), driver: "acp" as ServerProvider["driver"], displayName: "Kimi", enabled: true, installed: true, version: null, status: "ready", auth: { status: "authenticated" }, checkedAt: "2026-10-06T00:00:00Z", models: [{ slug: "kimi-for-coding", name: "Kimi", isCustom: false, capabilities: null }], slashCommands: [], skills: [] };
 export const server = { origin: "http://audit.invalid", descriptor: { environmentId: "audit", label: "Audit" } } as DiscoveredServer;
 export const credentials = { get: async () => ({ origin: server.origin, environmentId: server.descriptor.environmentId, accessToken: "fake", expiresAt: Date.now() + 100_000, scopes: [] }), save: async () => {}, clear: async () => {} };
+type LaunchInput = { projectId: string; title: string; modelSelection: unknown; runtimeMode?: string; interactionMode?: string; initialMessage?: { text: string }; workspaceStrategy: { type: string } };
 export class FakeTransport implements HostTransport {
   /** Side chats the test marks as waiting on delegated tasks, which T3 Code leaves active when their parent is archived. */
   readonly waitingOnDelegatedTasks = new Set<string>();
@@ -235,6 +236,19 @@ export class FakeTransport implements HostTransport {
         turnItems: [], visibleTurnItems: projection.visibleTurnItems.map((row) => ({ ...row, visibility: "inherited" as const })) } });
     }
   }
+  /** As T3's launch: a No project conversation gets its own folder under No project, and its first message is sent with it. */
+  localLaunches: Array<{ projectId: string; title: string; text?: string; worktreePath: string | null; input: LaunchInput }> = [];
+  launchThread: NonNullable<HostTransport["launchThread"]> = async (raw) => {
+    const input = raw as LaunchInput;
+    const threadId = ThreadId.make(`local-launch-${this.localLaunches.length + 1}`);
+    const project = this.shell.projects.find((item) => item.id === input.projectId);
+    const scratch = this.config.scratchWorkspaceRoot && project?.workspaceRoot === this.config.scratchWorkspaceRoot;
+    const worktreePath = scratch && input.workspaceStrategy.type === "root" ? `${this.config.scratchWorkspaceRoot}/launched-${this.localLaunches.length + 1}` : null;
+    this.localLaunches.push({ projectId: input.projectId, title: input.title, ...(input.initialMessage ? { text: input.initialMessage.text } : {}), worktreePath, input });
+    this.shell = { ...this.shell, snapshotSequence: this.shell.snapshotSequence + 1, threads: [...this.shell.threads, { ...v2ThreadShell, id: threadId, projectId: ProjectId.make(input.projectId), title: input.title, modelSelection: input.modelSelection as never, worktreePath }] };
+    this.shellHandler?.({ kind: "snapshot", snapshot: this.shell });
+    return { threadId, projection: null, resumed: false } as unknown as Awaited<ReturnType<NonNullable<HostTransport["launchThread"]>>>;
+  };
   async createProject(workspaceRoot: string, title: string) {
     this.projectCreates += 1;
     const id = ProjectId.make("workspace-project");

@@ -2401,8 +2401,12 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
   repository"). The action is offered only for those chats. A 0.1.17 options answer always carries
   `scratch`; only its absence means an older server, and when it is false each machine's reason is
   shown instead of an update message (the earlier check treated false as an older server).
-- Known limit: the extension still starts its own No project chats with `thread.create` in the shared
-  folder, so those chats are not offered the move; chats started by T3 Code's own clients are.
+- The extension now starts No project chats as T3 Code's own clients do (0.1.16 and 0.1.17 alike): no
+  empty thread is made when the chat opens, and the first message goes through the server's launch,
+  which creates the conversation in its own folder under No project and sends the message in one
+  step, so a failed send leaves nothing behind. These chats can move. Chats started earlier in the
+  shared folder keep working but are not offered the move; later messages to any chat are sent as
+  before. Leaving an untouched chat for a new No project chat still removes the untouched one.
 - Native validation (`verify-edh.mjs --move-only`, an empty window): against a source server built
   from the fork's 0.1.17 sync branch with its version stamped `0.1.17-rev.0` (as a release tag does),
   linked to a second isolated server through `scripts/test-tls-front.mjs`, a No project chat prepared

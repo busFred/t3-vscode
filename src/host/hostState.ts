@@ -107,7 +107,7 @@ import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import { ProviderInstanceId, type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts";
 import { defaultProviderModelPreference, getProviderModelPreference, orderedProviderModels, type ModelPickerPreferences } from "../shared/modelPreferences.js";
 
-export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduledTasks" | "subscribeScheduledTasks" | "upsertScheduledTask" | "setScheduledTaskEnabled" | "runScheduledTask" | "rotateWebhookToken" | "listWebhookDeliveries" | "getWebhookDelivery" | "connected" | "onClose" | "onConfig" | "connect" | "disconnect" | "snapshotShell" | "subscribeShell" | "subscribeThread" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "createProject" | "ensureScratchProject" | "getHistory" | "getTurnItem" | "snapshotArchive" | "searchThreads" | "searchPaths" | "refreshProviders" | "captureTurnBaseline" | "findTurnBaseline" | "getSavedTurnDiff" | "getDiffFileContents" | "forceStopThread" | "answerLinkRequest" | "createGuestShare" | "searchThreadStream" | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext"> & Partial<Pick<T3Client, "subscribePromptSuggestion" | "updateSettings">> & Partial<Pick<T3Client, "linkPeer" | "unlinkPeer" | "threadHandoffOptions" | "threadHandoffStart">> & { adoptThreadHandoff?: (environmentId: string, threadId: string) => Promise<void> } & { storePastedSecret?: (threadId: string, value: string, environmentId?: string) => Promise<string> } & { mintPeerPairingCodeOn?: (environmentId: string, access: import("@t3tools/contracts").AuthMcpClientAccess) => Promise<string> } & { listPeerLinks?: (threadId?: string) => ReturnType<T3Client["listPeerLinks"]> } & Partial<WorktreeTransport> & { readonly config: Pick<ServerConfig, "providers" | "scratchWorkspaceRoot" | "usageLimitSources"> & Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy" | "directEndpoints" | "pastedSecretFiles">> | null }
+export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduledTasks" | "subscribeScheduledTasks" | "upsertScheduledTask" | "setScheduledTaskEnabled" | "runScheduledTask" | "rotateWebhookToken" | "listWebhookDeliveries" | "getWebhookDelivery" | "connected" | "onClose" | "onConfig" | "connect" | "disconnect" | "snapshotShell" | "subscribeShell" | "subscribeThread" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "createProject" | "ensureScratchProject" | "getHistory" | "getTurnItem" | "snapshotArchive" | "searchThreads" | "searchPaths" | "refreshProviders" | "captureTurnBaseline" | "findTurnBaseline" | "getSavedTurnDiff" | "getDiffFileContents" | "forceStopThread" | "answerLinkRequest" | "createGuestShare" | "searchThreadStream" | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext"> & Partial<Pick<T3Client, "subscribePromptSuggestion" | "updateSettings">> & Partial<Pick<T3Client, "linkPeer" | "unlinkPeer" | "threadHandoffOptions" | "threadHandoffStart">> & { adoptThreadHandoff?: (environmentId: string, threadId: string) => Promise<void> } & { storePastedSecret?: (threadId: string, value: string, environmentId?: string) => Promise<string> } & Partial<Pick<T3Client, "launchThread">> & { mintPeerPairingCodeOn?: (environmentId: string, access: import("@t3tools/contracts").AuthMcpClientAccess) => Promise<string> } & { listPeerLinks?: (threadId?: string) => ReturnType<T3Client["listPeerLinks"]> } & Partial<WorktreeTransport> & { readonly config: Pick<ServerConfig, "providers" | "scratchWorkspaceRoot" | "usageLimitSources"> & Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy" | "directEndpoints" | "pastedSecretFiles">> | null }
   // Remote environments: assets and attachments live on the server that owns the conversation.
   & { createAssetUrl(resource: AssetResource, threadId?: string): ReturnType<T3Client["createAssetUrl"]>;
     uploadAttachment(input: AttachmentCreateUploadUrlInput, bytes: Uint8Array, environmentId?: string): ReturnType<T3Client["uploadAttachment"]>;
@@ -1791,6 +1791,44 @@ export class HostState {
     this.scheduleEmit();
   }
   newThread(projectId?: string, viewId = SIDEBAR_VIEW_ID): Promise<string> { return this.enqueue(() => this.createThread(projectId, viewId)); }
+  /**
+   * New chat from the UI. Resolves to the new conversation, or to undefined when it starts with its first message
+   * (No project, another machine).
+   */
+  startNewChat(projectId?: string, viewId = SIDEBAR_VIEW_ID): Promise<string | undefined> {
+    return this.enqueue(async () => {
+      const view = this.requireView(viewId);
+      if (!this.startsWithFirstMessage(view, projectId)) return this.createThread(projectId, viewId);
+      if (projectId) this.applyProjectSelection(view, { projectId });
+      const previous = view.chatThreadId;
+      delete view.workspaceChoice;
+      view.activeThreadId = undefined; view.chatThreadId = undefined;
+      await this.syncThreadSubscriptions(); this.emit();
+      if (previous) await this.cleanupEmptyThread(previous);
+      return undefined;
+    });
+  }
+  /**
+   * Like T3 Code's own clients, a No project conversation starts with its first message through the server's launch,
+   * which gives it its own folder under No project (and so lets it move to another machine). No empty thread is made
+   * first. Choosing No project explicitly, or a new chat from one, both land here; a transport without launch keeps
+   * the older empty-thread start.
+   */
+  private draftIsNoProject(view: ViewState, requestedProjectId?: string): boolean {
+    if (!this.client.launchThread || this.draftMachine(view)) return false;
+    const draft = this.conversationDraft(view);
+    const projectId = requestedProjectId ?? draft.projectId ?? undefined;
+    if (projectId) {
+      const project = this.shell?.projects.find((item) => item.id === projectId);
+      return !!project && !this.remoteProject(projectId) && isScratchProject(project, this.client.config?.scratchWorkspaceRoot);
+    }
+    return !draft.workspaceRoot && draft.supportsNoProject;
+  }
+  private startsWithFirstMessage(view: ViewState, requestedProjectId?: string): boolean {
+    return !!this.draftMachine(view) || this.draftIsNoProject(view, requestedProjectId);
+  }
+  /** A new editor tab that has no conversation until its first message launches one. */
+  draftStartsWithFirstMessage(viewId: string): boolean { return this.startsWithFirstMessage(this.requireView(viewId)); }
   private availableModel(preferred?: ModelSelection | null, config = this.client.config): ModelSelection | null {
     const providers = config?.providers.filter((provider) => provider.enabled && provider.installed && provider.availability !== "unavailable" && isManagedDriverAllowed(config?.managedPolicy, provider.driver)) ?? [];
     if (preferred && providers.some((provider) => provider.instanceId === preferred.instanceId && provider.models.some((model) => model.slug === preferred.model))) return preferred;
@@ -1951,6 +1989,7 @@ export class HostState {
       if (!side && !text.trim() && !attachments.length) throw new Error("Enter a message or attach a file.");
       const machine = targetThreadId ? undefined : this.draftMachine(this.requireView(viewId));
       if (machine) { await this.launchOnMachine(machine, text, attachments, context, viewId, attachmentIds); return; }
+      if (!targetThreadId && this.draftIsNoProject(this.requireView(viewId))) { await this.launchNoProject(text, attachments, context, viewId, attachmentIds); return; }
       const id = targetThreadId ?? await this.createThread(undefined, viewId, false);
       const view = this.requireView(viewId);
       let thread = this.requireThread(id);
@@ -2030,6 +2069,37 @@ export class HostState {
         throw cause;
       } finally { view.sending = false; this.emit(); }
     });
+  }
+  /** The first message of a No project conversation: the server creates it in its own folder and sends the message in one step. */
+  private async launchNoProject(text: string, attachments: ReadonlyArray<ChatAttachment>, context: ReturnType<typeof attachmentMessageContext>, viewId: string, attachmentIds: ReadonlyArray<string>): Promise<void> {
+    const view = this.requireView(viewId), config = this.client.config;
+    this.chooseModel();
+    const draft = this.conversationDraft(view);
+    const projectId = draft.projectId && this.shell?.projects.some((project) => project.id === draft.projectId) ? draft.projectId : await this.client.ensureScratchProject();
+    this.shell = await this.client.snapshotShell();
+    const project = this.shell.projects.find((candidate) => candidate.id === projectId);
+    const model = this.chooseModel(view.draftModelSelection ?? project?.defaultModelSelection ?? draft.modelSelection);
+    const runtimeMode = this.compatibleRuntimeMode(model, draft.runtimeMode);
+    const modeDenial = managedRuntimeModeDenial(config?.managedPolicy, runtimeMode);
+    if (modeDenial) throw new Error(modeDenial);
+    const provider = config?.providers.find((candidate) => candidate.instanceId === model.instanceId);
+    if (provider && !isManagedDriverAllowed(config?.managedPolicy, provider.driver)) throw new Error(managedPolicyDeniedMessage(config!.managedPolicy!.organization, `${provider.driver} providers`));
+    view.sending = true; this.emit();
+    try {
+      const messageId = randomUUID();
+      const result = await this.client.launchThread!({ commandId: randomUUID(), creationSource: "web", projectId, title: "New thread", generateTitle: true,
+        modelSelection: model, runtimeMode, interactionMode: draft.interactionMode, workspaceStrategy: { type: "root" },
+        initialMessage: { messageId, text, attachments, ...(context ? { context } : {}) } });
+      this.acceptedMessages.set(result.threadId, { messageId, startedAt: new Date().toISOString() });
+      await this.completeSentDraft(attachmentIds, "new", viewId);
+      // The shell subscription lists the new conversation shortly; follow it as a typed first message would.
+      const deadline = Date.now() + 10_000;
+      while (!this.findThread(result.threadId) && Date.now() < deadline) {
+        this.shell = await this.client.snapshotShell().catch(() => this.shell);
+        if (!this.findThread(result.threadId)) await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      if (this.findThread(result.threadId) && this.views.get(viewId) === view) { view.activeThreadId = result.threadId; if (view.chatActive) view.chatThreadId = result.threadId; await this.syncThreadSubscriptions(); }
+    } finally { view.sending = false; this.emit(); }
   }
   /**
    * The first message of a conversation on a paired machine. That machine's server creates the thread,

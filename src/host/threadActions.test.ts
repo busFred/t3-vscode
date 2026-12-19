@@ -121,8 +121,9 @@ test("A No project chat moves to a linked machine only where a T3 0.1.17 server 
   client.config = { ...client.config, scratchWorkspaceRoot: "/tmp/fake-t3-test/scratch" };
   const { host } = await harness({ pickProject: async () => ({ noProject: true }) }, client);
   t.after(() => host.dispose());
-  await host.chooseProject(); const id = await host.newThread();
-  // T3's launch gives a No project chat its own folder under No project; only such a chat can move.
+  await host.chooseProject(); await host.sendMessage("Start a No project chat"); const id = host.snapshot().activeThreadId!;
+  // T3's launch gives a No project chat its own folder under No project; only such a chat can move. A chat
+  // started before the extension launched them works in the shared folder, which this toggles between.
   let ownFolder: string | null = null;
   const environment = (serverVersion: string, peerLinks = true) => {
     client.config = { ...client.config, environment: { environmentId: "here", label: "Here", serverVersion, capabilities: { repositoryIdentity: false, peerLinks } } as unknown as NonNullable<typeof client.config.environment> };

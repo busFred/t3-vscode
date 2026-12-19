@@ -442,10 +442,10 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     try {
       this.host.beginNewChat(id, projectId);
       if (choice !== undefined) await this.host.configureWorktree(choice, projectId, id);
-      // A chat bound for another machine has no thread until its first message launches one there.
-      if (!this.host.draftOnOtherMachine(id)) {
-        const threadId = await this.host.newThread(projectId, id);
-        await this.host.composerState(threadId, true, false, id);
+      // A chat bound for another machine, or a No project chat, has no thread until its first message launches one.
+      if (!this.host.draftStartsWithFirstMessage(id)) {
+        const threadId = await this.host.startNewChat(projectId, id);
+        if (threadId) await this.host.composerState(threadId, true, false, id);
       }
       if (sidebar) await this.activateChat(id); else this.mountPanel(id, column);
       return id;
