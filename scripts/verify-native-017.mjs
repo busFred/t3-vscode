@@ -147,6 +147,10 @@ async function run({ home, workbench, sidebar, findWebview, runCommand, clipboar
   await quickInput.locator('input').fill(`Mail ${email}`);
   await workbench.keyboard.press('Enter');
   await sidebar.wait(`[...document.querySelectorAll('.thread-title')].some(node => node.textContent.includes(${JSON.stringify(email)}))`, 15_000);
+  // Thread Actions acts on the Sessions selection, which need not be the open tab: open the renamed chat from its row.
+  const renamed = await sidebar.evaluate(`[...document.querySelectorAll('.thread')].find(row => row.querySelector('.thread-title')?.textContent.includes(${JSON.stringify(email)}))?.dataset.threadId`);
+  await click(sidebar, `.thread[data-thread-id="${renamed}"]`);
+  await workbench.locator('.tab .label-name').filter({ hasText: `Mail ${email}` }).first().waitFor();
   const plain = await threadActionsTitle();
   await openReferenceFile();
   await runCommand('T3 VSCode: Toggle Broadcast Mode (Beta)');
@@ -169,10 +173,13 @@ async function run({ home, workbench, sidebar, findWebview, runCommand, clipboar
   console.log(`PASS: broadcast mode from the Command Palette paints over the Sessions row and masks the native Thread Actions title (${JSON.stringify(masked)}) and editor tab title (${JSON.stringify(maskedTab)}), and turning it off restores them`);
 
   // The secondary sidebar chat takes the same shortcuts. Close the chat tab so Ctrl+K reveals T3 Chat there.
-  const chatTab = workbench.locator('.tab').filter({ has: workbench.locator('.label-name').filter({ hasText: new RegExp(`^(New thread|Mail ${email.replace('.', '\\.')})$`) }) }).first();
-  await chatTab.hover();
-  await chatTab.locator('.tab-actions .action-label[aria-label^="Close"]').click();
-  await chatTab.waitFor({ state: 'detached' });
+  const chatTabs = workbench.locator('.tab').filter({ has: workbench.locator('.label-name').filter({ hasText: new RegExp(`^(New thread|Mail ${email.replace('.', '\\.')})$`) }) });
+  while (await chatTabs.count()) {
+    const chatTab = chatTabs.first();
+    await chatTab.hover();
+    await chatTab.locator('.tab-actions .action-label[aria-label^="Close"]').click();
+    await pause(500);
+  }
   const settingsPath = join(home, 'workspace/.vscode/settings.json');
   const original = await readFile(settingsPath, 'utf8');
   try {
