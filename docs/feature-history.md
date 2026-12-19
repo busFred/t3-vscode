@@ -8,10 +8,10 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | v0.3.20 |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | Unreleased |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.16 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
-| [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | v0.3.20 |
+| [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | Unreleased |
 | [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | v0.3.15 |
 | [Pull requests on conversations](#pull-requests-on-conversations) | Linked change requests, checks, review guides and sign-in. | v0.3.7 | v0.3.7 |
 | [Guest sharing](#guest-sharing) | Guest links and owner review of guest messages. | v0.3.7 | v0.3.7 |
@@ -54,8 +54,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Revert and restore](#revert-and-restore) | "Edit from here" rewinds the conversation only; "Restore files to this point" is a separate, guarded extension-owned Git restore that keeps your edits where it can. | v0.2.2 | v0.3.0 |
 | [Conversation tab titles](#conversation-tab-titles) | Editor and sidebar tabs follow conversation titles. | v0.0.2 | v0.3.20 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
-| [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.17 |
-| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | v0.3.20 |
+| [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | Unreleased |
+| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | Unreleased |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
@@ -99,6 +99,10 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 - Preserve existing tabs, drafts, attachment ownership and current-conversation links while removing untouched new chats when closed.
 
 ### Sessions sidebar
+
+#### Unreleased — Faster updates across tabs
+
+Sessions shares its list and workspace lookups across views while a reply streams. Bursts of session updates now trigger one check of the selected conversations and worktrees.
 
 #### v0.3.20 — sidebar tabs
 
@@ -302,6 +306,10 @@ Task entries open independent editor tabs with the same preview/keep behavior. E
 - Match a remote project to the window by Git repository identity (upstream or origin remote) instead of workspace path, since remote paths differ from local ones. Local matching by canonical path is unchanged.
 
 ### Independent chat views
+
+#### Unreleased — Keep chats open during recovery
+
+After a local disconnect, chat tabs and Sessions stay visible with a small Reconnecting… status. You can keep editing your draft and send it once the connection returns.
 
 #### v0.3.20
 
@@ -2178,6 +2186,10 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Local connection and pairing
 
+#### Unreleased — Connection diagnostics and retries
+
+The T3 VSCode output channel records connections, closures, ping timeouts, pairing failures, retry outcomes and snapshots that take over 250 ms. If all three retries fail, setup shows the last problem.
+
 #### v0.3.17 — T3 Code 0.1.15 client packages
 
 - Vendored client packages moved from fork 0.1.14-rev.2 to 0.1.15-rev.0 (`9987349b00`, T3 Code 0.1.15). The adapter patch now also types the RPC protocol's `run` callback for plain `tsc`; the shell stream's new `cursor` and `thread.patched` items are only sent to clients that request `acceptShellDeltas`, which this one does not.
@@ -2263,6 +2275,10 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Keep local discovery through the T3 home unchanged. Add pairing of other machines by link; see [Remote environments](#remote-environments).
 
 ### Remote environments
+
+#### Unreleased — Paired machine diagnostics
+
+The T3 VSCode output channel records paired machine connections, retries, closures and expired or revoked pairings. Each machine has a short identifier so logs omit its address and credentials.
 
 #### v0.3.20
 

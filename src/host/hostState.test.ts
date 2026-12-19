@@ -306,6 +306,83 @@ test("An empty model catalog fails before creating Scratch, a project, or a thre
   assert.equal(client.projectCreates, 0);
   assert.equal(client.scratchCalls, 0);
 });
+test("Views reuse session summaries across text deltas and invalidate them for projection, shell and workspace changes", async (t) => {
+  let roots: string[] = [];
+  const { host, client } = await harness({ workspaceRoots: () => [...roots] });
+  t.after(() => host.dispose());
+  const id = v2ThreadShell.id;
+  host.registerView("tab", "sidebar");
+  const initial = host.snapshot().threads;
+  publishText(client, id, "A", 1, { status: "running", streaming: true, completedAt: null });
+  const streaming = host.snapshot("tab").threads;
+  assert.notEqual(streaming, initial);
+  const lists: HostStateSnapshot["threads"][] = [];
+  for (const view of ["tab", "sidebar"]) host.onDidChangeState(state => lists.push(state.threads), view);
+  client.threadHandlers.get(id)!({ kind: "text-delta", target: "turn-item", sequence: 2, offset: 1, chunk: "B", id: TurnItemId.make(`text-${id}`), occurredAt: v2Now });
+  host.refreshAppearance();
+  assert.equal(lists.length, 4);
+  assert.ok(lists.every(list => list === streaming));
+  const item = host.snapshot().transcript[0]?.item;
+  assert.ok(item?.type === "assistant_message" && item.text === "AB");
+  client.shellHandler!({ kind: "thread.updated", location: "active", sequence: 1, thread: { ...v2ThreadShell, title: "Renamed" } });
+  assert.equal(host.snapshot("tab").threads[0]?.title, "Renamed");
+  roots = ["/tmp/another-workspace"];
+  assert.equal(host.snapshot().threads.length, 0);
+  roots = [];
+  assert.equal(host.snapshot().threads[0]?.title, "Renamed");
+});
+
+test("Automatic recovery keeps the conversation visible through two failures, then restores the live view", async (t) => {
+  const client = new FakeTransport(), logs: string[] = [];
+  let discoveries = 0;
+  const log = (line: string | Error) => { logs.push(String(line)); };
+  const host = new HostState({ home: "/tmp/fake-t3-test", credentials, reconnectDelayMs: 0, log: { info: log, warn: log, error: log },
+    discover: async () => {
+      discoveries++;
+      if (discoveries === 2) throw new Error("ws://localhost/?wsTicket=private-data");
+      if (discoveries === 3) return { ok: false, reason: "Offline" };
+      return { ok: true, server };
+    } }, client);
+  t.after(() => host.dispose());
+  await host.start();
+  publishText(client, v2ThreadShell.id, "private-data");
+  const before = host.snapshot(), during: HostStateSnapshot[] = [];
+  const ready = waitFor(host, state => {
+    if (state.reconnecting || state.phase !== "ready") during.push(state);
+    return discoveries === 4 && state.phase === "ready" && !state.reconnecting;
+  });
+  client.connected = false;
+  client.onClose?.();
+  await ready;
+  await host.selectThread(v2ThreadShell.id); // Drain recovery, including the task subscription after ready.
+  assert.ok(during.length >= 3);
+  for (const state of during) {
+    assert.equal(state.phase, "ready");
+    assert.equal(state.reconnecting, true);
+    assert.equal(state.activeThreadId, before.activeThreadId);
+    assert.deepEqual(state.transcript, before.transcript);
+    assert.deepEqual(state.threads, before.threads);
+  }
+  assert.deepEqual(host.snapshot().transcript, before.transcript);
+  assert.ok(logs.some(line => line.includes("3/3 succeeded")));
+  assert.ok(!logs.join(" ").includes("private-data"));
+});
+
+test("Only an exhausted automatic reconnect switches the ready view to setup", async (t) => {
+  const client = new FakeTransport();
+  let discoveries = 0;
+  const host = new HostState({ home: "/tmp/fake-t3-test", credentials, reconnectDelayMs: 0,
+    discover: async () => ++discoveries === 1 ? { ok: true, server } : { ok: false, reason: "Offline" } }, client);
+  t.after(() => host.dispose());
+  await host.start();
+  const failed = waitFor(host, state => state.phase === "no-server");
+  client.connected = false;
+  client.onClose?.();
+  await failed;
+  assert.equal(discoveries, 4);
+  assert.equal(host.snapshot().reconnecting, undefined);
+});
+
 test("Automatic reconnect recreates shell and thread subscriptions", async (t) => {
   const { host, client } = await harness(); t.after(() => host.dispose());
   const ready = waitFor(host, (state) => state.phase === "ready" && client.connections === 2);

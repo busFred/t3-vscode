@@ -28,6 +28,7 @@ export function draftMachineAway(state: HostStateSnapshot): MachineChoice | unde
 }
 /** Why a new chat cannot be sent yet: its machine is away, or the clone it waits for is not ready. */
 export function draftSendBlock(state: HostStateSnapshot): string | undefined {
+  if (state.reconnecting) return "Send when it reconnects";
   if (!choosingMachine(state)) return undefined;
   if (draftMachineAway(state)) return "Send when it reconnects";
   const clone = state.draft.clone;

@@ -306,6 +306,7 @@ export interface HostStateSnapshot {
   /** Per-session secret marking composer clipboard payloads copied from this extension; see parseComposerClipboardHtml. */
   readonly clipboardNonce?: string;
   readonly phase: HostPhase;
+  readonly reconnecting?: boolean;
   readonly home: string;
   readonly workspaceRoots: ReadonlyArray<string>;
   readonly timeFormat?: TimeFormat;

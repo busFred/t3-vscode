@@ -48,15 +48,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   // Paired remote machines are shared by every profile through SecretStorage.
   const catalog = new EnvironmentCatalog(context.secrets, resolve(context.globalStorageUri.fsPath, "environment-locks"));
-  const client = environments = new MultiEnvironmentClient(new T3Client(), {
+  const output = vscode.window.createOutputChannel("T3 VSCode", { log: true });
+  context.subscriptions.push(output);
+  const client = environments = new MultiEnvironmentClient(new T3Client(output), { log: output,
     renewToken: async (record) => {
       const key = await recordKey(record);
       if (!key) throw new Error("This pairing's sign-in key is unavailable. Pair the machine again.");
       return catalog.updateToken(record, await renewDpopToken(record, key));
     },
   });
-  const output = vscode.window.createOutputChannel("T3 VSCode", { log: true });
-  context.subscriptions.push(output);
   let windowFocused = vscode.window.state.focused;
   const sharedMachines = createSharedMachineList({ catalog, client, focused: () => windowFocused,
     enabled: () => forkFeaturesEnabled,
@@ -67,7 +67,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     linkedMachines: sharedMachines.linkedMachines });
   const modelPreferences = new ModelPreferenceStore(context.globalState);
   const taskOrigins = new TaskOriginStore(context.globalState);
-  hostState = new HostState({ draftStore: new ComposerDraftStore(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "composer-drafts", createHash("sha256").update(home).digest("hex").slice(0, 24))), home, serverStartupHint, credentials: new SecretCredentialStore(context.secrets),
+  hostState = new HostState({ log: output, draftStore: new ComposerDraftStore(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "composer-drafts", createHash("sha256").update(home).digest("hex").slice(0, 24))), home, serverStartupHint, credentials: new SecretCredentialStore(context.secrets, output),
     // The Sessions sidebar renders no transcript, so it is not built or pushed for that view.
     rendersTranscript: (viewId: string) => viewId !== SIDEBAR_VIEW_ID,
     worktreeRefreshMinutes: () => readRefreshSettings().worktreeIntervalMinutes,

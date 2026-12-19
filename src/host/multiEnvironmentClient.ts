@@ -1,3 +1,4 @@
+import { connectionFailure, pairedMachine, type ConnectionLog } from "./connectionLog.js";
 /**
  * One transport over the local T3 server plus paired remote environments.
  * The local connection keeps its existing lifecycle; remotes connect independently,
@@ -94,7 +95,8 @@ export class MultiEnvironmentClient {
   private readonly remotes = new Map<string, Remote>();
   private primaryShell: OrchestrationV2ShellSnapshot | null = null;
   private shellHandler: ((item: OrchestrationV2ShellStreamItem) => void) | null = null;
-  private readonly makeClient: () => RemoteClient;
+  private readonly log: ConnectionLog | undefined;
+  private readonly makeClient: (source: string) => RemoteClient;
   private readonly reconnectDelayMs: number;
   private readonly checkCredential: CredentialCheck;
   private readonly renewToken: ((record: RemoteEnvironmentRecord) => Promise<RemoteEnvironmentRecord | null>) | undefined;
@@ -110,9 +112,10 @@ export class MultiEnvironmentClient {
    * `renewToken` serves key-bound pairings (T3 Code 0.1.11), whose own key signs every request: it renews
    * the token and stores it, returning the stored record (null when the pairing was removed or replaced).
    */
-  constructor(primary: T3Client, options: { makeClient?: () => RemoteClient; reconnectDelayMs?: number; checkCredential?: CredentialCheck;
+  constructor(primary: T3Client, options: { log?: ConnectionLog; makeClient?: () => RemoteClient; reconnectDelayMs?: number; checkCredential?: CredentialCheck;
     renewToken?: (record: RemoteEnvironmentRecord) => Promise<RemoteEnvironmentRecord | null> } = {}) {
-    this.primary = primary; this.makeClient = options.makeClient ?? (() => new T3Client()); this.reconnectDelayMs = options.reconnectDelayMs ?? 2000;
+    this.log = options.log;
+    this.primary = primary; this.makeClient = options.makeClient ?? (source => new T3Client(this.log, source)); this.reconnectDelayMs = options.reconnectDelayMs ?? 2000;
     this.renewToken = options.renewToken;
     // The bearer session check must never see a key-bound token; such a record has no bearer answer.
     this.checkCredential = options.checkCredential ?? (async (record) => record.auth === "dpop" ? null : checkCredential(record));
@@ -161,7 +164,10 @@ export class MultiEnvironmentClient {
     remote.state = "connecting"; delete remote.error;
     const current = () => !this.disposed && remote.generation === generation && this.remotes.get(remote.record.environmentId) === remote;
     void (async () => {
-      const client = this.makeClient();
+      const source = pairedMachine(remote.record.environmentId);
+      const action = remote.attempts ? `reconnect attempt ${remote.attempts}` : "connect";
+      this.log?.info(`${source} ${action}`);
+      const client = this.makeClient(source);
       remote.client = client;
       try {
         // The attempt is bound to the pairing it started with: a re-pair or stop meanwhile ends it
@@ -195,6 +201,7 @@ export class MultiEnvironmentClient {
         });
         if (!current()) { await subscription(); await client.disconnect(); return; }
         remote.subscription = subscription; remote.state = "connected"; remote.attempts = 0;
+        this.log?.info(`${source} connected (${action})`);
         if (remote.record.auth === "dpop") this.scheduleRenewal(remote, generation);
         client.onClose = () => { if (current()) void this.remoteClosed(remote, generation, "Connection lost."); };
         // A paired machine's settings (such as auto-settle) change what its sessions offer, so redraw like the local server does.
@@ -203,6 +210,7 @@ export class MultiEnvironmentClient {
         this.emitMerged(); this.onRemoteStatus?.();
       } catch (cause) {
         if (!current()) return;
+        this.log?.warn(`${source} ${action} failed (${connectionFailure(cause)})`);
         await client.disconnect().catch(() => undefined);
         // Disabled, removed or re-paired while disconnecting: nothing more to do for this attempt.
         if (!current()) return;
@@ -228,6 +236,7 @@ export class MultiEnvironmentClient {
           // T3 pairings last a fixed term, so a rejection before it ends means that machine revoked this client.
           const expired = remote.record.expiresAt !== null && Date.now() >= remote.record.expiresAt - 60_000;
           remote.client = null; remote.shell = null; remote.state = "expired";
+          this.log?.warn(`${source} pairing ${expired ? "expired" : "revoked"}`);
           remote.error = expired ? "This pairing expired. Pair the machine again with a new link." : "This machine revoked access.";
           this.emitMerged(); this.onRemoteStatus?.();
           if (!expired) this.onRemoteRevoked?.(remote.record);
@@ -244,6 +253,7 @@ export class MultiEnvironmentClient {
   private keyBoundEnded(remote: Remote, reason: string = KEY_BOUND_ENDED): void {
     if (remote.renewal) clearTimeout(remote.renewal);
     remote.renewal = null;
+    this.log?.warn(`${pairedMachine(remote.record.environmentId)} pairing ${reason === KEY_UNREADABLE ? "key unavailable" : "expired or revoked"}`);
     remote.client = null; remote.shell = null; remote.state = "expired"; remote.error = reason;
     this.emitMerged(); this.onRemoteStatus?.();
   }

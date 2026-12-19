@@ -1,3 +1,4 @@
+import { connectionFailure, socketClose, type ConnectionLog } from "./connectionLog.js";
 import { mintPeerPairingCode } from "./peerPairingCode.js";
 import { authHeaders, bearerAuth, type ConnectionAuth } from "./connectionAuth.js";
 import { signInRequired, type PullRequestOperation, type PullRequestResponse } from "../shared/pullRequests.js";
@@ -47,6 +48,12 @@ const threadId = Schema.decodeUnknownSync(ThreadId);
 const compactShell = { compactShell: true, compactIds: true } as const;
 
 export class T3Client {
+  private readonly log: ConnectionLog | undefined;
+  private readonly source: string;
+  constructor(log?: ConnectionLog, source = "Local") {
+    this.log = log;
+    this.source = source;
+  }
   private scope: Scope.Closeable | null = null;
   private session: Rpc.RpcSession | null = null;
   private server: DiscoveredServer | null = null;
@@ -79,9 +86,17 @@ export class T3Client {
         })
         : RemoteAuth.resolveRemoteWebSocketConnectionUrl({ httpBaseUrl: server.origin, wsBaseUrl, bearerToken: access.token, clientMetadata })));
       socketUrl.searchParams.set("orchestrationProtocol", "2");
+      const { log, source } = this;
       const session = await this.run(Effect.gen(function* () {
+        const construct = yield* Socket.WebSocketConstructor;
         // Every opt-in below is a field an older server's schema strips, so it keeps sending full payloads.
-        const factory = yield* Rpc.make({ usageLimitSources: true, usageLimitsCommand: true, sparseSettings: true });
+        const factory = yield* Rpc.make({ usageLimitSources: true, usageLimitsCommand: true, sparseSettings: true }).pipe(
+          Effect.provideService(Socket.WebSocketConstructor, (url, options) => {
+            const socket = construct(url, options);
+            socket.addEventListener("close", event => log?.info(`${source} WebSocket closed ${socketClose(event)}`), { once: true });
+            return socket;
+          }),
+        );
         return yield* factory.connect({
           environmentId: server.descriptor.environmentId, label: server.descriptor.label,
           httpBaseUrl: server.origin, socketUrl: socketUrl.toString(),
@@ -104,8 +119,9 @@ export class T3Client {
         this.configState = applyServerConfigProjection(this.configState, event);
         if (this.config) this.onConfig?.(this.config);
       });
-      void this.run(session.closed).catch(() => undefined).then(() => {
+      void this.run(session.closed).catch((cause: unknown) => {
         if (this.session !== session) return;
+        log?.warn(`${source} connection closed (${connectionFailure(cause)})`);
         this.session = null;
         this.onClose?.();
       });

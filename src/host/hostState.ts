@@ -1,3 +1,4 @@
+import { connectionFailure, type ConnectionLog } from "./connectionLog.js";
 import { AuthMcpClientAccess } from "@t3tools/contracts";
 import { conversationPullRequests, pullRequestHost, pullRequestOperations, type PullRequestOperation } from "../shared/pullRequests.js";
 import { PEER_LINK_REFRESH_MS, peerLinksDenial, peerReachableUrls, type PeerLinksState } from "../shared/peerLinks.js";
@@ -108,6 +109,7 @@ export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduled
     deleteAttachment(attachmentId: string, environmentId?: string): Promise<void> }
   & Partial<Pick<MultiEnvironmentClient, "threadEnvironment" | "projectEnvironment" | "configForThread" | "remoteStatuses" | "configForEnvironment" | "environmentCalls" | "cloneAccess" | "settingsWritable">>;
 export interface HostStateOptions {
+  readonly log?: ConnectionLog;
   readonly worktreeStorageRoot?: string;
   /** Where "Restore files to this point" saves kept files' pre-restore bytes, before re-applying them. */
   readonly restoreStorageRoot?: string;
@@ -223,6 +225,7 @@ export class HostState {
   /** Panel display chosen in a renderer, for hosts that do not persist it in settings. */
   private usagePanelAccounts: AccountsDisplay = "pooled";
   private phase: HostPhase = "discovering";
+  private recovery: { views: Map<string, HostStateSnapshot>; threads: Map<string, ThreadState> } | null = null;
   private notice: string | undefined;
   private connectionProblem: ConnectionProblem | undefined;
   private readonly setup: ConnectionSetup;
@@ -253,21 +256,11 @@ export class HostState {
   private revision = 0;
   private emitTimer: ReturnType<typeof setTimeout> | null = null;
   private emitting: Map<string, HostStateSnapshot> | null = null;
-  /**
-   * The thread list for the emit in progress. Nothing in it depends on which view is being built,
-   * yet the per-view derivation memo is reset for every snapshot, so a three-view emit derived and
-   * allocated the whole list three times. Held only for the duration of one emit, so a later emit
-   * still re-derives: attention state depends on the clock, and a snooze expiring must show.
-   */
-  private emitThreads: HostStateSnapshot["threads"] | null = null;
-  /**
-   * Transcripts mapped during the current emit, by active thread. The mapping depends on the thread,
-   * never on the view, so two tabs on one conversation share it instead of mapping every row twice.
-   * Like `emitThreads`, it lives for one emit only, so nothing can go stale between updates.
-   */
   private emitTranscripts: Map<string, HostStateSnapshot["transcript"]> | null = null;
-  /** Thread and project derivations memoized while one snapshot is built; null outside a build so state changes are always seen. */
-  private derived: Map<string, unknown> | null = null;
+  private readonly derived = new Map<string, { inputs: readonly unknown[]; value: unknown }>();
+  private projectionRevision = 0;
+  private shellChange: { workspaces?: string } | null = null;
+  private wakeDeadline: { threads: readonly OrchestrationV2ThreadShell[]; at: number } | null = null;
   private readonly clipboardNonce = randomUUID();
   private readonly retainedHistory = new Map<string, { projection: OrchestrationV2ThreadProjection; history: ThreadHistoryMeta }>();
   private readonly listeners = new Map<(state: HostStateSnapshot) => void, string>();
@@ -293,15 +286,19 @@ export class HostState {
         modelSelection: t.modelSelection, runtimeMode: t.runtimeMode, interactionMode: t.interactionMode,
         branch: t.branch, worktreePath: t.worktreePath, activeRunId: t.activeRunId ?? (this.acceptedMessages.has(t.id) ? "pending" : null),
         updatedAt: DateTime.formatIso(t.updatedAt), archived: t.archivedAt !== null, pinned: t.pinnedAt != null, settled: t.settledOverride === "settled" })),
-      windowRoots: () => this.workspaceRoots(), changed: () => this.scheduleEmit(), assertTrusted: options.assertTrustedWorkspace ?? (async () => {}) }) : null;
+      windowRoots: () => this.workspaceRoots(),
+      changed: () => { this.derived.delete("worktrees"); this.scheduleEmit(); },
+      assertTrusted: options.assertTrustedWorkspace ?? (async () => {}) }) : null;
     this.setup = connectionSetup(options.home, options.serverStartupHint);
     this.searchPreferences = resolveSearchPreferences(options.searchPreferences);
     client.onClose = () => {
+      if (this.recovery) return;
       void this.enqueue(() => this.recoverConnection()).catch((cause) => {
         if (!this.disposed) this.setPhase("error", describeError(cause));
       });
     };
     client.onConfig = config => {
+      this.derived.delete("threadList");
       const environmentId = config.environment?.environmentId;
       if (environmentId && peerLinksDenial(config)) {
         this.peerLists.delete(environmentId); this.peerListErrors.delete(environmentId); this.peerListCheckedAt.delete(environmentId);
@@ -407,7 +404,7 @@ export class HostState {
     this.watchedSessions.delete(viewId);
     if (viewId === SIDEBAR_VIEW_ID) return Promise.resolve();
     const closedThreadId = this.views.get(viewId)?.chatThreadId;
-    this.views.delete(viewId); this.parked.delete(viewId);
+    this.views.delete(viewId); this.parked.delete(viewId); this.recovery?.views.delete(viewId);
     for (const [listener, id] of this.listeners) if (id === viewId) this.listeners.delete(listener);
     if (this.disposed) return Promise.resolve();
     return this.enqueue(async () => {
@@ -986,13 +983,20 @@ export class HostState {
     }
     this.visits.update([...seen.values()]);
   }
+  private nextSnooze(threads: readonly OrchestrationV2ThreadShell[], now: number): number {
+    if (this.wakeDeadline?.threads === threads && this.wakeDeadline.at > now) return this.wakeDeadline.at;
+    let at = Infinity;
+    for (const thread of threads) if (thread.snoozedUntil) {
+      const until = DateTime.toEpochMillis(thread.snoozedUntil);
+      if (until > now && until < at) at = until;
+    }
+    this.wakeDeadline = { threads, at };
+    return at;
+  }
   /** No server event marks a snooze running out, so re-emit when the next one does. */
   private scheduleSnoozeWake(): void {
     const now = Date.now();
-    const next = Math.min(...this.visibleThreads().flatMap((thread) => {
-      const until = thread.snoozedUntil ? DateTime.toEpochMillis(thread.snoozedUntil) : NaN;
-      return until > now ? [until] : [];
-    }));
+    const next = this.nextSnooze(this.visibleThreads(), now);
     if (this.snoozeWake?.at === next) return;
     if (this.snoozeWake) clearTimeout(this.snoozeWake.timer);
     this.snoozeWake = Number.isFinite(next) ? { at: next, timer: setTimeout(() => { this.snoozeWake = null; this.emit(); }, Math.min(next - now + 50, 2 ** 31 - 1)) } : null;
@@ -1146,6 +1150,7 @@ export class HostState {
   /** Remote connection states changed; their sessions arrive through the merged shell stream. */
   remoteEnvironmentsChanged(): void {
     if (this.disposed) return;
+    this.derived.delete("visibleProjects");
     void this.enqueue(async () => {
       // A lost remote ends its thread streams; keep the last transcript and resubscribe once it reconnects.
       // Window remotes are only resolved once a machine is paired.
@@ -1202,7 +1207,7 @@ export class HostState {
     this.scheduledTasks = []; this.scheduledTasksLoading = true; this.scheduledTaskError = undefined;
     const shell = this.shellSubscription;
     if (this.archiveRefresh) { clearTimeout(this.archiveRefresh); this.archiveRefresh = null; }
-    const threads = [...this.threads.values()]; this.threads.clear();
+    const threads = [...this.threads.values()]; this.threads.clear(); this.projectionRevision++;
     for (const state of threads) this.retainHistory(state);
     this.shellSubscription = null;
     await shell?.();
@@ -1216,12 +1221,13 @@ export class HostState {
     await this.client.disconnect();
     this.setPhase("discovering");
     const discovered = await (this.options.discover ?? discoverServer)(this.options.home, this.options.serverStartupHint);
-    if (!discovered.ok) { this.setPhase("no-server", discovered.reason, discovered.problem); return; }
+    if (!discovered.ok) { this.options.log?.warn("Local server discovery failed"); this.setPhase("no-server", discovered.reason, discovered.problem); return; }
     if (this.server?.descriptor.environmentId !== discovered.server.descriptor.environmentId) {
       this.shell = null; this.archive = null;
       this.repositoryIdentities.clear();
       for (const view of this.views.values()) { delete view.workspaceChoice; Object.assign(view, blankView()); }
       this.retainedHistory.clear();
+      this.recovery?.threads.clear();
     }
     this.server = discovered.server;
     try {
@@ -1234,9 +1240,11 @@ export class HostState {
       if (stored && sameServer) {
         this.setPhase("connecting");
         this.localScopes = stored.scopes;
+        this.options.log?.info("Local server connecting");
         try { await this.client.connect(this.server, stored.accessToken); }
         catch (cause) {
           if (!authFailure(cause)) throw cause;
+          this.options.log?.warn("Local pairing expired or revoked, pairing again");
           await this.options.credentials.clear();
         }
       }
@@ -1247,6 +1255,7 @@ export class HostState {
         await this.options.credentials.save(session);
         this.setPhase("connecting");
         this.localScopes = session.scopes;
+        this.options.log?.info("Local server connecting after pairing");
         await this.client.connect(this.server, session.accessToken);
       }
       if (this.disposed) { await this.client.disconnect(); return; }
@@ -1254,22 +1263,45 @@ export class HostState {
       await this.refreshRepositoryIdentities();
       this.shellSubscription = await this.client.subscribeShell((item) => this.handleShell(item));
       await this.reconcileViews(true);
+      if (!this.client.connected) throw new Error("Connection closed during setup.");
+      this.recovery = null;
+      this.options.log?.info("Local server connected");
       this.setPhase("ready");
       void this.worktrees?.refresh().catch(() => {});
       void this.fetchArchive().catch(() => {}); // Archive failures must not block chat startup.
       await this.loadScheduledTasks();
     } catch (cause) {
       const kind = cause instanceof PairingError ? cause.kind : this.phase === "pairing" ? "pairing" : "connection";
+      this.options.log?.warn(`Local ${kind} failed (${connectionFailure(cause)})`);
       this.setPhase("error", describeError(cause), { kind });
     }
   }
   private async recoverConnection(): Promise<void> {
-    for (let attempt = 0; attempt < 3 && !this.disposed; attempt += 1) {
-      this.setPhase("connecting", "Connection lost. Reconnecting…");
-      await new Promise((resolve) => setTimeout(resolve, (this.options.reconnectDelayMs ?? 1000) * (attempt + 1)));
-      if (this.disposed) return;
-      await this.connect(false); // Re-discovers the origin and recreates every subscription.
-      if (this.client.connected && this.phase === "ready") return;
+    if (this.phase === "ready") {
+      // Discovery and pairing tear down the live subscriptions. Keep their last rendered state
+      // through intermediate failures, and seed replacement streams until their first snapshot.
+      const views = new Map<string, HostStateSnapshot>();
+      for (const id of this.views.keys()) if (!this.parked.has(id)) views.set(id, this.snapshot(id));
+      this.recovery = { views, threads: new Map(this.threads) };
+    }
+    try {
+      for (let attempt = 1; attempt <= 3 && !this.disposed; attempt++) {
+        this.setPhase("connecting", "Connection lost. Reconnecting…");
+        await new Promise(resolve => setTimeout(resolve, (this.options.reconnectDelayMs ?? 1000) * attempt));
+        if (this.disposed) return;
+        const action = `Local reconnect attempt ${attempt}/3`;
+        this.options.log?.info(action);
+        try { await this.connect(false); }
+        catch (cause) { this.setPhase("error", describeError(cause), { kind: "connection" }); }
+        if (this.client.connected && this.phase === "ready") {
+          this.options.log?.info(`${action} succeeded`);
+          return;
+        }
+        this.options.log?.warn(`${action} failed (${this.phase})`);
+      }
+      if (!this.disposed) this.options.log?.error("Local reconnect failed after 3 attempts");
+    } finally {
+      if (this.recovery) { this.recovery = null; this.emit(); }
     }
   }
   private handleShell(item: OrchestrationV2ShellStreamItem): void {
@@ -1279,24 +1311,29 @@ export class HostState {
     // (`t3Client.subscribeShell`), so there is no cursor to reload. Ignore it rather than treat it
     // as a delta, which would read fields it does not carry.
     if (item.kind === "snapshot-required") return;
-    const previousWorkspaces = this.worktreeScopeKey();
+    // Apply deltas in sequence, but reconcile the final selection and worktree scope once per burst.
+    this.shellChange ??= this.worktrees ? { workspaces: this.worktreeScopeKey() } : {};
     if (item.kind === "snapshot") {
       this.shell = ShellState.mergeShellSnapshotProjects(this.shell, item.snapshot,
         item.resolvedRepositoryIdentityRoots === undefined ? undefined : { resolvedRepositoryIdentityRoots: item.resolvedRepositoryIdentityRoots });
+      // A replacement snapshot can introduce a checkout that needs discovery immediately.
+      if (this.shellChange.workspaces !== undefined && this.shellChange.workspaces !== this.worktreeScopeKey()) {
+        this.scheduleWorktreeRefresh();
+        delete this.shellChange.workspaces;
+      }
     } else if (this.shell) {
       // T3 0.1.5 removed the archive subscription; archive moves arrive here, or only as an active removal.
       const leavesActive = (item.kind === "thread.updated" && item.location === "archive")
         || (item.kind === "thread.removed" && this.shell.threads.some((thread) => thread.id === item.threadId));
-      const entersActive = item.kind === "thread.updated" && item.location === "active" && this.archive?.threads.some((thread) => thread.id === item.thread.id);
+      const entersActive = item.kind === "thread.updated" && item.location === "active" && this.archive
+        && this.memo("archiveIds", [this.archive], () => new Set(this.archive?.threads.map(thread => thread.id))).has(item.thread.id);
       // `cursor` and `thread.patched` arrive only for `acceptShellDeltas`, which `t3Client.subscribeShell` never sends.
       if ((item.kind === "thread.updated" || item.kind === "thread.removed") && item.location === "archive") this.handleArchive(item);
       this.shell = ShellState.applyShellStreamEvent(this.shell, item);
       if (entersActive && this.archive) this.archive = { ...this.archive, threads: this.archive.threads.filter((thread) => thread.id !== item.thread.id) };
       if (leavesActive) this.scheduleArchiveRefresh();
     }
-    this.reconcileRemovedThreads();
     this.scheduleEmit();
-    if (previousWorkspaces !== this.worktreeScopeKey()) this.scheduleWorktreeRefresh();
   }
   private worktreeScopeKey(): string {
     const projects = this.visibleProjects();
@@ -1347,15 +1384,18 @@ export class HostState {
       this.archive = { ...this.archive, snapshotSequence: item.sequence,
         threads: [...this.archive.threads.filter((thread) => thread.id !== id), ...(item.kind === "thread.updated" ? [item.thread] : [])] };
     }
-    this.reconcileRemovedThreads();
-    this.scheduleEmit();
   }
-  private memo<T>(key: string, compute: () => T): T {
-    if (!this.derived) return compute();
-    if (this.derived.has(key)) return this.derived.get(key) as T;
-    const value = compute(); this.derived.set(key, value); return value;
+
+  private memo<T>(key: string, inputs: readonly unknown[], compute: () => T): T {
+    const cached = this.derived.get(key);
+    if (cached && cached.inputs.length === inputs.length && inputs.every((input, i) => input === cached.inputs[i])) return cached.value as T;
+    const value = compute();
+    this.derived.set(key, { inputs, value });
+    return value;
   }
-  private allThreads(): ReadonlyArray<OrchestrationV2ThreadShell> { return this.memo("allThreads", () => this.computeAllThreads()); }
+  private allThreads(): ReadonlyArray<OrchestrationV2ThreadShell> {
+    return this.memo("allThreads", [this.shell, this.archive], () => this.computeAllThreads());
+  }
   private computeAllThreads(): ReadonlyArray<OrchestrationV2ThreadShell> {
     const active = this.shell?.threads ?? [];
     const activeIds = new Set(active.map((thread) => thread.id));
@@ -1366,11 +1406,11 @@ export class HostState {
     return this.options.workspaceRoots?.() ?? (root ? [root] : []);
   }
   private pathIdentity(path: string): string {
-    const absolute = resolve(path);
-    let identity = this.pathIdentities.get(absolute);
+    let identity = this.pathIdentities.get(path);
     if (!identity) {
+      const absolute = resolve(path);
       try { identity = realpathSync.native(absolute); } catch { identity = absolute; }
-      this.pathIdentities.set(absolute, identity);
+      this.pathIdentities.set(path, identity);
     }
     return identity;
   }
@@ -1380,7 +1420,14 @@ export class HostState {
   }
   private async refreshRepositoryIdentities(): Promise<void> {
     const paths = [...new Set([...this.workspaceRoots(), ...this.localProjects().map(p => p.workspaceRoot)])];
-    await Promise.all(paths.map(async path => { const identity = await repositoryIdentity(path); if (identity) this.repositoryIdentities.set(this.pathIdentity(path), identity.commonDir); else this.repositoryIdentities.delete(this.pathIdentity(path)); }));
+    await Promise.all(paths.map(async path => {
+      const identity = await repositoryIdentity(path);
+      const key = this.pathIdentity(path);
+      if (this.repositoryIdentities.get(key) === identity?.commonDir) return;
+      if (identity) this.repositoryIdentities.set(key, identity.commonDir);
+      else this.repositoryIdentities.delete(key);
+      this.derived.delete("visibleProjects");
+    }));
     if (this.client.remoteStatuses?.().length) this.workspaceRemoteKeys = new Map(await Promise.all(this.workspaceRoots().map(async root => [root, new Set(await repositoryRemoteKeys(root).catch(() => []))] as const)));
   }
   private projectContainsWorkspace(project: { id: string; workspaceRoot: string; repositoryIdentity?: { readonly canonicalKey: string } | null | undefined }): boolean {
@@ -1395,7 +1442,7 @@ export class HostState {
       || !!worktrees?.has(this.pathIdentity(root)));
   }
   private projectWorktreeIdentities(): ReadonlyMap<string, ReadonlySet<string>> {
-    return this.memo("projectWorktrees", () => {
+    return this.memo("projectWorktrees", [this.allThreads()], () => {
       const result = new Map<string, Set<string>>();
       for (const thread of this.allThreads()) if (thread.worktreePath) {
         const set = result.get(thread.projectId) ?? new Set<string>(); set.add(this.pathIdentity(thread.worktreePath)); result.set(thread.projectId, set);
@@ -1419,11 +1466,20 @@ export class HostState {
     const inside = relative(remoteRoot, path);
     return inside === "" ? localRoot : !inside.startsWith("..") && !isAbsolute(inside) ? join(localRoot, inside) : path;
   }
-  private visibleProjects() { return this.memo("visibleProjects", () => this.shell?.projects.filter(project => this.projectContainsWorkspace(project)) ?? []); }
+  private visibleProjects() {
+    return this.memo("visibleProjects", [this.shell, this.archive, this.workspaceRemoteKeys, ...this.workspaceRoots()],
+      () => this.shell?.projects.filter(project => this.projectContainsWorkspace(project)) ?? []);
+  }
   private localProjects() { return this.shell?.projects.filter(project => !this.remoteProject(project.id)) ?? []; }
   /** Projects new conversations, checkouts and file references can use: remote environments are browse-and-reply only. */
   private visibleLocalProjects() { return this.visibleProjects().filter(project => !this.remoteProject(project.id)); }
-  private visibleThreads(): ReadonlyArray<OrchestrationV2ThreadShell> { return this.memo("visibleThreads", () => this.computeVisibleThreads()); }
+  private visibleThreads(): ReadonlyArray<OrchestrationV2ThreadShell> {
+    return this.memo("visibleThreads", [this.visibleProjects(), this.server, this.projectionRevision], () => this.computeVisibleThreads());
+  }
+  private visibleThreadById() {
+    const threads = this.visibleThreads();
+    return this.memo("visibleThreadById", [threads], () => new Map(threads.map(thread => [thread.id as string, thread])));
+  }
   private computeVisibleThreads(): ReadonlyArray<OrchestrationV2ThreadShell> {
     const projects = new Set(this.visibleProjects().map((project) => project.id));
     const all = this.allThreads().filter(thread => !thread.deletedAt);
@@ -1468,8 +1524,7 @@ export class HostState {
     return !thread || !!thread.archivedAt || !!thread.deletedAt;
   }
   private findThread(id: string | undefined): OrchestrationV2ThreadShell | undefined {
-    if (!this.derived) return this.visibleThreads().find((thread) => thread.id === id);
-    return id === undefined ? undefined : this.memo("visibleThreadById", () => new Map(this.visibleThreads().map((thread) => [thread.id as string, thread]))).get(id);
+    return id === undefined ? undefined : this.visibleThreadById().get(id);
   }
   private latestThreadId(): string | undefined {
     return [...this.visibleThreads()].filter((thread) => !thread.archivedAt)
@@ -1494,7 +1549,7 @@ export class HostState {
   }
   workspaceChanged(): Promise<void> {
     return this.enqueue(async () => {
-      this.pathIdentities.clear();
+      this.pathIdentities.clear(); this.derived.clear();
       this.repositoryIdentities.clear();
       await this.refreshRepositoryIdentities();
       for (const view of this.views.values()) {
@@ -1547,7 +1602,7 @@ export class HostState {
     for (const [id, state] of this.threads) {
       if (selected.has(id)) continue;
       // Delete first so callbacks and history responses in flight cannot revive this projection.
-      this.threads.delete(id);
+      this.threads.delete(id); this.projectionRevision++;
       if (parkedThreads.has(id)) this.retainHistory(state); else this.retainedHistory.delete(id);
       await state.subscription?.(); await state.promptSuggestionSubscription?.();
     }
@@ -1571,12 +1626,15 @@ export class HostState {
         const stopSuggestion = previous.promptSuggestionSubscription; previous.promptSuggestionSubscription = null;
         await stopSuggestion?.().catch(() => undefined);
       }
-      const state: ThreadState = previous ? { ...blankThread(), projection: previous.projection } : blankThread(); this.threads.set(id, state);
+      const retained = previous ?? this.recovery?.threads.get(id);
+      const state = blankThread();
+      if (retained) state.projection = retained.projection;
+      this.threads.set(id, state);
       try {
         await this.openThreadStream(id, state);
         if (state.subscription) this.reconcilePromptSuggestion(id, state, composed);
       } catch (cause) {
-        this.threads.delete(id);
+        this.threads.delete(id); this.projectionRevision++;
         // An expanded row only refines subagent status; it must not fail the conversation being opened.
         if (open) throw cause;
       }
@@ -1635,11 +1693,11 @@ export class HostState {
     const stop = state.subscription; state.subscription = null;
     void this.enqueue(async () => {
       await stop?.().catch(() => undefined);
-      if (this.threads.get(id) !== state || state.subscription) return;
+      if (this.threads.get(id) !== state || state.subscription || !this.client.connected) return;
       try { await this.openThreadStream(id, state); }
       catch {
         // Start over like a newly opened conversation, which reports its own failure.
-        if (this.threads.get(id) === state) { this.retainHistory(state); this.threads.delete(id); await state.promptSuggestionSubscription?.().catch(() => undefined); }
+        if (this.threads.get(id) === state) { this.retainHistory(state); this.threads.delete(id); this.projectionRevision++; await state.promptSuggestionSubscription?.().catch(() => undefined); }
         await this.syncThreadSubscriptions().catch(() => undefined);
         this.emit();
       }
@@ -1681,6 +1739,8 @@ export class HostState {
       if (!next) { this.resyncThread(id, state); return; }
       state.projection = next; state.sequence = item.sequence;
     } else if (item.kind === "synchronized") { state.loading = false; }
+    // Text deltas only change assistant, reasoning or plan text, never session metadata or child links.
+    if (item.kind === "snapshot" || item.kind === "event") this.projectionRevision++;
     if (state.projection) for (const job of this.sessionSearches.values()) {
       if (job.threadId === state.projection.thread.id) job.refresh(state.projection.visibleTurnItems);
     }
@@ -1726,13 +1786,13 @@ export class HostState {
     const active = this.findThread(view.activeThreadId);
     const projects = this.visibleLocalProjects();
     const project = projects.find((item) => item.id === view.draftProjectId)
-      ?? (root ? projects.find((item) => this.pathIdentity(item.workspaceRoot) === this.pathIdentity(root) || this.repositoryIdentities.get(this.pathIdentity(root)) !== undefined && this.repositoryIdentities.get(this.pathIdentity(item.workspaceRoot)) === this.repositoryIdentities.get(this.pathIdentity(root)) || this.allThreads().some(t => t.projectId === item.id && t.worktreePath && this.pathIdentity(t.worktreePath) === this.pathIdentity(root)))
+      ?? (root ? projects.find((item) => this.pathIdentity(item.workspaceRoot) === this.pathIdentity(root) || this.repositoryIdentities.get(this.pathIdentity(root)) !== undefined && this.repositoryIdentities.get(this.pathIdentity(item.workspaceRoot)) === this.repositoryIdentities.get(this.pathIdentity(root)) || this.projectWorktreeIdentities().get(item.id)?.has(this.pathIdentity(root)))
         : view.draftWorkspaceRoot === null ? undefined : projects.find((item) => item.id === active?.projectId));
     const modelSelection = this.availableModel(view.draftModelSelection ?? project?.defaultModelSelection ?? active?.modelSelection);
     const supportsNoProject = !roots.length && availableScratchWorkspaceRoot(this.client.connected ? "connected" : null, this.client.config) !== null;
     const windowWorktree = project && roots.find(path => this.pathIdentity(path) !== this.pathIdentity(project.workspaceRoot)
       && (this.repositoryIdentities.get(this.pathIdentity(path)) !== undefined && this.repositoryIdentities.get(this.pathIdentity(path)) === this.repositoryIdentities.get(this.pathIdentity(project.workspaceRoot))
-        || this.allThreads().some(t => t.projectId === project.id && t.worktreePath && this.pathIdentity(t.worktreePath) === this.pathIdentity(path))));
+        || this.projectWorktreeIdentities().get(project.id)?.has(this.pathIdentity(path))));
     return { ...(machines ? { machines } : {}), workspace: view.workspaceChoice ?? (active ? active.worktreePath ? { type: "existing", path: active.worktreePath, ...(active.branch ? { branch: active.branch } : {}) } : { type: "root" } : windowWorktree ? { type: "existing", path: windowWorktree } : { type: "root" }), projectId: project?.id ?? null, workspaceRoot: project?.workspaceRoot ?? root, supportsNoProject, modelSelection,
       runtimeMode: this.compatibleRuntimeMode(modelSelection, view.draftRuntimeMode), interactionMode: view.draftInteractionMode };
   }
@@ -2484,8 +2544,7 @@ export class HostState {
   private forceStopRun(id: string) {
     const projection = this.threads.get(id)?.projection;
     const stop = projection ? presentRunStop(projection) : null;
-    const background = this.findThread(id)?.pendingBackgroundTasks ?? [];
-    return stop?.state === "unresponsive" && (!stop.background || background.length > 0)
+    return stop?.state === "unresponsive" && (!stop.background || !!this.findThread(id)?.pendingBackgroundTasks?.length)
       && this.supports(id, "threadForceStop") ? stop : null;
   }
   forceStop(id: string, runId: string): Promise<void> {
@@ -2526,13 +2585,17 @@ export class HostState {
     const rows: ChildRequestSummary[] = [];
     const seen = new Set([activeThreadId]);
     const queue = [activeThreadId];
-    const byParent = new Map<string, OrchestrationV2ThreadShell[]>();
-    for (const thread of this.visibleThreads()) {
-      const parentId = thread.delegatedFrom?.threadId ?? thread.lineage.parentThreadId;
-      if (parentId === null || parentId === undefined) continue;
-      const siblings = byParent.get(parentId);
-      if (siblings) siblings.push(thread); else byParent.set(parentId, [thread]);
-    }
+    const threads = this.visibleThreads();
+    const byParent = this.memo("children", [threads], () => {
+      const result = new Map<string, OrchestrationV2ThreadShell[]>();
+      for (const thread of threads) {
+        const parentId = thread.delegatedFrom?.threadId ?? thread.lineage.parentThreadId;
+        if (parentId == null) continue;
+        const siblings = result.get(parentId);
+        if (siblings) siblings.push(thread); else result.set(parentId, [thread]);
+      }
+      return result;
+    });
     while (queue.length) {
       for (const child of byParent.get(queue.shift()!) ?? []) {
         if (seen.has(child.id)) continue;
@@ -2947,7 +3010,7 @@ export class HostState {
       const page = await this.client.getHistory(id, cursor);
       if (this.threads.get(id) !== state || state.history.historyCursor !== cursor) return;
       state.projection = mergeOlderHistoryIntoProjection(state.projection, page.items);
-      state.history = applyHistoryPageMeta(state.history, page);
+      state.history = applyHistoryPageMeta(state.history, page); this.projectionRevision++;
     } catch (cause) { state.history = { ...state.history, loading: false, error: describeError(cause) }; }
     this.emit();
   }
@@ -2968,6 +3031,7 @@ export class HostState {
     const sameRevision = (candidate: typeof row) => candidate.sourceThreadId === sourceId && candidate.sourceItemId === itemId
       && candidate.item.id === row.item.id && DateTime.toEpochMillis(candidate.item.updatedAt) === revision;
     if (!current.projection.visibleTurnItems.some(sameRevision)) return;
+    this.projectionRevision++;
     current.projection = { ...current.projection,
       turnItems: current.projection.turnItems.map((item) => item.id === fullItem.id ? fullItem : item),
       visibleTurnItems: current.projection.visibleTurnItems.map((candidate) => sameRevision(candidate) ? { ...candidate, item: fullItem } : candidate) };
@@ -3034,6 +3098,7 @@ export class HostState {
     if (!row || !state?.projection) throw new Error("The search result is no longer available.");
     this.requireThread(job.threadId);
     const existing = state.projection.visibleTurnItems.find((item) => item.sourceThreadId === row.sourceThreadId && item.sourceItemId === row.sourceItemId);
+    this.projectionRevision++;
     if (existing) state.projection = { ...state.projection, visibleTurnItems: state.projection.visibleTurnItems.map((entry) => entry === existing && DateTime.toEpochMillis(entry.item.updatedAt) <= DateTime.toEpochMillis(row.item.updatedAt) ? row : entry) };
     else state.projection = mergeOlderHistoryIntoProjection(state.projection, job.historyPages.get(match!.rowKey) ?? [row]);
     this.emit();
@@ -3340,29 +3405,40 @@ export class HostState {
     // Listeners of one emit (bridge push, tab titles, status bar) share each view's snapshot.
     const cached = this.emitting?.get(viewId);
     if (cached) return cached;
-    const outer = this.derived; this.derived = new Map();
-    let state: HostStateSnapshot;
-    try { state = this.buildSnapshot(viewId); } finally { this.derived = outer; }
+    const retained = this.recovery?.views.get(viewId);
+    if (retained) return { ...retained, revision: this.revision, reconnecting: true };
+    const start = performance.now();
+    const state = this.buildSnapshot(viewId);
+    const elapsed = performance.now() - start;
+    if (elapsed > 250) this.options.log?.warn(`Slow snapshot ${Math.round(elapsed)} ms (${this.shell?.threads.length ?? 0} active, ${this.archive?.threads.length ?? this.shell?.archivedThreads.length ?? 0} archived, ${this.views.size} views)`);
     this.emitting?.set(viewId, state); return state;
   }
-  /**
-   * The thread list for one emit. Nothing in it depends on the view being built, so a
-   * multi-view emit can share one list; the per-view derivation memo is reset per snapshot,
-   * which is why this is cached separately. Only cached inside an emit: outside one there is
-   * no scope to invalidate it, and attention state depends on the clock.
-   */
-  private threadList(threads: ReadonlyArray<OrchestrationV2ThreadShell>, context: {
-    readonly now: number;
-    readonly visibleThreadIds: ReadonlySet<string>;
-    readonly environmentOf: (id: string) => EnvironmentId;
-    readonly stopTargets: ReadonlyMap<string, NonNullable<ThreadSummary["stopSubagent"]>>;
-    readonly delegatedChildren: ReadonlyMap<string, OrchestrationV2ThreadShell[]>;
-    readonly descriptor: DiscoveredServer["descriptor"] | undefined;
-    readonly hiddenKeys: ReturnType<typeof hiddenThreadKeys>;
-    readonly subagentActivity: ReturnType<HostState["subagentActivity"]>;
-  }): HostStateSnapshot["threads"] {
-    if (this.emitThreads) return this.emitThreads;
-    const { now, visibleThreadIds, environmentOf, stopTargets, delegatedChildren, descriptor, hiddenKeys, subagentActivity } = context;
+  private threadList(threads: readonly OrchestrationV2ThreadShell[], now: number) {
+    return this.memo("threadList", [threads, this.client.config, this.nextSnooze(threads, now),
+      this.acceptedMessages.size, ...this.acceptedMessages.keys(), ...this.emptyThreads],
+      () => this.buildThreadList(threads, now));
+  }
+  private buildThreadList(threads: readonly OrchestrationV2ThreadShell[], now: number): HostStateSnapshot["threads"] {
+    const descriptor = this.server?.descriptor;
+    const delegatedChildren = new Map<string, OrchestrationV2ThreadShell[]>();
+    for (const child of threads) if (child.delegatedFrom) delegatedChildren.set(child.delegatedFrom.threadId, [...delegatedChildren.get(child.delegatedFrom.threadId) ?? [], child]);
+    const threadById = this.visibleThreadById();
+    const subagentActivity = this.subagentActivity();
+    const environmentOf = (id: string) => EnvironmentId.make(this.remoteThread(id)?.environmentId ?? descriptor?.environmentId ?? "local");
+    const tagEnvironments = new Map<string, { environmentId: EnvironmentId; threads: OrchestrationV2ThreadShell[]; hiddenTags: ReadonlyArray<string> | null }>();
+    for (const thread of this.allThreads()) {
+      const environmentId = environmentOf(thread.id), settings = this.configForThread(thread.id)?.settings;
+      const hiddenTags = settings?.hideTaggedThreads ? settings.hiddenThreadTags.map(tag => tag.trim()).filter(Boolean) : [];
+      const entry = tagEnvironments.get(environmentId) ?? { environmentId, threads: [], hiddenTags: hiddenTags.length ? hiddenTags : null };
+      entry.threads.push(thread); tagEnvironments.set(environmentId, entry);
+    }
+    const hiddenKeys = hiddenThreadKeys([...tagEnvironments.values()]);
+    const stopTargets = new Map<string, NonNullable<ThreadSummary["stopSubagent"]>>();
+    for (const parent of threads) for (const agent of this.threads.get(parent.id)?.projection?.subagents ?? []) {
+      if (!this.stoppableSubagent(agent)) continue;
+      const childId = agent.remoteChild?.threadId ?? agent.childThreadId;
+      if (childId && (!agent.remoteChild || environmentOf(childId) === agent.remoteChild.environmentId)) stopTargets.set(childId, { threadId: parent.id, subagentId: agent.id });
+    }
     const sideChatAttention = new Map<string, "input" | "approval">();
     for (const child of threads) {
       const parentId = child.lineage.parentThreadId;
@@ -3371,7 +3447,7 @@ export class HostState {
       if (sideChatAttention.get(parentId) !== "approval") sideChatAttention.set(parentId, kind === "user_input" ? "input" : "approval");
     }
 
-          const built = withSubagentWorkingState(threads.map((thread) => {
+    return withSubagentWorkingState(threads.map((thread) => {
         // visibleTurnItems lags each thread's own settled record (#the subagent's child thread
         // settles before the parent's turn item stops showing "Running"), so the roster above
         // (backgroundWork) is the primary signal and this transcript scan is only a fallback for
@@ -3444,7 +3520,7 @@ export class HostState {
           ...this.attention(thread, now),
           branch: thread.branch, worktreePath: thread.worktreePath,
           canChooseWorkspace: thread.lineage.sideChat !== true && !thread.activeRunId && (this.emptyThreads.has(thread.id) || thread.itemCount === 0) && !thread.archivedAt,
-          parentThreadId: thread.lineage.parentThreadId && visibleThreadIds.has(thread.lineage.parentThreadId) ? thread.lineage.parentThreadId : null,
+          parentThreadId: thread.lineage.parentThreadId && threadById.has(thread.lineage.parentThreadId) ? thread.lineage.parentThreadId : null,
           relationshipToParent: thread.lineage.sideChat === true ? "side-chat" : thread.lineage.relationshipToParent,
           hasUserMessage: this.hasUserMessage(thread),
           ...(sideChatBlock ? { sideChatBlock } : {}),
@@ -3477,8 +3553,6 @@ export class HostState {
           ...(subagentOutcome ? { subagentOutcome } : {}),
         };
     }));
-    if (this.emitting) this.emitThreads = built;
-    return built;
   }
   private buildSnapshot(viewId: string): HostStateSnapshot {
     const sessionsOnly = this.options.rendersTranscript?.(viewId) === false;
@@ -3489,26 +3563,7 @@ export class HostState {
     const modelPreferences = this.modelPreferences(activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view));
     const descriptor = this.server?.descriptor;
     const threads = this.visibleThreads();
-    const delegatedChildren = new Map<string, OrchestrationV2ThreadShell[]>();
-    for (const child of threads) if (child.delegatedFrom) delegatedChildren.set(child.delegatedFrom.threadId, [...delegatedChildren.get(child.delegatedFrom.threadId) ?? [], child]);
-    const threadById = new Map<string, OrchestrationV2ThreadShell>(threads.map((thread) => [thread.id, thread]));
-    const visibleThreadIds = new Set(threadById.keys());
-    const subagentActivity = this.subagentActivity();
-    const environmentOf = (id: string) => EnvironmentId.make(this.remoteThread(id)?.environmentId ?? descriptor?.environmentId ?? "local");
-    const tagEnvironments = new Map<string, { environmentId: EnvironmentId; threads: OrchestrationV2ThreadShell[]; hiddenTags: ReadonlyArray<string> | null }>();
-    for (const thread of this.allThreads()) {
-      const environmentId = environmentOf(thread.id), settings = this.configForThread(thread.id)?.settings;
-      const hiddenTags = settings?.hideTaggedThreads ? settings.hiddenThreadTags.map(tag => tag.trim()).filter(Boolean) : [];
-      const entry = tagEnvironments.get(environmentId) ?? { environmentId, threads: [], hiddenTags: hiddenTags.length ? hiddenTags : null };
-      entry.threads.push(thread); tagEnvironments.set(environmentId, entry);
-    }
-    const hiddenKeys = hiddenThreadKeys([...tagEnvironments.values()]);
-    const stopTargets = new Map<string, NonNullable<ThreadSummary["stopSubagent"]>>();
-    for (const parent of threads) for (const agent of this.threads.get(parent.id)?.projection?.subagents ?? []) {
-      if (!this.stoppableSubagent(agent)) continue;
-      const childId = agent.remoteChild?.threadId ?? agent.childThreadId;
-      if (childId && (!agent.remoteChild || environmentOf(childId) === agent.remoteChild.environmentId)) stopTargets.set(childId, { threadId: parent.id, subagentId: agent.id });
-    }
+    const threadById = this.visibleThreadById();
     const accepted = activeThreadId ? this.acceptedMessages.get(activeThreadId) : undefined;
     const acceptedRun = accepted ? projection?.runs.find(run => run.userMessageId === accepted.messageId) : undefined;
     const observedActive = threadActiveRun(projection);
@@ -3518,7 +3573,7 @@ export class HostState {
     return {
       peerLinks, linkRequestPeers: this.peerLinksSnapshot(activeThreadId),
       ...(acknowledgedWorking ? { acknowledgedWorking } : {}),
-      ...(this.worktrees ? { worktrees: this.worktrees.snapshot() } : {}),
+      ...(this.worktrees ? { worktrees: this.memo("worktrees", [threads, ...this.acceptedMessages.keys()], () => this.worktrees!.snapshot()) } : {}),
       ...(viewId === SIDEBAR_VIEW_ID ? { machineCheckouts: this.sidebarMachineCheckouts() } : {}),
       revision: this.revision, clipboardNonce: this.clipboardNonce, phase: this.phase, home: this.options.home,
       connectionSetup: { ...this.setup, ...(this.connectionProblem ? { problem: this.connectionProblem } : {}) },
@@ -3542,7 +3597,7 @@ export class HostState {
       ...(activeThreadId && this.remoteThread(activeThreadId) ? { remoteSession: this.remoteThread(activeThreadId)! } : {}),
       ...this.environmentsSection(peerLinks),
       ...(() => { const projectMachines = viewId === SIDEBAR_VIEW_ID ? this.projectMachines() : undefined; return projectMachines ? { projectMachines } : {}; })(),
-      threads: this.threadList(threads, { now, visibleThreadIds, environmentOf, stopTargets, delegatedChildren, descriptor, hiddenKeys, subagentActivity }),
+      threads: this.threadList(threads, now),
       // A new conversation offers its chosen machine's providers.
       providers: (activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.providers ?? [],
       archiveLoaded: this.archive !== null, archiveLoading: this.archiveLoad !== null, ...(this.archiveError ? { archiveError: this.archiveError } : {}),
@@ -3563,7 +3618,7 @@ export class HostState {
         const status = row.item.type === "checkpoint" && row.item.runId ? indexBy(source.runs, "id", (run) => run.id as string).get(row.item.runId)?.status : undefined;
         const agent = row.item.type === "subagent" ? source.subagents.find(agent => agent.id === (row.item as Extract<OrchestrationV2TurnItem, { type: "subagent" }>).subagentId) : undefined;
         return this.stableRow({ ...(agent && this.stoppableSubagent(agent) ? { stopSubagent: { threadId: row.sourceThreadId, subagentId: agent.id } } : {}), key: `${row.sourceThreadId}:${row.sourceItemId}`, sourceThreadId: row.sourceThreadId, sourceItemId: row.sourceItemId, visibility: row.visibility,
-          ...this.presentItem(row.item), canFork: visibleThreadIds.has(row.sourceThreadId) && this.canForkRow(projection, row, threadById),
+          ...this.presentItem(row.item), canFork: threadById.has(row.sourceThreadId) && this.canForkRow(projection, row, threadById),
           ...(status ? { checkpointRunStatus: status } : {}),
           ...this.transcriptRevertFields(projection, row, activeThreadId, threadById),
         });
@@ -3715,11 +3770,17 @@ export class HostState {
   }
   private emit(): void {
     if (this.disposed) return;
+    if (this.shellChange) {
+      const { workspaces } = this.shellChange;
+      this.shellChange = null;
+      this.reconcileRemovedThreads();
+      if (workspaces !== undefined && workspaces !== this.worktreeScopeKey()) this.scheduleWorktreeRefresh();
+    }
     this.revision += 1;
-    const outer = this.emitting, outerThreads = this.emitThreads, outerTranscripts = this.emitTranscripts;
-    this.emitting = new Map(); this.emitThreads = null; this.emitTranscripts = new Map();
+    const outer = this.emitting, outerTranscripts = this.emitTranscripts;
+    this.emitting = new Map(); this.emitTranscripts = new Map();
     try { for (const [listener, viewId] of this.listeners) listener(this.snapshot(viewId)); }
-    finally { this.emitting = outer; this.emitThreads = outerThreads; this.emitTranscripts = outerTranscripts; }
+    finally { this.emitting = outer; this.emitTranscripts = outerTranscripts; }
     this.scheduleSnoozeWake(); this.updateVisits();
   }
   async dispose(): Promise<void> {

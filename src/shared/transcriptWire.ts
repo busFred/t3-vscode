@@ -32,7 +32,7 @@ export type WireState = Omit<HostStateSnapshot, "transcript" | "threads">
  * Summaries must be immutable once the host hands them out: a nested value changed in place would
  * still compare equal to its canonical copy and the change would never be sent.
  *
- * The host derives fresh summary objects every push. Each is compared once with the last equal one
+ * When the session list changes, the host derives fresh summary objects. Each is compared once with the last equal one
  * for its id, and every view's encoder then compares identities only: all views of one push receive
  * the same objects, so the deep comparison is not repeated per view.
  */
@@ -44,6 +44,17 @@ function canonicalThread(thread: ThreadSummary): ThreadSummary {
   const shared = shareStructure(canonicalById.get(thread.id), thread);
   canonicalById.set(thread.id, shared); canonicalOf.set(thread, shared);
   return shared;
+}
+
+// All views share one immutable session list, including consecutive pushes of streaming text.
+const threadIndexes = new WeakMap<HostStateSnapshot["threads"], ReturnType<typeof indexThreads>>();
+function indexThreads(list: HostStateSnapshot["threads"]) {
+  const rows = list.map(canonicalThread);
+  const byId = new Map(rows.map(thread => [thread.id, thread]));
+  if (canonicalById.size > rows.length + 64) {
+    for (const id of canonicalById.keys()) if (!byId.has(id)) canonicalById.delete(id);
+  }
+  return { rows, byId, ids: rows.map(thread => thread.id) };
 }
 
 export function isWireState(value: unknown): value is WireState {
@@ -65,10 +76,12 @@ export class TranscriptEncoder {
   encode(state: HostStateSnapshot): WireState {
     const sent = this.sent, sentThreads = this.sentThreads, transcript = state.transcript;
     this.sent = transcript;
-    const threads = state.threads.map(canonicalThread);
-    // Deleted conversations drop out of the cache once it holds clearly more than the current list.
-    if (canonicalById.size > threads.length + 64) { const live = new Set(threads.map((thread) => thread.id)); for (const id of canonicalById.keys()) if (!live.has(id)) canonicalById.delete(id); }
-    this.sentThreads = new Map(threads.map((thread) => [thread.id, thread]));
+    let threads = threadIndexes.get(state.threads);
+    if (!threads) {
+      threads = indexThreads(state.threads);
+      threadIndexes.set(state.threads, threads);
+    }
+    this.sentThreads = threads.byId;
     // A whole state has no id to name, so the next patch carries its keys and starts a new one.
     if (!sent || !sentThreads) { this.order = null; return state; }
     // While a reply streams the order is unchanged, so rows compare by position with no index built.
@@ -80,7 +93,7 @@ export class TranscriptEncoder {
     const { transcript: _transcript, threads: _threads, ...rest } = state;
     return { ...rest,
       transcriptPatch: { ...(sameOrder ? { length: transcript.length } : { keys: transcript.map((row) => row.key) }), order: this.order!, rows },
-      threadsPatch: { ids: threads.map((thread) => thread.id), rows: threads.filter((thread) => sentThreads.get(thread.id) !== thread) } };
+      threadsPatch: { ids: threads.ids, rows: sentThreads === threads.byId ? [] : threads.rows.filter((thread) => sentThreads.get(thread.id) !== thread) } };
   }
 }
 
