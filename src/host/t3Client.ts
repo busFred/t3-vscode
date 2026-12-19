@@ -119,12 +119,17 @@ export class T3Client {
         this.configState = applyServerConfigProjection(this.configState, event);
         if (this.config) this.onConfig?.(this.config);
       });
-      void this.run(session.closed).catch((cause: unknown) => {
+      // A clean close resolves instead of failing; both must report the session closed.
+      const closed = (reason: string) => {
         if (this.session !== session) return;
-        log?.warn(`${source} connection closed (${connectionFailure(cause)})`);
+        log?.warn(`${source} connection closed (${reason})`);
         this.session = null;
         this.onClose?.();
-      });
+      };
+      void this.run(session.closed).then(
+        () => closed("closed"),
+        (cause: unknown) => closed(connectionFailure(cause)),
+      );
     } catch (cause) {
       await this.disconnect();
       throw cause;
