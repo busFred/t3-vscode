@@ -4,7 +4,7 @@
  * highlight, and fields holding them show bullets. Only pixels change; the DOM, sent and copied
  * text stay as they are, so typing, paste and native undo in the composer are untouched.
  */
-import { SENSITIVE } from "../shared/broadcastText";
+import { MASK, SENSITIVE } from "../shared/broadcastText";
 
 const TEXT_BLOCK = "p, .line, [data-line], li, td, th, h1, h2, h3, h4, h5, h6, blockquote";
 
@@ -98,6 +98,20 @@ export function maskBroadcastText(doc: Document): () => void {
     }
     dirty.clear();
   };
+  // Hover tooltips are drawn by the browser from `title`, beyond the highlight's reach, so a title holding a
+  // detected detail shows a masked copy until broadcast mode ends; the page's own later writes are masked again.
+  const titles = new Map<Element, { original: string; masked: string }>();
+  const scanTitle = (node: Node) => {
+    if (!isElement(node)) return;
+    const current = node.getAttribute("title");
+    const known = titles.get(node);
+    if (current === null) { titles.delete(node); return; }
+    if (known && current === known.masked) return;
+    const masked = current.replace(SENSITIVE, MASK);
+    if (masked === current) { titles.delete(node); return; }
+    titles.set(node, { original: current, masked });
+    node.setAttribute("title", masked);
+  };
   const scanField = (node: Node) => {
     if (isElement(node) && (node.localName === "input" || node.localName === "textarea") && "value" in node && typeof node.value === "string") {
       node.toggleAttribute("data-broadcast-mask", node.value.search(SENSITIVE) >= 0);
@@ -110,7 +124,7 @@ export function maskBroadcastText(doc: Document): () => void {
       if (node.nodeType === Node.TEXT_NODE) queue(node.parentNode);
       else if (isElement(node)) {
         if (ranges.has(node)) dirty.add(node);
-        scanField(node);
+        scanField(node); scanTitle(node);
         const shadow = node.shadowRoot;
         if (shadow && node.isConnected && !observers.has(shadow)) observe(shadow);
         if (shadow && !node.isConnected && observers.has(shadow)) { disconnect(shadow); visit(shadow); }
@@ -122,7 +136,7 @@ export function maskBroadcastText(doc: Document): () => void {
   const onChanges = (changes: MutationRecord[]) => {
     for (const change of changes) {
       if (change.type === "characterData") queue(change.target.parentNode);
-      else if (change.type === "attributes") scanField(change.target);
+      else if (change.type === "attributes") { scanField(change.target); scanTitle(change.target); }
       else { queue(change.target); change.removedNodes.forEach(visit); change.addedNodes.forEach(visit); scanField(change.target); }
     }
     flush();
@@ -133,7 +147,7 @@ export function maskBroadcastText(doc: Document): () => void {
     root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
     const container = root === doc ? doc.body : root;
     visit(container);
-    observer.observe(container, { subtree: true, childList: true, characterData: true, attributeFilter: ["value", "type"] });
+    observer.observe(container, { subtree: true, childList: true, characterData: true, attributeFilter: ["value", "type", "title"] });
     root.addEventListener("input", input, true);
     // React blur handlers may restore an uncontrolled input's value without an input event.
     root.addEventListener("focusout", input);
@@ -151,6 +165,8 @@ export function maskBroadcastText(doc: Document): () => void {
   return () => {
     for (const root of [...observers.keys()]) disconnect(root);
     for (const root of [...ranges.keys()]) clearRanges(root);
+    for (const [element, { original, masked }] of titles) if (element.getAttribute("title") === masked) element.setAttribute("title", original);
+    titles.clear();
     registry?.delete("broadcast");
   };
 }

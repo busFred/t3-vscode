@@ -152,14 +152,21 @@ async function run({ home, workbench, sidebar, findWebview, runCommand, clipboar
   await runCommand('T3 VSCode: Toggle Broadcast Mode (Beta)');
   await sidebar.wait('CSS.highlights.get("broadcast")?.size > 0', 10_000);
   const masked = await threadActionsTitle();
+  // VS Code draws the editor tab title (and its hover) from the panel title, outside any webview.
+  const tabLabel = workbench.locator('.tab .label-name').filter({ hasText: /^Mail / }).first();
+  await tabLabel.waitFor();
+  const maskedTab = await tabLabel.textContent();
   await openReferenceFile();
   await runCommand('T3 VSCode: Toggle Broadcast Mode (Beta)');
   await sidebar.wait('!CSS.highlights.has("broadcast")', 10_000);
   const restored = await threadActionsTitle();
+  const restoredTab = await workbench.locator('.tab .label-name').filter({ hasText: /^Mail / }).first().textContent();
   assert.equal(plain, `Mail ${email}`);
   assert.equal(masked, 'Mail •••••', 'the native Quick Pick title is masked while broadcasting');
   assert.equal(restored, plain, 'turning broadcast mode off shows the title again');
-  console.log(`PASS: broadcast mode from the Command Palette paints over the Sessions row and masks the native Thread Actions title (${JSON.stringify(masked)}), and turning it off restores both`);
+  assert.equal(maskedTab, 'Mail •••••', 'the editor tab title is masked while broadcasting');
+  assert.equal(restoredTab, plain, 'and shown again when it is off');
+  console.log(`PASS: broadcast mode from the Command Palette paints over the Sessions row and masks the native Thread Actions title (${JSON.stringify(masked)}) and editor tab title (${JSON.stringify(maskedTab)}), and turning it off restores them`);
 
   // The secondary sidebar chat takes the same shortcuts. Close the chat tab so Ctrl+K reveals T3 Chat there.
   const chatTab = workbench.locator('.tab').filter({ has: workbench.locator('.label-name').filter({ hasText: new RegExp(`^(New thread|Mail ${email.replace('.', '\\.')})$`) }) }).first();

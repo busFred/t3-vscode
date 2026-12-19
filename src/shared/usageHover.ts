@@ -1,7 +1,7 @@
 import { formatDate, timeFormatOptions, type DateFormat, type TimeFormat } from "./timeFormat.js";
 import { accountWindows, perAccountRows, soonestReset, usageAccountName, WAITING_TO_REFRESH, type UsageMeterAccount, type UsageGroup } from "./usage.js";
 
-const text = (value: string) => value.replace(/[\r\n]+/g, " ").replace(/[\\`*_{}\[\]()#+.!|:<>~&]/g, "\\$&");
+const escape = (value: string) => value.replace(/[\r\n]+/g, " ").replace(/[\\`*_{}\[\]()#+.!|:<>~&]/g, "\\$&");
 
 interface UsageHoverInput {
   readonly account: UsageMeterAccount;
@@ -20,7 +20,12 @@ export function usageHoverKey({ account, group, notices, dateFormat, timeFormat 
       : undefined]);
 }
 
-export function usageHoverMarkdown({ account, group, notices, dateFormat = "yyyy-MM-dd", timeFormat = "automatic", now = Date.now() }: UsageHoverInput): string {
+/**
+ * `mask` (broadcast mode) applies to each raw value before Markdown escaping: escaping first turns
+ * `alice@example.com` into `alice@example\.com`, which no longer reads as an email.
+ */
+export function usageHoverMarkdown({ account, group, notices, dateFormat = "yyyy-MM-dd", timeFormat = "automatic", now = Date.now() }: UsageHoverInput, mask: (value: string) => string = (value) => value): string {
+  const text = (value: string) => escape(mask(value));
   const pooled = group && group.reporting.length > 1;
   const members = pooled ? group.reporting : [account];
   const provider = group?.label ?? account.label;

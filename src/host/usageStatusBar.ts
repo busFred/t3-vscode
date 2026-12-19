@@ -77,7 +77,7 @@ export class UsageStatusBar implements vscode.Disposable {
       const hover = { account, group, now, notices: usageNotices(state, account.driver), dateFormat: state.dateFormat, timeFormat: state.timeFormat };
       const hoverKey = `${nativeUi.broadcastOn()}:${usageHoverKey(hover, nextReset)}`;
       if (meter.hoverKey !== hoverKey) {
-        const tooltip = new vscode.MarkdownString(nativeUi.mask(usageHoverMarkdown(hover)));
+        const tooltip = new vscode.MarkdownString(usageHoverMarkdown(hover, nativeUi.mask));
         tooltip.isTrusted = { enabledCommands: ["t3-vscode.configureUsage", "t3-vscode.selectUsageProvider"] };
         item.tooltip = tooltip;
         meter.hoverKey = hoverKey;

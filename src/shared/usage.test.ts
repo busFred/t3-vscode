@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts";
 import { usageHoverKey, usageHoverMarkdown } from "./usageHover.js";
+import { maskSensitiveText } from "./broadcastText.js";
 import { harness, provider } from "../host/testing/fakeTransport.js";
 import { accountPinMatches, updatedAccountPins, usageAccountName, accountWindows, groupOf, groupTitle, meterText, perAccountRows, pooledAccount, resolveMeterWindows, selectedUsageAccounts, soonestReset, usageAccounts, usageGroups, usageNotices, usageRefreshTarget } from "./usage.js";
 
@@ -232,6 +233,16 @@ test("Usage hover shows remaining quota, local reset times and safe management l
   assert.ok(!hover.includes("[fake](command:untrusted)"));
   const unsafe = { ...account!, limits: { ...account!.limits, externalUsage: { label: "Manage", url: "command:untrusted" } } };
   assert.ok(!usageHoverMarkdown({ ...options, account: unsafe }).includes("[Manage]"));
+  // Broadcast mode masks each raw value before Markdown escaping, which would turn alice@example.com into
+  // alice@example\.com and slip past the detector.
+  const exposed = { ...account!, email: "alice@example.com", label: "Kimi 10.0.0.12" };
+  const leaking = { ...options, account: exposed, notices: [`Token sk-or-v1-${"0123456789abcdef".repeat(4)} expired`] };
+  const escaped = usageHoverMarkdown(leaking);
+  assert.match(escaped, /alice@example\\\.com/);
+  assert.match(maskSensitiveText(escaped), /alice@example/, "masking after escaping misses the email");
+  const masked = usageHoverMarkdown(leaking, maskSensitiveText);
+  for (const leak of [/alice@example/, /10\\?\.0\\?\.0\\?\.12/, /sk-or-v1/]) assert.doesNotMatch(masked, leak);
+  assert.match(masked, /•••••/);
   assert.notEqual(usageHoverKey({ ...options, account: unsafe }, nextReset), key);
 });
 

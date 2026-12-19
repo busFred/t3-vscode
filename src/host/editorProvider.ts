@@ -416,7 +416,8 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
         for (const stale of entries.slice(0, Math.max(0, entries.length - 500))) if (![...this.editorUris.values()].some(uri => uri.toString() === stale)) delete this.restoredSelections[stale];
         void this.selectionStorage?.update("editorSessionSelections", this.restoredSelections);
       }
-      panel.title = this.taskRequests.has(id) ? state.taskTitle || "New task" : state.threadTitle?.trim() || "New conversation"; }
+      // Broadcast mode masks the tab title too; every state push (including the setting's) recomputes it.
+      panel.title = nativeUi.mask(this.taskRequests.has(id) ? state.taskTitle || "New task" : state.threadTitle?.trim() || "New conversation"); }
   }
 
   async editScheduledTask(request: ScheduledTaskEditorRequest, preview = false): Promise<void> {

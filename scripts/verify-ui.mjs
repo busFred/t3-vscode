@@ -1011,6 +1011,18 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   assert.equal(await page.locator('.session-list .thread[data-thread-id="subagent-archive"]').count(), 0);
   await page.screenshot({ path: `${evidence}/subagent-session-tree.png` });
   await page.getByRole('textbox', { name: 'Search threads' }).fill('');
+  // Broadcast mode masks detected details in Sessions: painted over in the row, and masked in the hover tooltip the
+  // browser draws from `title`, which the highlight cannot reach; turning it off restores the tooltip.
+  const exposed = await page.evaluate(() => { const id = document.querySelector('.session-list .thread[data-thread-id]')?.dataset.threadId; return { id, title: window.__state.threads.find(thread => thread.id === id)?.title }; });
+  const tooltip = (title) => page.waitForFunction(({ id, title }) => document.querySelector(`.session-list .thread[data-thread-id="${id}"] .thread-title`)?.getAttribute('title') === title, { id: exposed.id, title });
+  await page.evaluate(({ id }) => window.__replace({ broadcastMode: true, threads: window.__state.threads.map(thread => thread.id === id ? { ...thread, title: 'Mail ada@example.com from 10.0.0.12' } : thread) }), exposed);
+  await tooltip('Mail ••••• from •••••');
+  assert.ok(await page.evaluate(() => (CSS.highlights.get('broadcast')?.size ?? 0) > 0), 'the row text is painted over');
+  await page.evaluate(() => window.__replace({ broadcastMode: false }));
+  await tooltip('Mail ada@example.com from 10.0.0.12');
+  assert.equal(await page.evaluate(() => CSS.highlights.has('broadcast')), false);
+  await page.evaluate(({ id, title }) => window.__replace({ threads: window.__state.threads.map(thread => thread.id === id ? { ...thread, title } : thread) }), exposed);
+  console.log('PASS: broadcast mode paints over session titles and masks their hover tooltips, and restores them when turned off.');
   // Compact History can discover archived-only children without opening the Archive shelf.
   await page.evaluate(initial => {
     document.body.dataset.surface = 'panel';
