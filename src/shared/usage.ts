@@ -256,6 +256,32 @@ function pooledWindows(group: UsageGroup, now: number): ReadonlyArray<LimitPoolW
  * The group as one account: each window's average share used across the reporting accounts, resetting when
  * the soonest of them does. A single reporting account is returned as is; none leaves the harness placeholder.
  */
+export interface StatusMeterSettings extends MeterPreferences { readonly display: AccountsDisplay; readonly pinnedProviders: ReadonlyArray<string> }
+export interface StatusMeter { readonly account: UsageMeterAccount; readonly group?: UsageGroup; readonly members: ReadonlyArray<UsageAccount> }
+/**
+ * Pooled: one meter per provider, for the active conversation's provider and every pinned one.
+ * Per account: one meter per chosen account, as before pooling existed.
+ * A provider chosen from the hover limits the meters to that provider and stands in for the active
+ * conversation's; the display mode and pinned accounts still apply within it.
+ */
+export function statusMeters(groups: ReadonlyArray<UsageGroup>, settings: StatusMeterSettings, instanceId: string | undefined, chosen: UsageGroup | undefined, now = Date.now()): ReadonlyArray<StatusMeter> {
+  const pooled = (group: UsageGroup): StatusMeter => ({ account: pooledAccount(group, now), group, members: group.accounts });
+  if (chosen && settings.display === "pooled") return [pooled(chosen)];
+  if (chosen) {
+    const fallback = chosen.reporting[0] ?? chosen.accounts[0]!;
+    const active = chosen.accounts.some((account) => account.instanceIds.includes(instanceId ?? "")) ? instanceId : fallback.instanceIds[0];
+    const selected = selectedUsageAccounts(chosen.accounts, settings, active);
+    return (selected.length ? selected : [fallback]).map((account) => ({ account, members: [account] }));
+  }
+  if (settings.display === "perAccount") {
+    return selectedUsageAccounts(groups.flatMap((group) => group.accounts), settings, instanceId).map((account) => ({ account, members: [account] }));
+  }
+  const active = settings.followActive ? groups.find((group) => group.accounts.some((account) => account.instanceIds.includes(instanceId ?? ""))) : undefined;
+  // Accounts pinned before pooling still pin their provider.
+  const pinned = groups.filter((group) => settings.pinnedProviders.includes(group.driver) || group.accounts.some((account) => settings.pinnedAccounts.some((pin) => accountPinMatches(account, pin))));
+  return [...new Set([...(active ? [active] : []), ...pinned])].map(pooled);
+}
+
 export function pooledAccount(group: UsageGroup, now = Date.now()): UsageMeterAccount {
   if (group.reporting.length <= 1) return group.reporting[0] ?? group.accounts[0]!;
   const checkedAt = group.reporting.map((account) => account.limits.checkedAt).sort().at(-1)!;

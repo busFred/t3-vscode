@@ -4,7 +4,7 @@ import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts";
 import { usageHoverKey, usageHoverMarkdown } from "./usageHover.js";
 import { maskSensitiveText } from "./broadcastText.js";
 import { harness, provider } from "../host/testing/fakeTransport.js";
-import { accountPinMatches, updatedAccountPins, usageAccountName, accountWindows, groupOf, groupTitle, meterText, perAccountRows, pooledAccount, resolveMeterWindows, selectedUsageAccounts, soonestReset, usageAccounts, usageGroups, usageNotices, usageRefreshTarget } from "./usage.js";
+import { accountPinMatches, updatedAccountPins, usageAccountName, accountWindows, groupOf, groupTitle, meterText, perAccountRows, pooledAccount, resolveMeterWindows, selectedUsageAccounts, soonestReset, statusMeters, usageAccounts, usageGroups, usageNotices, usageRefreshTarget } from "./usage.js";
 
 test("Meters keep subscriptions separate, deduplicate shared accounts and preserve missing quota windows", async (t) => {
   const { host } = await harness(); t.after(() => host.dispose());
@@ -305,4 +305,27 @@ test("usage provider choice persists, falls back when missing and can follow con
   assert.equal(choice.resolve(groups), groups[0]);
   await choice.save(undefined);
   assert.equal(choice.resolve(groups), undefined);
+});
+
+test("a provider chosen from the hover keeps per-account display and pinned accounts within that provider", async (t) => {
+  const { host } = await harness(); t.after(() => host.dispose());
+  const limits = { checkedAt: "2026-01-01T00:00:00Z", windows: [{ id: "weekly", kind: "weekly" as const, label: "Week", usedPercent: 65 }] };
+  const codex = (id: string, email: string) => ({ ...provider, instanceId: ProviderInstanceId.make(id), driver: ProviderDriverKind.make("codex"), displayName: id, auth: { status: "authenticated" as const, email }, usageLimits: limits });
+  const claude = { ...provider, instanceId: ProviderInstanceId.make("claude"), driver: ProviderDriverKind.make("claudeAgent"), displayName: "Claude", auth: { status: "authenticated" as const, email: "claude@example.test" }, usageLimits: limits };
+  const groups = usageGroups({ ...host.snapshot(), providers: [codex("codex-a", "a@example.test"), codex("codex-b", "b@example.test"), codex("codex-c", "c@example.test"), claude] });
+  const chosen = groups.find((group) => group.driver === "codex")!;
+  const [a, b, c] = ["codex-a", "codex-b", "codex-c"].map((id) => chosen.accounts.find((account) => account.instanceIds.includes(id))!);
+  const other = groups.find((group) => group.driver === "claudeAgent")!.accounts[0]!;
+  const keys = (meters: ReturnType<typeof statusMeters>) => meters.map((meter) => meter.account.key);
+  const perAccount = { display: "perAccount" as const, followActive: true, pinnedAccounts: [c!.key, other.key], pinnedProviders: [] };
+  // The chosen provider stands in for the active conversation's; pins of other providers stay hidden.
+  assert.deepEqual(keys(statusMeters(groups, perAccount, "claude", chosen)), [chosen.reporting[0]!.key, ...(chosen.reporting[0] === c ? [] : [c!.key])]);
+  assert.deepEqual(keys(statusMeters(groups, perAccount, "codex-b", chosen)), [b!.key, c!.key]);
+  assert.deepEqual(keys(statusMeters(groups, { ...perAccount, followActive: false }, "codex-b", chosen)), [c!.key]);
+  // With nothing configured for it, the chosen provider still shows its first account.
+  assert.deepEqual(keys(statusMeters(groups, { ...perAccount, followActive: false, pinnedAccounts: [] }, "claude", chosen)), [chosen.reporting[0]!.key]);
+  assert.deepEqual(statusMeters(groups, { ...perAccount, display: "pooled" }, "claude", chosen).map((meter) => meter.group), [chosen]);
+  // Following configured meters again restores every pinned provider and account.
+  assert.deepEqual(keys(statusMeters(groups, perAccount, "codex-a", undefined)), [a!.key, c!.key, other.key]);
+  assert.deepEqual(statusMeters(groups, { ...perAccount, display: "pooled" }, "codex-a", undefined).map((meter) => meter.group?.driver), ["codex", "claudeAgent"]);
 });

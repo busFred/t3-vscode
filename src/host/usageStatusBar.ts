@@ -6,7 +6,7 @@ import { explicitLegacyUsageSeconds, resolveRefreshSettings, type RefreshSetting
 import { UsageRefreshScheduler } from "../shared/usageRefresh.js";
 import { UsageProviderChoice, tightestRemaining, type UsageChoiceStorage } from "../shared/usageProviderChoice.js";
 import { usageHoverKey, usageHoverMarkdown } from "../shared/usageHover.js";
-import { accountPinMatches, updatedAccountPins, usageAccountName, groupTitle, usageNotices, meterText, nextUsageReset, pooledAccount, resolveAccountsDisplay, resolveMeterWindows, selectedUsageAccounts, usageGroups, usageRefreshTarget, type MeterWindow, type UsageAccount, type UsageGroup, type UsageMeterAccount } from "../shared/usage.js";
+import { accountPinMatches, updatedAccountPins, usageAccountName, groupTitle, usageNotices, meterText, nextUsageReset, pooledAccount, resolveAccountsDisplay, resolveMeterWindows, statusMeters, usageGroups, usageRefreshTarget, type StatusMeter } from "../shared/usage.js";
 
 /** Read explicit legacy values separately so its schema default cannot mask the shared default. */
 export function readRefreshSettings(): RefreshSettings {
@@ -87,24 +87,14 @@ export class UsageStatusBar implements vscode.Disposable {
       item.show();
     });
   }
-  /**
-   * Pooled: one meter per provider, for the active conversation's provider and every pinned one.
-   * Per account: one meter per chosen account, as before pooling existed.
-   */
-  private meters(state: HostStateSnapshot, config: vscode.WorkspaceConfiguration, instanceId: string | undefined, now: number): ReadonlyArray<{ readonly account: UsageMeterAccount; readonly group?: UsageGroup; readonly members: ReadonlyArray<UsageAccount> }> {
+  private meters(state: HostStateSnapshot, config: vscode.WorkspaceConfiguration, instanceId: string | undefined, now: number): ReadonlyArray<StatusMeter> {
     const groups = usageGroups(state, now);
-    const chosen = this.choice.resolve(groups);
-    if (chosen) return [{ account: pooledAccount(chosen, now), group: chosen, members: chosen.accounts }];
-    const followActive = config.get<boolean>("usage.followActiveConversation", true);
-    const pinnedAccounts = config.get<ReadonlyArray<string>>("usage.pinnedAccounts", []);
-    if (resolveAccountsDisplay(config.get("usage.statusBarAccounts")) === "perAccount") {
-      return selectedUsageAccounts(groups.flatMap((group) => group.accounts), { followActive, pinnedAccounts }, instanceId).map((account) => ({ account, members: [account] }));
-    }
-    const pinnedProviders = config.get<ReadonlyArray<string>>("usage.pinnedProviders", []);
-    const active = followActive ? groups.find((group) => group.accounts.some((account) => account.instanceIds.includes(instanceId ?? ""))) : undefined;
-    // Accounts pinned before pooling still pin their provider.
-    const pinned = groups.filter((group) => pinnedProviders.includes(group.driver) || group.accounts.some((account) => pinnedAccounts.some((pin) => accountPinMatches(account, pin))));
-    return [...new Set([...(active ? [active] : []), ...pinned])].map((group) => ({ account: pooledAccount(group, now), group, members: group.accounts }));
+    return statusMeters(groups, {
+      display: resolveAccountsDisplay(config.get("usage.statusBarAccounts")),
+      followActive: config.get<boolean>("usage.followActiveConversation", true),
+      pinnedAccounts: config.get<ReadonlyArray<string>>("usage.pinnedAccounts", []),
+      pinnedProviders: config.get<ReadonlyArray<string>>("usage.pinnedProviders", []),
+    }, instanceId, this.choice.resolve(groups), now);
   }
   async selectProvider(): Promise<void> {
     const groups = usageGroups(this.state()).filter((group) => group.reporting.length > 0);
