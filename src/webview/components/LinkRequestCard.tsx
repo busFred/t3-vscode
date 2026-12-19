@@ -25,7 +25,7 @@ function PendingLinkRequest({ item }: { item: LinkItem }) {
   const [manualExisting, setManualExisting] = useState("");
   const picksMachine = item.environmentId === undefined && item.url === undefined;
   const [choice, setChoice] = useState<string | null>(null);
-  const initial = linkRequestInitialMachine({ ...(item.environmentId ? { environmentId: EnvironmentId.make(item.environmentId) } : {}), ...(item.hint ? { hint: item.hint } : {}) }, machines.map(machine => ({ ...machine, environmentId: EnvironmentId.make(machine.environmentId), machine: "desktop" as const, connected: false, connectOnly: false })));
+  const initial = linkRequestInitialMachine({ ...(item.environmentId ? { environmentId: EnvironmentId.make(item.environmentId) } : {}), ...(item.hint ? { hint: item.hint } : {}) }, machines.map(machine => ({ ...machine, environmentId: EnvironmentId.make(machine.environmentId), machine: "desktop" as const, connected: false, connectOnly: false, saved: null })));
   const selected = choice ?? initial ?? "";
   const machine = machines.find(machine => machine.environmentId === selected);
   const existing = machine?.linked ? machine.environmentId : !selected ? manualExisting.trim() : "";

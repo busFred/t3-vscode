@@ -11,7 +11,7 @@ import { defaultWorktreeBase } from "./WorktreeDefaults";
 
 /** A new chat on a paired machine picks among that machine's checkouts, read from its own repository. */
 export function checkoutState(state: HostStateSnapshot): HostStateSnapshot {
-  const remote = state.draft.environmentId ? state.draft.remoteCheckouts : undefined;
+  const remote = !state.activeThreadId && state.draft.environmentId ? state.draft.remoteCheckouts : undefined;
   if (!remote) return state;
   const { error: _local, ...base } = state.worktrees ?? { loading: false, settings: [], preparations: [] };
   return { ...state, worktrees: { ...base, loading: remote.loading, items: remote.items, branches: remote.branches, settings: [], preparations: base.preparations ?? [], ...(remote.error ? { error: remote.error } : {}) } };

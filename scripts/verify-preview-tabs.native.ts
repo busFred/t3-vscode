@@ -2,12 +2,70 @@
 import * as vscode from "vscode";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
-import { viewsHarness } from "../src/host/testing/fakeTransport.js";
+import { ThreadId } from "@t3tools/contracts";
+import { HostState } from "../src/host/hostState.js";
+import { credentials, FakeTransport, server, viewsHarness } from "../src/host/testing/fakeTransport.js";
 import { scheduledTaskFixture } from "../src/host/testing/scheduledTaskFixture.js";
 import { T3WebviewProvider } from "../src/host/editorProvider.js";
 import { BridgeHandler, WebviewRegistry } from "../src/host/bridge.js";
 
+async function verifyColdRestore() {
+  const machine = { environmentId: "remote", label: "Other machine" };
+  const client = Object.assign(new FakeTransport(), {
+    threadEnvironment: (id?: string) => id === "late" ? machine : undefined,
+  });
+  const local = client.shell.threads[0]!;
+  const host = new HostState({ home: process.env.T3_CODE_HOME!, credentials, discover: async () => ({ ok: true, server }) }, client);
+  const mounted: Array<string | undefined> = [];
+  const registry = new class extends WebviewRegistry {
+    override add(id: string, webview: vscode.Webview, acceptsChatFocus?: boolean) {
+      mounted.push(host.snapshot(id).activeThreadId);
+      super.add(id, webview, acceptsChatFocus);
+    }
+  }();
+  const provider = new T3WebviewProvider(vscode.Uri.file(process.env.T3_PREVIEW_REPO!), registry, new BridgeHandler(host, registry), host);
+  const off = host.onDidChangeState(() => provider.updateTitles());
+  const panel = () => vscode.window.createWebviewPanel("t3Panel", "Restored tab", vscode.ViewColumn.Active, { enableScripts: true });
+  const saved = panel(), closed = panel(), missing = panel(), remote = panel();
+  try {
+    await provider.deserializeWebviewPanel(saved, { panelThreadId: local.id });
+    await provider.deserializeWebviewPanel(closed, { panelThreadId: "closed" });
+    closed.dispose();
+    assert.deepEqual(mounted, [], "Cold panels must not start a blank composer before the host connects");
+    assert.match(saved.webview.html, /Restoring conversation/);
+    await host.start();
+    await host.selectThread(local.id); // Drain selections enqueued by the ready notification.
+    assert.equal(saved.title, local.title);
+    assert.deepEqual(mounted, [local.id]);
+    await provider.deserializeWebviewPanel(missing, { panelThreadId: "missing" });
+    await provider.deserializeWebviewPanel(remote, { panelThreadId: "late" });
+    assert.deepEqual(mounted, [local.id], "Local readiness cannot turn missing or remote sessions into new drafts");
+    assert.match(missing.webview.html, /unavailable/i);
+    client.remoteStatuses = () => [{ ...machine, enabled: true, state: "connected", httpBaseUrl: "https://remote.invalid", expiresAt: null }];
+    client.shell = { ...client.shell, snapshotSequence: client.shell.snapshotSequence + 1, threads: [
+      local, { ...local, id: ThreadId.make("late"), title: "Remote chat" }, { ...local, id: ThreadId.make("closed") },
+    ] };
+    client.shellHandler!({ kind: "snapshot", snapshot: client.shell });
+    host.refreshAppearance();
+    host.refreshAppearance();
+    await host.selectThread(local.id);
+    assert.deepEqual(mounted, [local.id, "late"], "A late remote session mounts exactly once and a closed tab stays closed");
+    assert.equal(remote.title, "Remote chat");
+    assert.equal(host.snapshot().activeThreadId, local.id);
+    assert(!client.threadHandlers.has("closed"));
+    const closing = panel();
+    const pending = provider.deserializeWebviewPanel(closing, { panelThreadId: local.id });
+    closing.dispose();
+    await pending;
+    assert.deepEqual(mounted, [local.id, "late"], "Closing during selection must prevent the mount");
+  } finally {
+    saved.dispose(); missing.dispose(); remote.dispose();
+    off(); await host.dispose();
+  }
+}
+
 export async function run() {
+  await verifyColdRestore();
   const { host, client } = await viewsHarness();
   const registry = new WebviewRegistry();
   let provider: T3WebviewProvider;
@@ -74,6 +132,12 @@ export async function run() {
     assert.equal(tabs().find(tab => tab.label === "Task two")!.isPreview, false);
     await provider.openSession("second", true); await tick();
     assert.equal(tabs().filter(tab => tab.label === "second conversation").length, 1);
-    await writeFile(process.env.T3_PREVIEW_RESULT!, "Native session/task preview, promotion, History identity, tab reuse and untouched root/worktree chat cleanup checks passed.\n");
+    const revivedPanel = vscode.window.createWebviewPanel("t3Panel", "T3 VSCode", vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
+    await provider.deserializeWebviewPanel(revivedPanel, { panelThreadId: "third" }); await tick();
+    assert.equal(revivedPanel.title, "third conversation");
+    const blankPanel = vscode.window.createWebviewPanel("t3Panel", "T3 VSCode", vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
+    await provider.deserializeWebviewPanel(blankPanel, undefined); await tick();
+    assert.equal(blankPanel.title, "New conversation");
+    await writeFile(process.env.T3_PREVIEW_RESULT!, "Native cold panel restore, session/task preview, promotion, History identity, tab reuse and untouched root/worktree chat cleanup checks passed.\n");
   } finally { await vscode.commands.executeCommand("workbench.action.closeAllEditors"); off(); registration.dispose(); await host.dispose(); }
 }

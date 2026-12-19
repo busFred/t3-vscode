@@ -1,6 +1,6 @@
 import { AuthMcpClientAccess } from "@t3tools/contracts";
 import { conversationPullRequests, pullRequestHost, pullRequestOperations, type PullRequestOperation } from "../shared/pullRequests.js";
-import { peerLinksDenial, peerReachableUrls, type PeerLinksState } from "../shared/peerLinks.js";
+import { PEER_LINK_REFRESH_MS, peerLinksDenial, peerReachableUrls, type PeerLinksState } from "../shared/peerLinks.js";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadTag, clampManagedRuntimeMode, isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial, managedCapabilityDenial, pendingGuestMessageCount, type ThreadGuestShare } from "@t3tools/contracts";
 import { hiddenThreadKeys } from "@t3tools/client-runtime/state/thread-tag-filter";
@@ -230,6 +230,7 @@ export class HostState {
   /** Scopes of this computer's session with the local server; empty when unknown. */
   private localScopes: ReadonlyArray<string> = [];
   private shell: OrchestrationV2ShellSnapshot | null = null;
+  private readonly parked = new Set<string>();
   private readonly views = new Map<string, ViewState>([[SIDEBAR_VIEW_ID, blankView()]]);
   private archive: OrchestrationV2ArchivedShellSnapshot | null = null;
   private archiveRefresh: ReturnType<typeof setTimeout> | null = null;
@@ -302,7 +303,9 @@ export class HostState {
     };
     client.onConfig = config => {
       const environmentId = config.environment?.environmentId;
-      if (environmentId && peerLinksDenial(config)) { this.peerLists.delete(environmentId); this.peerListErrors.delete(environmentId); }
+      if (environmentId && peerLinksDenial(config)) {
+        this.peerLists.delete(environmentId); this.peerListErrors.delete(environmentId); this.peerListCheckedAt.delete(environmentId);
+      }
       this.scheduleEmit();
     };
     this.refreshIntervalsChanged();
@@ -344,10 +347,45 @@ export class HostState {
     if (chat) delete view.draftEnvironmentId;
     this.views.set(viewId, view); this.emit();
   }
+  syncSidebarSelection(viewId: string): Promise<void> {
+    return this.enqueue(async () => {
+      const sidebar = this.requireView(SIDEBAR_VIEW_ID), id = this.requireView(viewId).activeThreadId;
+      if (sidebar.activeThreadId === id) return;
+      sidebar.activeThreadId = id;
+      delete sidebar.workspaceChoice;
+      await this.syncThreadSubscriptions();
+      this.emit();
+    });
+  }
+  /** Sidebar tabs own drafts and uploads even when the shared renderer is showing another tab. */
+  setChatParked(viewId: string, parked: boolean): Promise<void> {
+    return this.enqueue(async () => {
+      this.requireView(viewId);
+      if (parked === this.parked.has(viewId)) return;
+      if (parked) { this.cancelSessionSearch(viewId); this.setViewVisible(viewId, false); this.parked.add(viewId); }
+      else this.parked.delete(viewId);
+      try { await this.syncThreadSubscriptions(); }
+      catch (cause) { if (!parked) this.parked.add(viewId); throw cause; }
+    });
+  }
+  restoreParkedChat(viewId: string, threadId: string): void {
+    if (this.views.has(viewId)) throw new Error("This conversation view is already open.");
+    this.views.set(viewId, { ...blankView(), activeThreadId: threadId, chatActive: true, chatThreadId: threadId });
+    this.parked.add(viewId);
+  }
+  selectedThreadId(viewId: string): string | undefined { return this.views.get(viewId)?.activeThreadId; }
   /** A new editor inherits defaults, never the source conversation's binding guard. */
-  beginNewChat(viewId: string): void {
+  beginNewChat(viewId: string, projectId?: string): void {
     const view = this.requireView(viewId);
     if (view.chatActive || view.sending) throw new Error("Create a new editor before choosing its checkout.");
+    if (projectId && !this.remoteProject(projectId)) {
+      delete view.draftEnvironmentId;
+      this.applyProjectSelection(view, { projectId });
+    }
+    if (view.draftEnvironmentId) {
+      if (!this.composerView(view).draftEnvironmentId) delete view.workspaceChoice;
+      view.activeThreadId = undefined;
+    }
     const draft = this.conversationDraft(view);
     view.draftProjectId = draft.projectId ?? undefined;
     view.draftWorkspaceRoot = draft.workspaceRoot;
@@ -369,7 +407,7 @@ export class HostState {
     this.watchedSessions.delete(viewId);
     if (viewId === SIDEBAR_VIEW_ID) return Promise.resolve();
     const closedThreadId = this.views.get(viewId)?.chatThreadId;
-    this.views.delete(viewId);
+    this.views.delete(viewId); this.parked.delete(viewId);
     for (const [listener, id] of this.listeners) if (id === viewId) this.listeners.delete(listener);
     if (this.disposed) return Promise.resolve();
     return this.enqueue(async () => {
@@ -436,8 +474,32 @@ export class HostState {
     const id = view.draftEnvironmentId;
     return id && this.client.remoteStatuses?.().some((entry) => entry.environmentId === id && entry.enabled) ? id : undefined;
   }
+  // A reused view remembers its next machine, but a selected local session owns its checkout.
+  private composerView(view: ViewState): ViewState {
+    if (!view.draftEnvironmentId || !view.activeThreadId || this.remoteThread(view.activeThreadId)) return view;
+    const thread = this.findThread(view.activeThreadId);
+    if (!thread) return view;
+    const { draftEnvironmentId: _remembered, ...local } = view;
+    return { ...local, draftProjectId: thread.projectId, draftWorkspaceRoot: undefined };
+  }
   /** A new editor tab bound for another machine needs no empty thread up front. */
   draftOnOtherMachine(viewId: string): boolean { return !!this.draftMachine(this.requireView(viewId)); }
+  returnToRemoteDraft(viewId: string): Promise<boolean> {
+    return this.enqueue(async () => {
+      const view = this.requireView(viewId);
+      // A second New Chat must leave an open remote draft in place.
+      if (!view.activeThreadId || !this.draftMachine(view)) return false;
+      const previous = view.chatThreadId;
+      this.cancelSessionSearch(viewId);
+      delete view.workspaceChoice;
+      view.activeThreadId = undefined;
+      view.chatThreadId = undefined;
+      await this.syncThreadSubscriptions();
+      this.emit();
+      if (previous) await this.cleanupEmptyThread(previous);
+      return true;
+    });
+  }
   /** Providers a view's new conversation can use: its chosen machine's, or this computer's. */
   private draftConfig(view: ViewState) {
     const machine = this.draftMachine(view);
@@ -522,7 +584,8 @@ export class HostState {
   /** Clones this extension started, and the ignored files to copy from this computer once each finishes. */
   private readonly cloneCopies = new Map<string, { environmentId: string; cwd: string; sourceRoot: string; files: ReadonlyArray<string>; phase: "pending" | "copying" | "done" | "failed"; error?: string; seen?: boolean }>();
   /** This window's repository: the draft's own local project when it has one, else a local project with a Git remote to clone from. */
-  private cloneSourceProject(view?: ViewState) {
+  private cloneSourceProject(source?: ViewState) {
+    const view = source && this.composerView(source);
     const projects = this.visibleLocalProjects().filter((project) => project.repositoryIdentity?.locator.remoteUrl);
     const chosen = view && !this.draftMachine(view) ? this.conversationDraft(view).projectId : undefined;
     const roots = new Set(this.workspaceRoots().map((root) => this.pathIdentity(root)));
@@ -774,7 +837,7 @@ export class HostState {
       const local = environmentId === this.server?.descriptor.environmentId;
       const project = local ? undefined : this.machineProjects(environmentId)[0];
       if (!local && !project) throw new Error("That machine does not have this repository.");
-      if ((view.draftEnvironmentId ?? this.server?.descriptor.environmentId) === environmentId) return;
+      if ((this.composerView(view).draftEnvironmentId ?? this.server?.descriptor.environmentId) === environmentId) return;
       if (local) delete view.draftEnvironmentId; else view.draftEnvironmentId = environmentId;
       view.draftProjectId = project?.id; view.draftWorkspaceRoot = local ? undefined : project!.workspaceRoot;
       delete view.workspaceChoice;
@@ -1104,7 +1167,7 @@ export class HostState {
       if (task.kind === "subagent" && "childThreadId" in task && task.childThreadId && !activity.has(task.childThreadId)) activity.set(task.childThreadId, { status: "running", startedAt: null });
     return activity;
   }
-  private environmentsSection(): Pick<HostStateSnapshot, "environments"> {
+  private environmentsSection(peers: PeerLinksState): Pick<HostStateSnapshot, "environments"> {
     const statuses = this.client.remoteStatuses?.();
     if (!statuses) return {};
     const now = Date.now(), descriptor = this.server?.descriptor;
@@ -1115,7 +1178,10 @@ export class HostState {
       return { environmentId: entry.environmentId, label: entry.label, host: hostOf(entry.httpBaseUrl), status, expiresAt: entry.expiresAt,
         ignored: entry.ignoredStatus === status, ...(entry.state === "connected" && config?.environment?.capabilities?.environmentName === true && this.client.settingsWritable?.(entry.environmentId) !== false ? { canRename: true } : {}), ...(this.client.configForEnvironment?.(entry.environmentId)?.managedPolicy?.organization ? { managedOrganization: this.client.configForEnvironment!(entry.environmentId)!.managedPolicy!.organization } : {}), ...(entry.serverVersion ? { serverVersion: entry.serverVersion } : {}), ...(detail ? { detail } : {}) };
     });
-    return { environments: { rows, indicator: environmentIndicator(rows),
+    const indicator = environmentIndicator(this.phase, rows.map((row, index) => ({
+      ...row, disconnected: statuses[index]?.state === "error",
+    })), peers);
+    return { environments: { rows, indicator,
       ...(descriptor && this.server ? { local: { label: this.localLabel() ?? descriptor.label, host: hostOf(this.server.origin), serverVersion: descriptor.serverVersion,
         ...(this.client.connected && this.client.config?.environment?.capabilities?.environmentName === true && grantsSettingsWrite(this.localScopes) ? { canRename: true } : {}) } } : {}) } };
   }
@@ -1146,7 +1212,7 @@ export class HostState {
     // A session-wide MCP app approval belongs to one connected session, not to the next one.
     clearMcpAppSessionApprovals();
     await this.stopSubscriptions();
-    this.peerLists.clear(); this.peerListErrors.clear();
+    this.peerLists.clear(); this.peerListErrors.clear(); this.peerListCheckedAt.clear();
     await this.client.disconnect();
     this.setPhase("discovering");
     const discovered = await (this.options.discover ?? discoverServer)(this.options.home, this.options.serverStartupHint);
@@ -1410,12 +1476,13 @@ export class HostState {
       .sort((a, b) => DateTime.toEpochMillis(b.updatedAt) - DateTime.toEpochMillis(a.updatedAt))[0]?.id;
   }
   private reconcileRemovedThreads(): void {
-    if ([...this.views.values()].some((view) => view.activeThreadId && !this.findThread(view.activeThreadId))) {
+    if ([...this.views].some(([id, view]) => !this.parked.has(id) && view.activeThreadId && !this.findThread(view.activeThreadId))) {
       void this.enqueue(() => this.reconcileViews()).catch((cause) => { if (!this.disposed) this.setPhase("error", describeError(cause)); });
     }
   }
   private async reconcileViews(selectSidebar = false): Promise<void> {
     for (const [viewId, view] of this.views) {
+      if (this.parked.has(viewId)) continue;
       if (view.activeThreadId && !this.findThread(view.activeThreadId)) {
         view.activeThreadId = viewId === SIDEBAR_VIEW_ID ? this.latestThreadId() : undefined;
       } else if (selectSidebar && viewId === SIDEBAR_VIEW_ID && !view.activeThreadId) {
@@ -1471,19 +1538,23 @@ export class HostState {
   }
   private async syncThreadSubscriptions(): Promise<void> {
     const watched = new Set([...this.watchedSessions.values()].flatMap((ids) => [...ids]));
+    const live = [...this.views].filter(([key]) => !this.parked.has(key));
     const selected = new Set<string>(this.client.connected
-      ? [...[...this.views.values()].map((view) => view.activeThreadId), ...watched].map((id) => this.findThread(id)?.id).filter((id) => id !== undefined) : []);
-    // History kept across a reconnect is only for conversations that are open again.
-    if (this.client.connected) for (const id of this.retainedHistory.keys()) if (!selected.has(id)) this.retainedHistory.delete(id);
+      ? [...live.map(([, view]) => view.activeThreadId), ...watched].map((id) => this.findThread(id)?.id).filter((id) => id !== undefined) : []);
+    const parkedThreads = new Set([...this.parked].map(key => this.views.get(key)?.activeThreadId));
+    // Keep earlier pages read by parked tabs, without keeping their live stream or row cache.
+    if (this.client.connected) for (const id of this.retainedHistory.keys()) if (!selected.has(id) && !parkedThreads.has(id)) this.retainedHistory.delete(id);
     for (const [id, state] of this.threads) {
       if (selected.has(id)) continue;
       // Delete first so callbacks and history responses in flight cannot revive this projection.
-      this.threads.delete(id); this.retainedHistory.delete(id); await state.subscription?.(); await state.promptSuggestionSubscription?.();
+      this.threads.delete(id);
+      if (parkedThreads.has(id)) this.retainHistory(state); else this.retainedHistory.delete(id);
+      await state.subscription?.(); await state.promptSuggestionSubscription?.();
     }
     for (const id of selected) {
-      const open = [...this.views.values()].some((view) => view.activeThreadId === id);
+      const open = live.some(([, view]) => view.activeThreadId === id);
       // Only a surface that renders a composer can offer a suggestion; a sessions-only view cannot.
-      const composed = [...this.views.entries()].some(([key, view]) => view.activeThreadId === id && this.options.rendersTranscript?.(key) !== false);
+      const composed = live.some(([key, view]) => view.activeThreadId === id && this.options.rendersTranscript?.(key) !== false);
       if (!open && !watched.has(id)) continue;
       const previous = this.threads.get(id);
       // Only a remote stream that ended with its connection is resumed; local subscriptions are never duplicated.
@@ -1636,7 +1707,8 @@ export class HostState {
     const compatible = modes.includes(preferred) ? preferred : modes.includes("approval-required") ? "approval-required" : modes[0]!;
     return clampManagedRuntimeMode(config?.managedPolicy, compatible, modes) ?? compatible;
   }
-  private conversationDraft(view: ViewState): ConversationDraft {
+  private conversationDraft(source: ViewState): ConversationDraft {
+    const view = this.composerView(source);
     const machine = this.draftMachine(view), machines = this.machineChoices(machine);
     if (machine) {
       // The machine's own copy of the repository; its checkouts, models and modes come from its server.
@@ -1987,7 +2059,7 @@ export class HostState {
     this.assertLocalThread(thread?.id, "Choosing a checkout");
     if (thread && !this.emptyThreads.has(thread.id) && thread.itemCount > 0) throw new Error("An existing conversation keeps its checkout. Start a new conversation or use Continue in worktree.");
     if (thread?.activeRunId || view.sending) throw new Error("Wait for the current operation before changing the workspace.");
-    const machine = this.draftMachine(view);
+    const machine = this.draftMachine(this.composerView(view));
     if (machine) {
       // The machine's server prepares this checkout when the first message is sent.
       if (projectId && this.remoteProject(projectId)?.environmentId !== machine) throw new Error("Choose a checkout on the machine this chat runs on.");
@@ -1997,7 +2069,7 @@ export class HostState {
       view.workspaceChoice = choice; this.emit(); return;
     }
     if (projectId && thread && thread.projectId !== projectId) throw new Error("Open a new chat for another project.");
-    if (projectId) this.applyProjectSelection(view, { projectId });
+    if (projectId && !(thread && view.draftEnvironmentId)) this.applyProjectSelection(view, { projectId });
     const project = projectId ?? thread?.projectId ?? this.conversationDraft(view).projectId;
     if (!project) throw new Error("Choose a project first.");
     if (choice.type === "existing") await this.worktrees.requireCheckout(project, choice.path!);
@@ -2196,8 +2268,9 @@ export class HostState {
     return project ? this.repositoryRoot(project) ?? undefined : undefined;
   }
   private referenceRoot(viewId: string): string | null {
-    const view = this.requireView(viewId), thread = this.findThread(view.activeThreadId), draft = this.conversationDraft(view);
+    const view = this.requireView(viewId), thread = this.findThread(view.activeThreadId);
     if (thread && thread.itemCount > 0) return this.workspaceForThread(thread.id);
+    const draft = this.conversationDraft(view);
     const choice = view.workspaceChoice ?? draft.workspace;
     if (choice?.type === "new" || choice?.type === "pr" || choice?.type === "branch") return null;
     if (choice?.type === "existing") return choice.path ?? null;
@@ -2508,6 +2581,8 @@ export class HostState {
   }
   private readonly peerLists = new Map<string, Awaited<ReturnType<T3Client["listPeerLinks"]>>["links"]>();
   private readonly peerListErrors = new Set<string>();
+  private readonly peerListCheckedAt = new Map<string, number>();
+  private readonly peerListRequests = new Map<string, number>();
   private peerScope(threadId?: string) {
     const config = threadId && this.client.configForThread ? this.client.configForThread(threadId) : this.client.config;
     return { config, key: config?.environment?.environmentId ?? "local" };
@@ -2526,18 +2601,34 @@ export class HostState {
     // For remote conversations the local server is also a known machine.
     const primary = this.client.config?.environment;
     if (primary && primary.environmentId !== key && !machines.some(machine => machine.environmentId === primary.environmentId)) machines.push({ environmentId: primary.environmentId, label: primary.label, urls: peerReachableUrls(this.client.config?.directEndpoints?.map(endpoint => endpoint.httpBaseUrl) ?? []), linked: false, paired: true });
-    return { environmentId: key, ...(denial ? { denial } : {}), loaded: !denial && this.peerLists.has(key), ...(this.peerListErrors.has(key) && !denial ? { error: "Could not load linked environments." } : {}),
+    return { environmentId: key, ...(denial ? { denial } : {}), loaded: !denial && this.peerLists.has(key), ...(this.peerListErrors.has(key) && !denial ? { error: "Could not load agent links." } : {}),
       links: links.map(link => ({ environmentId: link.environmentId, label: link.label, access: link.access, status: peerLinkHealth(link, DateTime.nowUnsafe()).kind, paired: pairedIds.has(link.environmentId) })), machines: denial ? [] : machines };
+  }
+  async refreshPeerLinksIfStale(): Promise<void> {
+    if (this.phase !== "ready" || this.disposed) return;
+    const { config, key } = this.peerScope();
+    if (peerLinksDenial(config) || Date.now() - (this.peerListCheckedAt.get(key) ?? -Infinity) < PEER_LINK_REFRESH_MS) return;
+    await this.refreshPeerLinks();
   }
   async refreshPeerLinks(threadId?: string): Promise<void> {
     if (threadId) this.requireThread(threadId);
     const { config, key } = this.peerScope(threadId), denial = peerLinksDenial(config);
-    if (denial) { this.peerLists.delete(key); this.emit(); return; }
+    if (denial) { this.peerLists.delete(key); this.peerListCheckedAt.delete(key); this.emit(); return; }
     if (!this.client.listPeerLinks) throw new Error("Linked environments are unavailable.");
+    this.peerListCheckedAt.set(key, Date.now());
+    // Only the newest check may write: an older one finishing after a link change would restore stale links.
+    const request = (this.peerListRequests.get(key) ?? 0) + 1;
+    this.peerListRequests.set(key, request);
     try {
       const result = await this.client.listPeerLinks(threadId);
+      if (this.peerListRequests.get(key) !== request) return;
       if (this.peerScope(threadId).key === key && !peerLinksDenial(this.peerScope(threadId).config)) { this.peerLists.set(key, result.links); this.peerListErrors.delete(key); }
-    } catch { this.peerListErrors.add(key); }
+    } catch {
+      if (this.peerListRequests.get(key) !== request) return;
+      this.peerListErrors.add(key);
+      // A failed check is retried on the next focus instead of waiting out the cache.
+      this.peerListCheckedAt.delete(key);
+    }
     this.emit();
   }
   async linkPeer(input: unknown): Promise<void> {
@@ -3027,7 +3118,10 @@ export class HostState {
       const thread = this.requireThread(id);
       if (!thread.pinnedAt || thread.archivedAt) throw new Error("Only active pinned threads can be reordered.");
       const allPins = sortPinnedThreadsByOrderKey(this.visibleThreads().filter(entry => entry.pinnedAt && !entry.archivedAt).map(entry => ({
-        ...entry, createdAt: DateTime.formatIso(entry.createdAt), environmentId: this.remoteThread(entry.id)?.environmentId ?? this.server?.descriptor.environmentId ?? "",
+        id: entry.id,
+        pinOrderKey: entry.pinOrderKey,
+        createdAt: DateTime.formatIso(entry.createdAt),
+        environmentId: this.remoteThread(entry.id)?.environmentId ?? this.server?.descriptor.environmentId ?? "",
       })));
       const visibleIds = new Set(this.snapshot().threads.filter(entry => !entry.hiddenByTag).map(entry => entry.id));
       const pins = allPins.filter(entry => visibleIds.has(entry.id));
@@ -3285,6 +3379,8 @@ export class HostState {
         const projection = this.threads.get(thread.id)?.projection;
         const hasRunningSubagentItem = !!projection?.visibleTurnItems.some((row) => row.item.type === "subagent" && statusIsWorking(row.item.status));
         const pendingBackgroundTasks = thread.pendingBackgroundTasks ?? [];
+        const backgroundSubagents = pendingBackgroundTasks.filter((task) => task.kind === "subagent").length;
+        const runningSubagentCount = thread.runningSubagentCount ?? backgroundSubagents;
         const remote = this.remoteThread(thread.id);
         const forceStop = this.forceStopRun(thread.id);
         const sideChatBlock = this.sideChatBlock(thread);
@@ -3356,8 +3452,9 @@ export class HostState {
           providerNativeSubagent: thread.lineage.relationshipToParent === "subagent" && thread.creationSource === "provider",
           activityRunStatus: thread.activityRunStatus ?? null,
           ...(hasRunningSubagentItem ? { waitingOnSubagents: true } : {}),
+          ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
           ...(pendingBackgroundTasks.length ? { backgroundWork: {
-            subagents: pendingBackgroundTasks.filter((task) => task.kind === "subagent").length,
+            subagents: backgroundSubagents,
             monitors: pendingBackgroundTasks.filter((task) => task.kind === "monitor").length,
             commands: pendingBackgroundTasks.filter((task) => task.kind === "command").length,
             tasks: pendingBackgroundTasks.filter((task) => task.kind === "background_task").length,
@@ -3385,7 +3482,7 @@ export class HostState {
   }
   private buildSnapshot(viewId: string): HostStateSnapshot {
     const sessionsOnly = this.options.rendersTranscript?.(viewId) === false;
-    const view = this.requireView(viewId), now = Date.now();
+    const view = this.composerView(this.requireView(viewId)), now = Date.now();
     const activeThreadId = this.findThread(view.activeThreadId)?.id;
     const state = activeThreadId ? this.threads.get(activeThreadId) : undefined;
     const projection = state?.projection;
@@ -3417,8 +3514,9 @@ export class HostState {
     const observedActive = threadActiveRun(projection);
     const acknowledgedWorking = accepted && !observedActive && !(acceptedRun && ["completed", "failed", "cancelled", "interrupted", "rolled_back"].includes(acceptedRun.status)) ? accepted : undefined;
     if (accepted && !acknowledgedWorking && activeThreadId) this.acceptedMessages.delete(activeThreadId);
+    const peerLinks = this.peerLinksSnapshot();
     return {
-      peerLinks: this.peerLinksSnapshot(), linkRequestPeers: this.peerLinksSnapshot(activeThreadId),
+      peerLinks, linkRequestPeers: this.peerLinksSnapshot(activeThreadId),
       ...(acknowledgedWorking ? { acknowledgedWorking } : {}),
       ...(this.worktrees ? { worktrees: this.worktrees.snapshot() } : {}),
       ...(viewId === SIDEBAR_VIEW_ID ? { machineCheckouts: this.sidebarMachineCheckouts() } : {}),
@@ -3442,7 +3540,7 @@ export class HostState {
       projects: this.visibleProjects().map((project) => { const remote = this.remoteProject(project.id);
         return { id: project.id, title: project.title, workspaceRoot: project.workspaceRoot, ...(remote ? { environmentLabel: remote.label, environmentId: remote.environmentId } : {}) }; }),
       ...(activeThreadId && this.remoteThread(activeThreadId) ? { remoteSession: this.remoteThread(activeThreadId)! } : {}),
-      ...this.environmentsSection(),
+      ...this.environmentsSection(peerLinks),
       ...(() => { const projectMachines = viewId === SIDEBAR_VIEW_ID ? this.projectMachines() : undefined; return projectMachines ? { projectMachines } : {}; })(),
       threads: this.threadList(threads, { now, visibleThreadIds, environmentOf, stopTargets, delegatedChildren, descriptor, hiddenKeys, subagentActivity }),
       // A new conversation offers its chosen machine's providers.

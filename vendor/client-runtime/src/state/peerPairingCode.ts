@@ -10,6 +10,7 @@ import {
   type AuthPairingCredentialResult,
   type AuthSessionLifetime,
 } from "@t3tools/contracts";
+import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
@@ -60,6 +61,7 @@ const mintPairingCredential = Effect.fn("clientRuntime.state.mintPairingCredenti
     group: "auth",
     method: "POST",
     url: (urls) => urls.pairingCredential(),
+    requestInit: { redirect: "error" },
     timeoutMs: MINT_TIMEOUT_MS,
     request: ({ client, headers }) => client.pairingCredential({ headers, payload }),
   }).pipe(
@@ -79,10 +81,16 @@ const mintPairingCredential = Effect.fn("clientRuntime.state.mintPairingCredenti
 });
 
 // Untraced: mintPairingCredential owns the span.
-const mintOnEnvironment = Effect.fnUntraced(function* (payload: AuthCreatePairingCredentialInput) {
+const mintOnEnvironment = Effect.fnUntraced(function* (
+  payload: AuthCreatePairingCredentialInput,
+  automatic = false,
+) {
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
   const prepared = yield* SubscriptionRef.get(supervisor.prepared);
-  if (Option.isNone(prepared)) {
+  if (
+    Option.isNone(prepared) ||
+    (automatic && !carriesCredentialsSafely(prepared.value.httpBaseUrl))
+  ) {
     return yield* new PeerPairingCodeError({
       reason: "unavailable",
       cause: "The environment is not connected.",
@@ -132,13 +140,17 @@ export function createPeerPairingCodeCommand<R, E>(
 const mintPeerLinkCode = Effect.fnUntraced(function* (input: {
   readonly access: AuthMcpClientAccess;
   readonly lifetime?: AuthSessionLifetime;
+  readonly automatic?: boolean;
 }) {
-  const minted = yield* mintOnEnvironment({
-    label: PEER_PAIRING_CODE_LABEL,
-    access: input.access,
-    purpose: "peer-link",
-    ...(input.lifetime === undefined ? {} : { lifetime: input.lifetime }),
-  });
+  const minted = yield* mintOnEnvironment(
+    {
+      label: PEER_PAIRING_CODE_LABEL,
+      access: input.access,
+      purpose: "peer-link",
+      ...(input.lifetime === undefined ? {} : { lifetime: input.lifetime }),
+    },
+    input.automatic,
+  );
   if (minted.purpose !== "peer-link" || minted.access !== input.access) {
     return yield* new PeerPairingCodeError({
       reason: "unavailable",
@@ -146,6 +158,7 @@ const mintPeerLinkCode = Effect.fnUntraced(function* (input: {
     });
   }
   return {
+    id: minted.id,
     credential: minted.credential,
     lifetimeDropped: peerLinkLifetimeDropped(input.lifetime, minted.lifetime),
   };

@@ -36,7 +36,7 @@ await mkdir(join(profile, "User"));
 await mkdir(join(home, "workspace"), { recursive: true });
 if (process.argv.includes("--deep")) await rm(join(home, "workspace/roundtrip.txt"), { force: true });
 // Carry Default preferences into disposable storage; never share its extension catalog.
-for (const file of screenshotsOnly ? [] : ["settings.json", "keybindings.json"]) {
+for (const file of screenshotsOnly || undoOnly ? [] : ["settings.json", "keybindings.json"]) {
   await cp(join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "Code/User", file), join(profile, "User", file)).catch((error) => { if (error.code !== "ENOENT") throw error; });
 }
 const require = createRequire(import.meta.url);
@@ -57,6 +57,7 @@ await writeFile(join(home, "workspace/.vscode/settings.json"), JSON.stringify({
   "workbench.iconTheme": null,
   "diffEditor.renderSideBySide": true, "diffEditor.useInlineViewWhenSpaceIsLimited": false,
   "chat.disableAIFeatures": true,
+  ...(undoOnly ? { "t3-vscode.chatLocation": "editor" } : {}),
   ...(screenshotsOnly ? { "t3-vscode.usage.followActiveConversation": false } : {}),
 }));
 const portServer = createServer();
@@ -341,7 +342,7 @@ try {
   } else if (undoOnly) {
     const { verifyNativeUndo } = await import('./verify-native-undo.mjs');
     await verifyNativeUndo({ home, workbench, sidebar, findWebview, runCommand, environment });
-    console.log('PASS: Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y undo and redo one step in a new chat panel and in a session custom-editor tab');
+    console.log('PASS: Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y undo and redo one step in a new chat panel, a session custom-editor tab and the secondary sidebar');
     // Unlocks `pnpm package` for exactly this source (scripts/nativeUndoGate.mjs).
     const { recordNativeUndoPass } = await import('./nativeUndoGate.mjs');
     await recordNativeUndoPass(fileURLToPath(new URL('..', import.meta.url)), { vscode: process.env.VSCODE_BIN ?? '/usr/share/code/code' });

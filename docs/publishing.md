@@ -2,7 +2,7 @@
 
 Current owner policy: build local installers after implementation and review. Publish only the exact version and channel the owner explicitly authorizes; packaging does not grant that authority. Keep the version unchanged unless the owner explicitly requests a bump. The owner authorized the stable release upload of **0.1.16** on October 8, 2026, explicitly authorized prerelease **0.1.17** on October 9, 2026, explicitly authorized stable release-channel publication of **0.1.18** on October 10, 2026, and explicitly authorized prerelease-channel publication of **0.1.19** on October 10, 2026 (“bump version to 0.1.19 and publish to pre-release”). That authorization covers 0.1.19 on the prerelease channel only. The owner explicitly authorized prerelease-channel publication of **0.1.21** on October 12, 2026 (“publish this new version to pre-release channel”); that authorization covers 0.1.21 on the prerelease channel only and does not extend to the stable release channel. The owner explicitly authorized prerelease-channel publication of **0.1.20** on October 11, 2026 (“publish it to pre-release”); that authorization covers 0.1.20 on the prerelease channel only and does not extend to the stable release channel.
 
-Current release checkpoint: v0.3.17 is published to the prerelease channel (December 12, 2026), tagged `v0.3.17` with a GitHub prerelease; v0.3.16 is published to the prerelease channel (December 8, 2026), tagged `v0.3.16` with a GitHub prerelease; v0.3.15 is published to the stable release channel (November 21, 2026), tagged `v0.3.15` with a GitHub release; v0.3.14 was published from `66bcfc6`; v0.3.13 was published from `8cbd446`; v0.3.12 was published from `124f696`; v0.3.11 was published from `a1df563`; v0.3.10 was published from `ebf5185`; 0.3.8 was a local build only, and its changes ship in 0.3.9; the latest prerelease is v0.3.4 from `72d8911`. Earlier checkpoints are recorded in the sections below. The owner authorized v0.3.17 on the Marketplace prerelease channel on December 12, 2026.
+Current release checkpoint: v0.3.19 is published to the prerelease channel (December 15, 2026), tagged `v0.3.19` with a GitHub prerelease; v0.3.18 is published to the prerelease channel (December 15, 2026), tagged `v0.3.18` with a GitHub prerelease; v0.3.17 is published to the prerelease channel (December 12, 2026), tagged `v0.3.17` with a GitHub prerelease; v0.3.16 is published to the prerelease channel (December 8, 2026), tagged `v0.3.16` with a GitHub prerelease; v0.3.15 is published to the stable release channel (November 21, 2026), tagged `v0.3.15` with a GitHub release; v0.3.14 was published from `66bcfc6`; v0.3.13 was published from `8cbd446`; v0.3.12 was published from `124f696`; v0.3.11 was published from `a1df563`; v0.3.10 was published from `ebf5185`; 0.3.8 was a local build only, and its changes ship in 0.3.9; the latest prerelease is v0.3.4 from `72d8911`. Earlier checkpoints are recorded in the sections below. The owner authorized v0.3.17 on the Marketplace prerelease channel on December 12, 2026.
 
 ## Version policy
 
@@ -380,3 +380,34 @@ The README names no version (owner request, November 3, 2026): the Marketplace l
 - Checks on the release source: typecheck, 944/944 unit tests, `pnpm run build`, `verify-ui.mjs` 6/6, `verify-views.ts` 16/16, and `verify-multi-environment.ts` 17/17 against isolated 0.1.15-rev.0 servers including live GPT-6 Luna (low) turns. The native undo gate passed 18/18 in real VS Code on the published source; its "editor reference / hidden tab" step in a session tab timed out on two earlier attempts while the machine's load average was 51–70, and passed at 37.
 - Known pre-existing flakes, also failing on the 0.3.16 source here: the `verify-views.ts` streaming step (1–2 in 30 isolated runs) and a real-Git timing test in `worktreeEnvironment.test.ts` under heavy load.
 - Marketplace installation was not tested; public indexing may lag.
+
+## 0.3.18 prerelease preparation
+
+- The owner authorized Marketplace prerelease 0.3.18 on December 15, 2026. The client packages are pinned to T3 Code fork v0.1.16-rev.2 at `d6ffe5a814`.
+- Fresh-context regression review approved `bcc6ab4` for packaging (9.5/10) after all four findings were fixed. The reviewer confirmed that the full UI suite passed, including image-paste undo and redo.
+- Candidate checks passed, including typecheck, 948 unit tests, the production build, `verify-ui.mjs` (6 checks), and `verify-views.ts` (16 checks).
+
+## 0.3.18 prerelease-channel publication
+
+- The owner explicitly authorized **0.3.18** on the Marketplace prerelease channel on **December 15, 2026**, shipped alongside T3 Code fork release v0.1.16-rev.2; the authorization covers 0.3.18 on the prerelease channel only.
+- Published from source commit `11ee408` (tag `v0.3.18`, GitHub prerelease with the VSIX and checksum); `vendor/VERSION.json` records T3 Code `v0.1.16-rev.2` at `d6ffe5a814`.
+- A fresh-context regression reviewer compared `a814183..bcc6ab4`: round 1 not approved (expired weekly limits distorted pooled usage, no "Waiting to refresh" state, a verify-ui streaming fixture race also present on the baseline); round 2 approved for packaging (9.5/10) with all findings fixed.
+- Passed 948 unit tests, typecheck, build, `verify-views.ts` (16/16) and the full isolated `verify-ui.mjs` run including image-paste undo/redo; `verify-edh.mjs --undo-only` passed in isolated VS Code without a waiver.
+- VSIX `target-installer/t3-vscode-0.3.18.vsix`: 51 entries, version 0.3.18, publisher `hungtienhuang`, `preview: true`, `Microsoft.VisualStudio.Code.PreRelease=true`; SHA-256 `6ba861beedf7f0da0c2154767a19a0065582a2676432d1d8f0ec3633ac912b42`. `vsce publish --pre-release` reported success.
+- Right after upload, `vsce show` still listed 0.3.17 as the newest prerelease; the 0.3.18 listing and validation were pending, so Marketplace installation is not yet claimed verified.
+
+## 0.3.19 prerelease-channel publication
+
+- The owner explicitly authorized **0.3.19** on the Marketplace prerelease channel on **December 15, 2026**, shipped alongside T3 Code fork release v0.1.16-rev.3; the authorization covers 0.3.19 on the prerelease channel only.
+- Published from source commit `27e5840` (tag `v0.3.19`, GitHub prerelease with the VSIX and checksum); `vendor/VERSION.json` records T3 Code `v0.1.16-rev.3` at `b5444fe320`.
+- A fresh-context regression reviewer compared `11ee408..3372d60`: round 1 not approved (undo gate not yet run on the candidate, an older peer health check could restore an unlinked machine, disabled machines with failing agent links showed red, the user guide described the removed dialog); round 2 on `3372d60..fedc90d` approved for packaging (9/10), and its two documentation nits and test suggestion were applied in `27e5840`.
+- Passed typecheck and 948 unit tests; `verify-edh.mjs --undo-only` passed 18/18 in isolated VS Code (Xvfb, seeded isolated T3 home, `CHROMIUM_PATH` set) without a waiver. A first run under heavy machine load timed out closing a side-chat tab after 8 passing checks; the rerun passed in full.
+- VSIX `target-installer/t3-vscode-0.3.19.vsix`: 55 entries, version 0.3.19, publisher `hungtienhuang`, `preview: true`; SHA-256 `69f1d6238a0387e7c42077352429ecaebc083648ef39ac5fde75f457eae3c95a`. `vsce publish --pre-release` reported success.
+- Right after upload, `vsce show` still listed 0.3.18 as the newest version; the 0.3.19 listing was pending, so Marketplace installation is not yet claimed verified.
+
+## 0.3.20 prerelease-channel publication
+
+- The owner authorized 0.3.20 for the prerelease channel only. The Marketplace accepted the upload on December 18, 2026. The first public listing check still showed 0.3.19.
+- Annotated tag `v0.3.20` points to `00ef53d`. The bundled packages match T3 Code v0.1.16-rev.6 at `10a6c66fbd`.
+- Gemini 4 Neon and Muse Wonder Full approved the final changes. All 955 unit tests and 14 two-server checks passed, along with the build, type checks, webview, composer, view and preview tests. Isolated VS Code verified native undo without a waiver, sidebar moves, reordering, draft and scroll restoration and expanded lists.
+- The prerelease installer has 55 entries. The GitHub download matched the uploaded file byte for byte. SHA-256 `d8d4b186957ca3053f1b8c54578df43bc7243e8858e5d4793eb3547b75a32658`.

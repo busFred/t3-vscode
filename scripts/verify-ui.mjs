@@ -23,6 +23,7 @@ const diff = row("file_change", { fileName: "src/host/t3Client.ts", additions: 2
 // MCP/OpenCode tools return image blocks in their own output (T3 0.1.8).
 const toolImages = row("dynamic_tool", { toolName: "screenshot", status: "completed", title: "screenshot", input: { url: "https://example.test" },
   output: { content: [{ type: "text", text: "captured" }, { type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" }] } });
+assistant.item.text += "\n\n[Windows docs](D:/code/docs/development.md:156) [Installer](D:/code/build.vsix) [Hidden](<C:\\src\\.config\\a b.ts#L2C3>) [Unsafe](javascript:alert) [Command](command:delete)";
 const fixtures = { user, assistant, command, diff, toolImages };
 const initial = {
   revision: 1, phase: "ready", home: "/tmp/t3-vscode-fixture", workspaceRoots: [], appearance, environment: { environmentId: "fixture", label: "Local development", serverVersion: "0.0.46" },
@@ -51,6 +52,11 @@ const effortValue = (page) => page.locator(".model-trigger").getAttribute("data-
 
 function mockBridge() {
   window.__requests = []; window.__drafts = {};
+  if (location.pathname === "/secondary-chat") {
+    document.body.dataset.secondaryChat = "true";
+    window.__holdRestore = true;
+    window.__drafts["thread-one"] = { draft: { text: "Review ", contexts: [] } };
+  }
   window.__initialForWide = window.__state;
   window.__replace = (patch) => { window.__state = { ...window.__state, ...patch, revision: window.__state.revision + 1 }; window.__state.pending = { secrets: [], ...window.__state.pending }; window.postMessage({ event: "stateChanged", data: window.__state }, "*"); };
   window.acquireVsCodeApi = () => ({ getState: () => null, setState: () => {}, postMessage: (request) => {
@@ -66,6 +72,7 @@ function mockBridge() {
       window.__sideChatFixture.onAdd();
       window.postMessage({ id: request.id, result: true }, "*"); return;
     }
+    if (request.method === "restoreComposerDraft" && window.__holdRestore) return;
     if (request.method === "restoreComposerDraft") { setTimeout(() => window.postMessage({ id: request.id, result: { draft: window.__drafts[params.draftKey]?.draft ?? { text: "", contexts: [] }, selection: window.__drafts[params.draftKey]?.selection } }, '*'), window.__restoreDelay ?? 0); return; }
     // Replies with a value rather than a state, as a dialog outcome would; the view must keep its state.
     if (request.method === "saveImage") { window.postMessage({ id: request.id, result: true }, '*'); return; }
@@ -142,6 +149,46 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true, args: ["--no-sandbox"] });
 const errors = [];
 try {
+  const chat = await browser.newPage({ viewport: { width: 360, height: 800 } });
+  const input = chat.getByRole("textbox", { name: "Message", exact: true });
+  const checkHistory = async (shortcut, expected) => {
+    await input.press(shortcut);
+    assert.equal(await input.inputValue(), expected);
+  };
+  const restored = "Review ", first = restored + "@cold.ts ", second = first + "@second.ts ";
+  // Deliver a reference after the restore promise resolves but before React commits the writable field.
+  // Cover both an empty queue and an older reference already waiting for the restored draft.
+  for (const queued of [false, true]) {
+    await chat.goto(`http://127.0.0.1:${server.address().port}/secondary-chat`);
+    await chat.waitForFunction(() => window.__requests.some(request => request.method === "restoreComposerDraft"));
+    const stillRestoring = await chat.evaluate(async queued => {
+      const deliver = data => window.dispatchEvent(new MessageEvent("message", { source: window, data }));
+      window.__reference = label => deliver({ event: "insertReference", data: {
+        draftKey: "thread-one", reference: { type: "file", label, uri: "file:///tmp/t3-vscode/" + label, path: "/tmp/t3-vscode/" + label },
+      } });
+      const { id } = window.__requests.find(request => request.method === "restoreComposerDraft");
+      if (queued) window.__reference("cold.ts");
+      deliver({ id, result: window.__drafts["thread-one"] });
+      await Promise.resolve();
+      const restoring = document.querySelector('textarea[aria-label="Message"]').readOnly;
+      window.__reference(queued ? "second.ts" : "cold.ts");
+      return restoring;
+    }, queued);
+    assert.ok(stillRestoring, "The reference must arrive before the textarea is writable");
+    await chat.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value.includes("cold.ts"), null, { timeout: 5000 });
+    assert.equal(await input.inputValue(), queued ? second : first, "References queued during restore stay in order");
+    if (queued) await checkHistory("Control+z", first);
+    await checkHistory("Control+z", restored);
+    await checkHistory("Control+y", first);
+    if (queued) await checkHistory("Control+y", second);
+  }
+  await chat.evaluate(() => window.__reference("warm.ts"));
+  const warm = second + "@warm.ts ";
+  assert.equal(await input.inputValue(), warm);
+  await checkHistory("Control+z", second);
+  await checkHistory("Control+y", warm);
+  await chat.close();
+  console.log("PASS: secondary chat restores the draft and undoes cold, queued and warm references separately.");
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
@@ -153,6 +200,16 @@ try {
   await page.getByRole("textbox", { name: "Message", exact: true }).waitFor();
   await page.getByText("The core chat is ready.", { exact: false }).waitFor();
   assert.ok(await page.locator(".markdown strong").count());
+  for (const [label, href] of [
+    ["Windows docs", "file:///D:/code/docs/development.md:156"],
+    ["Installer", "file:///D:/code/build.vsix"],
+    ["Hidden", "file:///C:/src/.config/a%20b.ts#L2C3"],
+    ["the client", "src/host/t3Client.ts"],
+  ]) {
+    await page.getByRole("link", { name: label, exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => window.__requests.findLast(request => request.method === "openLink")?.params), { href, threadId: "thread-one" });
+  }
+  for (const label of ["Unsafe", "Command"]) assert.equal(await page.getByText(label, { exact: true }).getAttribute("href"), null);
   await verifyMessageOptions(page);
   await page.getByRole("button", { name: "Ran 1 command · 1 tool call" }).click();
   await page.getByRole("button", { name: "pnpm run typecheck" }).click();
@@ -350,90 +407,23 @@ try {
     environments: { local: { label: "Local workstation", host: "localhost" }, indicator: "ok", rows: ["both", "conversations"].map(environmentId => ({ environmentId, label: environmentId === "both" ? "Build machine" : "Conversation machine", host: `${environmentId}.example`, status: "connected", expiresAt: null, ignored: false })) },
     peerLinks: { environmentId: "fixture", loaded: true, machines: [{ environmentId: "both", label: "Build machine", urls: ["https://both.example"], paired: true, linked: true }], links: [{ environmentId: "both", label: "Build machine", status: "reachable", access: "read-only", paired: true }, { environmentId: "vps", label: "Agent VPS", status: "reachable", access: "approval-required", paired: false }] }
   }));
-  await page.locator('.environments summary').click();
-  assert.equal(await page.locator('.environments .env-row').count(), 4);
-  assert.equal(await page.locator('.environments .env-chip:not(.env-chip-missing)').filter({ hasText: /^Conversations$/ }).count(), 3);
-  assert.deepEqual(await page.locator('.environments .env-chip:not(.env-chip-missing)').filter({ hasText: /^Agents/ }).allTextContents(), ['Agents (Read only)', 'Agents (Supervised)']);
-  // A missing capability is a solid red tag that enables it; the local machine never offers agents.
-  assert.deepEqual(await page.locator('.environments .env-row').evaluateAll(rows => rows.map(row => [row.querySelector('.env-name span')?.textContent, [...row.querySelectorAll('.env-chip-missing')].map(tag => tag.textContent)])),
-    [['Local workstation', []], ['Build machine', []], ['Conversation machine', ['Agents']], ['Agent VPS', ['Conversations']]]);
-  assert.equal(await page.locator('.environments .env-chip-missing').first().evaluate(tag => getComputedStyle(tag).backgroundColor), 'rgb(198, 40, 40)');
-  assert.equal(await page.locator('.environments .env-meta:not(.machine-capabilities)').count(), 0, 'machine addresses are not shown');
-  // The explanation lives in the title's info icon once machines are listed.
-  assert.match(await page.locator('.environments .env-info').getAttribute('title'), /Conversations: .*Agents: /);
-  assert.equal(await page.locator('.environments-body > .env-hint').filter({ hasText: /^Conversations:/ }).count(), 0);
-  // Health is a solid light on each machine's icon; a healthy machine shows no "Connected" text.
-  assert.equal(await page.locator('.environments .env-row').filter({ hasText: /Connected|Reachable/ }).count(), 0);
-  assert.equal(await page.locator('.environments .env-row .env-icon > .env-dot').count(), await page.locator('.environments .env-row').count());
-  assert.equal(await page.locator('.environments .env-row').first().locator('.env-icon > .env-dot').evaluate(dot => getComputedStyle(dot).backgroundColor), 'rgb(0, 200, 83)');
-  assert.equal(await page.locator('.environments .env-row').first().locator('.env-icon').getAttribute('aria-label'), 'This computer: Connected');
-  await page.locator('.environments').screenshot({ path: `${evidence}/machines-status-light.png` });
-  // Rename shows only for a connected server that takes names (T3 0.1.15); the local machine names no environment.
-  assert.equal(await page.locator('.environments').getByRole('button', { name: /^Rename / }).count(), 0);
-  await page.evaluate(() => window.__replace({ environments: { ...window.__state.environments, local: { ...window.__state.environments.local, canRename: true }, rows: window.__state.environments.rows.map(row => row.environmentId === 'both' ? { ...row, canRename: true } : row) } }));
-  await page.getByRole('button', { name: 'Rename Build machine' }).click();
-  await page.waitForFunction(() => window.__requests.some(request => request.method === 'environmentAction' && request.params.action === 'rename' && request.params.environmentId === 'both'));
-  await page.getByRole('button', { name: 'Rename Local workstation' }).click();
-  await page.waitForFunction(() => window.__requests.some(request => request.method === 'environmentAction' && request.params.action === 'rename' && request.params.environmentId === undefined));
-  assert.equal(await page.getByRole('button', { name: 'Rename Conversation machine' }).count(), 0);
-  await page.locator('.environments').screenshot({ path: `${evidence}/machines-rename.png` });
-  // Actions are always visible on the machine's name line, in solid color, and never cover the name.
-  const buildRow = page.locator('.environments .env-row').filter({ hasText: 'Build machine' });
-  await page.mouse.move(0, 0);
-  assert.equal(await buildRow.getByRole('button', { name: 'Reconnect Build machine' }).isVisible(), true);
-  const [nameBox, actionsBox] = [await buildRow.locator('.env-name span').first().boundingBox(), await buildRow.locator('.env-actions').boundingBox()];
-  assert.ok(actionsBox.x >= nameBox.x + nameBox.width - 1 && Math.abs(actionsBox.y + actionsBox.height / 2 - (nameBox.y + nameBox.height / 2)) < 8, `actions sit beside the name: ${JSON.stringify([nameBox, actionsBox])}`);
-  // One remove per machine asks which capability to remove and describes each.
-  const both = page.locator('.environments .env-row').filter({ hasText: 'Build machine' });
-  await both.hover(); await both.getByRole('button', { name: 'Remove Build machine…' }).click();
-  const removeMenu = page.getByRole('menu', { name: 'Remove Build machine' });
-  assert.deepEqual(await removeMenu.getByRole('menuitem').evaluateAll(items => items.map(item => item.querySelector('strong')?.textContent)), ['Remove from VS Code', 'Remove agent access']);
-  assert.match(await removeMenu.getByRole('menuitem', { name: /Remove agent access/ }).getAttribute('title'), /can no longer launch or drive threads/);
-  assert.match(await removeMenu.getByRole('menuitem', { name: /Remove from VS Code/ }).getAttribute('title'), /Nothing is deleted on that machine/);
-  await page.screenshot({ path: `${evidence}/machines-remove-menu.png` });
-  await removeMenu.getByRole('menuitem', { name: /Remove agent access/ }).click();
-  await removeMenu.getByRole('menuitem', { name: 'Remove agent access', exact: true }).click();
-  await page.waitForFunction(() => window.__requests.some(request => request.method === 'unlinkPeer' && request.params.environmentId === 'both'));
-  const vps = page.locator('.environments .env-row').filter({ hasText: 'Agent VPS' });
-  await vps.hover(); await vps.getByRole('button', { name: 'Remove Agent VPS…' }).click();
-  assert.deepEqual(await page.getByRole('menu', { name: 'Remove Agent VPS' }).getByRole('menuitem').evaluateAll(items => items.map(item => item.querySelector('strong')?.textContent)), ['Remove agent access']);
-  await page.keyboard.press('Escape');
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Remove Agent VPS…', 'Escape returns focus to the remove button');
-  // Present repositories have no project action; a connected machine missing it gets a green triangle.
-  await page.evaluate(() => window.__replace({ projectMachines: { title: 't3-vscode', present: ['both'], targets: [{ environmentId: 'conversations', label: 'Conversation machine', available: true, defaultDestination: '~/code/t3-vscode' }], clones: [], cloneSource: { title: 't3-vscode', sshUrl: 'git@github.com:busFred/t3-vscode.git', httpsUrl: 'https://github.com/busFred/t3-vscode.git', protocol: 'ssh' } } }));
-  await page.locator('.environments .env-project-missing').waitFor();
-  assert.deepEqual(await page.locator('.environments .env-row').evaluateAll(rows => rows.map(row => [row.querySelector('.env-name span')?.textContent, (row.querySelector('.env-project') ?? row.querySelector('.env-project-add'))?.getAttribute('aria-label') ?? null])),
-    [['Local workstation', null], ['Build machine', null], ['Conversation machine', 'Add t3-vscode to Conversation machine…'], ['Agent VPS', null]]);
-  assert.equal(await page.locator('.environments .env-project').count(), 0, 'Present repositories do not show a replacement project icon');
-  const missingProjectRow = page.locator('.environments .env-row').filter({ hasText: 'Conversation machine' });
-  assert.match(await missingProjectRow.locator('.env-project-missing title').textContent(), /t3-vscode is not on Conversation machine.*Add t3-vscode to Conversation machine button/);
-  assert.equal(await missingProjectRow.locator('.env-project-missing').evaluate(icon => getComputedStyle(icon).color), 'rgb(0, 130, 54)');
-  assert.equal(await page.locator('.environments summary .env-project-missing').count(), 0, 'Missing repositories never change the collapsed-title icon');
-  assert.equal(await page.locator('.environments summary .env-dot').evaluate(dot => getComputedStyle(dot).backgroundColor), 'rgb(0, 200, 83)');
-  // Connection problems take priority over repository availability.
-  await page.evaluate(() => window.__replace({ environments: { ...window.__state.environments, rows: window.__state.environments.rows.map(row => row.environmentId === 'conversations' ? { ...row, status: 'reconnecting' } : row) } }));
-  await missingProjectRow.locator('.env-icon > .env-dot.warn').waitFor();
-  assert.equal(await missingProjectRow.locator('.env-project-missing').count(), 0);
-  await page.evaluate(() => window.__replace({ environments: { ...window.__state.environments, rows: window.__state.environments.rows.map(row => row.environmentId === 'conversations' ? { ...row, status: 'connected' } : row) } }));
-  await page.getByRole('button', { name: 'Add t3-vscode to Conversation machine…' }).click();
-  await page.getByRole('button', { name: 'Clone to Conversation machine' }).click();
-  await page.waitForFunction(() => window.__requests.some(request => request.method === 'cloneToMachine' && request.params.environmentId === 'conversations' && request.params.destinationPath === '~/code/t3-vscode'));
-  await page.screenshot({ path: `${evidence}/machines-project.png` });
-  await page.evaluate(() => window.__replace({ projectMachines: { title: 't3-vscode', present: ['both'], targets: [], clones: [{ environmentId: 'conversations', label: 'Conversation machine', projectId: 'p', name: 't3-vscode', phase: 'running', stage: 'Receiving objects', percent: 42, detail: null, error: null }] } }));
-  await page.locator('.env-project-clone', { hasText: 'Adding t3-vscode · Receiving objects 42%' }).waitFor();
-  await page.getByRole('button', { name: 'Cancel adding t3-vscode to Conversation machine' }).click();
-  await page.waitForFunction(() => window.__requests.some(request => request.method === 'machineCloneAction' && request.params.environmentId === 'conversations' && request.params.action === 'cancel'));
-  await page.evaluate(() => window.__replace({ projectMachines: { title: 't3-vscode', present: [], targets: [], clones: [{ environmentId: 'conversations', label: 'Conversation machine', projectId: 'p', name: 't3-vscode', phase: 'failed', stage: 'Receiving objects', percent: null, detail: null, error: 'Permission denied (publickey).' }] } }));
-  await page.getByRole('alert').filter({ hasText: 'Adding t3-vscode failed: Permission denied (publickey).' }).waitFor();
-  const failedCloneIcon = page.getByRole('img', { name: 'Could not add t3-vscode to Conversation machine', exact: true });
-  await failedCloneIcon.waitFor();
-  assert.equal(await failedCloneIcon.locator('.animate-spin').count(), 0, 'Failed clones must not look as though they are still running');
-  assert.ok((await page.locator('.env-name').filter({ hasText: 'Conversation machine' }).getAttribute('title'))?.includes('Conversation machine'), 'The full machine name remains available in its tooltip');
-  for (const action of ['retry', 'remove']) {
-    await page.getByRole('button', { name: `${action[0].toUpperCase()}${action.slice(1)} adding t3-vscode to Conversation machine` }).click();
-    await page.waitForFunction((action) => window.__requests.some(request => request.method === 'machineCloneAction' && request.params.action === action), action);
-  }
-  await page.evaluate(() => window.__replace({ projectMachines: undefined }));
+  assert.equal(await page.locator('.sidebar-front .env-row, .sidebar-front .environments').count(), 0);
+  assert.equal(await page.getByRole('dialog', { name: 'Machines', exact: true }).count(), 0);
+  const pinnedSession = page.locator('.thread[data-thread-id="thread-one"]');
+  const plainSession = page.locator('.thread[data-thread-id="thread-two"]');
+  await page.evaluate(() => window.__replace({ threads: window.__state.threads.map(thread => ({
+    ...thread, runningSubagentCount: thread.id === 'thread-one' ? 2 : 0,
+  })) }));
+  const subagentsBadge = pinnedSession.locator('.thread-subagents');
+  await subagentsBadge.waitFor();
+  assert.equal(await subagentsBadge.textContent(), '2');
+  assert.match(await pinnedSession.getAttribute('aria-description'), /2 subagents running/);
+  assert.equal(await pinnedSession.locator('.thread-meta > .lucide-pin').count(), 1);
+  await plainSession.locator('.thread-meta > .provider-icon').waitFor();
+  assert.equal(await plainSession.locator('.thread-subagents, .thread-meta > .lucide-message-square').count(), 0);
+  await page.evaluate(() => window.__replace({ threads: window.__state.threads.map(thread => ({ ...thread, runningSubagentCount: 0 })) }));
+  await subagentsBadge.waitFor({ state: 'detached' });
+  await pinnedSession.locator('.thread-meta > .provider-icon').waitFor();
   // Projects with the same name on several machines name their machine in project pickers.
   const savedProjects = await page.evaluate(() => window.__state.projects);
   const savedThreads = await page.evaluate(() => window.__state.threads);
@@ -486,63 +476,12 @@ try {
   await page.screenshot({ path: `${evidence}/worktrees-machines-multiroot.png` });
   await page.getByRole('tab', { name: 'Sessions' }).click();
   await page.evaluate(({ projects, threads }) => window.__replace({ projects, threads, worktrees: undefined, machineCheckouts: undefined }), { projects: savedProjects, threads: savedThreads });
-  const localMachine = page.locator('.environments .env-row').filter({ hasText: 'Local workstation' });
-  assert.equal(await localMachine.getByRole('button', { name: /agent access/ }).count(), 0);
-  await page.screenshot({ path: `${evidence}/machines-merged.png` });
-  await page.getByRole('button', { name: 'Enable agent access to Conversation machine', exact: true }).click();
-  assert.equal(await page.getByLabel('Pairing code', { exact: true }).count(), 0);
-  await page.getByRole('button', { name: 'Let agents use this', exact: true }).click();
-  await page.waitForFunction(() => window.__requests.some(request => request.method === 'linkPeer' && request.params.environmentId === 'conversations' && !request.params.pairingCode));
-  await page.getByRole('button', { name: 'Add machine…', exact: true }).click();
-  await page.getByLabel('Machine address', { exact: true }).fill('https://new.example');
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  assert.equal(await page.getByLabel('Conversations in VS Code', { exact: true }).isChecked(), true);
-  assert.equal(await page.getByLabel('Let agents use it', { exact: true }).isChecked(), true);
-  await page.screenshot({ path: `${evidence}/machines-add.png` });
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  // Section titles stay on screen however long the lists are; the Machines list height is adjustable.
-  await page.evaluate(() => window.__replace({ environments: { local: { label: "Local workstation", host: "localhost" }, indicator: "ok", rows: Array.from({ length: 40 }, (_, index) => ({ environmentId: `machine-${index}`, label: `Machine ${index}`, host: `machine-${index}.example`, status: "connected", expiresAt: null, ignored: false })) } }));
-  if (!await page.locator('.account-usage').evaluate(element => element.open)) await page.locator('.account-usage > summary').click();
-  const titlesOnScreen = async () => {
-    const viewport = page.viewportSize();
-    for (const target of [page.locator('.account-usage > summary'), page.locator('.environments > summary'), page.getByRole('tab', { name: 'Sessions' })]) {
-      const box = await target.boundingBox();
-      assert.ok(box && box.y >= 0 && box.y + box.height <= viewport.height + 0.5 && box.height >= 18, `section title off screen at ${viewport.height}px: ${JSON.stringify(box)} ${await page.evaluate(() => JSON.stringify([...document.querySelectorAll('.sidebar-front, .sidebar-front > *')].map(element => [element.className, Math.round(element.getBoundingClientRect().height), getComputedStyle(element).minHeight, getComputedStyle(element).display])))}`);
-    }
-  };
-  for (const height of [820, 420, 260]) {
-    await page.setViewportSize({ width: 360, height });
-    await page.locator('.environments .env-row').nth(5).hover(); await page.mouse.wheel(0, 4000);
-    await page.locator('.sidebar-front').evaluate(element => element.scrollTo(0, 99999));
-    await page.evaluate(() => document.scrollingElement.scrollTo(0, 99999));
-    await page.mouse.move(180, height - 5); await page.mouse.wheel(0, 4000);
-    await titlesOnScreen();
-  }
+  await page.setViewportSize({ width: 360, height: 260 });
+  await page.getByRole('tab', { name: 'Sessions' }).waitFor();
+  assert.equal(await page.getByRole('dialog', { name: 'Machines', exact: true }).count(), 0);
   await page.setViewportSize({ width: 360, height: 820 });
-  const separator = page.getByRole('separator', { name: 'Resize machines list' });
-  const listHeight = () => page.locator('.environments').evaluate(element => element.getBoundingClientRect().height);
-  const before = await listHeight();
-  // A click without movement keeps the automatic (capped) height; arrow keys start from the visible height.
-  await separator.click();
-  assert.equal(await page.locator('.environments').getAttribute('data-sized'), null);
-  assert.ok(Math.abs(await listHeight() - before) <= 1, 'clicking the separator does not resize the list');
-  await separator.press('ArrowUp');
-  assert.ok(Math.abs(await listHeight() - (before - 20)) <= 2, `ArrowUp shrinks from the visible height: ${before} -> ${await listHeight()}`);
-  await separator.focus(); await separator.press('Home');
-  assert.equal(await page.locator('.environments').getAttribute('data-sized'), 'true');
-  assert.ok(await listHeight() < before && await listHeight() <= 22 + 60 + 2, 'Home shrinks the machines list to its minimum');
-  for (let index = 0; index < 5; index++) await separator.press('ArrowDown');
-  assert.ok(Math.abs(await listHeight() - (22 + 160)) <= 2, `arrow keys grow the list in 20 px steps: ${await listHeight()}`);
-  const box = await separator.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + 3); await page.mouse.down(); await page.mouse.move(box.x + box.width / 2, box.y + 103, { steps: 4 }); await page.mouse.up();
-  assert.ok(Math.abs(await listHeight() - (22 + 260)) <= 3, `dragging resizes the list: ${await listHeight()}`);
-  await titlesOnScreen();
-  await page.screenshot({ path: `${evidence}/sections-pinned.png` });
-  await separator.press('End'); await titlesOnScreen();
-  await separator.dblclick();
-  assert.equal(await page.locator('.environments').getAttribute('data-sized'), null);
-  // Per-account usage and machine rows stay compact.
-  await separator.dblclick();
+  if (!await page.locator('.account-usage').evaluate(element => element.open)) await page.locator('.account-usage > summary').click();
+  // Per-account usage rows stay compact.
   await page.evaluate(() => {
     const at = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString();
     const account = (email, values) => ({ id: `${email}.json`, driver: "claudeAgent", email, plan: "Claude Subscription", usageLimits: { checkedAt: at(0), windows: [
@@ -642,7 +581,10 @@ try {
   // Manually returning to the bottom after a rail jump resumes streaming follow.
   await rail.focus(); await rail.press('Home'); await rail.press('Enter');
   await page.locator('.timeline-row .user-message').getByText('Earlier prompt', { exact: true }).waitFor();
-  await page.locator('.transcript-list').evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  // Real scroll input cancels any pending correction from the rail jump.
+  const manualScroll = page.locator('.transcript-list');
+  await manualScroll.hover();
+  await page.mouse.wheel(0, await manualScroll.evaluate(element => element.scrollHeight));
   await page.getByRole('button', { name: 'Jump to latest message' }).waitFor({ state: 'hidden' });
   await page.evaluate(() => window.__replace({ transcript: [...window.__state.transcript, { ...window.__fixtures.assistant, key: 'stream-after-return', item: { ...window.__fixtures.assistant.item, id: 'stream-after-return', text: 'Streaming after manual return to bottom', streaming: true } }] }));
   await page.getByText('Streaming after manual return to bottom', { exact: true }).waitFor();

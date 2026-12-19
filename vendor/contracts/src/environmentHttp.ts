@@ -70,6 +70,7 @@ import {
 import {
   DpopFailureReason,
   AuthSessionId,
+  ForwardCompatibleOptional,
   EnvironmentId,
   ThreadId,
   TrimmedNonEmptyString,
@@ -149,11 +150,13 @@ export const EnvironmentRequestInvalidReason = Schema.Literals([
   "invalid_scope",
   "scope_not_granted",
   "invalid_command",
+  "project_not_empty",
   "invalid_history_cursor",
   "thread_transcript_too_large",
   "invalid_audio",
   "speech_unavailable",
   "speech_busy",
+  "session_key_required",
 ]);
 export type EnvironmentRequestInvalidReason = typeof EnvironmentRequestInvalidReason.Type;
 
@@ -162,6 +165,18 @@ export const EnvironmentAuthInvalidReason = Schema.Literals([
   "invalid_credential",
 ]);
 export type EnvironmentAuthInvalidReason = typeof EnvironmentAuthInvalidReason.Type;
+
+/**
+ * Why `invalid_credential` failed when the server verified enough to name the cause
+ * without acting as an oracle for unverified inputs. Carried alongside
+ * `reason: "invalid_credential"` so older clients still decode 401 responses.
+ */
+export const EnvironmentAuthCredentialFailureReason = Schema.Literals([
+  "session_expired",
+  "session_revoked",
+]);
+export type EnvironmentAuthCredentialFailureReason =
+  typeof EnvironmentAuthCredentialFailureReason.Type;
 
 export const EnvironmentOperationForbiddenReason = Schema.Literals([
   "current_session_revoke_not_allowed",
@@ -238,6 +253,7 @@ export class EnvironmentAuthInvalidError extends Schema.TaggedError<EnvironmentA
   {
     code: Schema.Literal("auth_invalid"),
     reason: EnvironmentAuthInvalidReason,
+    credentialFailureReason: ForwardCompatibleOptional(EnvironmentAuthCredentialFailureReason),
     dpopFailureReason: Schema.optionalKey(DpopFailureReason),
     traceId: TrimmedNonEmptyString,
   },
@@ -248,7 +264,7 @@ export class EnvironmentAuthInvalidError extends Schema.TaggedError<EnvironmentA
   }
 
   override get message(): string {
-    return `The environment rejected this client's credentials (${this.reason}).`;
+    return `The environment rejected this client's credentials (${this.credentialFailureReason ?? this.reason}).`;
   }
 }
 
@@ -642,10 +658,17 @@ export type AuthOtherClientSessionsRevokeResult = typeof AuthOtherClientSessions
 /** Links this environment to another, as `peerLinks.link` does, for clients without its socket. */
 export const AuthLinkPeerInput = Schema.Struct({
   ...PeerLinkCreateInput.fields,
+  automatic: Schema.optionalKey(Schema.Literal(true)),
   /** Turns on Linked environments here first when it is off; that also needs settings access. */
   enableLinkedEnvironments: Schema.optionalKey(Schema.Boolean),
 });
 export type AuthLinkPeerInput = typeof AuthLinkPeerInput.Type;
+
+export const AuthPeerLinkPreference = Schema.Struct({
+  environmentId: EnvironmentId,
+  enabled: Schema.Boolean,
+});
+export type AuthPeerLinkPreference = typeof AuthPeerLinkPreference.Type;
 
 export const AuthLinkPeerResult = Schema.Struct({
   link: PeerLink,
@@ -803,6 +826,14 @@ class EnvironmentAccessHttpApi extends HttpApiGroup.make("access")
       headers: OptionalBearerHeaders,
       success: AuthTakePendingAppInvitesResult,
       error: [EnvironmentOperationForbiddenError, EnvironmentInternalError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("setPeerLinkPreference", "/api/peer-links/preference", {
+      headers: OptionalBearerHeaders,
+      payload: AuthPeerLinkPreference,
+      success: Schema.Void,
+      error: [EnvironmentPeerLinkFailedError, ...EnvironmentScopedOperationErrors],
     }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(

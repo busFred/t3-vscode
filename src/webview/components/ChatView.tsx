@@ -21,6 +21,8 @@ import { SessionFind, type SearchTarget } from "./SessionFind";
 import { useSearchPreferences } from "../searchPreferences";
 import { ScheduledTaskList } from "./ScheduledTaskList";
 import { SessionHistory } from "./SessionHistory";
+import { useMoveChatMenu } from "./ChatTabs";
+import { bridge } from "../bridge-client";
 import { WorktreeHeader } from "./WorktreeHeader";
 
 /** Short enough to stay readable as a draft token, and checked against the draft so one cannot shadow another. */
@@ -34,6 +36,9 @@ function quoteContextId(contexts: ReadonlyArray<ComposerContext>): string {
   return `quote_${crypto.randomUUID().replaceAll("-", "")}`;
 }
 export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
+  const secondary = document.body.dataset.secondaryChat === "true";
+  const move = useMoveChatMenu();
+  const newChatLabel = secondary ? "New chat" : "Open New Chat in Editor Tab";
   const [searchPreferences, setSearchPreferences] = useSearchPreferences(state);
   const [findOpen, setFindOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -89,8 +94,9 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   const parent = (thread?.relationshipToParent === "subagent" || thread?.relationshipToParent === "side-chat") ? state.threads.find((entry) => entry.id === thread.parentThreadId) : undefined;
   const project = state.projects.find((item) => item.id === (thread?.projectId ?? state.draft.projectId));
   return <div className="chat-view" onKeyDownCapture={(event) => { if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f" && thread) { event.preventDefault(); event.stopPropagation(); setHistoryOpen(false); setFindOpen(true); } }}>
-    <main className="chat-main" data-reading-layout="one" data-thread-id={state.activeThreadId ?? ""} onPointerDown={(event) => { if ((event.target as Element).closest(".composer-box")) setCitationTarget(null); }} onFocusCapture={(event) => { if ((event.target as Element).closest(".composer-box")) setCitationTarget(null); }}>
-      <header className="chat-header">
+    {move.popup}
+    <main {...(secondary ? { role: "tabpanel", id: "chat-panel", "aria-labelledby": bridge.chatId } : {})} className="chat-main" data-reading-layout="one" data-thread-id={state.activeThreadId ?? ""} onPointerDown={(event) => { if ((event.target as Element).closest(".composer-box")) setCitationTarget(null); }} onFocusCapture={(event) => { if ((event.target as Element).closest(".composer-box")) setCitationTarget(null); }}>
+      <header className="chat-header" onContextMenu={event => move.open(event, secondary ? bridge.chatId : undefined)}>
         <div className="chat-heading"><span className="project-label">{project?.title ?? state.draft.workspaceRoot?.split(/[\\/]/).filter(Boolean).at(-1) ?? "No project"}</span><span className="breadcrumb-divider">/</span><strong title={thread ? "Double-click to rename conversation" : undefined} onDoubleClick={thread ? (event) => {
           event.preventDefault();
           window.getSelection()?.removeAllRanges();
@@ -103,7 +109,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
         {thread ? <button className="icon-button" aria-label="Scheduled tasks" title={`Scheduled tasks (${state.scheduledTasks?.tasks.filter((task) => task.projectId === thread.projectId && task.originThreadId === thread.id).length ?? 0}) — tasks created by this session`} aria-expanded={scheduledOpen} onClick={() => setScheduledOpen(!scheduledOpen)}><CalendarClockIcon size={15} /></button> : null}
         {thread ? <button className="icon-button" aria-label="Find in session" title="Find in this session (Ctrl/Cmd+F)" onClick={() => { setHistoryOpen(false); if (findOpen) closeFind(); else setFindOpen(true); }}><SearchIcon size={15} /></button> : null}
         <button ref={historyAnchor} className="icon-button" aria-label="History" title="History — switch conversation in this tab" aria-expanded={historyOpen} aria-controls={historyOpen ? "session-history" : undefined} onClick={() => { setHistoryOpen(!historyOpen); setThreadMenu(null); }}><HistoryIcon size={15} /></button>
-        <button className="icon-button" aria-label="Open New Chat in Editor Tab" title="Open New Chat in Editor Tab" disabled={creating} onClick={() => { setCreating(true); setHistoryOpen(false); void run("newChatTab").finally(() => setCreating(false)); }}><PlusIcon size={15} /></button>
+        <button className="icon-button" aria-label={newChatLabel} title={newChatLabel} disabled={creating} onClick={() => { setCreating(true); setHistoryOpen(false); void run("newChatTab").finally(() => setCreating(false)); }}><PlusIcon size={15} /></button>
         <button className="icon-button" aria-label="Open Web UI" title="Open current conversation in your default browser" onClick={() => { void run("openWebUi"); }}><GlobeIcon size={15} /></button>
         {thread ? <button className="icon-button" aria-label="Thread actions" onClick={(event) => { const box = event.currentTarget.getBoundingClientRect(); setThreadMenu(threadMenu ? null : { x: box.right, y: box.bottom + 5, alignRight: true }); }}><ChevronDownIcon size={14} /></button> : null}
       </header>

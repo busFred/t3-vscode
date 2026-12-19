@@ -168,6 +168,10 @@
       "types": "./src/KeyedLock.ts",
       "import": "./src/KeyedLock.ts"
     },
+    "./Quiescence": {
+      "types": "./src/Quiescence.ts",
+      "import": "./src/Quiescence.ts"
+    },
     "./schemaJson": {
       "types": "./src/schemaJson.ts",
       "import": "./src/schemaJson.ts"
@@ -360,6 +364,10 @@
       "types": "./src/threadLinks.ts",
       "import": "./src/threadLinks.ts"
     },
+    "./workflowRunLinks": {
+      "types": "./src/workflowRunLinks.ts",
+      "import": "./src/workflowRunLinks.ts"
+    },
     "./composerContextReferences": {
       "types": "./src/composerContextReferences.ts",
       "import": "./src/composerContextReferences.ts"
@@ -471,6 +479,10 @@
     "./usageLimits": {
       "types": "./src/usageLimits.ts",
       "import": "./src/usageLimits.ts"
+    },
+    "./linuxAppImage": {
+      "types": "./src/linuxAppImage.ts",
+      "import": "./src/linuxAppImage.ts"
     },
     "./desktopCliShim": {
       "types": "./src/desktopCliShim.ts",

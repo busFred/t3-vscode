@@ -109,7 +109,6 @@ export function registerEnvironmentCommands(input: {
     if (name === undefined || name.trim() === current) return;
     await client.renameEnvironment(environmentId, name);
   };
-  /** Buttons in the sidebar's Environments section. */
   const environmentAction = async (action: string, environmentId?: string): Promise<void> => {
     if (action === "add" || action === "pairAgain") { await addEnvironment(); return; }
     // The local machine has no catalog entry, so its rename names no environment.

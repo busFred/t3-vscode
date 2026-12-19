@@ -93,7 +93,7 @@ class RemoteTransport extends FakeTransport {
 }
 
 interface Fixture { host: HostState; client: RemoteTransport; repo: string; cleanup(): Promise<void> }
-async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string; origin?: string | null; withWorktrees?: boolean } = {}): Promise<Fixture> {
+async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string; origin?: string | null; withWorktrees?: boolean; localWorktree?: boolean } = {}): Promise<Fixture> {
   const base = await mkdtemp(join(tmpdir(), "t3-remote-host-"));
   const root = await realpath(base), repo = join(root, "repo");
   await mkdir(repo);
@@ -112,7 +112,7 @@ async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string
       { ...v2Project, id: ProjectId.make("remote-other"), title: "other", workspaceRoot: "/home/dev/other", repositoryIdentity: identity("github.com/acme/other") },
     ],
     threads: [
-      { ...v2ThreadShell, id: ThreadId.make("local-thread"), projectId: ProjectId.make("local-project"), title: "local thread", modelSelection: { instanceId: provider.instanceId, model: provider.models[0]!.slug } },
+      { ...v2ThreadShell, id: ThreadId.make("local-thread"), projectId: ProjectId.make("local-project"), title: "local thread", ...(options.localWorktree ? { worktreePath: join(root, "checkout") } : {}), modelSelection: { instanceId: provider.instanceId, model: provider.models[0]!.slug } },
       { ...v2ThreadShell, id: ThreadId.make("remote-thread"), projectId: ProjectId.make("remote-match"), title: "remote thread", modelSelection: remoteModel },
       { ...v2ThreadShell, id: ThreadId.make("other-thread"), projectId: ProjectId.make("remote-other"), title: "other thread", modelSelection: remoteModel },
     ] as never,
@@ -249,9 +249,9 @@ test("environments rows carry host, status, detail, version and expiry for each 
 test("environments indicator follows the worst open problem", async (t) => {
   const f = await fixture(); t.after(f.cleanup);
   assert.equal(f.host.snapshot().environments?.indicator, "ok");
-  f.client.statuses = [{ ...STUDIO, state: "error", error: "Connection lost." }];
+  f.client.statuses = [{ ...STUDIO, state: "connecting" }];
   assert.equal(f.host.snapshot().environments?.indicator, "warn");
-  f.client.statuses = [{ ...STUDIO, state: "error", error: "x" }, { ...STUDIO, environmentId: "b", label: "B", state: "expired" }];
+  f.client.statuses = [{ ...STUDIO, state: "error" }, { ...STUDIO, environmentId: "b", label: "B", state: "connecting" }];
   assert.equal(f.host.snapshot().environments?.indicator, "error");
 });
 
@@ -268,7 +268,7 @@ test("a row is ignored only when ignoredStatus equals its current status", async
   // A different problem than the one ignored still counts.
   env = ignoredOf({ ignoredStatus: "expiring" });
   assert.equal(env.rows[0]!.ignored, false);
-  assert.equal(env.indicator, "warn");
+  assert.equal(env.indicator, "error");
   env = ignoredOf({ state: "expired", ignoredStatus: "reconnecting" });
   assert.equal(env.rows[0]!.status, "expired");
   assert.equal(env.rows[0]!.ignored, false);
@@ -414,6 +414,53 @@ test("A new chat can run on a paired machine with the same repository; its serve
   // The next new chat in this view starts on the same machine.
   f.host.registerView("next", SIDEBAR_VIEW_ID, false);
   assert.equal(f.host.snapshot("next").draft.environmentId, "studio");
+});
+
+test("New Chat can reuse the secondary sidebar after a remote send or a local session", async (t) => {
+  const f = await fixture({ withWorktrees: true, localWorktree: true }); t.after(f.cleanup);
+  const id = "chat";
+  f.host.registerView(id, SIDEBAR_VIEW_ID, true);
+  await f.host.chooseMachine("studio", id);
+  assert.equal(await f.host.returnToRemoteDraft(id), false, "leave an open draft alone");
+  await f.host.sendMessage("Hello", undefined, id);
+  assert.equal(f.host.snapshot(id).activeThreadId, "launched-1");
+  for (const session of ["launched-1", "local-thread"]) {
+    await f.host.selectThread(session, id);
+    if (session === "local-thread") {
+      const { draft } = f.host.snapshot(id);
+      assert.equal(draft.environmentId, undefined);
+      assert.equal(draft.remoteCheckouts, undefined);
+      assert.equal(draft.projectId, "local-project");
+      assert.equal(draft.workspaceRoot, f.repo);
+      const path = join(f.repo, "..", "checkout", "a.ts");
+      const reference = f.host.referenceForView({ type: "file", uri: "file://" + path, path, label: path }, id);
+      assert.equal(reference.label, "a.ts");
+      await f.host.configureWorktree({ type: "new", baseRef: "main" }, "local-project", id);
+      await f.host.composerSuggestions("slash-command", "", true, id);
+      assert.equal(f.client.providerRefreshes.at(-1)?.cwd, f.repo);
+      await f.host.composerSuggestions("path", "src", false, id);
+      assert.deepEqual(f.client.pathSearches.filter(search => search.query === "src").map(search => search.cwd), [f.repo]);
+      f.host.registerView("next-remote", id, false);
+      f.host.beginNewChat("next-remote");
+      assert.equal(f.host.snapshot("next-remote").draft.environmentId, "studio");
+      assert.deepEqual(f.host.snapshot("next-remote").draft.workspace, { type: "root" });
+      f.host.registerView("checkout", id, false);
+      f.host.beginNewChat("checkout", "local-project");
+      assert.equal(f.host.draftOnOtherMachine("checkout"), false);
+      await f.host.configureWorktree({ type: "root" }, "local-project", id);
+      await assert.rejects(f.host.configureWorktree({ type: "root" }, "remote-match", id), /another project/);
+    }
+    assert.equal(await f.host.returnToRemoteDraft(id), true);
+    assert.equal(f.host.snapshot(id).activeThreadId, undefined);
+    assert.equal(f.host.snapshot(id).draft.environmentId, "studio");
+  }
+  await f.host.selectThread("local-thread", id);
+  await f.host.chooseMachine("studio", id);
+  assert.equal(f.host.snapshot(id).activeThreadId, undefined);
+  assert.equal(f.host.snapshot(id).draft.environmentId, "studio");
+  await f.host.chooseMachine("audit", id);
+  assert.equal(f.host.draftOnOtherMachine(id), false);
+  assert.equal(f.client.commands.some((command) => command.type === "thread.create"), false);
 });
 
 test("A new chat on a paired machine can use its root, one of its worktrees or a new worktree", async (t) => {

@@ -20,6 +20,7 @@ export {
   matchesKeybindingShortcutModifiers,
   normalizeEventKey,
   resolveEventKeys,
+  shiftedBracketKey,
   shortcutKeyFromEvent,
   type ShortcutEventLike,
   type ShortcutModifierStateLike,
@@ -98,13 +99,18 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+alt+shift+a", command: "appearance.cycle", when: "!terminalFocus" },
   { key: "mod+alt+shift+t", command: "themeEditor.toggle" },
   { key: "mod+s", command: "composer.stash", when: "!terminalFocus" },
+  {
+    key: "escape",
+    command: "thread.stop",
+    when: "!terminalFocus && !previewFocus && (!editableFocus || (composerFocus && composerEmpty))",
+  },
   { key: "mod+shift+enter", command: "thread.steerQueuedMessage", when: "!terminalFocus" },
   { key: "alt+arrowup", command: "thread.editQueuedMessage", when: "composerFocus" },
   { key: "mod+enter", command: "composer.sendAlternate", when: "composerFocus && turnRunning" },
   {
     key: "mod+enter",
     command: "composer.sendBackground",
-    when: "composerFocus && draftThreadRoute",
+    when: "composerFocus && draftThreadRoute && (!vscodeLayout || composerRequiresModifier)",
   },
   {
     key: "mod+alt+enter",
@@ -119,12 +125,46 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   {
     key: "mod+enter",
     command: "composer.sendAndNextThread",
-    when: "composerFocus && !draftThreadRoute && !turnRunning",
+    when: "composerFocus && !draftThreadRoute && !turnRunning && (!vscodeLayout || composerRequiresModifier)",
   },
   {
     key: "ctrl+enter",
     command: "thread.steerQueuedMessage",
     when: "!terminalFocus && (!editableFocus || composerFocus) && (isMac || !composerFocus || composerEmpty)",
+  },
+  {
+    key: "mod+alt+shift+u",
+    command: "chatPane.newSideChat",
+    when: "vscodeLayout && !terminalFocus",
+  },
+  {
+    key: "mod+alt+shift+o",
+    command: "chatPane.openToSide",
+    when: "vscodeLayout && !terminalFocus",
+  },
+  {
+    key: "mod+alt+shift+arrowright",
+    command: "chatPane.focusNext",
+    when: "vscodeLayout && !terminalFocus",
+  },
+  {
+    key: "mod+alt+shift+arrowleft",
+    command: "chatPane.focusPrevious",
+    when: "vscodeLayout && !terminalFocus",
+  },
+  { key: "ctrl+tab", command: "chatPane.nextRecentTab", when: "vscodeLayout && !terminalFocus" },
+  {
+    key: "ctrl+shift+tab",
+    command: "chatPane.previousRecentTab",
+    when: "vscodeLayout && !terminalFocus",
+  },
+  { key: "ctrl+pagedown", command: "chatPane.nextTab", when: "vscodeLayout && !terminalFocus" },
+  { key: "ctrl+pageup", command: "chatPane.previousTab", when: "vscodeLayout && !terminalFocus" },
+  { key: "mod+alt+shift+w", command: "chatPane.close", when: "vscodeLayout && !terminalFocus" },
+  {
+    key: "mod+alt+shift+m",
+    command: "chatPane.toggleMaximized",
+    when: "vscodeLayout && !terminalFocus",
   },
   { key: "mod+n", command: "chat.new", when: "!terminalFocus" },
   { key: "mod+shift+o", command: "chat.new", when: "!terminalFocus" },
@@ -153,7 +193,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   ...THREAD_JUMP_KEYBINDING_COMMANDS.map((command, index) => ({
     key: `mod+${index + 1}`,
     command,
-    when: "!modelPickerOpen && isDesktop",
+    when: "!modelPickerOpen && (isDesktop || vscodeLayout)",
   })),
   ...MODEL_PICKER_JUMP_KEYBINDING_COMMANDS.map((command, index) => ({
     key: `mod+${index + 1}`,
@@ -465,7 +505,7 @@ function sameWhenAst(
   }
 }
 
-function sameResolvedKeybindingRule(
+export function sameResolvedKeybindingRule(
   left: ResolvedKeybindingRule,
   right: ResolvedKeybindingRule,
 ): boolean {

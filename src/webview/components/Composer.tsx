@@ -6,7 +6,7 @@ import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon
 import type { ComposerSuggestion, HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests } from "./PendingRequests";
-import { applySideChatReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, takeEditorReferenceFocus, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit } from "../composerDrafts";
+import { applySideChatReferences, flushSidebarReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, takeEditorReferenceFocus, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, fileReferenceOccurrences, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type FileReference } from "../../shared/composerContext";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
@@ -79,8 +79,9 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const setText = (value: string, edit: DraftTextEdit = "keep-focus") => { if (value.length) markTouched(); updateDraft(draftKey, (draft) => ({ ...draft, text: value }), edit); };
   useEffect(() => {
     const threadId = state.activeThreadId; if (!threadId) return;
+    const chatId = bridge.chatId;
     void bridge.request("composerState", { threadId, active: true }).catch(() => undefined);
-    return () => { void bridge.request("composerState", { threadId, active: false }).catch(() => undefined); };
+    return () => { if (chatId === bridge.chatId) void bridge.request("composerState", { threadId, active: false }).catch(() => undefined); };
   }, [state.activeThreadId]);
   useEffect(() => { if (text.length || contexts.length || attachments.length) markTouched(); }, [text, contexts, attachments]);
   const [busy, setBusy] = useState(false);
@@ -232,7 +233,12 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     editing.current = false;
     if (giveBackTo?.isConnected) giveBackTo.focus({ preventScroll: true }); else if (borrowing) input.blur();
   }, []);
-  useEffect(() => registerDraftTextEditor(draftKey, editText), [draftKey, editText]);
+  // Draft recovery can finish before React commits the restored value and clears readOnly.
+  // Advertise an editor only after that commit, while the field can record native edits.
+  const editable = !disabled && !picking;
+  useLayoutEffect(() => {
+    if (editable) return registerDraftTextEditor(draftKey, editText);
+  }, [draftKey, editText, editable]);
   const applyFormat = (format: MarkdownFormat) => {
     const protectedSelection = protectMarkdownSelection(text, inputSelection(), [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...fileReferenceOccurrences(text, contexts)]);
     applyEdit(formatMarkdown(text, protectedSelection, format));
@@ -332,10 +338,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         }
       });
     }; window.addEventListener("t3-focus-composer", focus);
+    if (editable) queueMicrotask(() => {
+      if (draftTextEditor(draftKey) === editText) flushSidebarReferences(draftKey);
+    });
     const pending = takeEditorReferenceFocus(draftKey);
     if (pending !== undefined) focus(new CustomEvent("t3-focus-composer", { detail: { draftKey, cursor: pending } }));
     return () => window.removeEventListener("t3-focus-composer", focus);
-  }, [draftKey, onSelectionChange]);
+  }, [draftKey, onSelectionChange, editable, editText]);
   // A height dragged with the grip holds while the text changes; otherwise the box grows with the text.
   const [liveHeight, setLiveHeight] = useState<number | null | undefined>(undefined);
   const chosenHeight = liveHeight !== undefined ? liveHeight : editingPreferences.height === null ? null : clampComposerHeight(editingPreferences.height);

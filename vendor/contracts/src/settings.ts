@@ -9,6 +9,7 @@ import {
 } from "./auth.ts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
@@ -366,6 +367,9 @@ export const LoadBalancingWeights = Schema.Record(
 
 export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
 
+export const LayoutMode = Schema.Literals(["native", "vscode"]);
+export type LayoutMode = typeof LayoutMode.Type;
+
 export const ChatWidth = Schema.Literals(["comfortable", "wide", "full"]);
 export type ChatWidth = typeof ChatWidth.Type;
 
@@ -431,7 +435,7 @@ export const VoiceTranscriptionDestination = Schema.Union([
 export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination.Type;
 
 export const ClientSettingsFields = Schema.Struct({
-  // Bumped once by the decode-time upgrade below; see upgradeAppearanceDefaults.
+  // Tracks the decode-time upgrades below; see upgradeAppearanceDefaults.
   appearanceDefaultsVersion: Schema.Int.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
@@ -440,10 +444,12 @@ export const ClientSettingsFields = Schema.Struct({
   diffColorScheme: DiffColorScheme.pipe(
     Schema.withDecodingDefault(Effect.succeed("red-green" as const)),
   ),
+  layoutMode: LayoutMode.pipe(Schema.withDecodingDefault(Effect.succeed("native" as const))),
   chatWidth: ChatWidth.pipe(Schema.withDecodingDefault(Effect.succeed("comfortable" as const))),
   htmlPreviewWidth: HtmlPreviewWidth.pipe(
     Schema.withDecodingDefault(Effect.succeed("chat" as const)),
   ),
+  usageLimitsShowUsed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   effortDisplay: EffortDisplay.pipe(Schema.withDecodingDefault(Effect.succeed("label" as const))),
   loadBalancingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Adds the machines this device's environments link to (full access only) to this device. */
@@ -571,6 +577,9 @@ export const ClientSettingsFields = Schema.Struct({
   boringSidebarMultilineRows: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
+  threadPopoutWindowsEnabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(false)),
+  ),
   toolCallVisibility: ToolCallVisibility.pipe(
     Schema.withDecodingDefault(Effect.succeed("showAll" as const)),
   ),
@@ -648,29 +657,29 @@ export const ClientSettingsFields = Schema.Struct({
   snapShotFlash: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   snapShotAnimations: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   wordWrap: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  // Opt-in TeX typesetting in rendered Markdown. Off keeps math parsing and
-  // KaTeX out of the render path entirely.
-  mathRenderingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  mathRenderingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 });
 type ClientSettingsFieldsType = typeof ClientSettingsFields.Type;
 
 // Settings are saved as one object, so anyone who ever saved one holds the old
-// contrast/glass defaults. Move exactly those old defaults to the new ones, once.
+// defaults. Apply each change once so later choices survive reloads.
 const LEGACY_APPEARANCE_CONTRAST = 100;
 const LEGACY_GLASS_OPACITY = 80;
-const APPEARANCE_DEFAULTS_VERSION = 1;
+const APPEARANCE_DEFAULTS_VERSION = 2;
 const upgradeAppearanceDefaults = (settings: ClientSettingsFieldsType): ClientSettingsFieldsType =>
   settings.appearanceDefaultsVersion >= APPEARANCE_DEFAULTS_VERSION
     ? settings
     : {
         ...settings,
         appearanceDefaultsVersion: APPEARANCE_DEFAULTS_VERSION,
+        mathRenderingEnabled: true,
         appearanceContrast:
+          settings.appearanceDefaultsVersion < 1 &&
           settings.appearanceContrast === LEGACY_APPEARANCE_CONTRAST
             ? DEFAULT_APPEARANCE_CONTRAST
             : settings.appearanceContrast,
         glassOpacity:
-          settings.glassOpacity === LEGACY_GLASS_OPACITY
+          settings.appearanceDefaultsVersion < 1 && settings.glassOpacity === LEGACY_GLASS_OPACITY
             ? DEFAULT_GLASS_OPACITY
             : settings.glassOpacity,
       };
@@ -1073,6 +1082,10 @@ export const TextGeneratorConfig = Schema.Struct({
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 });
 export type TextGeneratorConfig = typeof TextGeneratorConfig.Type;
+
+/** Replaces a generator only while it exists, so an edit cannot bring back one removed meanwhile. */
+export const TextGeneratorUpdate = Schema.Struct({ update: TextGeneratorConfig });
+export type TextGeneratorUpdate = typeof TextGeneratorUpdate.Type;
 
 export const TextGeneratorModel = Schema.Struct({
   id: TrimmedNonEmptyString,
@@ -1479,6 +1492,73 @@ export const CloudSpeechCredentials = Schema.Struct({
   elevenlabs: CloudSpeechCredential,
 });
 
+const MAX_SHARED_DEVICE_SETTINGS = 64;
+const MAX_SHARED_DEVICE_SETTINGS_BYTES = 128 * 1024;
+const sharedSettingsEncoder = new TextEncoder();
+const sharedSettingsBytes = (value: unknown) =>
+  sharedSettingsEncoder.encode(JSON.stringify(value)).length;
+const sharedSettingValueFits = (key: string, value: Schema.Json) =>
+  sharedSettingsBytes(value) <= (key === "theme" ? 64 : 4) * 1024;
+
+const SharedDeviceSettingsEntries = Schema.Record(
+  Schema.String.check(Schema.isPattern(/^[a-z][a-zA-Z0-9]{0,63}$/)),
+  Schema.Struct({
+    /** null stops sharing and prevents older publications from being applied. */
+    value: Schema.Json,
+    setAt: Schema.String.check(
+      Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+      Schema.makeFilter((value) => {
+        const time = DateTime.make(value);
+        return Option.isSome(time) && DateTime.formatIso(time.value) === value;
+      }),
+    ),
+  }),
+);
+export const SharedDeviceSettings = SharedDeviceSettingsEntries.check(
+  Schema.isMaxProperties(MAX_SHARED_DEVICE_SETTINGS),
+  Schema.makeFilter(
+    (entries) =>
+      Object.entries(entries).every(([key, { value }]) => sharedSettingValueFits(key, value)) &&
+      sharedSettingsBytes(entries) <= MAX_SHARED_DEVICE_SETTINGS_BYTES,
+  ),
+);
+export type SharedDeviceSettings = typeof SharedDeviceSettings.Type;
+const isSharedDeviceSettings: (entries: SharedDeviceSettings) => boolean =
+  Schema.is(SharedDeviceSettings);
+
+export function fitSharedDeviceSettings(entries: SharedDeviceSettings): SharedDeviceSettings {
+  if (isSharedDeviceSettings(entries)) return entries;
+  const latest = Object.entries(entries).sort(([, left], [, right]) =>
+    right.setAt.localeCompare(left.setAt),
+  );
+  const retained: typeof latest = [];
+  let bytes = 2;
+  for (const [key, entry] of latest) {
+    if (retained.length === MAX_SHARED_DEVICE_SETTINGS) break;
+    if (!sharedSettingValueFits(key, entry.value)) continue;
+    const additionalBytes = sharedSettingsBytes({ [key]: entry }) - (retained.length === 0 ? 2 : 1);
+    if (bytes + additionalBytes > MAX_SHARED_DEVICE_SETTINGS_BYTES) continue;
+    retained.push([key, entry]);
+    bytes += additionalBytes;
+  }
+  return Object.fromEntries(retained);
+}
+
+export function isSharedDeviceSettingTimeAllowed(setAt: string, now: number) {
+  return Date.parse(setAt) <= now + 24 * 60 * 60 * 1000;
+}
+
+// Older settings files and config snapshots may contain larger shares. Keep the entries that fit.
+const ReadableSharedDeviceSettings = SharedDeviceSettingsEntries.pipe(
+  Schema.decodeTo(
+    SharedDeviceSettings,
+    SchemaTransformation.transform({
+      decode: fitSharedDeviceSettings,
+      encode: (entries) => entries,
+    }),
+  ),
+);
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1607,21 +1687,35 @@ export const ServerSettings = Schema.Struct({
   hideTaggedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Beta: guest links for this machine's threads. Off refuses new links and pauses existing ones. */
   guestSharingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  // Extension adapter: older servers still send the Labs gate in full and sparse settings.
+  linkedEnvironmentsEnabled: Schema.optionalKey(Schema.Boolean),
   /**
-   * Beta: links to the user's other machines, bi-directionally. Off refuses new links, calls over links
-   * and tasks on another machine; tasks already running there finish.
+   * Beta: thread groups, for this machine's threads on every client and for its agents. Off hides
+   * groups and refuses agent edits; threads keep their group.
    */
-  linkedEnvironmentsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  threadGroupsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Beta: durable workflows from the workflows folder of the T3 home. Off runs none of them. */
   workflowsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Skipped top-level runs kept per workflow; older ones are deleted. */
   workflowSkippedRunsKept: WorkflowSkippedRunsKept.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT)),
   ),
-  /** Beta: Claude and Codex predict the next prompt after completed turns. Codex follows a change at once; open Claude threads after they restart. */
-  promptSuggestionsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Claude and Codex predict the next prompt after completed turns. On unless stored false; see `ServerSettingsFullWire`. Codex follows a change at once; open Claude threads after they restart. */
+  promptSuggestionsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Beta: harnesses compact a thread's context beside the turn. Codex threads follow a change at their next turn. */
+  backgroundCompactionEnabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(false)),
+  ),
   /** Beta: agents reach HTTP MCP servers T3 signed in to through T3, which adds the sign-in. */
   mcpGatewayEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** MCP servers whose sign-in notice the user turned off; new threads no longer show it. */
+  dismissedMcpSignIns: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+  /** MCP servers from the agents' own configs that T3's agent sessions skip, by name. */
+  disabledAgentMcpServers: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
   sidebarAutoSettleKeepPullRequests: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
@@ -1651,6 +1745,9 @@ export const ServerSettings = Schema.Struct({
   ),
   defaultAppearanceSetAt: Schema.String.check(Schema.isMaxLength(64)).pipe(
     Schema.withDecodingDefault(Effect.succeed("")),
+  ),
+  sharedDeviceSettings: ReadableSharedDeviceSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
   ),
   environmentIcon: ForwardCompatibleNullable(EnvironmentMachineKind).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
@@ -1751,6 +1848,15 @@ export const ServerSettings = Schema.Struct({
 export type ServerSettings = typeof ServerSettings.Type;
 
 export const DEFAULT_SERVER_SETTINGS: ServerSettings = Schema.decodeSync(ServerSettings)({});
+
+/**
+ * Full settings as a server sends them. Servers older than prompt suggestions omit that key and
+ * lack its RPC, so a missing key stays off. Sparse settings keep the `ServerSettings` default.
+ */
+export const ServerSettingsFullWire = ServerSettings.mapFields((fields) => ({
+  ...fields,
+  promptSuggestionsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+}));
 
 export const SparseServerSettings = Schema.Record(Schema.String, Schema.Unknown);
 export type SparseServerSettings = typeof SparseServerSettings.Type;
@@ -1896,7 +2002,11 @@ function stripDefaultEncodedServerSettings(
 
 function hydrateSparseEncodedServerSettings(sparse: SparseServerSettings): Record<string, unknown> {
   const derivedLegacy = deriveLegacyProjectOverridesEncoded(sparse.projectSettingsOverrides);
-  const hydrated: Record<string, unknown> = { ...sparse };
+  // Sparse replies decode through `ServerSettingsFullWire`, whose missing key means an old server.
+  const hydrated: Record<string, unknown> = {
+    promptSuggestionsEnabled: DEFAULT_SERVER_SETTINGS.promptSuggestionsEnabled,
+    ...sparse,
+  };
   for (const key of LEGACY_PROJECT_OVERRIDE_KEYS) {
     if (!Object.hasOwn(hydrated, key) && Object.keys(derivedLegacy[key]).length > 0) {
       hydrated[key] = derivedLegacy[key];
@@ -1957,7 +2067,7 @@ const ParsedJsonSettings = Schema.declare((_: unknown): _ is unknown => true, {
   toCodecJson: () => undefined,
 });
 
-const ServerSettingsWireSchema = ServerSettings.mapFields((fields) => ({
+const ServerSettingsWireSchema = ServerSettingsFullWire.mapFields((fields) => ({
   ...fields,
   sparseWire: Schema.optionalKey(Schema.Literal(true)),
 }));
@@ -2305,11 +2415,14 @@ export const ServerSettingsPatch = Schema.Struct({
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),
   hideTaggedThreads: Schema.optionalKey(Schema.Boolean),
   guestSharingEnabled: Schema.optionalKey(Schema.Boolean),
-  linkedEnvironmentsEnabled: Schema.optionalKey(Schema.Boolean),
+  threadGroupsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowSkippedRunsKept: Schema.optionalKey(WorkflowSkippedRunsKept),
   promptSuggestionsEnabled: Schema.optionalKey(Schema.Boolean),
+  backgroundCompactionEnabled: Schema.optionalKey(Schema.Boolean),
   mcpGatewayEnabled: Schema.optionalKey(Schema.Boolean),
+  dismissedMcpSignIns: Schema.optionalKey(Schema.Array(Schema.String)),
+  disabledAgentMcpServers: Schema.optionalKey(Schema.Array(Schema.String)),
   backgroundActivity: Schema.optionalKey(
     Schema.Struct({
       schemaVersion: Schema.optionalKey(Schema.Literal(1)),
@@ -2325,6 +2438,7 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultThemeSetAt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
   defaultAppearance: Schema.optionalKey(DefaultAppearancePreference),
   defaultAppearanceSetAt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
+  sharedDeviceSettings: Schema.optionalKey(SharedDeviceSettings),
   environmentIcon: Schema.optionalKey(Schema.NullOr(EnvironmentMachineKind)),
   environmentName: Schema.optionalKey(EnvironmentName),
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(ThreadEnvMode)),
@@ -2368,7 +2482,10 @@ export const ServerSettingsPatch = Schema.Struct({
   ),
   // Merge per entry like usageLimitSources; null removes an entry.
   textGenerators: Schema.optionalKey(
-    Schema.Record(ProviderInstanceId, Schema.NullOr(TextGeneratorConfig)),
+    Schema.Record(
+      ProviderInstanceId,
+      Schema.NullOr(Schema.Union([TextGeneratorConfig, TextGeneratorUpdate])),
+    ),
   ),
   secretProviders: Schema.optionalKey(
     Schema.Record(SecretProviderId, Schema.NullOr(SecretProviderConfigWrite)),
@@ -2474,8 +2591,10 @@ export const ClientSettingsPatch = Schema.Struct({
   notificationMode: Schema.optionalKey(NotificationMode),
   inAppNotificationsEnabled: Schema.optionalKey(Schema.Boolean),
   diffColorScheme: Schema.optionalKey(DiffColorScheme),
+  layoutMode: Schema.optionalKey(LayoutMode),
   chatWidth: Schema.optionalKey(ChatWidth),
   htmlPreviewWidth: Schema.optionalKey(HtmlPreviewWidth),
+  usageLimitsShowUsed: Schema.optionalKey(Schema.Boolean),
   effortDisplay: Schema.optionalKey(EffortDisplay),
   loadBalancingEnabled: Schema.optionalKey(Schema.Boolean),
   autoAddLinkedEnvironments: Schema.optionalKey(Schema.Boolean),
@@ -2530,6 +2649,7 @@ export const ClientSettingsPatch = Schema.Struct({
   showSkillsInSlashMenu: Schema.optionalKey(Schema.Boolean),
   boringSidebarEnabled: Schema.optionalKey(Schema.Boolean),
   boringSidebarMultilineRows: Schema.optionalKey(Schema.Boolean),
+  threadPopoutWindowsEnabled: Schema.optionalKey(Schema.Boolean),
   toolCallVisibility: Schema.optionalKey(ToolCallVisibility),
   screenReaderAnnouncements: Schema.optionalKey(ScreenReaderAnnouncements),
   screenReaderWindowTitle: Schema.optionalKey(Schema.Boolean),

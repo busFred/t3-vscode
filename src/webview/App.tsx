@@ -4,7 +4,9 @@ import { DateFormatContext, TimeFormatContext } from "./timeFormat";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { XIcon } from "lucide-react";
 import type { ScheduledTaskEditorRequest } from "../shared/scheduledTasks";
-import type { HostStateSnapshot, RpcMethod } from "../shared/bridge";
+import { ChatTabs } from "./components/ChatTabs";
+import { enterChat, listenForChatChange } from "./chatPresentation";
+import type { ChatTab, HostStateSnapshot, RpcMethod } from "../shared/bridge";
 import { bridge, Events, Methods } from "./bridge-client";
 import { Actions } from "./actions";
 import { ChatView } from "./components/ChatView";
@@ -12,7 +14,7 @@ import { StatusView } from "./components/StatusView";
 import { DEFAULT_APPEARANCE } from "../shared/appearance";
 import type { InsertReferenceEvent } from "../shared/composerContext";
 import type { ThreadContextRecord } from "@t3tools/contracts";
-import { addEditorReference, discardRendererSideChatDraft, queueSideChatReference, readDraft, updateDraft } from "./composerDrafts";
+import { addEditorReference, deferSidebarReference, discardRendererSideChatDraft, queueSideChatReference, readDraft, updateDraft } from "./composerDrafts";
 import type { DraftTransfer } from "../shared/viewDraft";
 import { SidebarView } from "./components/SidebarView";
 import { ServerSetup } from "./components/ServerSetup";
@@ -24,6 +26,9 @@ import { settleDraftAttachments } from "./composerAttachments";
 import { receiveHostState } from "./latestHostState";
 
 export function App() {
+  const [tabs, setTabs] = useState<ReadonlyArray<ChatTab>>();
+  useEffect(listenForChatChange, []);
+  useEffect(() => bridge.on(Events.chatTabs, tabs => setTabs(tabs as ChatTab[])), []);
   const [state, setState] = useState<HostStateSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [navigationRequest, setNavigationRequest] = useState(0);
@@ -38,6 +43,11 @@ export function App() {
     root.style.setProperty("--font-size-code", `${appearance.fontSizeCode}px`);
   }, [appearance.fontSizeInterface, appearance.fontSizePrompt, appearance.fontSizeCode]);
   const receive = useCallback((next: HostStateSnapshot) => {
+    if (next.presentation) {
+      enterChat(next.presentation);
+      setTabs(next.presentation.tabs);
+      setError(null);
+    }
     receiveHostState(next);
     setState((previous) => previous && previous.revision > next.revision ? previous : next);
   }, []);
@@ -70,6 +80,7 @@ export function App() {
     });
     const offReference = bridge.on(Events.insertReference, (data) => {
       const event = data as InsertReferenceEvent;
+      if (document.body.dataset.secondaryChat === "true" && deferSidebarReference(event.draftKey, event.reference)) return;
       const cursor = addEditorReference(event.draftKey, event.reference);
       window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: event.draftKey, cursor } }));
     });
@@ -88,11 +99,22 @@ export function App() {
     void run(Methods.getState);
     return () => { off(); offReference(); offSideChat(); offDiscardSideChats(); offDraft(); window.removeEventListener("focus", focus); window.removeEventListener("blur", blur); window.removeEventListener("pointerdown", focus); };
   }, [run, receive]);
+  useEffect(() => {
+    if (document.body.dataset.surface !== "panel" || state?.phase !== "ready") return;
+    const saved = bridge.readViewState<Record<string, unknown>>();
+    const next = state.activeThreadId ?? null;
+    if (saved?.panelThreadId !== next) bridge.saveViewState({ ...saved, panelThreadId: next });
+  }, [state?.phase, state?.activeThreadId]);
   const sidebar = document.body.dataset.surface === "sidebar";
   if (sidebar && state?.phase === "ready") lastSidebarState.current = state;
   let content;
   if (!state) content = <StatusView title="Opening T3 VSCode…" detail="Connecting to the extension host." />;
-  else if (state.phase === "ready") content = document.body.dataset.surface === "sidebar" ? <SidebarView navigationRequest={navigationRequest} taskRequest={taskRequest} state={state} usageRequest={usageRequest} /> : document.body.dataset.surface === "task" ? <TaskEditorPanel state={state} request={taskRequest} /> : <ChatView state={state} />;
+  else if (state.phase === "ready") content = document.body.dataset.surface === "sidebar" ? <SidebarView navigationRequest={navigationRequest} taskRequest={taskRequest} state={state} usageRequest={usageRequest} /> : document.body.dataset.surface === "task" ? <TaskEditorPanel state={state} request={taskRequest} /> : <>
+    {tabs && <ChatTabs tabs={tabs} threads={state.threads} active={bridge.chatId} />}
+    {!tabs || tabs.some(tab => tab.id === bridge.chatId) ? <ChatView key={bridge.chatId} state={state} /> : <div className="chat-empty">
+      <button className="btn primary" onClick={() => void run("newChatTab")}>New chat</button>
+    </div>}
+  </>;
   else if (state.phase === "no-server" || state.phase === "error") content = <ServerSetup state={state} />;
   else content = <StatusView
     title={state.phase === "pairing" ? "Pairing with T3 Code…" : "Connecting to T3 Code…"}
@@ -106,6 +128,7 @@ export function App() {
   }
   return <DateFormatContext.Provider value={state?.dateFormat ?? "yyyy-MM-dd"}><TimeFormatContext.Provider value={state?.timeFormat ?? "automatic"}><Actions value={run}><LinkRequestPeers value={state?.linkRequestPeers}><div className="app">
     {error ? <div className="error-banner" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError(null)}><XIcon size={14} /></button></div> : null}
-    {content}<MathContextMenu /><ImageContextMenu /><VisualDialog /><EquationPreview />
+    {content}
+    <MathContextMenu /><ImageContextMenu /><VisualDialog /><EquationPreview />
   </div></LinkRequestPeers></Actions></TimeFormatContext.Provider></DateFormatContext.Provider>;
 }

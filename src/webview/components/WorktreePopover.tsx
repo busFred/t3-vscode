@@ -27,5 +27,5 @@ export function WorktreePopover({ anchor, title, onClose, children }: { readonly
   useEffect(() => { popup.current?.querySelector<HTMLElement>("button, input, select")?.focus(); }, []);
   return createPortal(<div ref={popup} className="worktree-popover scheduled-task-editor" role="dialog" aria-label={title} style={position} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); anchor.focus(); } }}>
     <header className="worktree-popover-heading"><h2>{title}</h2><button type="button" className="icon-button" aria-label={`Close ${title}`} onClick={() => { onClose(); anchor.focus(); }}><XIcon size={14} /></button></header>{children}
-  </div>, document.body);
+  </div>, anchor.closest("dialog") ?? document.body);
 }

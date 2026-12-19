@@ -696,8 +696,9 @@ try {
   assert.equal(client.threadHandlers.has(childId), false);
   console.log("PASS: right-click and keyboard history menus target their row, native rename/cancelled delete preserve selections; response fork inherits history only in its own tab; confirmed delete releases the child's projection.");
   // New navigation, command menus and per-turn diffs use the same actual bridge.
+  const weeklyResetAt = new Date(Date.now() + 7 * 24 * 3_600_000).toISOString();
   client.config = { providers: client.config.providers.map((provider) => ({ ...provider, workspaceSnapshots: [{ cwd: "/tmp/t3-vscode", checkedAt: "2026-10-06T12:00:00Z", slashCommands: [{ name: "compact", description: "Summarize the conversation" }], skills: [{ name: "Review", description: "Review code changes", path: "/tmp/review", enabled: true }] }],
-    ...(provider.instanceId === "codex-personal" ? { usageLimits: { checkedAt: "2026-10-06T12:00:00Z", windows: [{ id: "weekly", kind: "weekly", label: "Weekly", usedPercent: 9, resetsAt: "2026-10-13T12:00:00Z" }] } } : {}) })) };
+    ...(provider.instanceId === "codex-personal" ? { usageLimits: { checkedAt: "2026-10-06T12:00:00Z", windows: [{ id: "weekly", kind: "weekly", label: "Weekly", usedPercent: 9, resetsAt: weeklyResetAt }] } } : {}) })) };
   client.onConfig?.(client.config as Parameters<NonNullable<typeof client.onConfig>>[0]);
   const accountSidebar = await browser.newPage({ viewport: { width: 360, height: 820 } });
   accountSidebar.on("pageerror", (error) => errors.push(error.message));
@@ -733,15 +734,20 @@ try {
   client.onConfig?.(client.config as Parameters<NonNullable<typeof client.onConfig>>[0]);
   await accountSidebar.locator(".account-plan").waitFor({ state: "detached" });
   // Hub accounts join their provider: pooled by default, equal per-account bars on request, API-key probe errors silent.
-  const hubWindow = (session: number, week: number, reset: string) => [{ id: "five_hour", kind: "session" as const, label: "Session", usedPercent: session, resetsAt: reset }, { id: "seven_day", kind: "weekly" as const, label: "Weekly", usedPercent: week, resetsAt: "2026-10-12T12:00:00Z" }];
-  // Real installs always show Environments; the fake client reports a paired machine so its header is checked as well.
+  const hubChecked = Date.now();
+  const hubTime = (hours: number) => new Date(hubChecked + hours * 3_600_000).toISOString();
+  const hubWindow = (session: number, week: number, resetHours: number) => [
+    { id: "five_hour", kind: "session" as const, label: "Session", usedPercent: session, resetsAt: hubTime(resetHours) },
+    { id: "seven_day", kind: "weekly" as const, label: "Weekly", usedPercent: week, resetsAt: hubTime(144) },
+  ];
+  // A paired machine keeps the sidebar tabs reachable without an in-webview machine list.
   (client as unknown as { remoteStatuses: () => ReadonlyArray<object> }).remoteStatuses = () => [{ environmentId: "remote-fixture", label: "hungtien-x1yg5", httpBaseUrl: "https://hungtien-x1yg5.example.ts.net:8317", enabled: true, state: "connected", expiresAt: null }];
   const configBeforeHub = client.config;
-  client.config = { ...client.config, providers: [...client.config.providers.map((provider) => provider.instanceId === "codex-personal" ? { ...provider, usageLimits: { checkedAt: "2026-10-06T12:01:00Z", windows: [], unavailable: { reason: "probeFailed" as const, message: "Codex could not read usage (JSON-RPC -32600)." } } } : provider)],
-    usageLimitSources: [{ id: "hub" as never, kind: "cliproxy", label: "CLI Proxy", checkedAt: "2026-10-06T12:01:00Z", accounts: [
-      { id: "a.json", driver: ProviderDriverKind.make("claudeAgent"), email: "a@example.test", plan: "Claude Subscription", usageLimits: { checkedAt: "2026-10-06T12:01:00Z", windows: hubWindow(28, 60, "2026-10-06T14:00:00Z") } },
-      { id: "b.json", driver: ProviderDriverKind.make("claudeAgent"), email: "b@example.test", plan: "Claude Subscription", usageLimits: { checkedAt: "2026-10-06T12:01:00Z", windows: hubWindow(72, 91, "2026-10-06T15:00:00Z") } },
-      { id: "c.json", driver: ProviderDriverKind.make("claudeAgent"), email: "c@example.test", plan: "Claude Subscription", usageLimits: { checkedAt: "2026-10-06T12:01:00Z", windows: hubWindow(17, 8, "2026-10-06T16:00:00Z") } },
+  client.config = { ...client.config, providers: [...client.config.providers.map((provider) => provider.instanceId === "codex-personal" ? { ...provider, usageLimits: { checkedAt: hubTime(0), windows: [], unavailable: { reason: "probeFailed" as const, message: "Codex could not read usage (JSON-RPC -32600)." } } } : provider)],
+    usageLimitSources: [{ id: "hub" as never, kind: "cliproxy", label: "CLI Proxy", checkedAt: hubTime(0), accounts: [
+      { id: "a.json", driver: ProviderDriverKind.make("claudeAgent"), email: "a@example.test", plan: "Claude Subscription", usageLimits: { checkedAt: hubTime(0), windows: hubWindow(28, 60, 2) } },
+      { id: "b.json", driver: ProviderDriverKind.make("claudeAgent"), email: "b@example.test", plan: "Claude Subscription", usageLimits: { checkedAt: hubTime(0), windows: hubWindow(72, 91, 3) } },
+      { id: "c.json", driver: ProviderDriverKind.make("claudeAgent"), email: "c@example.test", plan: "Claude Subscription", usageLimits: { checkedAt: hubTime(0), windows: hubWindow(17, 8, 4) } },
     ] }] } as typeof client.config;
   client.onConfig?.(client.config as Parameters<NonNullable<typeof client.onConfig>>[0]);
   await accountSidebar.locator(".account-usage").getByText("unavailable").first().waitFor();
@@ -760,8 +766,8 @@ try {
   // The folded chevron and title sit where a native view pane draws its twistie and title.
   const summaryBox = await accountSidebar.locator(".account-usage > summary").boundingBox(), titleBox = await accountSidebar.locator(".account-usage > summary > strong").boundingBox();
   assert.ok(summaryBox && titleBox && titleBox.x - summaryBox.x === 20, `Account & Usage title inset ${titleBox && summaryBox ? titleBox.x - summaryBox.x : "?"}px`);
-  const environmentsBox = await accountSidebar.locator(".environments > summary").boundingBox(), environmentsTitle = await accountSidebar.locator(".environments > summary > strong").boundingBox();
-  assert.ok(environmentsBox && environmentsTitle && environmentsTitle.x - environmentsBox.x === 20, `Environments title inset ${environmentsTitle && environmentsBox ? environmentsTitle.x - environmentsBox.x : "?"}px`);
+  assert.equal(await accountSidebar.locator(".sidebar-front .env-row, .sidebar-front .environments").count(), 0);
+  assert.equal(await accountSidebar.getByRole("dialog", { name: "Machines", exact: true }).count(), 0);
   await accountSidebar.getByText("61% left", { exact: true }).waitFor();
   await accountSidebar.screenshot({ path: `${evidence}/usage-hub-pooled.png` });
   await accountSidebar.getByRole("combobox", { name: "Multiple accounts" }).selectOption("perAccount");
@@ -773,7 +779,19 @@ try {
   assert.equal(new Set(widths).size, 1, `Per-account bars share one length: ${widths}`);
   assert.match((await accountSidebar.locator(".account-limit-account").first().getAttribute("title")) ?? "", /^a@example\.test · 72% left/);
   await accountSidebar.screenshot({ path: `${evidence}/usage-hub-per-account.png` });
+  client.config = { ...client.config, usageLimitSources: client.config.usageLimitSources!.map(source => ({
+    ...source, accounts: source.accounts.map(account => ({
+      ...account, usageLimits: { ...account.usageLimits, windows: account.usageLimits.windows.map(window =>
+        window.kind === "session" ? { ...window, resetsAt: hubTime(-1) } : window) },
+    })),
+  })) };
+  client.onConfig?.(client.config as Parameters<NonNullable<typeof client.onConfig>>[0]);
+  const sessionUsage = accountSidebar.locator(".account-limit").filter({ has: accountSidebar.getByText("Session", { exact: true }) });
+  await sessionUsage.getByText("Waiting to refresh", { exact: true }).first().waitFor();
+  assert.equal(await sessionUsage.getByText("Waiting to refresh", { exact: true }).count(), 3);
   await accountSidebar.getByRole("combobox", { name: "Multiple accounts" }).selectOption("pooled");
+  await sessionUsage.getByText("Waiting to refresh", { exact: true }).waitFor();
+  assert.equal(await sessionUsage.getByRole("meter").count(), 0);
   client.config = configBeforeHub;
   client.onConfig?.(client.config as Parameters<NonNullable<typeof client.onConfig>>[0]);
   await accountSidebar.getByRole("combobox", { name: "Usage provider" }).selectOption("group:codex");

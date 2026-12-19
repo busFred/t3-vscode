@@ -10,6 +10,11 @@ import { carryUnsentAnswersIntoPrompt } from "../shared/unsentAnswers";
  */
 type Answers = Record<string, PendingUserInputDraftAnswer>;
 const typed = new Map<string, Answers>();
+export function captureAnswers() { return [...typed]; }
+export function restoreAnswers(answers: ReadonlyArray<readonly [string, Answers]> = []): void {
+  typed.clear(); closedUnanswered.clear();
+  for (const [key, value] of answers) typed.set(key, value);
+}
 const key = (threadId: string, requestId: string) => JSON.stringify([threadId, requestId]);
 
 export const rememberQuestionAnswers = (threadId: string, requestId: string, answers: Answers): void => { typed.set(key(threadId, requestId), answers); };

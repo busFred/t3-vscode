@@ -16,6 +16,7 @@ export function trackAttachmentWork<T>(draftKey: string, work: Promise<T>): Prom
 /** Re-renders while a draft's paste or drop work starts and finishes, so Send re-enables when it is done. */
 /** A paste or drop still placing its reference (or uploading); sending now would drop it from the message. */
 export function hasPendingAttachmentWork(draftKey: string): boolean { return (pending.get(draftKey)?.size ?? 0) > 0; }
+export async function finishAttachmentWork(): Promise<void> { await Promise.allSettled([...pending.values()].flatMap(jobs => [...jobs])); }
 export async function settleDraftAttachments(draftKey: string): Promise<void> { await Promise.allSettled([...(pending.get(draftKey) ?? [])]); }
 /**
  * Wait for a draft's uploads, but not forever: a send holds the composer while it waits, so a

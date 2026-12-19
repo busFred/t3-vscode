@@ -92,8 +92,7 @@ export type LinkBackBlock =
  * the user's own connected environments, so one line says what is in the way.
  */
 export type LinkBackOffer =
-  /** `turnsOnLinks`: Linked environments is off on the target, and the client turns it on first. */
-  | { readonly kind: "offered"; readonly turnsOnLinks?: true }
+  | { readonly kind: "offered" }
   | { readonly kind: "blocked"; readonly reason: LinkBackBlock }
   | { readonly kind: "hidden" };
 
@@ -108,11 +107,6 @@ export const linkBackOffer = (input: {
     readonly connected: boolean;
     /** Linked environments is supported and switched on there. */
     readonly offersLinks: boolean;
-    /**
-     * Linked environments is supported but off there, and the client's session may change its
-     * settings (`settings:write`), so it can turn it on first.
-     */
-    readonly canTurnOnLinks?: boolean;
     /** The client's session there may create links: `access:write`. */
     readonly writable: boolean;
     /** Its own links: null until they are known. */
@@ -128,8 +122,7 @@ export const linkBackOffer = (input: {
 }): LinkBackOffer => {
   const { target, source } = input;
   if (target === null || !target.connected || !source.connected) return { kind: "hidden" };
-  const turnsOnLinks = !target.offersLinks && target.canTurnOnLinks === true;
-  if (!target.offersLinks && !turnsOnLinks) return { kind: "blocked", reason: "target_links_off" };
+  if (!target.offersLinks) return { kind: "blocked", reason: "target_links_off" };
   if (!target.writable) return { kind: "blocked", reason: "target_no_access" };
   if (!source.writable) return { kind: "blocked", reason: "source_no_access" };
   if (source.urls.length === 0) return { kind: "blocked", reason: "source_no_address" };
@@ -142,7 +135,7 @@ export const linkBackOffer = (input: {
   ) {
     return { kind: "hidden" };
   }
-  return turnsOnLinks ? { kind: "offered", turnsOnLinks: true } : { kind: "offered" };
+  return { kind: "offered" };
 };
 
 export const linkBackBlockLabel = (

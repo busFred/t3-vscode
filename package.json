@@ -2,7 +2,7 @@
   "name": "t3-vscode",
   "displayName": "T3 VSCode",
   "description": "Alpha client for local T3 Code servers: workspace sessions, editor chat, rich messages and account usage.",
-  "version": "0.3.17",
+  "version": "0.3.20",
   "publisher": "hungtienhuang",
   "repository": {
     "type": "git",
@@ -17,9 +17,14 @@
   "categories": [
     "Other"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onWebviewPanel:t3Panel"
+  ],
   "contributes": {
     "viewsContainers": {
+      "secondarySidebar": [
+        { "id": "t3-chat", "title": "T3 Chat", "icon": "resources/t3-icon.svg" }
+      ],
       "activitybar": [
         {
           "id": "t3-sidebar",
@@ -29,6 +34,14 @@
       ]
     },
     "views": {
+      "t3-chat": [
+        {
+          "type": "webview",
+          "id": "t3.chat",
+          "name": "T3 Chat",
+          "when": "config.t3-vscode.chatLocation == secondarySideBar || t3-vscode.hasSidebarChats"
+        }
+      ],
       "t3-sidebar": [
         {
           "type": "webview",
@@ -38,6 +51,11 @@
       ]
     },
     "commands": [
+      {
+        "command": "t3-vscode.moveToSecondarySidebar",
+        "title": "Move to Secondary Sidebar",
+        "category": "T3 VSCode"
+      },
       {
         "command": "t3-vscode.openInTab",
         "title": "Open New Chat in Editor Tab",
@@ -109,6 +127,36 @@
         "icon": "$(globe)"
       },
       {
+        "command": "t3-vscode.showMachines",
+        "title": "Machines",
+        "category": "T3 VSCode",
+        "icon": "$(vm)"
+      },
+      {
+        "command": "t3-vscode.showMachines.ok",
+        "title": "Machines: Online",
+        "icon": {
+          "light": "resources/machines-ok-light.svg",
+          "dark": "resources/machines-ok-dark.svg"
+        }
+      },
+      {
+        "command": "t3-vscode.showMachines.warn",
+        "title": "Machines: Connecting or degraded",
+        "icon": {
+          "light": "resources/machines-warn-light.svg",
+          "dark": "resources/machines-warn-dark.svg"
+        }
+      },
+      {
+        "command": "t3-vscode.showMachines.error",
+        "title": "Machines: Disconnected",
+        "icon": {
+          "light": "resources/machines-error-light.svg",
+          "dark": "resources/machines-error-dark.svg"
+        }
+      },
+      {
         "command": "t3-vscode.settings",
         "title": "Settings",
         "category": "T3 VSCode",
@@ -142,7 +190,27 @@
       }
     ],
     "menus": {
+      "editor/title/context": [
+        {
+          "command": "t3-vscode.moveToSecondarySidebar",
+          "when": "editorTitleContextEditorId == mainThreadWebview-t3Panel || editorTitleContextEditorId == t3.session && !(resourcePath =~ /^\\/task-editor\\//)",
+          "group": "5_split@14"
+        }
+      ],
       "commandPalette": [
+        { "command": "t3-vscode.moveToSecondarySidebar", "when": "false" },
+        {
+          "command": "t3-vscode.showMachines.ok",
+          "when": "false"
+        },
+        {
+          "command": "t3-vscode.showMachines.warn",
+          "when": "false"
+        },
+        {
+          "command": "t3-vscode.showMachines.error",
+          "when": "false"
+        },
         {
           "command": "t3-vscode.newThread",
           "when": "false"
@@ -192,9 +260,24 @@
           "group": "navigation@4"
         },
         {
+          "command": "t3-vscode.showMachines.ok",
+          "when": "view == t3.webview && t3-vscode.machinesStatus == ok",
+          "group": "navigation@5"
+        },
+        {
+          "command": "t3-vscode.showMachines.warn",
+          "when": "view == t3.webview && t3-vscode.machinesStatus != ok && t3-vscode.machinesStatus != error",
+          "group": "navigation@5"
+        },
+        {
+          "command": "t3-vscode.showMachines.error",
+          "when": "view == t3.webview && t3-vscode.machinesStatus == error",
+          "group": "navigation@5"
+        },
+        {
           "command": "t3-vscode.settings",
           "when": "view == t3.webview",
-          "group": "navigation@5"
+          "group": "navigation@6"
         }
       ]
     },
@@ -203,6 +286,14 @@
         "title": "Appearance",
         "order": 1,
         "properties": {
+          "t3-vscode.chatLocation": {
+            "type": "string",
+            "enum": ["editor", "secondarySideBar"],
+            "enumDescriptions": ["Open conversations in editor tabs.", "Open conversation tabs in T3 Chat in the Secondary Side Bar."],
+            "default": "editor",
+            "scope": "window",
+            "description": "Where to open conversations from Sessions."
+          },
           "t3-vscode.fontSizeInterface": {
             "type": "integer",
             "default": 16,
