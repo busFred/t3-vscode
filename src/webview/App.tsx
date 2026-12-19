@@ -24,6 +24,7 @@ import { EquationPreview } from "./components/EquationPreview";
 import { VisualDialog } from "./components/ChatMedia";
 import { settleDraftAttachments } from "./composerAttachments";
 import { receiveHostState } from "./latestHostState";
+import { maskBroadcastText } from "./broadcastMode";
 
 export function App() {
   const [tabs, setTabs] = useState<ReadonlyArray<ChatTab>>();
@@ -42,6 +43,9 @@ export function App() {
     root.style.setProperty("--font-size-prompt", `${appearance.fontSizePrompt}px`);
     root.style.setProperty("--font-size-code", `${appearance.fontSizeCode}px`);
   }, [appearance.fontSizeInterface, appearance.fontSizePrompt, appearance.fontSizeCode]);
+  const broadcasting = state?.broadcastMode === true;
+  // Registers the mask before the view paints, so a toggled-on secret never shows for a frame.
+  useLayoutEffect(() => broadcasting ? maskBroadcastText(document) : undefined, [broadcasting]);
   const receive = useCallback((next: HostStateSnapshot) => {
     if (next.presentation) {
       enterChat(next.presentation);

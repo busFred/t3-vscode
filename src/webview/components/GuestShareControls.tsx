@@ -16,7 +16,7 @@ export function GuestShareDialog({ thread, onClose }: { readonly thread: ThreadS
   return createPortal(<dialog className="guest-share-dialog" ref={dialog} aria-labelledby="guest-share-title" onKeyDown={(event) => event.stopPropagation()} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <h3 id="guest-share-title">Share with guest</h3>
     <p>The guest sees the thread as you do, including command output and the agent&apos;s reasoning. Each message they send waits for you.</p>
-    {url ? <div className="guest-link"><input readOnly aria-label="Guest link" value={url} onFocus={(event) => event.currentTarget.select()} /><button onClick={() => { void run("copyText", { text: url }).then((ok) => { if (ok) setCopied(true); }); }}>{copied ? "Copied" : "Copy"}</button></div> : <p>{thread.guestShare ? "A new link ends the current one." : "The link works once and expires in 24 hours."}</p>}
+    {url ? <div className="guest-link"><input readOnly data-broadcast-field aria-label="Guest link" value={url} onFocus={(event) => event.currentTarget.select()} /><button onClick={() => { void run("copyText", { text: url }).then((ok) => { if (ok) setCopied(true); }); }}>{copied ? "Copied" : "Copy"}</button></div> : <p>{thread.guestShare ? "A new link ends the current one." : "The link works once and expires in 24 hours."}</p>}
     {error || thread.guestSharingDisabledReason ? <p role="alert">{error ?? thread.guestSharingDisabledReason}</p> : null}
     <div className="guest-share-buttons">{url ? <button onClick={onClose}>Done</button> : <><button disabled={busy} onClick={onClose}>Cancel</button><button disabled={busy || !!thread.guestSharingDisabledReason} onClick={() => {
       setBusy(true); setError(undefined);

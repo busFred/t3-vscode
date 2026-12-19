@@ -138,6 +138,7 @@ export interface HostStateOptions {
   readonly appearance?: () => AppearanceSettings;
   readonly messageNavigation?: () => MessageNavigationPlacement;
   readonly sendShortcut?: () => unknown;
+  readonly broadcastMode?: () => unknown;
   readonly taskDefaultSpeed?: () => unknown;
   readonly usagePanelAccounts?: () => unknown;
   readonly saveUsagePanelAccounts?: (value: AccountsDisplay) => PromiseLike<void>;
@@ -3631,7 +3632,7 @@ export class HostState {
       connectionSetup: { ...this.setup, ...(this.connectionProblem ? { problem: this.connectionProblem } : {}) },
       searchPreferences: this.searchPreferences,
       ...(this.sessionSearches.get(viewId) ? { sessionSearch: this.sessionSearches.get(viewId)!.state } : {}),
-      workspaceRoots: this.workspaceRoots(), messageNavigation: resolveMessageNavigation(this.options.messageNavigation?.()), sendShortcut: resolveSendShortcut(this.options.sendShortcut?.()), taskDefaultSpeed: resolveTaskDefaultSpeed(this.options.taskDefaultSpeed?.()), usagePanelAccounts: resolveAccountsDisplay(this.options.usagePanelAccounts?.() ?? this.usagePanelAccounts),
+      workspaceRoots: this.workspaceRoots(), messageNavigation: resolveMessageNavigation(this.options.messageNavigation?.()), sendShortcut: resolveSendShortcut(this.options.sendShortcut?.()), broadcastMode: this.options.broadcastMode?.() === true, taskDefaultSpeed: resolveTaskDefaultSpeed(this.options.taskDefaultSpeed?.()), usagePanelAccounts: resolveAccountsDisplay(this.options.usagePanelAccounts?.() ?? this.usagePanelAccounts),
       dateFormat: resolveDateFormat(this.options.dateFormat?.()), timeFormat: resolveTimeFormat(this.options.timeFormat?.()), appearance: resolveAppearance(this.options.appearance?.() ?? DEFAULT_APPEARANCE),
       ...(this.notice ? { notice: this.notice } : {}),
       ...((activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.managedPolicy ? { managedPolicy: (activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))!.managedPolicy } : {}),

@@ -82,6 +82,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     dateFormat: () => resolveDateFormat(vscode.workspace.getConfiguration("t3-vscode").get("dateFormat")),
     timeFormat: () => resolveTimeFormat(vscode.workspace.getConfiguration("t3-vscode").get("timeFormat")), appearance: readAppearance, messageNavigation: () => resolveMessageNavigation(vscode.workspace.getConfiguration("t3-vscode").get("messageNavigation")),
     sendShortcut: () => vscode.workspace.getConfiguration("t3-vscode").get("sendShortcut"),
+    broadcastMode: () => vscode.workspace.getConfiguration("t3-vscode").get("broadcastMode"),
     taskDefaultSpeed: () => vscode.workspace.getConfiguration("t3-vscode").get("scheduledTasks.defaultSpeed"),
     usagePanelAccounts: () => vscode.workspace.getConfiguration("t3-vscode").get("usage.panelAccounts"),
     saveUsagePanelAccounts: (value) => {
@@ -211,6 +212,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // T3 0.1.17 effort shortcuts; the manifest scopes their keys to a focused T3 chat.
     vscode.commands.registerCommand("t3-vscode.increaseEffort", () => registry.postWhenReady(registry.focusedViewId, Events.stepEffort, 1)),
     vscode.commands.registerCommand("t3-vscode.decreaseEffort", () => registry.postWhenReady(registry.focusedViewId, Events.stepEffort, -1)),
+    vscode.commands.registerCommand("t3-vscode.toggleBroadcastMode", async () => {
+      // Write where the effective value lives, or a workspace value would hide the change.
+      const config = vscode.workspace.getConfiguration("t3-vscode"), inspected = config.inspect<boolean>("broadcastMode");
+      await config.update("broadcastMode", !config.get<boolean>("broadcastMode", false), inspected?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
+    }),
     vscode.commands.registerCommand("t3-vscode.threadActions", async () => {
       const state = hostState?.snapshot();
       const thread = state?.threads.find((item) => item.id === state.activeThreadId);
@@ -265,7 +271,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         addLinkedMachines = settings.get<boolean>("forkFeatures.addLinkedMachines", true);
         void sharedMachines.refresh();
       }
-      if (event.affectsConfiguration("t3-vscode.forkFeatures.enabled") || event.affectsConfiguration("t3-vscode.dateFormat") || event.affectsConfiguration("t3-vscode.timeFormat") || event.affectsConfiguration("t3-vscode.messageNavigation") || event.affectsConfiguration("t3-vscode.sendShortcut") || event.affectsConfiguration("t3-vscode.scheduledTasks.defaultSpeed") || event.affectsConfiguration("t3-vscode.usage.panelAccounts") || FONT_SIZE_KEYS.some((key) => event.affectsConfiguration(`t3-vscode.${key}`))) hostState?.refreshAppearance();
+      if (event.affectsConfiguration("t3-vscode.forkFeatures.enabled") || event.affectsConfiguration("t3-vscode.dateFormat") || event.affectsConfiguration("t3-vscode.timeFormat") || event.affectsConfiguration("t3-vscode.messageNavigation") || event.affectsConfiguration("t3-vscode.sendShortcut") || event.affectsConfiguration("t3-vscode.broadcastMode") || event.affectsConfiguration("t3-vscode.scheduledTasks.defaultSpeed") || event.affectsConfiguration("t3-vscode.usage.panelAccounts") || FONT_SIZE_KEYS.some((key) => event.affectsConfiguration(`t3-vscode.${key}`))) hostState?.refreshAppearance();
       if (event.affectsConfiguration("t3-vscode.usage") || event.affectsConfiguration("t3-vscode.refresh")) meters.update();
       if (event.affectsConfiguration("t3-vscode.refresh.defaultIntervalMinutes") || event.affectsConfiguration("t3-vscode.refresh.worktreeIntervalMinutes")) hostState?.refreshIntervalsChanged();
       if (event.affectsConfiguration("t3-vscode.t3Home")) {

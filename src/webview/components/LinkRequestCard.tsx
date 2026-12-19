@@ -57,7 +57,7 @@ function PendingLinkRequest({ item }: { item: LinkItem }) {
       {machine?.linked ? <p className="subtle">Agents here can already use {machine?.label}. Change their access in Settings → Connections.</p> : <>
       {!machine?.urls.length ? <label>Environment address<input className="question-custom" value={address} onChange={event => setAddress(event.target.value)} placeholder="https://…" /></label> : null}
       <label>Access<select value={access} onChange={event => setAccess(event.target.value as AuthMcpClientAccess)}>{Object.entries(accessLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      <label>Pairing code<input type="password" className="question-custom secret-input" value={code} autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" onChange={event => setCode(event.target.value)} /></label>
+      <label>Pairing code<input type="password" data-broadcast-field className="question-custom secret-input" value={code} autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" onChange={event => setCode(event.target.value)} /></label>
       <p className="subtle">Get a pairing code from the other machine’s Connections settings or t3 pair.</p>
       {!selected ? <label>Or use an environment ID agents can already use<input className="question-custom" value={manualExisting} onChange={event => setManualExisting(event.target.value)} /></label> : null}
       </>}

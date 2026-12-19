@@ -86,6 +86,11 @@
         "category": "T3 VSCode"
       },
       {
+        "command": "t3-vscode.toggleBroadcastMode",
+        "title": "Toggle Broadcast Mode (Beta)",
+        "category": "T3 VSCode"
+      },
+      {
         "command": "t3-vscode.increaseEffort",
         "title": "Composer: Increase Effort",
         "category": "T3 VSCode"
@@ -438,6 +443,11 @@
         "title": "Composer",
         "order": 3,
         "properties": {
+          "t3-vscode.broadcastMode": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "**Beta.** Broadcast mode for screen sharing: hide detected emails, IP addresses and API keys on screen. Some details may still be visible. Sent and copied text stays unchanged. **T3 VSCode: Toggle Broadcast Mode (Beta)** switches it from the Command Palette."
+          },
           "t3-vscode.sendShortcut": {
             "type": "string",
             "enum": [

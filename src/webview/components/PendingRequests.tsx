@@ -186,7 +186,7 @@ function SecretRequestCard({ request, threadId, open, onToggle }: { request: Pen
         <legend>{request.label}</legend>
         {request.reason.trim() ? <p className="subtle secret-reason">{request.reason}</p> : null}
         {request.delivery === "file" ? <p className="subtle">{secretRequestPrivacyNote(request)}</p> : null}
-        <input ref={field} className="question-custom secret-input" type="text" value={secret} placeholder={request.placeholder ?? "Paste the secret"} aria-label={request.label} aria-invalid={failed || undefined} aria-describedby={failed ? errorId : undefined}
+        <input ref={field} data-broadcast-field className="question-custom secret-input" type="text" value={secret} placeholder={request.placeholder ?? "Paste the secret"} aria-label={request.label} aria-invalid={failed || undefined} aria-describedby={failed ? errorId : undefined}
           autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} data-1p-ignore data-lpignore="true" data-bwignore onChange={(event) => { setSecret(event.target.value); setFailed(false); }} />
         {failed ? <p id={errorId} className="secret-error" role="alert">Could not answer the request. Try again.</p> : null}
       </fieldset>

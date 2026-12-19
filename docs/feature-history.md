@@ -54,6 +54,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Revert and restore](#revert-and-restore) | "Edit from here" rewinds the conversation only; "Restore files to this point" is a separate, guarded extension-owned Git restore that keeps your edits where it can. | v0.2.2 | v0.3.0 |
 | [Conversation tab titles](#conversation-tab-titles) | Editor and sidebar tabs follow conversation titles. | v0.0.2 | v0.3.20 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
+| [Broadcast mode](#broadcast-mode) | Beta: masks detected emails, IP addresses, API keys and amounts on screen while sharing it. | Unreleased | Unreleased |
 | [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | Unreleased |
 | [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | Unreleased |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
@@ -2223,6 +2224,22 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Open loopback T3 browser URLs through localhost while preserving the port, selected conversation and non-loopback hosts.
 
 ## Setup and settings
+
+### Broadcast mode
+
+#### Unreleased — introduced (T3 0.1.17, beta)
+
+- **T3 VSCode: Toggle Broadcast Mode (Beta)** and the `t3-vscode.broadcastMode` setting (off by
+  default) mask sensitive details while sharing the screen, as T3 Code 0.1.17's Labs setting
+  ("Mask sensitive information while sharing your screen") does: detected emails, IP addresses, API
+  keys and tokens, and money amounts are painted over in every T3 view (Sessions, chats, Account &
+  Usage, tasks), and a field that holds one shows bullets. The guest link, a link request's pairing
+  code and a secret request's field always show bullets while it is on.
+- Uses upstream's detection patterns and its CSS highlight overlay unchanged: only pixels change,
+  so the DOM, sent text and copied text stay as they are, and composer typing, paste and native undo
+  are unaffected. As upstream says, some details may still be visible. Native VS Code surfaces (the
+  Machines picker, status bar meters and notifications) are not masked.
+- Validation: `src/webview/broadcastMode.test.ts` covers the detection patterns.
 
 ### Local connection and pairing
 

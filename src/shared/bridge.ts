@@ -315,6 +315,8 @@ export interface HostStateSnapshot {
   readonly dateFormat?: DateFormat;
   readonly appearance: AppearanceSettings;
   readonly messageNavigation?: MessageNavigationPlacement;
+  /** `t3-vscode.broadcastMode` (beta): mask detected emails, IP addresses and keys on screen. */
+  readonly broadcastMode?: boolean;
   /** When Enter sends a message (`t3-vscode.sendShortcut`). */
   readonly sendShortcut?: SendShortcut;
   /** Speed new scheduled tasks start with (`t3-vscode.scheduledTasks.defaultSpeed`). */
