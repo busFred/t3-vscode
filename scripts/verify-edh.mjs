@@ -351,7 +351,7 @@ try {
     await recordNativeUndoPass(fileURLToPath(new URL('..', import.meta.url)), { vscode: process.env.VSCODE_BIN ?? '/usr/share/code/code' });
   } else if (moveOnly) {
     const { verifyNativeMove } = await import('./verify-native-move.mjs');
-    await verifyNativeMove({ home, workbench, sidebar, expectHidden: process.argv.includes('--expect-hidden') });
+    await verifyNativeMove({ home, workbench, sidebar, findWebview, chooseLiveTestModel, expectHidden: process.argv.includes('--expect-hidden'), typeFirst: process.argv.includes('--type-first') });
   } else if (t3017Only) {
     const { verifyNative017 } = await import('./verify-native-017.mjs');
     await verifyNative017({ home, workbench, sidebar, findWebview, runCommand, environment });

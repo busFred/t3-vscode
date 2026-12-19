@@ -61,18 +61,20 @@ try {
     const shell = await from.client.snapshotShell();
     const handoff = shell.threads.find((thread) => thread.id === threadId)?.handoff;
     const db = new DatabaseSync(join(peer, "userdata/statev2.sqlite"), { readOnly: true });
-    let arrived: { thread_id: string } | undefined;
-    try { arrived = db.prepare("select thread_id from orchestration_v2_projection_threads where title = ?").get(TITLE) as { thread_id: string } | undefined; }
+    let arrived: { thread_id: string; title: string } | undefined;
+    try { arrived = handoff?.state === "departed" ? db.prepare("select thread_id, title from orchestration_v2_projection_threads where thread_id = ?").get(handoff.threadId) as { thread_id: string; title: string } | undefined : undefined; }
     finally { db.close(); }
     console.log(JSON.stringify({ handoff, arrived }));
     assert.equal(handoff?.state, "departed", "the source chat departed");
     assert.ok(arrived, "the destination holds the chat");
     assert.equal(handoff.threadId, arrived.thread_id, "the source points at the destination copy");
-    console.log(`PASS: "${TITLE}" departed the source and continues on the destination as ${arrived.thread_id}.`);
+    console.log(`PASS: "${arrived.title}" departed the source and continues on the destination as ${arrived.thread_id}.`);
   } else {
     // A rerun (for example after linking failed) reuses the chat it already made.
     const existing = await readFile(metadataPath, "utf8").then((text) => (JSON.parse(text) as { threadId: string }).threadId, () => undefined);
-    const threadId = existing && from.host.snapshot().threads.some((thread) => thread.id === existing) ? existing : await (async () => {
+    // `--link-only`: the chat is started later, typed in a real VS Code window (`verify-edh.mjs --move-only --type-first`).
+    const linkOnly = process.argv.includes("--link-only");
+    const threadId = linkOnly ? undefined : existing && from.host.snapshot().threads.some((thread) => thread.id === existing) ? existing : await (async () => {
       // Started the extension's own way: choose No project and send a first message, which the server's launch
       // turns into a conversation with its own folder under No project. Only such a chat can move.
       await from.host.chooseProject();
@@ -88,7 +90,7 @@ try {
       await from.host.threadAction(id, "rename", TITLE);
       return id;
     })();
-    await writeFile(metadataPath, JSON.stringify({ threadId, title: TITLE }));
+    if (threadId) await writeFile(metadataPath, JSON.stringify({ threadId, title: TITLE }));
     if (peer) {
       const pairingCode = argument("--peer-code");
       assert.ok(pairingCode, "Linking needs --peer-code from the destination's `t3 pair --base-dir <destination>`.");
@@ -99,6 +101,6 @@ try {
       console.log(`Linked to ${url}.`);
     }
     const summary = from.host.snapshot().threads.find((thread) => thread.id === threadId);
-    console.log(`Prepared No project chat ${threadId}; server ${from.client.config?.environment.serverVersion}; move offered: ${summary?.canMoveToMachine === true}.`);
+    if (threadId) console.log(`Prepared No project chat ${threadId}; server ${from.client.config?.environment.serverVersion}; move offered: ${summary?.canMoveToMachine === true}.`);
   }
 } finally { await from.host.dispose(); }

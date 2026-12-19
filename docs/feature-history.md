@@ -1264,6 +1264,10 @@ Ctrl/Cmd+click (or Alt+Enter) on an inline image reference opens an image-captio
 - Native undo: pending keys live outside the draft and its undo history. The rest of a paste, the
   appended references, a plain paste and **Replace existing** are each one native textarea edit;
   a key-only paste over a caret makes no edit at all.
+- Review fix: pending keys belong to the exact chat as well as the draft. The sidebar chat view hosts
+  several chats in one document and two unsent chats share the draft key "new", so a key pasted in one
+  could be revealed or secured from the other; a chat switch now discards pending keys, and a save in
+  flight never inserts its reference into another chat (`src/webview/pendingKeys.test.ts`).
 - A single key pasted on its own while the agent's secret request is open fills that request's
   empty field instead, as in T3; the user still chooses **Save**. This works on servers without
   `pastedSecretFiles` too, since secret requests predate it.
@@ -1764,7 +1768,9 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
   Keyboard Shortcuts) that apply only while a T3 chat has focus. VS Code draws webviews outside their
   view pane, so its `focusedView` context never names the Secondary Side Bar chat; T3 chat webviews
   report keyboard focus and blur, and the extension sets `t3-vscode.chatFocused` for the bindings
-  (chat tabs also match on their active webview panel). VS Code's own bindings for these keys
+  (chat tabs also match on their active webview panel). Only the webview's own focus report sets
+  it; choosing a chat for commands (a preview opened with preserved focus) does not, and blur, hide
+  and close clear it. VS Code's own bindings for these keys
   (in-place replace and breadcrumbs) need a text editor, so they keep working there.
 - Validation: `src/shared/modelOptions.test.ts` covers the stepping order and `src/host/bridge.test.ts`
   the focus tracking. In real VS Code (`verify-edh.mjs --t3-017-only`), both keys step effort in a
@@ -2279,6 +2285,12 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Uses upstream's detection patterns and its CSS highlight overlay unchanged: only pixels change,
   so the DOM, sent text and copied text stay as they are, and composer typing, paste and native undo
   are unaffected. As upstream says, some details may still be visible.
+- Review fixes: the usage hover now masks each raw value before Markdown escaping (escaping first
+  turned `alice@example.com` into `alice@example\.com`, which slipped past the detector); editor tab
+  titles are masked; in the webviews a `title` tooltip holding a detected detail shows a masked copy,
+  since the browser draws tooltips beyond the highlight's reach; and a view retained during a
+  reconnect reads broadcast mode (and every other client display setting) live instead of keeping
+  the value from before the connection dropped.
 - VS Code's own surfaces for the extension mask the same categories while it is on: the status bar
   usage meters (text, hover and screen-reader label), the Machines picker, every Quick Pick,
   notification (and its detail) and input box title the extension raises, with a prefilled input
@@ -2407,6 +2419,13 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
   step, so a failed send leaves nothing behind. These chats can move. Chats started earlier in the
   shared folder keep working but are not offered the move; later messages to any chat are sent as
   before. Leaving an untouched chat for a new No project chat still removes the untouched one.
+- Review fix: with the worktree coordinator enabled (as in production) a follow-up in such a chat failed
+  with "Not a Git project", because the send treated its Scratch folder as a checkout. No project chats
+  now skip every Git and worktree step (`src/host/worktreeHost.test.ts` runs with the coordinator wired).
+- Native validation of the whole path (`verify-edh.mjs --move-only --type-first`, source linked by
+  `prepare-move-fixture.ts --link-only`): in an empty VS Code window a new chat showed No project with
+  no thread, the first message typed there (GPT-6 Luna, low) started it in its own folder, a follow-up
+  went to the same chat, and "Continue on another machine…" moved it to the linked 0.1.17-rev.0 server.
 - Native validation (`verify-edh.mjs --move-only`, an empty window): against a source server built
   from the fork's 0.1.17 sync branch with its version stamped `0.1.17-rev.0` (as a release tag does),
   linked to a second isolated server through `scripts/test-tls-front.mjs`, a No project chat prepared
