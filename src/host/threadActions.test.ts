@@ -122,14 +122,18 @@ test("A No project chat moves to a linked machine only where a T3 0.1.17 server 
   const { host } = await harness({ pickProject: async () => ({ noProject: true }) }, client);
   t.after(() => host.dispose());
   await host.chooseProject(); const id = await host.newThread();
+  // T3's launch gives a No project chat its own folder under No project; only such a chat can move.
+  let ownFolder: string | null = null;
   const environment = (serverVersion: string, peerLinks = true) => {
     client.config = { ...client.config, environment: { environmentId: "here", label: "Here", serverVersion, capabilities: { repositoryIdentity: false, peerLinks } } as unknown as NonNullable<typeof client.config.environment> };
-    client.shell = { ...client.shell, snapshotSequence: client.shell.snapshotSequence + 1 };
+    client.shell = { ...client.shell, snapshotSequence: client.shell.snapshotSequence + 1, threads: client.shell.threads.map((thread) => thread.id === id ? { ...thread, worktreePath: ownFolder } : thread) };
     client.shellHandler?.({ kind: "snapshot", snapshot: client.shell });
   };
   const offered = () => host.snapshot().threads.find((thread) => thread.id === id)?.canMoveToMachine === true;
   environment("0.1.16-rev.6"); assert.equal(offered(), false, "older servers refuse a folder outside a Git checkout");
   environment("0.1.17", false); assert.equal(offered(), false, "a server without links has nowhere to move it");
+  environment("0.1.17-rev.0"); assert.equal(offered(), false, "a chat working in the shared No project folder cannot move");
+  ownFolder = "/tmp/fake-t3-test/scratch/notes";
   environment("0.1.17-rev.0"); assert.equal(offered(), true);
   const starts: Array<[string, string]> = [], adopted: Array<[string, string]> = [];
   let scratch: boolean | undefined;
@@ -143,6 +147,11 @@ test("A No project chat moves to a linked machine only where a T3 0.1.17 server 
     pickMachine: async (_title, options) => { choices = options; return "studio"; }, notify: async (message) => notices.push(message) });
   // A server that answers without `scratch` predates No project moves, whatever its version says.
   await assert.rejects(bridge.performThreadAction(id, "move-to-machine"), /T3 Code 0\.1\.17 or later/);
+  // A 0.1.17 answer always carries `scratch`; false shows each machine's own reason instead of an update message.
+  scratch = false;
+  await bridge.performThreadAction(id, "move-to-machine");
+  assert.deepEqual(choices.map((choice) => choice.reason), [null, "Update T3 Code there"]);
+  starts.length = 0; adopted.length = 0; notices.length = 0; choices = [];
   scratch = true;
   await bridge.performThreadAction(id, "move-to-machine");
   assert.deepEqual(choices.map((choice) => choice.reason), [null, "Update T3 Code there"]);

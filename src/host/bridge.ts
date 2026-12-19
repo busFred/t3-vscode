@@ -191,9 +191,11 @@ export class BridgeHandler {
     }
     if (action === "delete" && !await this.prompts.confirmDelete(thread.title)) return;
     if (action === "move-to-machine") {
-      const { options, scratch } = await this.hostState.threadHandoffOptions(id);
-      // Servers before T3 0.1.17 answer without `scratch` and refuse a No project folder.
-      if (scratch !== true) throw new Error(`Moving a No project chat needs T3 Code ${NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION} or later on this machine.`);
+      const answer = await this.hostState.threadHandoffOptions(id);
+      // Servers before T3 0.1.17 answer without `scratch` and refuse a No project folder. A 0.1.17 answer
+      // always carries it; when it is false, each machine's reason says why the chat cannot move.
+      if (!("scratch" in answer)) throw new Error(`Moving a No project chat needs T3 Code ${NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION} or later on this machine.`);
+      const { options } = answer;
       const environmentId = await (this.prompts.pickMachine ?? promptHandoffMachine)(thread.title, options);
       if (!environmentId) return;
       this.hostState.assertView(viewId);

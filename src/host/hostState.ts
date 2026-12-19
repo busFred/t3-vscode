@@ -30,7 +30,7 @@ import type { TextSelection } from "../shared/composerAttachments.js";
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import {
@@ -2805,6 +2805,9 @@ export class HostState {
     if (!noProjectMoveSupported(config.environment.serverVersion)) return `Moving a No project chat needs T3 Code ${NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION} or later on this machine.`;
     const project = this.shell?.projects.find((item) => item.id === thread.projectId);
     if (!project || !isScratchProject(project, config.scratchWorkspaceRoot)) return "Only No project chats can move here.";
+    // T3 moves a No project chat with its own folder under No project, as its launch gives one; a chat
+    // working in the shared No project folder itself is refused as "not a Git repository".
+    if (!thread.worktreePath || dirname(resolve(thread.worktreePath)) !== resolve(project.workspaceRoot)) return "Only a No project chat with its own folder can move.";
     if (thread.archivedAt || thread.lineage.relationshipToParent === "subagent" || thread.lineage.sideChat === true) return "This chat cannot move.";
     if (thread.handoff && thread.handoff.state !== "failed") return "This chat is already moving.";
     return null;

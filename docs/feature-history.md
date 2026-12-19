@@ -2396,6 +2396,20 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
   project are not offered this move in the extension.
 - Validation: `src/host/threadActions.test.ts` covers the version and capability gate, the older
   server's refusal, the machine reasons, the start and the adopt call.
+- Only a No project chat with its own folder under No project can move: T3's launch gives each such
+  chat one, and the server refuses a chat working in the shared No project folder ("not a Git
+  repository"). The action is offered only for those chats. A 0.1.17 options answer always carries
+  `scratch`; only its absence means an older server, and when it is false each machine's reason is
+  shown instead of an update message (the earlier check treated false as an older server).
+- Known limit: the extension still starts its own No project chats with `thread.create` in the shared
+  folder, so those chats are not offered the move; chats started by T3 Code's own clients are.
+- Native validation (`verify-edh.mjs --move-only`, an empty window): against a source server built
+  from the fork's 0.1.17 sync branch with its version stamped `0.1.17-rev.0` (as a release tag does),
+  linked to a second isolated server through `scripts/test-tls-front.mjs`, a No project chat prepared
+  by `scripts/prepare-move-fixture.ts` offered **Continue on another machine…**, the native pick listed
+  the linked machine, and the move completed ("now continues on …"); `--check` confirmed the source
+  copy departed and the destination holds it with its folder. On a 0.1.16-rev.6 server with the same
+  kind of chat and link, the menu has no such action.
 
 #### Unreleased — Paired machine diagnostics
 
