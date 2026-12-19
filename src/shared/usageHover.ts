@@ -42,10 +42,10 @@ export function usageHoverMarkdown({ account, group, notices, dateFormat = "yyyy
     const columns = pooledRows.find(row => row.window?.kind === window.kind && row.window.id === window.id)?.columns;
     const bar = columns ? columns.map(column => {
       const used = column.window?.usedPercent;
-      const segment = used === undefined ? "─".repeat(segmentWidth) : used === null ? "▒".repeat(segmentWidth) : usageBar(used, segmentWidth);
+      const segment = used === undefined ? "─".repeat(segmentWidth) : used === null ? "▒".repeat(segmentWidth) : usageBar(100 - used, segmentWidth);
       return `\`${segment}\``;
-    }).join(" ") : window.usedPercent === null ? undefined : `\`${usageBar(window.usedPercent, 20)}\``;
-    const usage = window.usedPercent === null ? WAITING_TO_REFRESH : `${clampUsage(window.usedPercent)}% used`;
+    }).join(" ") : window.usedPercent === null ? undefined : `\`${usageBar(100 - window.usedPercent, 20)}\``;
+    const usage = window.usedPercent === null ? WAITING_TO_REFRESH : `${Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)))}% left`;
     const at = new Date(window.resetsAt ?? NaN);
     const first = pooled ? soonestReset(group, window) : undefined;
     const name = first ? ` · ${usageAccountName(first)}` : "";
@@ -60,6 +60,7 @@ export function usageHoverMarkdown({ account, group, notices, dateFormat = "yyyy
     if (url && (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) links.set(url.href, external.label);
   }
   const actions = [...links].map(([url, label]) => `[${text(label)}](<${url}>)`);
+  actions.push("[Change provider](command:t3-vscode.selectUsageProvider)");
   actions.push("[Configure meters](command:t3-vscode.configureUsage)");
   const legend = [hasWaiting ? "`▒` Waiting" : undefined, hasMissing ? "`─` Unreported" : undefined].filter(Boolean).join(" · ");
   return [

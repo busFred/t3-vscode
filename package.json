@@ -169,6 +169,11 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "t3-vscode.selectUsageProvider",
+        "title": "Choose Usage Provider",
+        "category": "T3 VSCode"
+      },
+      {
         "command": "t3-vscode.configureUsage",
         "title": "Configure Status Meters",
         "category": "T3 VSCode",
@@ -199,6 +204,7 @@
       ],
       "commandPalette": [
         { "command": "t3-vscode.moveToSecondarySidebar", "when": "false" },
+        { "command": "t3-vscode.selectUsageProvider", "when": "false" },
         {
           "command": "t3-vscode.showMachines.ok",
           "when": "false"

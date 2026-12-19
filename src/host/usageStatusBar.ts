@@ -3,6 +3,7 @@ import { deadlineStore } from "@t3tools/client-runtime/clock";
 import type { HostStateSnapshot } from "../shared/bridge.js";
 import { explicitLegacyUsageSeconds, resolveRefreshSettings, type RefreshSettings } from "../shared/refreshSettings.js";
 import { UsageRefreshScheduler } from "../shared/usageRefresh.js";
+import { UsageProviderChoice, tightestRemaining, type UsageChoiceStorage } from "../shared/usageProviderChoice.js";
 import { usageHoverKey, usageHoverMarkdown } from "../shared/usageHover.js";
 import { accountPinMatches, updatedAccountPins, usageAccountName, groupTitle, usageNotices, meterText, nextUsageReset, pooledAccount, resolveAccountsDisplay, resolveMeterWindows, selectedUsageAccounts, usageGroups, usageRefreshTarget, type MeterWindow, type UsageAccount, type UsageGroup, type UsageMeterAccount } from "../shared/usage.js";
 
@@ -28,7 +29,9 @@ export class UsageStatusBar implements vscode.Disposable {
   private unsubscribeReset: (() => void) | undefined;
   /** Provider instance a background refresh should target, or undefined to sweep every instance. */
   private target: string | undefined;
-  constructor(state: () => HostStateSnapshot, refresh: (instanceId?: string) => Promise<void>, busy: () => boolean = () => false) {
+  private readonly choice: UsageProviderChoice;
+  constructor(state: () => HostStateSnapshot, refresh: (instanceId?: string) => Promise<void>, busy: () => boolean = () => false, storage: UsageChoiceStorage = { get: () => undefined, update: async () => {} }) {
+    this.choice = new UsageProviderChoice(storage);
     this.state = state;
     this.busy = busy;
     this.timer = setInterval(() => this.update(), 60_000);
@@ -73,7 +76,7 @@ export class UsageStatusBar implements vscode.Disposable {
       const hoverKey = usageHoverKey(hover, nextReset);
       if (meter.hoverKey !== hoverKey) {
         const tooltip = new vscode.MarkdownString(usageHoverMarkdown(hover));
-        tooltip.isTrusted = { enabledCommands: ["t3-vscode.configureUsage"] };
+        tooltip.isTrusted = { enabledCommands: ["t3-vscode.configureUsage", "t3-vscode.selectUsageProvider"] };
         item.tooltip = tooltip;
         meter.hoverKey = hoverKey;
       }
@@ -88,6 +91,8 @@ export class UsageStatusBar implements vscode.Disposable {
    */
   private meters(state: HostStateSnapshot, config: vscode.WorkspaceConfiguration, instanceId: string | undefined, now: number): ReadonlyArray<{ readonly account: UsageMeterAccount; readonly group?: UsageGroup; readonly members: ReadonlyArray<UsageAccount> }> {
     const groups = usageGroups(state, now);
+    const chosen = this.choice.resolve(groups);
+    if (chosen) return [{ account: pooledAccount(chosen, now), group: chosen, members: chosen.accounts }];
     const followActive = config.get<boolean>("usage.followActiveConversation", true);
     const pinnedAccounts = config.get<ReadonlyArray<string>>("usage.pinnedAccounts", []);
     if (resolveAccountsDisplay(config.get("usage.statusBarAccounts")) === "perAccount") {
@@ -98,6 +103,20 @@ export class UsageStatusBar implements vscode.Disposable {
     // Accounts pinned before pooling still pin their provider.
     const pinned = groups.filter((group) => pinnedProviders.includes(group.driver) || group.accounts.some((account) => pinnedAccounts.some((pin) => accountPinMatches(account, pin))));
     return [...new Set([...(active ? [active] : []), ...pinned])].map((group) => ({ account: pooledAccount(group, now), group, members: group.accounts }));
+  }
+  async selectProvider(): Promise<void> {
+    const groups = usageGroups(this.state()).filter((group) => group.reporting.length > 0);
+    const current = this.choice.resolve(groups);
+    const selected = await vscode.window.showQuickPick<vscode.QuickPickItem & { readonly driver: string | undefined }>([
+      { label: "Follow configured meters", description: "Use the active conversation and pinned meters", driver: undefined },
+      ...groups.map((group) => {
+        const remaining = tightestRemaining(group);
+        return { label: group.label, description: `${group.reporting.length} ${group.reporting.length === 1 ? "account" : "accounts"} · ${remaining === undefined ? "Waiting to refresh" : `${remaining}% left`}`, ...(current === group ? { detail: "Current" } : {}), driver: group.driver };
+      }),
+    ], { title: "T3 VSCode: Choose Usage Provider", placeHolder: "Choose a provider for the status bar" });
+    if (!selected) return;
+    await this.choice.save(selected.driver);
+    this.update();
   }
   async configure(): Promise<void> {
     const groups = usageGroups(this.state());
@@ -135,6 +154,7 @@ export class UsageStatusBar implements vscode.Disposable {
       await config.update("usage.pinnedAccounts", [...pinnedAccounts].filter((key) => !groups.some((group) => !shown.includes(group.driver) && group.accounts.some((account) => accountPinMatches(account, key)))), vscode.ConfigurationTarget.Global);
     } else await config.update("usage.pinnedAccounts", updatedAccountPins([...pinnedAccounts], groups.flatMap((group) => group.accounts), shown), vscode.ConfigurationTarget.Global);
     await config.update("usage.statusBarWindows", selected.filter((item) => item.group === "window").map((item) => item.key!), vscode.ConfigurationTarget.Global);
+    await this.choice.save(undefined);
     this.update();
   }
   dispose(): void { clearInterval(this.timer); this.unsubscribeReset?.(); this.refresher.dispose(); for (const { item } of this.items.values()) item.dispose(); this.items.clear(); }

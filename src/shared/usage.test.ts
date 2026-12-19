@@ -203,7 +203,7 @@ test("Workspace accounts stay distinct in pools, rows and legacy pins", async (t
   assert.equal(accountPinMatches(plain!, legacy), true);
 });
 
-test("Usage hover shows used quota, local reset times and safe management links", async (t) => {
+test("Usage hover shows remaining quota, local reset times and safe management links", async (t) => {
   const { host } = await harness(); t.after(() => host.dispose());
   const at = new Date(2026, 11, 16, 13, 5).toISOString();
   const [account] = usageAccounts({ ...host.snapshot(), providers: [{
@@ -226,8 +226,8 @@ test("Usage hover shows used quota, local reset times and safe management links"
   const group = { key: "group:acp", driver: "acp", brand: "kimi", label: "Kimi", plan: "Pro", source: undefined,
     reporting: [account!], accounts: [account!] } as const;
   assert.ok(usageHoverMarkdown({ ...options, group }).startsWith("**Kimi · Pro**"));
-  assert.match(hover, /\*\*Session\*\* · 100% used {2}\n`█{20}` {2}\nResets 16\/12\/2026 13\\:05/);
-  assert.match(hover, /\*\*Week\*\* · 25% used {2}\n`█{5}░{15}` {2}\nReset unavailable/);
+  assert.match(hover, /\*\*Session\*\* · 0% left {2}\n`░{20}` {2}\nResets 16\/12\/2026 13\\:05/);
+  assert.match(hover, /\*\*Week\*\* · 75% left {2}\n`█{15}░{5}` {2}\nReset unavailable/);
   assert.ok(hover.includes("[Manage](<https://example.test/usage>)"));
   assert.ok(!hover.includes("[fake](command:untrusted)"));
   const unsafe = { ...account!, limits: { ...account!.limits, externalUsage: { label: "Manage", url: "command:untrusted" } } };
@@ -258,8 +258,8 @@ test("Expired quotas wait for a new report and do not block current pooled sessi
 
   const hover = usageHoverMarkdown({ account: pooled, group, notices: [], now, timeFormat: "24-hour" });
   assert.match(hover, /^\*\*Codex · 2 accounts\*\*/);
-  assert.match(hover, /\*\*Session\*\* · 50% used {2}\n`█{10}░{2}` `█{2}░{10}`/);
-  assert.match(hover, /\*\*Week\*\* · 40% used {2}\n`▒{12}` `█{5}░{7}`/);
+  assert.match(hover, /\*\*Session\*\* · 50% left {2}\n`█{2}░{10}` `█{10}░{2}`/);
+  assert.match(hover, /\*\*Week\*\* · 60% left {2}\n`▒{12}` `█{7}░{5}`/);
   assert.match(hover, /\*\*Month\*\* · Waiting to refresh {2}\n`▒{12}` `▒{12}`/);
   assert.match(hover, /`▒` Waiting/);
   assert.doesNotMatch(hover, /Remaining by account/);
@@ -268,4 +268,21 @@ test("Expired quotas wait for a new report and do not block current pooled sessi
     "Resets 2026-12-16 18\\:00 · second@example\\.test",
   ]);
   assert.doesNotMatch(hover, /Quota reached|100% used|75% used/);
+});
+
+test("usage provider choice persists, falls back when missing and can follow configured meters", async (t) => {
+  const { UsageProviderChoice, tightestRemaining } = await import("./usageProviderChoice.js");
+  const { host } = await harness(); t.after(() => host.dispose());
+  const values = new Map<string, unknown>();
+  const storage = { get: <T>(key: string) => values.get(key) as T | undefined, update: async (key: string, value: unknown) => { values.set(key, value); } };
+  const groups = usageGroups({ ...host.snapshot(), providers: [{ ...provider, usageLimits: { checkedAt: "2026-01-01T00:00:00Z", windows: [{ id: "weekly", kind: "weekly", label: "Week", usedPercent: 65 }] } }] });
+  const choice = new UsageProviderChoice(storage);
+  assert.equal(choice.resolve(groups), undefined);
+  await choice.save(groups[0]!.driver);
+  assert.equal(new UsageProviderChoice(storage).resolve(groups), groups[0]);
+  assert.equal(tightestRemaining(groups[0]!), 35);
+  assert.equal(choice.resolve([]), undefined);
+  assert.equal(choice.resolve(groups), groups[0]);
+  await choice.save(undefined);
+  assert.equal(choice.resolve(groups), undefined);
 });

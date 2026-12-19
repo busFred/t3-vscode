@@ -44,7 +44,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.16 |
 | [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.7 |
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.9 |
-| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | v0.3.19 |
+| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | Unreleased |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | v0.3.20 |
 | [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.3.20 |
@@ -99,6 +99,10 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 - Preserve existing tabs, drafts, attachment ownership and current-conversation links while removing untouched new chats when closed.
 
 ### Sessions sidebar
+
+#### Unreleased — shorter repository labels
+
+- Show repository names without their owners unless different owners share the same name. Keep custom project titles.
 
 #### Unreleased — Faster updates across tabs
 
@@ -1851,6 +1855,10 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Only the **Per account** view folds usage windows; **Pooled** windows are one line each and no longer fold.
 
 ### Status bar meters
+
+#### Unreleased — remaining usage and provider choice
+
+- Show remaining quota in hover bars and choose a provider from the hover. The choice stays on this machine; configured meters return if that provider is unavailable.
 
 #### v0.3.19 — pooled usage hover
 

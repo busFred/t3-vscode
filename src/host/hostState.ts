@@ -1,3 +1,4 @@
+import { repositoryProjectLabels } from "./projectLabels.js";
 import { connectionFailure, type ConnectionLog } from "./connectionLog.js";
 import { AuthMcpClientAccess } from "@t3tools/contracts";
 import { conversationPullRequests, pullRequestHost, pullRequestOperations, type PullRequestOperation } from "../shared/pullRequests.js";
@@ -3592,8 +3593,8 @@ export class HostState {
         const serverOrigin = typeof task.originThreadId === "string" && this.findThread(task.originThreadId)?.projectId === task.projectId ? task.originThreadId : null;
         return { ...task, editVersion: taskEditVersion(task), originThreadId: association ? association.threadId : serverOrigin, originKnown: !!association || serverOrigin !== null };
       }); })() },
-      projects: this.visibleProjects().map((project) => { const remote = this.remoteProject(project.id);
-        return { id: project.id, title: project.title, workspaceRoot: project.workspaceRoot, ...(remote ? { environmentLabel: remote.label, environmentId: remote.environmentId } : {}) }; }),
+      projects: (() => { const projects = this.visibleProjects(); const labels = repositoryProjectLabels(projects); return projects.map((project, index) => { const remote = this.remoteProject(project.id);
+        return { id: project.id, title: labels[index]!, workspaceRoot: project.workspaceRoot, ...(remote ? { environmentLabel: remote.label, environmentId: remote.environmentId } : {}) }; }); })(),
       ...(activeThreadId && this.remoteThread(activeThreadId) ? { remoteSession: this.remoteThread(activeThreadId)! } : {}),
       ...this.environmentsSection(peerLinks),
       ...(() => { const projectMachines = viewId === SIDEBAR_VIEW_ID ? this.projectMachines() : undefined; return projectMachines ? { projectMachines } : {}; })(),
