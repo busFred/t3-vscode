@@ -64,7 +64,8 @@ export function usageHoverMarkdown({ account, group, notices, dateFormat = "yyyy
     const url = URL.canParse(external.url) ? new URL(external.url) : undefined;
     if (url && (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) links.set(url.href, external.label);
   }
-  const actions = [...links].map(([url, label]) => `[${text(label)}](<${url}>)`);
+  // A destination holding a masked detail (an IP, a token) is not offered as a link while broadcasting.
+  const actions = [...links].map(([url, label]) => mask(url) === url ? `[${text(label)}](<${url}>)` : text(label));
   actions.push("[Change provider](command:t3-vscode.selectUsageProvider)");
   actions.push("[Configure meters](command:t3-vscode.configureUsage)");
   const legend = [hasWaiting ? "`▒` Waiting" : undefined, hasMissing ? "`─` Unreported" : undefined].filter(Boolean).join(" · ");

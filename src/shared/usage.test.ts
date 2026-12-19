@@ -243,6 +243,15 @@ test("Usage hover shows remaining quota, local reset times and safe management l
   const masked = usageHoverMarkdown(leaking, maskSensitiveText);
   for (const leak of [/alice@example/, /10\\?\.0\\?\.0\\?\.12/, /sk-or-v1/]) assert.doesNotMatch(masked, leak);
   assert.match(masked, /•••••/);
+  // A usage link whose destination holds a detected detail is not clickable while broadcasting; its label stays.
+  const linked = { ...exposed, limits: { ...exposed.limits, externalUsage: { label: "Manage at 10.0.0.12", url: "https://10.0.0.12/?token=abcdef1234" } } };
+  const live = usageHoverMarkdown({ ...leaking, account: linked });
+  assert.ok(live.includes("](<https://10.0.0.12/?token=abcdef1234>)"), "the link is unchanged when broadcast mode is off");
+  const hidden = usageHoverMarkdown({ ...leaking, account: linked }, maskSensitiveText);
+  for (const leak of ["10.0.0.12", "abcdef1234", "token="]) assert.ok(!hidden.includes(leak), leak);
+  assert.ok(hidden.includes("Manage at •••••") && !hidden.includes("[Manage at"), "the masked label shows without a link");
+  const safe = { ...exposed, limits: { ...exposed.limits, externalUsage: { label: "Manage", url: "https://example.test/usage" } } };
+  assert.ok(usageHoverMarkdown({ ...leaking, account: safe }, maskSensitiveText).includes("[Manage](<https://example.test/usage>)"), "a harmless link stays clickable");
   assert.notEqual(usageHoverKey({ ...options, account: unsafe }, nextReset), key);
 });
 
