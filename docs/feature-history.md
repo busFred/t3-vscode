@@ -2648,6 +2648,15 @@ The T3 VSCode output channel records paired machine connections, retries, closur
 
 ### Isolated development and packaging
 
+#### Unreleased — `verify-ui.mjs` Sessions search stop (resolved)
+
+- The long-known stop at the Sessions search step (the "subagent-archive stop") was the fixture,
+  not the view: Sessions asks for message-content hits 150 ms after typing, and the fixture's
+  catch-all answered that request with the whole state object instead of a list, so
+  `ThreadList` threw `data.map is not a function` and React unmounted the page whenever the
+  debounce fired before the next step. The fixture now answers `searchThreads` with a list, as the
+  host does. Reproduced on `0fd552c` with its own vendor (3 of 3 runs); three consecutive passes after.
+
 #### Unreleased — Windows dependency notices
 
 - Run the pnpm command shim through cmd.exe on Windows. The notice generator retained 266 production dependency entries locally.
