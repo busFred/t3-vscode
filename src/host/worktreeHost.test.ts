@@ -431,3 +431,29 @@ test('switching refuses a detached checkout whose commits are on no branch', asy
   await f.host.switchCheckoutToSessionBranch('other-session');
   assert.equal(await f.git(f.other, 'branch', '--show-current'), 'external');
 });
+
+test('a No project chat started by launch takes follow-ups without Git or worktree setup', async t => {
+  const home = await mkdtemp(join(tmpdir(), 't3-no-project-'));
+  const scratch = join(home, 'scratch'); await mkdir(scratch);
+  const client = new FakeTransport();
+  client.config = { ...client.config, scratchWorkspaceRoot: scratch };
+  client.shell = { ...client.shell, projects: [], threads: [] };
+  const settings = Schema.decodeUnknownSync(ServerSettings)({ newWorktreesStartFromOrigin: false, worktreeSubmodules: 'none' });
+  const transport: HostTransport = Object.assign(client, {
+    getSettings: async () => settings, updateSettings: async () => settings,
+    createWorktree: async () => { throw new Error('A No project chat must not create a worktree.'); },
+  });
+  // As in production: an empty window with the worktree coordinator enabled.
+  const host = new HostState({ home, credentials, discover: async () => ({ ok: true, server }), workspaceRoots: () => [],
+    pickProject: async () => ({ noProject: true }), draftStore: new ComposerDraftStore(), worktreeStorageRoot: join(home, 'storage') }, transport);
+  await host.start(); await host.refreshWorktrees();
+  t.after(async () => { await host.dispose(); await rm(home, { recursive: true, force: true }); });
+  await host.chooseProject();
+  await host.sendMessage('first No project message');
+  const id = host.snapshot().activeThreadId!;
+  // The server creates the chat's own folder under No project; it is not a Git checkout.
+  await mkdir(client.localLaunches[0]!.worktreePath!, { recursive: true });
+  await host.selectThread(id);
+  await host.sendMessage('a follow-up', id);
+  assert.ok(client.commands.some(command => command.type === 'message.dispatch' && command.threadId === id && command.text === 'a follow-up'));
+});

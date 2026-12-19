@@ -1824,6 +1824,10 @@ export class HostState {
     }
     return !draft.workspaceRoot && draft.supportsNoProject;
   }
+  private isNoProjectThread(thread: OrchestrationV2ThreadShell): boolean {
+    const project = this.shell?.projects.find((item) => item.id === thread.projectId);
+    return !!project && !this.remoteProject(thread.projectId) && isScratchProject(project, this.configForThread(thread.id)?.scratchWorkspaceRoot);
+  }
   private startsWithFirstMessage(view: ViewState, requestedProjectId?: string): boolean {
     return !!this.draftMachine(view) || this.draftIsNoProject(view, requestedProjectId);
   }
@@ -2024,8 +2028,9 @@ export class HostState {
           if (!fromQuestion) await this.completeSentDraft(attachmentIds, id, viewId);
           return created;
         }
-        // A remote session's checkout is on its own machine; its server prepares the workspace.
-        const local = !this.remoteThread(id);
+        // A remote session's checkout is on its own machine; its server prepares the workspace. A No project chat's
+        // folder is the server's plain Scratch folder, never a Git checkout, so it takes no worktree step either.
+        const local = !this.remoteThread(id) && !this.isNoProjectThread(thread);
         const choice = view.workspaceChoice ?? this.conversationDraft(view).workspace;
         if (!local) delete view.workspaceChoice;
         else if (this.worktrees && choice && (this.emptyThreads.has(id) || thread.itemCount === 0)) {
