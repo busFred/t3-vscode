@@ -88,3 +88,16 @@
    /**
     * Beta: thread groups, for this machine's threads on every client and for its agents. Off hides
     * groups and refuses agent edits; threads keep their group.
+--- a/contracts/src/orchestratorMcp.ts
++++ b/contracts/src/orchestratorMcp.ts
+@@ -980,3 +980,4 @@
+   freshSession: Schema.Boolean,
+-  sendMode: ScheduledTask.fields.sendMode,
++  // Extension adapter: ScheduledTask is a StructWithRest here, so its fields sit on `.schema`.
++  sendMode: ScheduledTask.schema.fields.sendMode,
+   schedule: ScheduledTaskSchedule,
+@@ -984,3 +985,3 @@
+   lastRunStatus: ScheduledTaskRunStatus,
+-  lastRunQueued: ScheduledTask.fields.lastRunQueued,
++  lastRunQueued: ScheduledTask.schema.fields.lastRunQueued,
+   webhookUrl: Schema.optional(Schema.String).annotate({

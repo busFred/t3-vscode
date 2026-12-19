@@ -43,6 +43,16 @@ the extension imports `collectLimitNotices`, `formatDuration` and `formatResetsI
 from `@t3tools/shared/usageLimitsCopy`.
 0.1.15 added no closure packages. It added the runtime dependency `emojibase-data`
 to `client-runtime` (lazily imported by read-aloud, which the extension does not use).
+0.1.17 added no closure packages. `client-runtime` and `shared` gained runtime
+dependencies (`@tiptap/*`, `culori`, `jsonc-parser`, `unicode-segmenter`, `emoji-regex`,
+`lucide`) that only modules the extension does not import use. `gt-i18n` moved to
+12.0.0-samsara and the `*Copy` helpers now default to `mSource`, which throws until GT is set
+up, so `src/shared/sourceText.ts` initializes English once; the extension and webview entries,
+`hostState.ts`, `t3Client.ts` and the unit-test command import it, and the root declares
+`gt-i18n` at the vendored version. `shared/src/shell.ts` names `koffi`'s type for a server-only
+reader; `src/types/koffi.d.ts` stands in for the devDependency the sync drops.
+To sync an upstream sync branch that no fork release tag reaches, pass its upstream version:
+`node scripts/sync-vendor.mjs <checkout> <commit> 0.1.17`.
 `scripts/vendor-closure.mjs` computes that file set; its only external
 dependency is Effect. Their package.json files are trimmed to package identity, the reached `exports`
 and the dependencies those files import.

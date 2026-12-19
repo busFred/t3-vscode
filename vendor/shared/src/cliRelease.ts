@@ -129,6 +129,11 @@ export function desktopUpdateChannelOf(version: string): "latest" | "nightly" {
   return cliReleaseChannelOf(version) === "nightly" ? "nightly" : "latest";
 }
 
+// The fork publishes no nightly builds; its stable installers live on its GitHub releases.
+export function desktopDownloadPage(_channel: "latest" | "nightly"): string {
+  return `https://github.com/${CLI_RELEASE_REPOSITORY}/releases/latest`;
+}
+
 /**
  * The update feed file a desktop app on this platform reads, which an update mirror publishes at
  * its root beside the release's CLI archives.
@@ -158,8 +163,8 @@ export function acceptsTrackSwitchRelease(
 }
 
 /** Page until the channel matches; nightlies can push preview/stable releases past the first page. */
-export function cliReleaseIndexPageUrl(page: number): string {
-  return `https://api.github.com/repos/${CLI_RELEASE_REPOSITORY}/releases?per_page=100&page=${page}`;
+export function cliReleaseIndexPageUrl(page: number, pageSize = 100): string {
+  return `https://api.github.com/repos/${CLI_RELEASE_REPOSITORY}/releases?per_page=${pageSize}&page=${page}`;
 }
 
 // release.yml publishes exactly these shapes as Stable: not a GitHub prerelease, marked latest.

@@ -13,7 +13,7 @@ import { useActions } from "../actions";
 import { ModelNamesContext, useModelName } from "../modelNames";
 import { describeModelSwitch } from "../../shared/modelSwitch";
 import { toolOutputImages } from "@t3tools/shared/toolOutput";
-import { getQuestionAnswerText } from "@t3tools/client-runtime/work-log/user-input";
+import { getQuestionAnswerText } from "@t3tools/shared/questionAnswers";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { shouldFocusCitedSource } from "../citationFocus";
 import { WorkLogBlock, WorkLogButton, WorkLogDetails } from "./t3/WorkLog";

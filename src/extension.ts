@@ -1,3 +1,4 @@
+import "./shared/sourceText.js";
 import { T3WebviewProvider } from "./host/editorProvider.js";
 import { resolveDateFormat, resolveTimeFormat, timeFormatOptions } from "./shared/timeFormat.js";
 /**

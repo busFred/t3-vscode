@@ -1,3 +1,4 @@
+import "../shared/sourceText.js";
 import { repositoryProjectLabels } from "./projectLabels.js";
 import { connectionFailure, type ConnectionLog } from "./connectionLog.js";
 import { AuthMcpClientAccess } from "@t3tools/contracts";

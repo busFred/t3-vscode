@@ -468,7 +468,9 @@ test("Full detail requested before a same-revision snapshot still fills the trim
   const { host, client } = await harness(); t.after(() => host.dispose());
   const id = v2ThreadShell.id;
   const trimmed = { ...message("thought", "Checking the config…"), type: "reasoning", textOmitted: true } as unknown as OrchestrationV2TurnItem;
-  const full = { ...trimmed, text: "Checking the config in full", textOmitted: undefined } as unknown as OrchestrationV2TurnItem;
+  // A full item omits the marker; since T3 0.1.17 the schema refuses an explicit `undefined`, as JSON never carries one.
+  const { textOmitted: _omitted, ...rest } = trimmed as OrchestrationV2TurnItem & { textOmitted?: true };
+  const full = { ...rest, text: "Checking the config in full" } as unknown as OrchestrationV2TurnItem;
   const publish = () => client.threadHandlers.get(id)!({ kind: "snapshot", snapshotSequence: 1, projection: { ...v2Projection, turnItems: [{ ...trimmed }], visibleTurnItems: [projected({ ...trimmed }, 0)] } });
   publish();
   let answer!: (value: { item: OrchestrationV2TurnItem }) => void;

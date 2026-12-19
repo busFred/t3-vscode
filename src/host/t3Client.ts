@@ -1,3 +1,4 @@
+import "../shared/sourceText.js";
 import { connectionFailure, socketClose, type ConnectionLog } from "./connectionLog.js";
 import { mintPeerPairingCode } from "./peerPairingCode.js";
 import { authHeaders, bearerAuth, type ConnectionAuth } from "./connectionAuth.js";

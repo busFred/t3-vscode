@@ -1,4 +1,6 @@
-// Usage: node scripts/sync-vendor.mjs <fork checkout> [tag or commit (default HEAD)]
+// Usage: node scripts/sync-vendor.mjs <fork checkout> [tag or commit (default HEAD)] [upstream version]
+// The upstream version (X.Y.Z) is required only when no fork release tag reaches the commit,
+// e.g. an upstream sync branch rebuilt on the new upstream release.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,9 +15,18 @@ const git = (...args) => execFileSync("git", ["-C", checkout, ...args], { encodi
 const revision = process.argv[3] ?? "HEAD";
 const commit = git("rev-parse", `${revision}^{commit}`);
 const version = git("tag", "--points-at", commit).split("\n").find(tag => /^v\d+\.\d+\.\d+-rev\.\d+$/.test(tag))?.slice(1);
-const base = version ?? git("describe", "--tags", "--match", "v[0-9]*-rev.*", "--abbrev=0", commit).slice(1);
-if (!/^\d+\.\d+\.\d+-rev\.\d+$/.test(base)) throw new Error(`No fork release base for ${commit}.`);
-const upstreamVersion = base.split("-rev.")[0];
+const upstreamOverride = process.argv[4];
+if (upstreamOverride !== undefined && !/^\d+\.\d+\.\d+$/.test(upstreamOverride)) throw new Error(`Upstream version must be X.Y.Z, got ${upstreamOverride}.`);
+let base = version;
+if (!base) {
+  try {
+    base = execFileSync("git", ["-C", checkout, "describe", "--tags", "--match", "v[0-9]*-rev.*", "--abbrev=0", commit], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().slice(1);
+  } catch {
+    if (!upstreamOverride) throw new Error(`No fork release tag reaches ${commit}; pass its upstream version (X.Y.Z) as the third argument.`);
+  }
+}
+if (base && !/^\d+\.\d+\.\d+-rev\.\d+$/.test(base)) throw new Error(`No fork release base for ${commit}.`);
+const upstreamVersion = upstreamOverride ?? base.split("-rev.")[0];
 const temporary = mkdtempSync(join(tmpdir(), "t3-vendor-"));
 const source = join(temporary, "source");
 const stage = join(temporary, "vendor");
@@ -106,8 +117,8 @@ try {
   }
   for (const pkg of all.keys()) cpSync(join(stage, pkg), join(destination, pkg), { recursive: true });
   cpSync(join(source, "LICENSE"), join(destination, "LICENSE.t3code"));
-  writeJson(join(destination, "VERSION.json"), { commit, ...(version ? { version, released: true } : { base, released: false }), upstreamVersion });
-  console.log(`Synced ${all.size} packages from ${version ?? `unreleased source based on ${base}`} (${commit}).`);
+  writeJson(join(destination, "VERSION.json"), { commit, ...(version ? { version, released: true } : { ...(base ? { base } : {}), released: false }), upstreamVersion });
+  console.log(`Synced ${all.size} packages from ${version ?? `unreleased source based on ${base ?? `upstream ${upstreamVersion}`}`} (${commit}).`);
   console.log("New external runtime dependencies:", [...external].filter(([name]) => !oldDependencies.has(name)).map(([name, range]) => `${name}@${range}`).join(", ") || "none");
   console.log(`Effect version: ${catalog.effect}`);
 } finally {
