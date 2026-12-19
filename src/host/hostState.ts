@@ -1559,6 +1559,8 @@ export class HostState {
    */
   private shellListsThread(threadId: string, timeoutMs: number): Promise<"listed" | "timeout" | "stopped"> {
     if (this.findThread(threadId)) return Promise.resolve("listed");
+    // A drop between the launch answer and this wait found nothing to end; waiting would hold recovery back.
+    if (!this.client.connected) return Promise.resolve("stopped");
     return new Promise((resolve) => {
       const timer = setTimeout(() => { this.shellThreadWaiters.delete(threadId); resolve("timeout"); }, timeoutMs);
       this.shellThreadWaiters.set(threadId, (outcome) => { clearTimeout(timer); this.shellThreadWaiters.delete(threadId); resolve(outcome); });

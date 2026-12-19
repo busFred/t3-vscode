@@ -199,11 +199,13 @@ test("A dropped connection or closing the host stops waiting for a launched chat
   const launch = client.launchThread;
   let markLaunched = () => {};
   let launched = new Promise<void>((resolve) => { markLaunched = resolve; });
+  let dropOnLaunch = false;
   client.launchThread = async (input) => {
     const handler = client.shellHandler, before = client.shell;
     client.shellHandler = null;
     const result = await launch(input);
     client.shell = before; client.shellHandler = handler;
+    if (dropOnLaunch) { dropOnLaunch = false; client.connected = false; client.onClose?.(); }
     markLaunched();
     return result;
   };
@@ -217,6 +219,15 @@ test("A dropped connection or closing the host stops waiting for a launched chat
   client.connected = false; client.onClose?.();
   assert.equal(await settled(first), true, "a drop ends the wait so recovery can start");
   await ready;
+  // A drop between the launch's answer and the start of the wait does not wait on the dead connection either.
+  launched = new Promise<void>((resolve) => { markLaunched = resolve; });
+  dropOnLaunch = true;
+  const recovered = waitFor(host, (state) => state.phase === "ready" && client.connections === 3);
+  assert.equal(await host.startNewChat(), undefined);
+  const dropped = host.sendMessage("Sent as the connection drops");
+  await launched;
+  assert.equal(await settled(dropped), true, "a drop before the wait starts skips it");
+  await recovered;
   launched = new Promise<void>((resolve) => { markLaunched = resolve; });
   assert.equal(await host.startNewChat(), undefined);
   const second = host.sendMessage("Sent while the window closes");
