@@ -9,7 +9,10 @@ import type { ComposerSuggestion, ThreadSummary } from "./bridge.js";
  * the local /model action in the same list, so the shared detector is used unchanged.
  */
 export { detectComposerTrigger } from "@t3tools/shared/composerTrigger";
-export function slashSuggestions(provider: ServerProvider | undefined, cwd: string | null, query: string, atPromptStart: boolean, sideChats = false): ComposerSuggestion[] {
+export { isForkComposerCommand } from "@t3tools/shared/composerTrigger";
+export const FORK_UNAVAILABLE_MESSAGE = "Cannot fork from the last response.";
+/** `fork`: the thread has a last completed reply that Response forks could start from. */
+export function slashSuggestions(provider: ServerProvider | undefined, cwd: string | null, query: string, atPromptStart: boolean, sideChats = false, fork = false): ComposerSuggestion[] {
   const skills = provider ? getProviderSkillsForSlashMenu(resolveProviderSkillsForCwd(provider, cwd), true) : [];
   // Keep explicit skill suggestions when a provider also reports a same-named command.
   const commands = provider ? getProviderSlashCommandsForSlashMenu(resolveProviderSlashCommandsForCwd(provider, cwd), skills, provider.driver, false) : [];
@@ -20,7 +23,8 @@ export function slashSuggestions(provider: ServerProvider | undefined, cwd: stri
       { id: "side", kind: "command" as const, value: "/side ", label: "/side", description: "Ask a side question in a new side chat" },
       { id: "btw", kind: "command" as const, value: "/btw ", label: "/btw", description: "Same as /side" },
     ] : []),
-    ...(atPromptStart ? commands.filter((command) => command.name !== "model" && command.name !== "usage-limits" && command.name !== "side" && command.name !== "btw").map((command) => ({ id: `command:${command.name}`, kind: "command" as const, value: `/${command.name} `, label: `/${command.name}`, description: command.description ?? command.input?.hint ?? "Run provider command" })) : []),
+    ...(atPromptStart && fork ? [{ id: "fork", kind: "command" as const, value: "/fork", label: "/fork", description: "Fork from the last response" }] : []),
+    ...(atPromptStart ? commands.filter((command) => command.name !== "model" && command.name !== "usage-limits" && command.name !== "side" && command.name !== "btw" && command.name !== "fork").map((command) => ({ id: `command:${command.name}`, kind: "command" as const, value: `/${command.name} `, label: `/${command.name}`, description: command.description ?? command.input?.hint ?? "Run provider command" })) : []),
     ...skills.map((skill) => ({ id: `skill:${skill.name}`, kind: "skill" as const, value: `$${skill.name} `, label: `/skill:${skill.name}`, description: skill.shortDescription ?? skill.description ?? (skill.scope ? `${skill.scope} skill` : "") })),
   ];
   const normalized = normalizeSearchQuery(query, { trimLeadingPattern: /^\/+/ });

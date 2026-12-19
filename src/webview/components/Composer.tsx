@@ -15,7 +15,7 @@ import { effortDescriptor, effortOptionLabel, isPremiumSpeed, speedChoiceLabel, 
 import { ModelPicker } from "./ModelPicker";
 import { AUTO_COMPOSER_CEILING, ComposerResize, MIN_COMPOSER_HEIGHT, clampComposerHeight } from "./ComposerResize";
 import { promptStart } from "../../shared/sideChats";
-import { detectComposerTrigger } from "../../shared/composerSuggestions";
+import { detectComposerTrigger, isForkComposerCommand } from "../../shared/composerSuggestions";
 import { replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerSuggestions } from "./ComposerSuggestions";
@@ -411,6 +411,16 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const send = async (intent: "send" | "alternate" | "next" = "send") => {
     if ((!formatComposerMessage(text, contexts) && !attachments.length) || disabled || setupBlocked || !selection || picking || placingPicked) return;
     setBusy(true);
+    // T3 0.1.17 `/fork`: a new chat from the last completed reply, through the Response forks path.
+    if (thread && !attachments.length && isForkComposerCommand(formatComposerMessage(text, contexts))) {
+      const forked = await run("forkLatest", { threadId: thread.id });
+      // Consume only the command: whatever was added while forking stays in the draft.
+      const after = readDraft(draftKey);
+      if (forked && after.text === text && !after.attachments?.length) clearDraft(draftKey);
+      setBusy(false);
+      if (mounted.current) textarea.current?.focus();
+      return;
+    }
     // T3 0.1.9 sends while attachments upload. The server still needs every attachment id, so the
     // send waits out the in-flight uploads instead of the button refusing the click. The draft and
     // its text stay put meanwhile, so a failure below leaves the message recoverable.

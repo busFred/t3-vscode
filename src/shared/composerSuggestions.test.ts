@@ -25,3 +25,10 @@ test("a slash word later in the prompt is a trigger that is not at the prompt st
 test("paths stay out of the slash menu", () => {
   for (const text of ["/tmp/file.ts", "see /usr/bin", "C:\\x /a\\b"]) assert.equal(detectComposerTrigger(text, text.length), null, text);
 });
+
+test("/fork is offered at the prompt start only while a reply can be forked", () => {
+  const ids = (atStart: boolean, fork: boolean) => slashSuggestions(undefined, null, "fork", atStart, false, fork).map((item) => item.id);
+  assert.deepEqual(ids(true, true), ["fork"]);
+  assert.deepEqual(ids(true, false), []);
+  assert.deepEqual(ids(false, true), []);
+});

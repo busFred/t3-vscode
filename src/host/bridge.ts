@@ -495,6 +495,7 @@ export class BridgeHandler {
           if (params.title !== undefined && typeof params.title !== "string") throw new Error("Invalid thread title.");
           await this.performThreadAction(id(), stringParam(params, "action"), typeof params.value === "string" ? params.value : typeof params.title === "string" ? params.title : undefined, viewId); break;
         case "forkFromResponse": await this.hostState.forkFromResponse(id(), stringParam(params, "sourceThreadId"), stringParam(params, "itemId"), viewId); break;
+        case "forkLatest": await this.hostState.forkLatest(id(), viewId); break;
         case "revertConversation": {
           const threadId = id();
           const { text } = await this.hostState.revertConversation(threadId, stringParam(params, "sourceThreadId"), stringParam(params, "itemId"), viewId);

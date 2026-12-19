@@ -61,7 +61,7 @@ import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT, threadContextRecord } from "@t3tools/
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
 import { parseSideChatMessage, sideChatBlockCode, sideChatBlockMessage, type SideChatBlock } from "../shared/sideChats.js";
 import { threadIsWorking } from "../shared/sessionTree.js";
-import { slashSuggestions } from "../shared/composerSuggestions.js";
+import { FORK_UNAVAILABLE_MESSAGE, slashSuggestions } from "../shared/composerSuggestions.js";
 import { presentRunStop } from "@t3tools/client-runtime/state/thread-execution";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import { withSubagentWorkingState, statusIsWorking } from "../shared/sessionTree.js";
@@ -2864,6 +2864,17 @@ export class HostState {
       await this.syncThreadSubscriptions(); this.emit(); return targetId;
     });
   }
+  /** `/fork`: the last completed reply, when Response forks would offer it (T3 0.1.17 `latestForkTarget`). */
+  private latestForkRow(id: string): OrchestrationV2ThreadProjection["visibleTurnItems"][number] | undefined {
+    const projection = this.threads.get(id)?.projection;
+    const row = projection?.visibleTurnItems.findLast(({ item }) => item.type === "assistant_message" && item.status === "completed");
+    return projection && row && this.canForkRow(projection, row) ? row : undefined;
+  }
+  async forkLatest(id: string, viewId = SIDEBAR_VIEW_ID): Promise<string> {
+    const row = this.latestForkRow(id);
+    if (!row) throw new Error(FORK_UNAVAILABLE_MESSAGE);
+    return this.forkFromResponse(id, row.sourceThreadId, row.sourceItemId, viewId);
+  }
   /** The checkpoint saved just before a user message's run — reused by both "Edit from here" and "Restore files". */
   private revertTarget(projection: OrchestrationV2ThreadProjection, row: OrchestrationV2ThreadProjection["visibleTurnItems"][number]): { checkpoint: OrchestrationV2Checkpoint; turnNumber?: number } | null {
     const item = row.item;
@@ -3170,7 +3181,7 @@ export class HostState {
       provider = config()?.providers.find((provider) => provider.instanceId === instanceId);
     }
     this.requireView(viewId);
-    const items = slashSuggestions(provider, cwd, kind === "skill" ? `skill:${query}` : query, atPromptStart, this.sideChatReason(thread) === null);
+    const items = slashSuggestions(provider, cwd, kind === "skill" ? `skill:${query}` : query, atPromptStart, this.sideChatReason(thread) === null, !!thread && !thread.activeRunId && this.latestForkRow(thread.id) !== undefined);
     return kind === "skill" ? items.filter((item) => item.kind === "skill") : items;
   }
   async refreshUsage(instanceId?: string): Promise<void> { await this.client.refreshProviders(instanceId); this.emit(); }

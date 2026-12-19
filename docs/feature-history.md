@@ -49,7 +49,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | v0.3.20 |
 | [Editor references](#editor-references) | Inserts file ranges with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.3.20 |
 | [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | v0.3.15 |
-| [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | v0.3.16 |
+| [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | Unreleased |
 | [Saved turn diffs](#saved-turn-diffs) | Shows agent-only response files, counts, the current checkpoint checkout branch and files merged in from a subagent checkout. | v0.0.6 | v0.3.0 |
 | [Revert and restore](#revert-and-restore) | "Edit from here" rewinds the conversation only; "Restore files to this point" is a separate, guarded extension-owned Git restore that keeps your edits where it can. | v0.2.2 | v0.3.0 |
 | [Conversation tab titles](#conversation-tab-titles) | Editor and sidebar tabs follow conversation titles. | v0.0.2 | v0.3.20 |
@@ -2090,6 +2090,19 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 - Extracted the escaping and blank-line-collapsing logic as pure, independently testable helpers (`escapeMarkdownText`, `collapseBlankLines`) in `src/shared/selectionMarkdown.ts`, since `src/webview` has no unit test glob; `selectionMarkdown.ts` keeps the DOM traversal and imports them. Added unit tests for both helpers; the "Copy as plain text" action builds its text from DOM traversal directly (not from the rendered markdown string) and was already free of this inflation.
 
 ### Response forks
+
+#### Unreleased — `/fork` (T3 0.1.17)
+
+- Typing **/fork** as the whole message and sending it starts a new chat from the last completed
+  agent reply, as T3 Code 0.1.17's "Fork from the composer" does. It uses the same path as the
+  response footer's fork, so the same rules apply (a completed, settled reply whose provider can
+  fork), and opens the fork in the same tab.
+- The slash menu offers **/fork** ("Fork from the last response") only at the start of the message
+  and only while such a reply exists and no response is running; a provider command named `fork` is
+  hidden as in T3. Otherwise sending reports "Cannot fork from the last response." Only the command
+  is consumed: text or attachments added while forking stay in the draft.
+- Validation: `src/shared/composerSuggestions.test.ts` (menu placement) and
+  `src/host/threadActions.test.ts` (no reply, a streaming reply, then the fork's run).
 
 #### v0.3.16 — one action footer per run
 

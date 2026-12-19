@@ -81,6 +81,20 @@ test("Forking uses the trusted response's run and opens the child only in its or
   await assert.rejects(host.startClone({ environmentId: "studio", destinationPath: "/x", protocol: "https", files: [] }, "fork-tab"), /stays on its machine/);
 });
 
+test("/fork forks from the last completed reply through the Response forks path", async (t) => {
+  const { host, client } = await viewsHarness(); t.after(() => host.dispose());
+  host.registerView("fork-tab"); await host.selectThread("first", "fork-tab");
+  await assert.rejects(host.forkLatest("first", "fork-tab"), /Cannot fork from the last response/);
+  assert.equal((await host.composerSuggestions("slash-command", "fork", true, "fork-tab")).some((item) => item.id === "fork"), false);
+  publishText(client, "first", "Still writing", 1, { runId: RunId.make("live-run"), status: "running", streaming: true });
+  await assert.rejects(host.forkLatest("first", "fork-tab"), /Cannot fork from the last response/);
+  publishText(client, "first", "Done", 2, { runId: RunId.make("latest-run") });
+  assert.equal((await host.composerSuggestions("slash-command", "fork", true, "fork-tab")).some((item) => item.id === "fork"), true);
+  const id = await host.forkLatest("first", "fork-tab");
+  assert.equal(host.snapshot("fork-tab").activeThreadId, id);
+  assert.deepEqual(client.commands.find((command) => command.type === "thread.fork")?.sourcePoint, { type: "run", runId: "latest-run" });
+});
+
 test("A forged response, a streamed response, or a known incapable provider cannot fork", async (t) => {
   const { host, client } = await viewsHarness(); t.after(() => host.dispose());
   publishText(client, "first", "Legacy text");
