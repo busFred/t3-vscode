@@ -176,3 +176,14 @@ test("Rebinding a shared chat drops late replies and preserves its initial posit
   assert.deepEqual(await pending, presentation.position);
   assert.equal(web.incomplete, 0);
 });
+
+test("Chat keyboard focus follows focus and blur reports, ignores non-chat views and clears on close", () => {
+  const registry = new WebviewRegistry(); const changes: boolean[] = [];
+  registry.onDidChangeKeyboardFocus((focused) => changes.push(focused));
+  registry.add("chat", new FakeWebview().webview); registry.add("sessions", new FakeWebview().webview, false);
+  registry.focus("sessions"); assert.equal(registry.chatHasKeyboardFocus, false);
+  registry.focus("chat"); assert.equal(registry.chatHasKeyboardFocus, true); assert.equal(registry.focusedViewId, "chat");
+  registry.setKeyboardFocus("chat", false); assert.equal(registry.chatHasKeyboardFocus, false);
+  registry.focus("chat"); registry.remove("chat");
+  assert.deepEqual(changes, [true, false, true, false]);
+});

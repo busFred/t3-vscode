@@ -40,7 +40,17 @@ export class WebviewRegistry {
   private focused = SIDEBAR_VIEW_ID;
   private readonly focusListeners = new Set<() => void>();
   get focusedViewId(): string { return this.chatViews.has(this.focused) ? this.focused : SIDEBAR_VIEW_ID; }
-  focus(id: string): void { if (this.chatViews.has(id) && this.focused !== id) { this.focused = id; this.focusListeners.forEach((listener) => listener()); } }
+  focus(id: string): void { this.setKeyboardFocus(id, true); if (this.chatViews.has(id) && this.focused !== id) { this.focused = id; this.focusListeners.forEach((listener) => listener()); } }
+  /** Chat views whose document holds keyboard focus; drives the `t3-vscode.chatFocused` context. */
+  private readonly keyboardFocus = new Set<string>();
+  private readonly keyboardListeners = new Set<(focused: boolean) => void>();
+  get chatHasKeyboardFocus(): boolean { return this.keyboardFocus.size > 0; }
+  setKeyboardFocus(id: string, focused: boolean): void {
+    const before = this.keyboardFocus.size > 0;
+    if (focused && this.chatViews.has(id)) this.keyboardFocus.add(id); else this.keyboardFocus.delete(id);
+    if (before !== this.keyboardFocus.size > 0) this.keyboardListeners.forEach((listener) => listener(!before));
+  }
+  onDidChangeKeyboardFocus(listener: (focused: boolean) => void): () => void { this.keyboardListeners.add(listener); return () => this.keyboardListeners.delete(listener); }
   onDidFocusView(listener: () => void): () => void { this.focusListeners.add(listener); return () => this.focusListeners.delete(listener); }
   onDidReadyView(listener: () => void): () => void { this.readyListeners.add(listener); return () => this.readyListeners.delete(listener); }
   add(id: string, webview: vscode.Webview, acceptsChatFocus = true): void { this.webviews.set(id, webview); this.hidden.delete(id); this.stale.delete(id); if (acceptsChatFocus) this.chatViews.add(id); else this.chatViews.delete(id); this.ready.delete(id); }
@@ -77,7 +87,7 @@ export class WebviewRegistry {
     pending.finish(isObject(params.position) ? params.position : {}, typeof params.error === "string" ? params.error : undefined);
   }
   resumeChat(id: string): void { void this.webviews.get(id)?.postMessage({ event: Events.resumeChat }); }
-  remove(id: string): void { this.preparing.get(id)?.finish({}, "The conversation closed."); this.webviews.delete(id); this.hidden.delete(id); this.stale.delete(id); this.chatViews.delete(id); this.ready.delete(id); this.pending.delete(id); if (this.focused === id) { this.focused = SIDEBAR_VIEW_ID; this.focusListeners.forEach((listener) => listener()); } }
+  remove(id: string): void { this.setKeyboardFocus(id, false); this.preparing.get(id)?.finish({}, "The conversation closed."); this.webviews.delete(id); this.hidden.delete(id); this.stale.delete(id); this.chatViews.delete(id); this.ready.delete(id); this.pending.delete(id); if (this.focused === id) { this.focused = SIDEBAR_VIEW_ID; this.focusListeners.forEach((listener) => listener()); } }
   postWhenReady(id: string, event: BridgeEvent, data: unknown): void {
     if (this.ready.has(id)) { void this.webviews.get(id)?.postMessage({ event, data }); return; }
     const queue = this.pending.get(id) ?? []; queue.push({ event, data }); this.pending.set(id, queue);
@@ -436,6 +446,7 @@ export class BridgeHandler {
           break;
         }
         case "focusView": this.registry.focus(viewId); break;
+        case "blurView": this.registry.setKeyboardFocus(viewId, false); break;
         case "loadArchive": await this.hostState.loadArchive(); break;
         case "selectThread": await this.hostState.selectThread(id(), viewId); break;
         case "newThread": await this.hostState.newThread(params.projectId === undefined ? undefined : stringParam(params, "projectId"), viewId); break;

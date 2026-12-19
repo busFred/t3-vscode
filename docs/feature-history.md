@@ -1761,10 +1761,15 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
   wrap around. Ultrathink, which T3 writes into the prompt, is skipped, and a prompt that already
   starts with a typed Ultrathink is left alone, so a keypress never edits the draft.
 - They are VS Code keybindings (**T3 VSCode: Composer: Increase/Decrease Effort**, rebindable in
-  Keyboard Shortcuts) that apply only while a T3 chat has focus: a focused T3 sidebar view, or a T3
-  chat tab with no text editor, input, terminal, side bar or panel focused. VS Code's own bindings
-  for these keys (in-place replace and breadcrumbs) need a text editor, so they keep working there.
-- Validation: `src/shared/modelOptions.test.ts` covers the stepping order.
+  Keyboard Shortcuts) that apply only while a T3 chat has focus. VS Code draws webviews outside their
+  view pane, so its `focusedView` context never names the Secondary Side Bar chat; T3 chat webviews
+  report keyboard focus and blur, and the extension sets `t3-vscode.chatFocused` for the bindings
+  (chat tabs also match on their active webview panel). VS Code's own bindings for these keys
+  (in-place replace and breadcrumbs) need a text editor, so they keep working there.
+- Validation: `src/shared/modelOptions.test.ts` covers the stepping order and `src/host/bridge.test.ts`
+  the focus tracking. In real VS Code (`verify-edh.mjs --t3-017-only`), both keys step effort in a
+  chat tab and in the Secondary Side Bar chat, and do nothing to the chat or the file from a focused
+  text editor.
 
 #### Unreleased — options in the model picker; all four permission levels
 

@@ -212,7 +212,7 @@
         "command": "t3-vscode.decreaseEffort",
         "key": "ctrl+shift+,",
         "mac": "ctrl+shift+,",
-        "when": "focusedView == t3.webview || focusedView == t3.chat"
+        "when": "t3-vscode.chatFocused && !terminalFocus && !editorTextFocus"
       },
       {
         "command": "t3-vscode.decreaseEffort",
@@ -224,7 +224,7 @@
         "command": "t3-vscode.increaseEffort",
         "key": "ctrl+shift+.",
         "mac": "ctrl+shift+.",
-        "when": "focusedView == t3.webview || focusedView == t3.chat"
+        "when": "t3-vscode.chatFocused && !terminalFocus && !editorTextFocus"
       },
       {
         "command": "t3-vscode.increaseEffort",

@@ -211,6 +211,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void hostState?.workspaceChanged().catch((cause) => nativeUi.showErrorMessage(String(cause)));
     }),
     // T3 0.1.17 effort shortcuts; the manifest scopes their keys to a focused T3 chat.
+    { dispose: registry.onDidChangeKeyboardFocus((focused) => { void vscode.commands.executeCommand("setContext", "t3-vscode.chatFocused", focused); }) },
     vscode.commands.registerCommand("t3-vscode.increaseEffort", () => registry.postWhenReady(registry.focusedViewId, Events.stepEffort, 1)),
     vscode.commands.registerCommand("t3-vscode.decreaseEffort", () => registry.postWhenReady(registry.focusedViewId, Events.stepEffort, -1)),
     vscode.commands.registerCommand("t3-vscode.toggleBroadcastMode", async () => {
