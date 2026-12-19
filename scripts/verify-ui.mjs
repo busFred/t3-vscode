@@ -149,7 +149,8 @@ const server = createServer((request, response) => {
   response.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'nonce-preview'; style-src 'self' 'unsafe-inline'; img-src data: http: https:; font-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:*; media-src data: http: https:"><link rel="stylesheet" href="/math/katex.css"></head><body class="vscode-dark" data-surface="panel"><div id="root"></div><script nonce="preview">window.__state=${json(initial)};window.__fixtures=${json(fixtures)};(${mockBridge.toString()})();</script><script nonce="preview" src="/webview.js"></script></body></html>`);
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true, args: ["--no-sandbox"] });
+// `--expose-gc` lets the broadcast-mode check prove that masking holds no removed elements.
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true, args: ["--no-sandbox", "--js-flags=--expose-gc"] });
 const errors = [];
 try {
   const chat = await browser.newPage({ viewport: { width: 360, height: 800 } });
@@ -1023,6 +1024,30 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   assert.equal(await page.evaluate(() => CSS.highlights.has('broadcast')), false);
   await page.evaluate(({ id, title }) => window.__replace({ threads: window.__state.threads.map(thread => thread.id === id ? { ...thread, title } : thread) }), exposed);
   console.log('PASS: broadcast mode paints over session titles and masks their hover tooltips, and restores them when turned off.');
+  // Masking keeps nothing an element leaves behind: a removed element and its original title are released while
+  // broadcasting continues, and an element that stays gets its title back when broadcast mode ends.
+  await page.evaluate(() => window.__replace({ broadcastMode: true }));
+  await page.waitForFunction(() => CSS.highlights.has('broadcast'));
+  const retention = await page.evaluate(async () => {
+    const settle = () => new Promise(resolve => setTimeout(resolve, 50));
+    const kept = document.createElement('span'); kept.title = 'Kept ada@example.com'; document.body.append(kept);
+    let removed = document.createElement('span'); removed.title = 'Removed ada@example.com'; document.body.append(removed);
+    await settle();
+    const masked = [kept.title, removed.title];
+    const reference = new WeakRef(removed);
+    removed.remove(); removed = null;
+    await settle();
+    window.__keptTitle = kept;
+    // deref() keeps its target alive until the current job ends, so collect only in a later job.
+    for (let attempt = 0; attempt < 10; attempt++) { await settle(); globalThis.gc(); await settle(); if (!reference.deref()) return { masked, released: true }; }
+    return { masked, released: false };
+  });
+  assert.deepEqual(retention.masked, ['Kept •••••', 'Removed •••••']);
+  assert.equal(retention.released, true, 'a removed element is not retained by broadcast mode');
+  await page.evaluate(() => window.__replace({ broadcastMode: false }));
+  await page.waitForFunction(() => window.__keptTitle.title === 'Kept ada@example.com');
+  await page.evaluate(() => { window.__keptTitle.remove(); delete window.__keptTitle; });
+  console.log('PASS: broadcast mode releases removed elements and their titles, and restores titles that remain.');
   // Compact History can discover archived-only children without opening the Archive shelf.
   await page.evaluate(initial => {
     document.body.dataset.surface = 'panel';

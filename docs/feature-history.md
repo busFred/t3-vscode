@@ -2291,6 +2291,10 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
   since the browser draws tooltips beyond the highlight's reach; and a view retained during a
   reconnect reads broadcast mode (and every other client display setting) live instead of keeping
   the value from before the connection dropped.
+- Second review: a usage link whose destination holds a detected detail (for example
+  `https://10.0.0.12/?token=…`) shows only its masked label while broadcasting, and masked tooltips
+  keep their originals in a WeakMap marked on the element, so an element that leaves the page is
+  released at once while those still present get their titles back when broadcast mode ends.
 - VS Code's own surfaces for the extension mask the same categories while it is on: the status bar
   usage meters (text, hover and screen-reader label), the Machines picker, every Quick Pick,
   notification (and its detail) and input box title the extension raises, with a prefilled input

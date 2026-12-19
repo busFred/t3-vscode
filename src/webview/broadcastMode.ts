@@ -6,6 +6,7 @@
  */
 import { MASK, SENSITIVE } from "../shared/broadcastText";
 
+const TITLE_MARK = "data-broadcast-title";
 const TEXT_BLOCK = "p, .line, [data-line], li, td, th, h1, h2, h3, h4, h5, h6, blockquote";
 
 export { SENSITIVE };
@@ -100,17 +101,28 @@ export function maskBroadcastText(doc: Document): () => void {
   };
   // Hover tooltips are drawn by the browser from `title`, beyond the highlight's reach, so a title holding a
   // detected detail shows a masked copy until broadcast mode ends; the page's own later writes are masked again.
-  const titles = new Map<Element, { original: string; masked: string }>();
+  // Originals live in a WeakMap, so an element that leaves the page takes its title with it; the marker
+  // attribute finds the elements still present when broadcast mode ends.
+  const titles = new WeakMap<Element, { original: string; masked: string }>();
+  const forget = (element: Element) => { titles.delete(element); element.removeAttribute(TITLE_MARK); };
   const scanTitle = (node: Node) => {
     if (!isElement(node)) return;
     const current = node.getAttribute("title");
     const known = titles.get(node);
-    if (current === null) { titles.delete(node); return; }
+    if (current === null) { forget(node); return; }
     if (known && current === known.masked) return;
     const masked = current.replace(SENSITIVE, MASK);
-    if (masked === current) { titles.delete(node); return; }
+    if (masked === current) { forget(node); return; }
     titles.set(node, { original: current, masked });
+    node.setAttribute(TITLE_MARK, "");
     node.setAttribute("title", masked);
+  };
+  const restoreTitles = (root: Document | ShadowRoot) => {
+    for (const element of root.querySelectorAll(`[${TITLE_MARK}]`)) {
+      const known = titles.get(element);
+      if (known && element.getAttribute("title") === known.masked) element.setAttribute("title", known.original);
+      forget(element);
+    }
   };
   const scanField = (node: Node) => {
     if (isElement(node) && (node.localName === "input" || node.localName === "textarea") && "value" in node && typeof node.value === "string") {
@@ -159,14 +171,13 @@ export function maskBroadcastText(doc: Document): () => void {
     root.removeEventListener("input", input, true);
     root.removeEventListener("focusout", input);
     for (const field of root.querySelectorAll("[data-broadcast-mask]")) field.removeAttribute("data-broadcast-mask");
+    restoreTitles(root);
   }
   observe(doc);
   flush();
   return () => {
     for (const root of [...observers.keys()]) disconnect(root);
     for (const root of [...ranges.keys()]) clearRanges(root);
-    for (const [element, { original, masked }] of titles) if (element.getAttribute("title") === masked) element.setAttribute("title", original);
-    titles.clear();
     registry?.delete("broadcast");
   };
 }
