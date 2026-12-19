@@ -5,6 +5,7 @@ import { EnvironmentId, ThreadId, TurnItemId, type AuthMcpClientAccess } from "@
 import { linkRequestInitialMachine, rankMachinesByHint, linkRequestAnswerInput, linkRequestDefaultAccess, linkRequestDisplay, linkRequestTargetName } from "@t3tools/client-runtime/link-request";
 import type { TranscriptItem, WireTurnItem } from "../../shared/bridge";
 import { useActions } from "../actions";
+import { HeldNote, useReconnecting } from "../reconnecting";
 import { TimelineSystemDivider } from "./t3/TimelineSystemDivider";
 
 type LinkItem = Extract<WireTurnItem, { type: "link_request" }>;
@@ -21,6 +22,7 @@ function PendingLinkRequest({ item }: { item: LinkItem }) {
   const [review, setReview] = useState(false);
   const [address, setAddress] = useState(item.url ?? "");
   const peers = useLinkRequestPeers();
+  const held = useReconnecting();
   const machines = rankMachinesByHint(peers?.machines ?? [], item.hint);
   const [manualExisting, setManualExisting] = useState("");
   const picksMachine = item.environmentId === undefined && item.url === undefined;
@@ -37,7 +39,7 @@ function PendingLinkRequest({ item }: { item: LinkItem }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const answer = (decline: boolean) => {
-    if (inFlight.current || peers?.denial) return;
+    if (inFlight.current || peers?.denial || held) return;
     const base = { id: TurnItemId.make(item.id), threadId: ThreadId.make(item.threadId), ...(item.environmentId ? { environmentId: EnvironmentId.make(item.environmentId) } : {}), ...(item.label ? { label: item.label } : {}), ...(item.url ? { url: item.url } : {}) };
     const input = decline ? linkRequestAnswerInput(base, { type: "decline" }) : existing ? linkRequestAnswerInput(base, { type: "use-existing", environmentId: EnvironmentId.make(existing) }) : peerChoiceAnswer(choice === "" ? { id: base.id, threadId: base.threadId } : base, machine, address, code, access);
     if (!input || busy) return;
@@ -64,6 +66,7 @@ function PendingLinkRequest({ item }: { item: LinkItem }) {
     </fieldset> : null}
     {peers?.denial ? <p className="subtle">{peers.denial}</p> : null}
     {error ? <p role="alert">Could not answer the request. Try again.</p> : null}
-    <div className="request-actions" aria-disabled={!!peers?.denial}><button className="btn" disabled={busy || !!peers?.denial} onClick={() => answer(true)}>Decline</button>{review ? <><button className="btn" disabled={busy || !!peers?.denial} onClick={() => { setCode(""); setReview(false); }}>Cancel</button><button className="btn primary" disabled={busy || !!peers?.denial || (!existing && ((!machine?.urls.length && !address.trim()) || !code.trim()))} onClick={() => answer(false)}>{busy ? "Linking…" : existing.trim() ? "Use existing link" : "Link"}</button></> : <button className="btn primary" disabled={!!peers?.denial} onClick={() => setReview(true)}>{item.url || item.environmentId ? "Review link…" : "Choose machine…"}</button>}</div>
+    <HeldNote held={held} />
+    <div className="request-actions" aria-disabled={!!peers?.denial}><button className="btn" disabled={busy || held || !!peers?.denial} onClick={() => answer(true)}>Decline</button>{review ? <><button className="btn" disabled={busy || !!peers?.denial} onClick={() => { setCode(""); setReview(false); }}>Cancel</button><button className="btn primary" disabled={busy || held || !!peers?.denial || (!existing && ((!machine?.urls.length && !address.trim()) || !code.trim()))} onClick={() => answer(false)}>{busy ? "Linking…" : existing.trim() ? "Use existing link" : "Link"}</button></> : <button className="btn primary" disabled={!!peers?.denial} onClick={() => setReview(true)}>{item.url || item.environmentId ? "Review link…" : "Choose machine…"}</button>}</div>
   </section>;
 }

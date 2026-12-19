@@ -1,4 +1,5 @@
 import { LinkRequestPeers } from "./peerLinks";
+import { Reconnecting } from "./reconnecting";
 import { TaskEditorPanel } from "./components/TaskEditorPanel";
 import { DateFormatContext, TimeFormatContext } from "./timeFormat";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -132,10 +133,10 @@ export function App() {
     const remembered = lastSidebarState.current;
     content = <><div className="retained-sidebar" style={{ display: state?.phase === "ready" ? "flex" : "none" }}><SidebarView key={remembered.environment?.environmentId} navigationRequest={navigationRequest} taskRequest={taskRequest} state={remembered} usageRequest={usageRequest} /></div>{state?.phase !== "ready" ? content : null}</>;
   }
-  return <DateFormatContext.Provider value={state?.dateFormat ?? "yyyy-MM-dd"}><TimeFormatContext.Provider value={state?.timeFormat ?? "automatic"}><Actions value={run}><LinkRequestPeers value={state?.linkRequestPeers}><div className="app">
+  return <DateFormatContext.Provider value={state?.dateFormat ?? "yyyy-MM-dd"}><TimeFormatContext.Provider value={state?.timeFormat ?? "automatic"}><Actions value={run}><LinkRequestPeers value={state?.linkRequestPeers}><Reconnecting value={state?.reconnecting === true}><div className="app">
     {error ? <div className="error-banner" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError(null)}><XIcon size={14} /></button></div> : null}
     {state?.reconnecting ? <p className="search-status" role="status">Reconnecting…</p> : null}
     {content}
     <MathContextMenu /><ImageContextMenu /><VisualDialog /><EquationPreview />
-  </div></LinkRequestPeers></Actions></TimeFormatContext.Provider></DateFormatContext.Provider>;
+  </div></Reconnecting></LinkRequestPeers></Actions></TimeFormatContext.Provider></DateFormatContext.Provider>;
 }

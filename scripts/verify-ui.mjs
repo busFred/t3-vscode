@@ -237,6 +237,12 @@ try {
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await page.getByText("UI verification reply", { exact: true }).waitFor();
   await page.evaluate(() => window.__replace({ pending: { userInputs: [], approvals: [{ requestId: "approval", requestKind: "command", createdAt: "2026-10-06T12:00:00Z", detail: "pnpm run test", responseCapability: "live" }] } }));
+  // While the connection recovers, approvals and answers wait like a draft; they come back once it reconnects.
+  await page.evaluate(() => window.__replace({ reconnecting: true }));
+  await page.getByText("Answer when it reconnects", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Approve", exact: true }).isDisabled(), true, "approving waits for the connection");
+  await page.locator(".approval-card").screenshot({ path: `${evidence}/approval-reconnecting.png` });
+  await page.evaluate(() => window.__replace({ reconnecting: false }));
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   assert.ok(await page.evaluate(() => window.__requests.some((request) => request.method === "respondToRequest" && request.params.decision === "accept")));
   await page.evaluate(() => window.__replace({ pending: { approvals: [], userInputs: [{ requestId: "question", createdAt: "2026-10-06T12:00:00Z", responseCapability: "live", dismissible: false, questions: [{ id: "layout", header: "Layout", question: "Which layout should we use?", multiSelect: false, options: [{ label: "Compact", description: "Fits the sidebar", value: "compact" }, { label: "Spacious", description: "Fits an editor tab", value: "spacious" }] }] }] } }));
@@ -261,7 +267,13 @@ try {
   await page.getByRole("textbox", { name: "Answer: Layout" }).fill("");
   assert.equal(await composerBox.inputValue(), composerBefore);
   assert.equal(await answered(), answersBefore, "picking with a digit must not submit");
+  await page.evaluate(() => window.__replace({ reconnecting: true }));
   await page.getByLabel("Compact", { exact: false }).check();
+  assert.equal(await page.getByRole("button", { name: "Submit answers" }).isDisabled(), true, "answering waits for the connection");
+  await page.getByRole("textbox", { name: "Answer: Layout" }).focus(); await page.keyboard.press("Enter");
+  assert.equal(await answered(), answersBefore, "the send shortcut must not answer while reconnecting");
+  await page.evaluate(() => window.__replace({ reconnecting: false }));
+  assert.equal(await page.getByLabel("Compact", { exact: false }).isChecked(), true, "a choice made while reconnecting is kept");
   await page.getByRole("button", { name: "Submit answers" }).click();
   assert.ok(await page.evaluate(() => window.__requests.some((request) => request.method === "respondToRequest" && request.params.answers?.layout === "compact")));
   await page.evaluate(() => window.__replace({ pending: { approvals: [], userInputs: [{ requestId: "multi", createdAt: "2026-10-06T12:00:00Z", responseCapability: "message", dismissible: true, questions: [{ id: "checks", header: "Checks", question: "Which checks?", multiSelect: true, options: [{ label: "Browser", description: "Check the rendered app", value: "browser" }] }] }] } }));

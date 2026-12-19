@@ -9,6 +9,7 @@ import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import type { ChildRequestSummary, HostStateSnapshot, PendingSecretRequest } from "../../shared/bridge";
 import { parseSideChatCommand } from "../../shared/sideChats";
 import { useActions } from "../actions";
+import { HeldNote, useReconnecting } from "../reconnecting";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerPendingApprovalPanel } from "./t3/ComposerPendingApprovalPanel";
 import { answerKeySubmits, type SendShortcut } from "../../shared/sendShortcut";
@@ -65,6 +66,7 @@ function collapseOnEscape(event: KeyboardEvent<HTMLElement>, open: boolean, onTo
 
 function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, onToggle }: { prompt: ThreadPendingUserInput; threadId: string; sideChatAvailable: boolean; sendShortcut: SendShortcut | undefined; open: boolean; onToggle: () => void }) {
   const run = useActions();
+  const held = useReconnecting();
   const card = useRef<HTMLFormElement>(null);
   const wasOpen = useRef(open);
   const [drafts, setDrafts] = useState<Record<string, PendingUserInputDraftAnswer>>(() => recalledQuestionAnswers(threadId, prompt.requestId) ?? seedUserInputDraftAnswers(prompt.questions, {}));
@@ -76,7 +78,7 @@ function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, on
   const sideQuestion = sideChatAvailable ? prompt.questions.find(question => parseSideChatCommand(drafts[question.id]?.customAnswer ?? "")) : undefined;
   const valid = !!sideQuestion || prompt.questions.every(question => question.required === false || resolvePendingUserInputAnswer(question, drafts[question.id]) !== null);
   const submit = () => {
-    if (!valid || disabled) return;
+    if (!valid || disabled || held) return;
     setBusy(true);
     if (sideQuestion) {
       void run("sendMessage", { threadId, text: drafts[sideQuestion.id]?.customAnswer, fromQuestion: true }).then(ok => {
@@ -129,21 +131,23 @@ function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, on
       }} /> : null}
     </fieldset>)}
     {prompt.responseCapability === "not_resumable" ? <p className="subtle">The provider process has ended. Restart the turn to respond.</p> : null}
-    <div className="request-actions">{prompt.dismissible ? <button type="button" className="btn" disabled={busy} onClick={() => { setBusy(true); void run("dismissRequest", { threadId, requestId: prompt.requestId }).finally(() => setBusy(false)); }}>Dismiss</button> : null}<button type="submit" className="btn primary" disabled={disabled || !valid}>{busy ? "Sending…" : "Submit answers"}</button></div>
+    <HeldNote held={held} />
+    <div className="request-actions">{prompt.dismissible ? <button type="button" className="btn" disabled={busy || held} onClick={() => { setBusy(true); void run("dismissRequest", { threadId, requestId: prompt.requestId }).finally(() => setBusy(false)); }}>Dismiss</button> : null}<button type="submit" className="btn primary" disabled={disabled || held || !valid}>{busy ? "Sending…" : "Submit answers"}</button></div>
     </> : null}
   </form>;
 }
 
 function ApprovalCard({ approval, pendingCount, threadId, sendShortcut, open, onToggle }: { approval: ThreadPendingApproval; pendingCount: number; threadId: string; sendShortcut: SendShortcut | undefined; open: boolean; onToggle: () => void }) {
-  const run = useActions(); const [responding, setResponding] = useState(false); const [feedback, setFeedback] = useState("");
+  const run = useActions(); const held = useReconnecting(); const [responding, setResponding] = useState(false); const [feedback, setFeedback] = useState("");
   return <div className={open ? "approval-card" : "approval-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)}>
     <RequestHeading open={open} summary={approvalSummary(approval)} onToggle={onToggle} />
     {open ? <>
       <ComposerPendingApprovalPanel approval={approval} pendingCount={pendingCount} />
       {approval.supportsFeedback ? <CustomAnswer sendShortcut={sendShortcut} aria-label="Optional decline feedback" placeholder="Optional feedback when declining…" value={feedback} disabled={responding} onChange={event => setFeedback(event.target.value)} /> : null}
+      <HeldNote held={held} />
       <div className="request-actions">{(approval.options ?? [
         { decision: "decline", label: "Decline" }, { decision: "acceptForSession", label: "Allow this session" }, { decision: "accept", label: "Approve" },
-      ]).map((option) => <button className={option.decision === "accept" ? "btn primary" : "btn"} key={option.decision} title={"warning" in option ? option.warning : undefined} disabled={responding || approval.responseCapability !== "live"} onClick={() => {
+      ]).map((option) => <button className={option.decision === "accept" ? "btn primary" : "btn"} key={option.decision} title={"warning" in option ? option.warning : undefined} disabled={responding || held || approval.responseCapability !== "live"} onClick={() => {
         setResponding(true);
         void run("respondToRequest", { threadId, requestId: approval.requestId, decision: option.decision, ...(option.decision === "decline" && approval.supportsFeedback ? { feedback } : {}) }).finally(() => setResponding(false));
       }}>{option.label}</button>)}</div>
@@ -159,6 +163,7 @@ function ApprovalCard({ approval, pendingCount, threadId, sendShortcut, open, on
  */
 function SecretRequestCard({ request, threadId, open, onToggle }: { request: PendingSecretRequest; threadId: string; open: boolean; onToggle: () => void }) {
   const run = useActions();
+  const held = useReconnecting();
   const card = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const wasOpen = useRef(open);
@@ -190,7 +195,7 @@ function SecretRequestCard({ request, threadId, open, onToggle }: { request: Pen
     wasOpen.current = open;
   }, [open]);
   const errorId = `secret-error-${request.turnItemId}`;
-  return <form ref={card} data-v2-item-type="secret_request" className={open ? "question-card secret-card" : "question-card secret-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={(event) => { event.preventDefault(); if (trimmed && !busy) answer({ type: "save", secret: trimmed }); }}>
+  return <form ref={card} data-v2-item-type="secret_request" className={open ? "question-card secret-card" : "question-card secret-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={(event) => { event.preventDefault(); if (trimmed && !busy && !held) answer({ type: "save", secret: trimmed }); }}>
     <RequestHeading open={open} summary={request.label} onToggle={onToggle} />
     {open ? <>
       <fieldset disabled={busy}>
@@ -201,7 +206,8 @@ function SecretRequestCard({ request, threadId, open, onToggle }: { request: Pen
           autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} data-1p-ignore data-lpignore="true" data-bwignore onChange={(event) => { setSecret(event.target.value); setFailed(false); }} />
         {failed ? <p id={errorId} className="secret-error" role="alert">Could not answer the request. Try again.</p> : null}
       </fieldset>
-      <div className="request-actions"><button type="button" className="btn" disabled={busy} onClick={() => answer({ type: "decline" })}>Decline</button><button type="submit" className="btn primary" disabled={busy || !trimmed}>{busy ? "Saving…" : "Save"}</button></div>
+      <HeldNote held={held} />
+      <div className="request-actions"><button type="button" className="btn" disabled={busy || held} onClick={() => answer({ type: "decline" })}>Decline</button><button type="submit" className="btn primary" disabled={busy || held || !trimmed}>{busy ? "Saving…" : "Save"}</button></div>
     </> : null}
   </form>;
 }
@@ -214,6 +220,7 @@ function SecretRequestCard({ request, threadId, open, onToggle }: { request: Pen
  */
 function ChildApprovalCard({ request }: { readonly request: ChildRequestSummary }) {
   const run = useActions();
+  const held = useReconnecting();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // What is actually being approved. Fetched only when the reader asks to see it: the parent does
@@ -236,12 +243,13 @@ function ChildApprovalCard({ request }: { readonly request: ChildRequestSummary 
       : revealed ? <p className="subtle">Reading what this conversation is asking for…</p>
       : <p className="subtle">A delegated conversation is waiting for approval.</p>}
     {detail.data?.reason ? <p className="subtle">{detail.data.reason}</p> : null}
+    <HeldNote held={held} />
     <div className="child-approval-actions">
-      <button type="button" className="btn" disabled={busy} onClick={() => respond("decline")}>Decline</button>
+      <button type="button" className="btn" disabled={busy || held} onClick={() => respond("decline")}>Decline</button>
       {/* Approving blind is the risk here, so Approve stays out of reach until the request is shown. */}
       {detail.data?.detail
-        ? <button type="button" className="btn primary" disabled={busy} onClick={() => respond("accept")}>Approve</button>
-        : <button type="button" className="btn" disabled={busy || revealed} onClick={() => setRevealed(true)}>{revealed ? "Reading…" : "Show request"}</button>}
+        ? <button type="button" className="btn primary" disabled={busy || held} onClick={() => respond("accept")}>Approve</button>
+        : <button type="button" className="btn" disabled={busy || held || revealed} onClick={() => setRevealed(true)}>{revealed ? "Reading…" : "Show request"}</button>}
       <button type="button" className="text-button" disabled={busy} onClick={() => { void run("selectThread", { threadId: request.threadId }); }}>Open conversation</button>
     </div>
     {error ? <p role="alert">{error}</p> : null}
