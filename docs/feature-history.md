@@ -32,7 +32,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.17 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure. | v0.0.1 | v0.1.23 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | Unreleased |
-| [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.17 |
+| [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | Unreleased |
 | [Markdown and media](#markdown-and-media) | Formatted text, code, underline, tables, images, video and audio. | v0.0.1 | v0.3.15 |
 | [Collapsed activity](#collapsed-activity) | Timed thought/tool groups; settled rounds fold behind one toggle, keeping steer replies and answers visible. | v0.0.1 | v0.1.13 |
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
@@ -1352,6 +1352,11 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Validation: typecheck clean; 575/575 unit tests, including all eleven formats rendered for 5 April 2017; the browser fixture's date-format checks pass (`verify-ui.mjs` again stops only at the unrelated subagent-archive step). Fresh-context Sonnet regression review against `e93e17a`: APPROVE WITH NITS. Applied: removed the dead locale fallback in `sessionActivityLabel`. Kept: the Restore preview's elapsed-time ages (pre-existing rounding).
 
 ### Streaming and progressive history
+
+#### Unreleased
+
+- Open tabs share the conversation and pending requests. Streaming updates replace only changed rows, so keeping an approval or question open no longer makes every refresh rebuild a long conversation.
+- The T3 VSCode log records the transcript row count for snapshots and full updates that take over 250 ms.
 
 #### v0.3.17 — smaller payloads from T3 Code 0.1.15
 

@@ -46,7 +46,8 @@ import { availableScratchWorkspaceRoot, getAddProjectInitialQuery, getCloneDesti
 import { cloneUrlForProtocol, cloneUrlProtocol, isDefaultCopiedFile, type CloneProtocol } from "../shared/cloneUrl.js";
 import { execFile } from "node:child_process";
 import { lstat, open as openFile } from "node:fs/promises";
-import { applyOrchestrationV2ProjectionEvent, applyOrchestrationV2ThreadTextDelta } from "@t3tools/client-runtime/state/orchestration-v2-projection";
+import { applyOrchestrationV2ProjectionEvent, applyOrchestrationV2ThreadTextDelta, getProjectionArrayReplacementIndex } from "@t3tools/client-runtime/state/orchestration-v2-projection";
+import { replaceTranscriptRows } from "../shared/transcriptWire.js";
 import { derivePendingSecretRequests } from "./pendingSecrets.js";
 import { unansweredUserInputIds } from "./unansweredRequests.js";
 import { derivePendingThreadRequests, createQuestionHistoryProjector } from "@t3tools/client-runtime/state/thread-requests";
@@ -157,7 +158,20 @@ export interface HostStateOptions {
   readonly archiveRefreshDelayMs?: number;
   readonly worktreeRefreshMinutes?: () => number;
 }
+interface TranscriptCache {
+  rows: HostStateSnapshot["transcript"];
+  readonly positions: number[];
+  readonly dirty: Set<number>;
+  readonly sources: Set<string>;
+  readonly inputs: unknown[];
+  revision: symbol;
+}
 interface ThreadState {
+  presentation?: {
+    projection: OrchestrationV2ThreadProjection;
+    details: ReturnType<typeof conversationDetails>;
+    transcript?: TranscriptCache;
+  };
   projection: OrchestrationV2ThreadProjection | null;
   sequence: number;
   history: ThreadHistoryMeta;
@@ -174,7 +188,15 @@ interface ThreadState {
   streamFailed: boolean;
 }
 const MAX_TEXT_DELTA_RESYNCS = 2;
-const threadActiveRun = (projection: OrchestrationV2ThreadProjection | null | undefined) => projection ? deriveThreadQueueWorkflowState(projection).activeRun : undefined;
+const encodeTurnItem = Schema.encodeSync(OrchestrationV2TurnItemJson);
+function conversationDetails(projection: OrchestrationV2ThreadProjection | null) {
+  return {
+    ...conversationActivity(projection),
+    contextUsage: latestContextUsage(projection),
+    pending: projection ? { ...derivePendingThreadRequests(projection), secrets: derivePendingSecretRequests(projection.visibleTurnItems), ...unansweredUserInputIds(projection) } : { approvals: [], userInputs: [], secrets: [] },
+  };
+}
+const emptyConversation = conversationDetails(null);
 const blankThread = (): ThreadState => ({ projection: null, sequence: -1, history: EMPTY_THREAD_HISTORY_META, loading: true, subscription: null, promptSuggestion: null, promptSuggestionSubscription: null, streamGeneration: 0, textDeltaResyncs: 0, streamFailed: false });
 export const SIDEBAR_VIEW_ID = "sidebar";
 interface ViewState {
@@ -261,7 +283,6 @@ export class HostState {
   private revision = 0;
   private emitTimer: ReturnType<typeof setTimeout> | null = null;
   private emitting: Map<string, HostStateSnapshot> | null = null;
-  private emitTranscripts: Map<string, HostStateSnapshot["transcript"]> | null = null;
   private readonly derived = new Map<string, { inputs: readonly unknown[]; value: unknown }>();
   private projectionRevision = 0;
   private shellChange: { workspaces?: string } | null = null;
@@ -1742,6 +1763,24 @@ export class HostState {
         latestLocalTurnOrdinal: state.history.latestLocalTurnOrdinal,
       });
       if (!next) { this.resyncThread(id, state); return; }
+      const cached = state.presentation;
+      if (cached && cached.projection === state.projection) {
+        // Assistant text, reasoning and proposed plans do not affect requests, usage
+        // or the queue. Only a change to a user message could edit a queued prompt.
+        if (next.messages !== cached.projection.messages) {
+          const index = getProjectionArrayReplacementIndex(cached.projection.messages, next.messages);
+          if (index === undefined || next.messages[index]?.role !== "assistant") {
+            cached.details = { ...cached.details, ...conversationActivity(next) };
+          }
+        }
+        const before = cached.projection.visibleTurnItems;
+        if (cached.transcript && before !== next.visibleTurnItems) {
+          const index = getProjectionArrayReplacementIndex(before, next.visibleTurnItems);
+          if (index === undefined) delete cached.transcript;
+          else cached.transcript.dirty.add(index);
+        }
+        cached.projection = next;
+      }
       state.projection = next; state.sequence = item.sequence;
     } else if (item.kind === "synchronized") { state.loading = false; }
     // Text deltas only change assistant, reasoning or plan text, never session metadata or child links.
@@ -3418,7 +3457,7 @@ export class HostState {
     const item = row.item;
     let resource: Parameters<HostTransport["createAssetUrl"]>[0];
     if (reference.kind === "html") {
-      const visual = htmlVisual(Schema.encodeSync(OrchestrationV2TurnItemJson)(item));
+      const visual = htmlVisual(encodeTurnItem(item));
       if (!visual) throw new Error("This item has no rendered HTML page.");
       resource = { _tag: "attachment", attachmentId: visual.attachmentId, fileName: "visualization.html", mimeType: "text/html", disposition: "inline" };
     } else if (reference.kind === "mcp-app") {
@@ -3453,17 +3492,65 @@ export class HostState {
     const cached = this.encodedItems.get(item);
     if (cached) return cached;
     const tool = resolveWorkEntryToolPresentation({ label: item.title ?? item.type, structuredPayload: item });
-    const result = { item: Schema.encodeSync(OrchestrationV2TurnItemJson)(item), toolLabel: tool?.displayName ?? null,
+    const result = { item: encodeTurnItem(item), toolLabel: tool?.displayName ?? null,
       output: turnItemOutputText(item), needsDetail: turnItemNeedsDetailFetch(item) };
     this.encodedItems.set(item, result); return result;
   }
-  /** Reuses the previous row object when nothing in it changed, so the bridge can send only changed rows. */
-  private sharedTranscript(threadId: string | undefined, build: () => HostStateSnapshot["transcript"]): HostStateSnapshot["transcript"] {
-    if (!this.emitTranscripts || !threadId) return build();
-    const cached = this.emitTranscripts.get(threadId);
-    if (cached) return cached;
-    const built = build(); this.emitTranscripts.set(threadId, built); return built;
+  // Shell pushes for unrelated sessions must not invalidate a long conversation. Fork
+  // and rewind depend on active runs, inherited rows on their source, and Stop on children.
+  private transcriptInputs(sources: Set<string>, threads: ReadonlyMap<string, OrchestrationV2ThreadShell>) {
+    const inputs: unknown[] = [];
+    for (const id of sources) {
+      const source = this.threads.get(id)?.projection;
+      inputs.push(threads.has(id), threads.get(id)?.activeRunId, source?.runs, source?.subagents);
+      for (const agent of source?.subagents ?? []) {
+        const child = agent.remoteChild?.threadId ?? agent.childThreadId;
+        if (child) inputs.push(threads.get(child), this.remoteThread(child)?.environmentId);
+      }
+    }
+    return inputs;
   }
+  private transcript(presentation: NonNullable<ThreadState["presentation"]>, threads: ReadonlyMap<string, OrchestrationV2ThreadShell>) {
+    const { projection, transcript: cached } = presentation;
+    const revision = this.memo("transcriptRevision", [threads], () => Symbol());
+    if (cached && cached.revision !== revision) {
+      const inputs = this.transcriptInputs(cached.sources, threads);
+      if (inputs.length === cached.inputs.length && inputs.every((value, i) => value === cached.inputs[i])) cached.revision = revision;
+    }
+    if (cached?.revision === revision) {
+      if (cached.dirty.size) {
+        const replacements = new Map<number, TranscriptItem>();
+        for (const index of cached.dirty) {
+          replacements.set(cached.positions[index]!, this.presentRow(projection, projection.visibleTurnItems[index]!, threads));
+        }
+        cached.rows = replaceTranscriptRows(cached.rows, replacements);
+        cached.dirty.clear();
+      }
+      return cached.rows;
+    }
+    const rows: TranscriptItem[] = [], positions: number[] = [];
+    const sources = new Set<string>([projection.thread.id]);
+    for (const row of this.projectQuestionHistory(projection)) {
+      positions.push(rows.length);
+      if (turnItemIsWorkspacePreparation(row.item)) continue;
+      sources.add(row.sourceThreadId);
+      rows.push(this.presentRow(projection, row, threads));
+    }
+    presentation.transcript = { rows, positions, sources, dirty: new Set(), revision, inputs: this.transcriptInputs(sources, threads) };
+    return rows;
+  }
+  private presentRow(projection: OrchestrationV2ThreadProjection, row: OrchestrationV2ThreadProjection["visibleTurnItems"][number], threads: ReadonlyMap<string, OrchestrationV2ThreadShell>) {
+    const source = this.threads.get(row.sourceThreadId)?.projection ?? projection;
+    const status = row.item.type === "checkpoint" && row.item.runId ? indexBy(source.runs, "id", run => run.id as string).get(row.item.runId)?.status : undefined;
+    const agent = row.item.type === "subagent" ? indexBy(source.subagents, "id", agent => agent.id as string).get(row.item.subagentId) : undefined;
+    return this.stableRow({ ...(agent && this.stoppableSubagent(agent) ? { stopSubagent: { threadId: row.sourceThreadId, subagentId: agent.id } } : {}),
+      key: `${row.sourceThreadId}:${row.sourceItemId}`, sourceThreadId: row.sourceThreadId, sourceItemId: row.sourceItemId, visibility: row.visibility,
+      ...this.presentItem(row.item), canFork: threads.has(row.sourceThreadId) && this.canForkRow(projection, row, threads),
+      ...(status ? { checkpointRunStatus: status } : {}),
+      ...this.transcriptRevertFields(projection, row, projection.thread.id, threads),
+    });
+  }
+  /** Reuses the previous row object when nothing in it changed, so the bridge can send only changed rows. */
   private stableRow(row: TranscriptItem): TranscriptItem {
     const previous = this.transcriptRows.get(row.item);
     if (previous && (Object.keys(row) as Array<keyof TranscriptItem>).every((key) => previous[key] === row[key]) && Object.keys(previous).length === Object.keys(row).length) return previous;
@@ -3478,7 +3565,7 @@ export class HostState {
     const start = performance.now();
     const state = this.buildSnapshot(viewId);
     const elapsed = performance.now() - start;
-    if (elapsed > 250) this.options.log?.warn(`Slow snapshot ${Math.round(elapsed)} ms (${this.shell?.threads.length ?? 0} active, ${this.archive?.threads.length ?? this.shell?.archivedThreads.length ?? 0} archived, ${this.views.size} views)`);
+    if (elapsed > 250) this.logSlow("snapshot", elapsed, state.transcript.length);
     this.emitting?.set(viewId, state); return state;
   }
   private threadList(threads: readonly OrchestrationV2ThreadShell[], now: number) {
@@ -3635,7 +3722,12 @@ export class HostState {
     const threadById = this.visibleThreadById();
     const accepted = activeThreadId ? this.acceptedMessages.get(activeThreadId) : undefined;
     const acceptedRun = accepted ? projection?.runs.find(run => run.userMessageId === accepted.messageId) : undefined;
-    const observedActive = threadActiveRun(projection);
+    if (state && projection && state.presentation?.projection !== projection) {
+      state.presentation = { projection, details: conversationDetails(projection) };
+    }
+    const presentation = state?.presentation;
+    const details = presentation?.details ?? emptyConversation;
+    const observedActive = details.queue?.activeRunId;
     const acknowledgedWorking = accepted && !observedActive && !(acceptedRun && ["completed", "failed", "cancelled", "interrupted", "rolled_back"].includes(acceptedRun.status)) ? accepted : undefined;
     if (accepted && !acknowledgedWorking && activeThreadId) this.acceptedMessages.delete(activeThreadId);
     const peerLinks = this.peerLinksSnapshot();
@@ -3677,23 +3769,9 @@ export class HostState {
       draft: { ...this.conversationDraft(view), ...this.cloneDraftFields(view) },
       ...(activeThreadId ? { activeThreadId } : {}),
       ...(activeThreadId ? this.revertState(activeThreadId, projection) : {}),
-      ...conversationActivity(projection),
-      contextUsage: latestContextUsage(projection),
-      // The Sessions sidebar renders no transcript (no component under SidebarView reads one), so
-      // building and pushing it there costs a full row mapping and the largest field in the
-      // payload for nothing. Its activeThreadId still stands, which is what the usage meter and
-      // the selected-row highlight need.
-      transcript: projection && !sessionsOnly ? this.sharedTranscript(activeThreadId, () => this.projectQuestionHistory(projection).filter((row) => !turnItemIsWorkspacePreparation(row.item)).map((row) => {
-        const source = this.threads.get(row.sourceThreadId)?.projection ?? projection;
-        const status = row.item.type === "checkpoint" && row.item.runId ? indexBy(source.runs, "id", (run) => run.id as string).get(row.item.runId)?.status : undefined;
-        const agent = row.item.type === "subagent" ? source.subagents.find(agent => agent.id === (row.item as Extract<OrchestrationV2TurnItem, { type: "subagent" }>).subagentId) : undefined;
-        return this.stableRow({ ...(agent && this.stoppableSubagent(agent) ? { stopSubagent: { threadId: row.sourceThreadId, subagentId: agent.id } } : {}), key: `${row.sourceThreadId}:${row.sourceItemId}`, sourceThreadId: row.sourceThreadId, sourceItemId: row.sourceItemId, visibility: row.visibility,
-          ...this.presentItem(row.item), canFork: threadById.has(row.sourceThreadId) && this.canForkRow(projection, row, threadById),
-          ...(status ? { checkpointRunStatus: status } : {}),
-          ...this.transcriptRevertFields(projection, row, activeThreadId, threadById),
-        });
-      })) : [],
-      pending: projection ? { ...derivePendingThreadRequests(projection), secrets: derivePendingSecretRequests(projection.visibleTurnItems), ...unansweredUserInputIds(projection) } : { approvals: [], userInputs: [], secrets: [] },
+      ...details,
+      // Sessions only needs the usage meter and selected-row highlight.
+      transcript: presentation && !sessionsOnly ? this.transcript(presentation, threadById) : [],
       ...(() => { const rows = this.childApprovalRows(activeThreadId); return rows.length ? { childRequests: rows } : {}; })(),
       history: { hasMore: state?.history.hasMoreHistory ?? false, loading: state?.history.loading ?? false, error: state?.history.error ?? null },
       threadLoading: state?.loading ?? false, sending: view.sending,
@@ -3838,8 +3916,12 @@ export class HostState {
     if (this.disposed || this.emitTimer) return;
     this.emitTimer = setTimeout(() => { this.emitTimer = null; this.emit(); }, 32);
   }
+  private logSlow(operation: "snapshot" | "emit", elapsed: number, rows: number): void {
+    this.options.log?.warn(`Slow ${operation} ${Math.round(elapsed)} ms (${this.shell?.threads.length ?? 0} active, ${this.archive?.threads.length ?? this.shell?.archivedThreads.length ?? 0} archived, ${this.views.size} views, ${rows} transcript rows)`);
+  }
   private emit(): void {
     if (this.disposed) return;
+    const start = performance.now();
     if (this.shellChange) {
       const { workspaces } = this.shellChange;
       this.shellChange = null;
@@ -3847,11 +3929,16 @@ export class HostState {
       if (workspaces !== undefined && workspaces !== this.worktreeScopeKey()) this.scheduleWorktreeRefresh();
     }
     this.revision += 1;
-    const outer = this.emitting, outerTranscripts = this.emitTranscripts;
-    this.emitting = new Map(); this.emitTranscripts = new Map();
+    const outer = this.emitting, snapshots = new Map<string, HostStateSnapshot>();
+    this.emitting = snapshots;
     try { for (const [listener, viewId] of this.listeners) listener(this.snapshot(viewId)); }
-    finally { this.emitting = outer; this.emitTranscripts = outerTranscripts; }
+    finally { this.emitting = outer; }
     this.scheduleSnoozeWake(); this.updateVisits();
+    const elapsed = performance.now() - start;
+    if (elapsed > 250) {
+      const transcripts = new Set([...snapshots.values()].map(state => state.transcript));
+      this.logSlow("emit", elapsed, [...transcripts].reduce((sum, rows) => sum + rows.length, 0));
+    }
   }
   async dispose(): Promise<void> {
     if (this.worktreeRefreshTimer) clearTimeout(this.worktreeRefreshTimer);

@@ -8,6 +8,7 @@ import { linkRequestAnswerInput, linkRequestDisplay } from "@t3tools/client-runt
 import { v2Now, v2Projection } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { viewsHarness, type FakeTransport } from "./testing/fakeTransport.js";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";
+import { TranscriptEncoder, TranscriptDecoder } from "../shared/transcriptWire.js";
 import { SIDEBAR_VIEW_ID } from "./hostState.js";
 import { FakeWebview } from "./testing/fakeWebview.js";
 
@@ -34,6 +35,52 @@ test("Host derivation retains approval metadata, question previews/defaults and 
   assert.equal(resolvePendingUserInputAnswer(q, seedUserInputDraftAnswers([q], {})[q.id]), question.initialAnswer);
   assert.deepEqual(seedUserInputDraftAnswers([{ ...q, allowCustomAnswer: false }], {}), {});
   assert.equal(pending.secrets[0]?.delivery, "file");
+});
+
+test("Pending cards and unchanged rows survive coalesced text updates, a skipped push and question resolution", async t => {
+  const { host, client } = await viewsHarness(); t.after(() => host.dispose());
+  await host.selectThread("first");
+  host.registerView("tab", SIDEBAR_VIEW_ID);
+  const q = item({ id: "q", type: "user_input_request", requestId: "questions",
+    questions: [{ id: "choice", header: "Scope", question: "Which tests?", options: [{ label: "All", description: "Full suite" }] }] });
+  const preparation = item({ id: "hidden", type: "command_execution", input: "Preparing workspace", output: "", exitCode: 0 });
+  const a = item({ id: "a", type: "assistant_message", messageId: "answer", text: "a", status: "running", streaming: true });
+  const b = item({ id: "b", type: "reasoning", text: "b", status: "running", streaming: true });
+  const pending = request({ id: "questions", kind: "user_input" });
+  publish(client, [q, preparation, a, b], [pending]);
+  const original = host.snapshot();
+  const encoder = new TranscriptEncoder(), decoder = new TranscriptDecoder();
+  decoder.decode(encoder.encode(original));
+  host.refreshAppearance();
+  const next = host.snapshot("tab");
+  assert.equal(next.transcript, original.transcript);
+  assert.equal(next.pending, original.pending);
+  assert.equal(next.transcript.length, 3);
+  decoder.decode(encoder.encode(next));
+  const delta = (row: OrchestrationV2TurnItem, sequence: number, offset: number, chunk: string) =>
+    client.threadHandlers.get("first")!({ kind: "text-delta", target: "turn-item", id: row.id, sequence, offset, chunk, occurredAt: v2Now });
+  delta(b, 2, 1, "1"); delta(a, 3, 1, "2"); delta(b, 4, 2, "3");
+  const changed = host.snapshot();
+  assert.equal(changed.pending, original.pending);
+  assert.equal(changed.transcript[0], original.transcript[0]);
+  assert.equal(changed.transcript, host.snapshot("tab").transcript);
+  const wire = encoder.encode(changed);
+  assert.ok("transcriptPatch" in wire);
+  assert.equal(wire.transcriptPatch.keys, undefined);
+  assert.equal(wire.transcriptPatch.rows.length, 2);
+  assert.deepEqual(decoder.decode(wire).state.transcript, changed.transcript);
+  const texts = (rows: typeof original.transcript) => rows.map(({ item }) => "text" in item ? item.text : null);
+  assert.deepEqual(texts(original.transcript), [null, "a", "b"]);
+  assert.deepEqual(texts(changed.transcript), [null, "a2", "b13"]);
+  delta(a, 5, 2, "4"); host.snapshot();
+  delta(b, 6, 3, "5");
+  assert.deepEqual(texts(decoder.decode(encoder.encode(host.snapshot())).state.transcript), [null, "a24", "b135"]);
+  publish(client, [q], [{ ...pending, status: "resolved", resolvedAt: v2Now, answers: { choice: { answers: ["All"] } } }]);
+  const resolved = host.snapshot("tab");
+  assert.equal(resolved.pending.userInputs.length, 0);
+  const question = resolved.transcript[0]!.item;
+  assert.ok(question.type === "user_input_request");
+  assert.deepEqual(question.questionAnswer?.answers, { choice: { answers: ["All"] } });
 });
 
 test("A question that Stop cancelled or the provider expired is reported as unanswered, an answered one is not", async t => {

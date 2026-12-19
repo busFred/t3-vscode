@@ -64,6 +64,38 @@ export function isWireState(value: unknown): value is WireState {
     && (Array.isArray(state.threads) || !!state.threadsPatch && typeof state.threadsPatch === "object");
 }
 
+type Transcript = HostStateSnapshot["transcript"];
+interface TranscriptChange { sameOrder: boolean; rows: Transcript; keys?: string[] }
+// An encoder can miss an emit or reload. Only an exact pair of immutable arrays shares a diff.
+// Neither side retains previous streaming revisions.
+const changes = new WeakMap<Transcript, WeakMap<Transcript, TranscriptChange>>();
+function rememberChange(previous: Transcript, next: Transcript, change: TranscriptChange) {
+  let targets = changes.get(previous);
+  if (!targets) changes.set(previous, targets = new WeakMap());
+  targets.set(next, change);
+  return change;
+}
+
+export function replaceTranscriptRows(previous: Transcript, replacements: ReadonlyMap<number, TranscriptItem>): Transcript {
+  const next = previous.slice();
+  for (const [index, row] of replacements) {
+    if (previous[index]?.key !== row.key) throw new Error("Transcript replacement changed row order.");
+    next[index] = row;
+  }
+  rememberChange(previous, next, { sameOrder: true, rows: [...replacements.values()] });
+  return next;
+}
+
+function transcriptChange(previous: Transcript, next: Transcript): TranscriptChange {
+  const cached = changes.get(previous)?.get(next);
+  if (cached) return cached;
+  if (previous === next) return rememberChange(previous, next, { sameOrder: true, rows: [] });
+  const sameOrder = next.length === previous.length && next.every((row, index) => row.key === previous[index]!.key);
+  if (sameOrder) return rememberChange(previous, next, { sameOrder, rows: next.filter((row, index) => row !== previous[index]) });
+  const byKey = new Map(previous.map(row => [row.key, row]));
+  return rememberChange(previous, next, { sameOrder, rows: next.filter(row => byKey.get(row.key) !== row) });
+}
+
 /** Host side, one per webview. States must be encoded in the order they are posted. */
 export class TranscriptEncoder {
   private sent: ReadonlyArray<TranscriptItem> | null = null;
@@ -84,15 +116,12 @@ export class TranscriptEncoder {
     this.sentThreads = threads.byId;
     // A whole state has no id to name, so the next patch carries its keys and starts a new one.
     if (!sent || !sentThreads) { this.order = null; return state; }
-    // While a reply streams the order is unchanged, so rows compare by position with no index built.
-    const sameOrder = this.order !== null && transcript.length === sent.length && transcript.every((row, index) => row.key === sent[index]!.key);
-    let rows: ReadonlyArray<TranscriptItem>;
-    if (sameOrder) rows = transcript.filter((row, index) => row !== sent[index]);
-    else { const byKey = new Map(sent.map((row) => [row.key, row])); rows = transcript.filter((row) => byKey.get(row.key) !== row); }
+    const change = transcriptChange(sent, transcript);
+    const sameOrder = this.order !== null && change.sameOrder;
     if (!sameOrder) this.order = ++this.orders;
     const { transcript: _transcript, threads: _threads, ...rest } = state;
     return { ...rest,
-      transcriptPatch: { ...(sameOrder ? { length: transcript.length } : { keys: transcript.map((row) => row.key) }), order: this.order!, rows },
+      transcriptPatch: { ...(sameOrder ? { length: transcript.length } : { keys: change.keys ??= transcript.map((row) => row.key) }), order: this.order!, rows: change.rows },
       threadsPatch: { ids: threads.ids, rows: sentThreads === threads.byId ? [] : threads.rows.filter((thread) => sentThreads.get(thread.id) !== thread) } };
   }
 }
