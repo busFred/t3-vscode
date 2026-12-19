@@ -12,3 +12,12 @@ test("Broadcast mode finds the details T3 0.1.17 masks and leaves ordinary text 
   assert.deepEqual(matches("It costs $1,200.50 a month"), ["$1,200.50"]);
   for (const text of ["Refactor the composer", "version 0.1.17", "see src/host/bridge.ts:42", "token budget is fine"]) assert.deepEqual(matches(text), [], text);
 });
+
+test("Native surfaces show detected details replaced by a fixed-width mask", async () => {
+  const { maskSensitiveText, MASK } = await import("../shared/broadcastText.js");
+  assert.equal(maskSensitiveText("Codex · ada@example.com · 42% left"), `Codex · ${MASK} · 42% left`);
+  assert.equal(maskSensitiveText("Studio (100.64.1.20)"), `Studio (${MASK})`);
+  assert.equal(maskSensitiveText("Plain machine name"), "Plain machine name");
+  // The global pattern keeps no state between calls.
+  assert.equal(maskSensitiveText("b@c.io"), MASK); assert.equal(maskSensitiveText("b@c.io"), MASK);
+});

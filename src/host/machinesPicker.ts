@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import * as nativeUi from "./nativeUi.js";
 import type { AuthMcpClientAccess } from "@t3tools/contracts";
 import type { HostStateSnapshot } from "../shared/bridge.js";
 import { machinePickerRow, mergeMachines, type MachineAction, type MachineRow } from "../shared/machines.js";
@@ -31,7 +32,7 @@ const actionButtons = new Map<MachineAction, vscode.QuickInputButton>(
   (["rename", "reconnect", "disable", "remove"] as const).map(action =>
     [action, { iconPath: actionIcon(action), tooltip: labels[action] }]),
 );
-const errorMessage = (cause: unknown) => vscode.window.showErrorMessage(cause instanceof Error ? cause.message : "Machine action failed.");
+const errorMessage = (cause: unknown) => nativeUi.showErrorMessage(cause instanceof Error ? cause.message : "Machine action failed.");
 
 type Choice = { readonly id: string; readonly action?: MachineAction };
 
@@ -65,7 +66,9 @@ export function createMachinesPicker(host: MachinesHost, controls: EnvironmentCo
         if (action) accept({ ...item.choice, action });
       });
       stop = host.onDidChangeState(state => {
-        const next = page(state);
+        const raw = page(state);
+        // Broadcast mode masks what is drawn; each item's `choice` still names the machine.
+        const next = raw && { ...raw, title: nativeUi.mask(raw.title), placeholder: nativeUi.mask(raw.placeholder), items: raw.items.map(nativeUi.maskPick) };
         if (!next) {
           missing = true;
           if (visible) accept("back");
@@ -119,13 +122,13 @@ export function createMachinesPicker(host: MachinesHost, controls: EnvironmentCo
   };
 
   const remove = async ({ machine, canRemoveAgents }: Row) => {
-    const choice = await vscode.window.showQuickPick([
+    const choice = await nativeUi.showQuickPick([
       ...(machine.conversations ? [{ label: "Remove from VS Code", detail: "Hide conversations and Run on access. Agent access stays.", agents: false }] : []),
       ...(canRemoveAgents ? [{ label: "Remove agent access", detail: "Unlink agents. Conversations stay.", agents: true }] : []),
     ], { title: `Remove ${machine.label}` });
     if (!choice) return;
     if (!choice.agents) { await controls.environmentAction("remove", machine.environmentId); return; }
-    const confirmed = await vscode.window.showWarningMessage("Remove agent access?", {
+    const confirmed = await nativeUi.showWarningMessage("Remove agent access?", {
       modal: true, detail: `Agents here lose access to ${machine.label}. Its conversations stay in VS Code.`,
     }, "Remove");
     if (confirmed === "Remove") await host.unlinkPeer(machine.environmentId);
@@ -135,7 +138,7 @@ export function createMachinesPicker(host: MachinesHost, controls: EnvironmentCo
     const target = project?.targets.find(entry => entry.environmentId === id && entry.available);
     const source = project?.cloneSource;
     if (!target || !source) return;
-    const destinationPath = await vscode.window.showInputBox({
+    const destinationPath = await nativeUi.showInputBox({
       title: "Destination folder", value: target.defaultDestination, ignoreFocusOut: true,
       validateInput: required("Enter a destination folder."),
     });
@@ -146,15 +149,15 @@ export function createMachinesPicker(host: MachinesHost, controls: EnvironmentCo
     ];
     protocols.sort((left, right) => Number(right.protocol === source.protocol) - Number(left.protocol === source.protocol));
     const protocol = protocols.length > 1
-      ? (await vscode.window.showQuickPick(protocols, { title: "Clone protocol", ignoreFocusOut: true }))?.protocol
+      ? (await nativeUi.showQuickPick(protocols, { title: "Clone protocol", ignoreFocusOut: true }))?.protocol
       : protocols[0]?.protocol;
     if (!protocol) return;
     const candidates = await host.listCopyableFiles(undefined, true).catch(() => undefined);
     if (!candidates) {
-      const choice = await vscode.window.showWarningMessage("Could not list ignored files.", { modal: true }, "Clone without files");
+      const choice = await nativeUi.showWarningMessage("Could not list ignored files.", { modal: true }, "Clone without files");
       if (!choice) return;
     }
-    const files = candidates?.length ? await vscode.window.showQuickPick(candidates.map(file => ({ label: file.path, picked: file.checked })), {
+    const files = candidates?.length ? await nativeUi.showQuickPick(candidates.map(file => ({ label: file.path, picked: file.checked })), {
       title: "Copy ignored files", placeHolder: "Select files, then press Enter", canPickMany: true, ignoreFocusOut: true,
     }) : [];
     if (!files) return;
@@ -170,7 +173,7 @@ export function createMachinesPicker(host: MachinesHost, controls: EnvironmentCo
       modes.unshift({ label: "Conversations and agents", conversations: true, agents: true });
       modes.push({ label: "Agents only", conversations: false, agents: true });
     }
-    const mode = modes.length > 1 ? await vscode.window.showQuickPick(modes, { title: "Machine access", ignoreFocusOut: true }) : modes[0];
+    const mode = modes.length > 1 ? await nativeUi.showQuickPick(modes, { title: "Machine access", ignoreFocusOut: true }) : modes[0];
     if (!mode) return;
     const access = mode.agents ? await askAccess() : "approval-required";
     if (!access) return;
@@ -184,7 +187,7 @@ export function createMachinesPicker(host: MachinesHost, controls: EnvironmentCo
     if (!access) return;
     if (machine.conversations) {
       try { await host.linkPeer({ environmentId: machine.environmentId, access }); return; }
-      catch { void vscode.window.showWarningMessage("Try a fresh pairing code."); }
+      catch { void nativeUi.showWarningMessage("Try a fresh pairing code."); }
     }
     const url = await askAddress(machine.address);
     if (!url) return;
@@ -201,7 +204,7 @@ export function createMachinesPicker(host: MachinesHost, controls: EnvironmentCo
       case "addProject": return addProject(machine.environmentId);
       case "cancelClone": case "retryClone": case "clearClone":
         return host.machineCloneAction(machine.environmentId, action === "cancelClone" ? "cancel" : action === "retryClone" ? "retry" : "remove");
-      case "details": await vscode.window.showInformationMessage(machine.label, { modal: true, detail: row.details }); return;
+      case "details": await nativeUi.showInformationMessage(machine.label, { modal: true, detail: row.details }); return;
       default: return controls.environmentAction(action, machine.local ? undefined : machine.environmentId);
     }
   };
@@ -247,7 +250,7 @@ export function createMachinesPicker(host: MachinesHost, controls: EnvironmentCo
 const required = (message: string) => (value: string) => value.trim() ? undefined : message;
 
 async function askAddress(value?: string): Promise<string | undefined> {
-  return (await vscode.window.showInputBox({
+  return (await nativeUi.showInputBox({
     title: "Machine address", value: value ?? "", placeHolder: "https://machine.example.net", ignoreFocusOut: true,
     validateInput: input => {
       const url = URL.canParse(input.trim()) ? new URL(input.trim()) : undefined;
@@ -258,7 +261,7 @@ async function askAddress(value?: string): Promise<string | undefined> {
 }
 
 async function askCode(): Promise<string | undefined> {
-  return (await vscode.window.showInputBox({
+  return (await nativeUi.showInputBox({
     title: "Pairing code", prompt: "Connections → Create link, or t3 pair", password: true, ignoreFocusOut: true,
     validateInput: required("Enter a pairing code."),
   }))?.trim();
@@ -267,7 +270,7 @@ async function askCode(): Promise<string | undefined> {
 async function askAccess(): Promise<AuthMcpClientAccess | undefined> {
   const levels = Object.entries(peerAccessLabels) as [AuthMcpClientAccess, string][];
   levels.sort(([left], [right]) => Number(right === "approval-required") - Number(left === "approval-required"));
-  return (await vscode.window.showQuickPick(levels.map(([access, label]) => ({ label, access })), {
+  return (await nativeUi.showQuickPick(levels.map(([access, label]) => ({ label, access })), {
     title: "Agent access", ignoreFocusOut: true,
   }))?.access;
 }

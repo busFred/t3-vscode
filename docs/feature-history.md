@@ -2273,9 +2273,17 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
   code and a secret request's field always show bullets while it is on.
 - Uses upstream's detection patterns and its CSS highlight overlay unchanged: only pixels change,
   so the DOM, sent text and copied text stay as they are, and composer typing, paste and native undo
-  are unaffected. As upstream says, some details may still be visible. Native VS Code surfaces (the
-  Machines picker, status bar meters and notifications) are not masked.
-- Validation: `src/webview/broadcastMode.test.ts` covers the detection patterns.
+  are unaffected. As upstream says, some details may still be visible.
+- VS Code's own surfaces for the extension mask the same categories while it is on: the status bar
+  usage meters (text, hover and screen-reader label), the Machines picker, every Quick Pick,
+  notification (and its detail) and input box title the extension raises, with a prefilled input
+  holding such a detail shown as dots. Only the drawn text changes; picks still return the
+  extension's own values, and turning the setting off shows everything again on the next draw.
+- Validation: `src/webview/broadcastMode.test.ts` covers the detection patterns and native masking.
+  In real VS Code (`verify-edh.mjs --t3-017-only`), the Command Palette toggle painted over an email
+  in a Sessions row and showed the native Thread Actions title as `Mail •••••`; turning it off
+  restored both. Machine names (for example a hostname used as one) are not a masked category,
+  here or upstream.
 
 ### Local connection and pairing
 

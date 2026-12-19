@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { ComposerDraftStore } from "./host/composerDraftStore.js";
 import { basename, resolve } from "node:path";
 import * as vscode from "vscode";
+import * as nativeUi from "./host/nativeUi.js";
 import { resolveSnoozePresets } from "@t3tools/client-runtime/state/thread-settled";
 import { BridgeHandler, WebviewRegistry } from "./host/bridge.js";
 import { HostState, SIDEBAR_VIEW_ID } from "./host/hostState.js";
@@ -152,10 +153,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
     meters.update();
     for (const thread of notifications.update(state)) {
-      void vscode.window.showInformationMessage(`T3 VSCode: "${thread.title || "Untitled session"}" needs ${thread.pendingRuntimeRequest?.kind === "user_input" ? "your input" : "your approval"}.`, "Open session").then(async (choice) => {
+      void nativeUi.showInformationMessage(`T3 VSCode: "${thread.title || "Untitled session"}" needs ${thread.pendingRuntimeRequest?.kind === "user_input" ? "your input" : "your approval"}.`, "Open session").then(async (choice) => {
         if (choice !== "Open session" || !hostState?.snapshot().threads.some((item) => item.id === thread.id)) return;
         try { await provider.openSession(thread.id); }
-        catch (cause) { await vscode.window.showErrorMessage(String(cause)); }
+        catch (cause) { await nativeUi.showErrorMessage(String(cause)); }
       });
     }
   });
@@ -186,28 +187,28 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("t3-vscode.showUsage", (accountKey?: string) => provider.showUsage(accountKey)),
     // Refreshes every provider's figures now, rather than waiting for the interval or a connect.
     vscode.commands.registerCommand("t3-vscode.refreshUsage", async () => {
-      if (!hostState) { await vscode.window.showInformationMessage("T3 VSCode is not connected yet."); return; }
+      if (!hostState) { await nativeUi.showInformationMessage("T3 VSCode is not connected yet."); return; }
       try { await hostState.refreshUsage(); }
-      catch (cause) { await vscode.window.showWarningMessage(`Could not refresh usage: ${cause instanceof Error ? cause.message : String(cause)}`); }
+      catch (cause) { await nativeUi.showWarningMessage(`Could not refresh usage: ${cause instanceof Error ? cause.message : String(cause)}`); }
     }),
     vscode.commands.registerCommand("t3-vscode.selectUsageProvider", () => meters.selectProvider()),
     vscode.commands.registerCommand("t3-vscode.configureUsage", () => meters.configure()),
     vscode.commands.registerCommand("t3-vscode.openWebUi", async () => {
       try { await vscode.env.openExternal(vscode.Uri.parse(hostState!.webUiUrl(SIDEBAR_VIEW_ID))); }
-      catch (cause) { await vscode.window.showInformationMessage(String(cause)); }
+      catch (cause) { await nativeUi.showInformationMessage(String(cause)); }
     }),
     vscode.commands.registerCommand("t3-vscode.fontSettings", showSettings),
     vscode.commands.registerCommand("t3-vscode.settings", showSettings),
     vscode.commands.registerCommand("t3-vscode.insertReference", async () => {
       const editor = vscode.window.activeTextEditor;
-      if (!editor) { await vscode.window.showInformationMessage("Select text in a file to reference it in T3 VSCode."); return; }
+      if (!editor) { await nativeUi.showInformationMessage("Select text in a file to reference it in T3 VSCode."); return; }
       try { await provider.insertReference(editorReference(editor, vscode.workspace.getWorkspaceFolder(editor.document.uri)?.uri.fsPath)); }
-      catch (cause) { await vscode.window.showErrorMessage(String(cause)); }
+      catch (cause) { await nativeUi.showErrorMessage(String(cause)); }
     }),
     // Read state follows what the person can see: an unfocused window reads nothing.
     vscode.window.onDidChangeWindowState((state) => hostState?.setWindowFocused(state.focused)),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
-      void hostState?.workspaceChanged().catch((cause) => vscode.window.showErrorMessage(String(cause)));
+      void hostState?.workspaceChanged().catch((cause) => nativeUi.showErrorMessage(String(cause)));
     }),
     // T3 0.1.17 effort shortcuts; the manifest scopes their keys to a focused T3 chat.
     vscode.commands.registerCommand("t3-vscode.increaseEffort", () => registry.postWhenReady(registry.focusedViewId, Events.stepEffort, 1)),
@@ -222,7 +223,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const thread = state?.threads.find((item) => item.id === state.activeThreadId);
       if (!thread || !hostState) return;
       const snoozable = thread.canSnooze !== undefined && !thread.archived && !thread.settled;
-      const choice = await vscode.window.showQuickPick([
+      const choice = await nativeUi.showQuickPick([
         { label: thread.pinned ? "$(pinned) Unpin thread" : "$(pin) Pin thread", action: thread.pinned ? "unpin" : "pin" },
         ...(!thread.archived ? [{ label: thread.settled ? "$(debug-restart) Unsettle thread" : "$(check) Settle thread", action: thread.settled ? "unsettle" : "settle" }] : []),
         ...(snoozable && thread.snoozedUntil ? [{ label: "$(bell) Wake thread", action: "unsnooze" }] : snoozable && thread.canSnooze ? [{ label: "$(clock) Snooze…", action: "snooze-menu" }] : []),
@@ -242,18 +243,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (choice.action === "snooze-menu") {
         const clock = timeFormatOptions(resolveTimeFormat(vscode.workspace.getConfiguration("t3-vscode").get("timeFormat")));
         const time = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", ...clock });
-        const preset = await vscode.window.showQuickPick([...resolveSnoozePresets(new Date()).map((item) => ({ label: item.label, description: time(item.snoozedUntil), until: item.snoozedUntil as string | undefined })), { label: "Custom…", description: "", until: undefined }], { title: `Snooze ${thread.title}` });
+        const preset = await nativeUi.showQuickPick([...resolveSnoozePresets(new Date()).map((item) => ({ label: item.label, description: time(item.snoozedUntil), until: item.snoozedUntil as string | undefined })), { label: "Custom…", description: "", until: undefined }], { title: `Snooze ${thread.title}` });
         if (preset) await bridge.performThreadAction(thread.id, "snooze", preset.until);
         return;
       }
       if (choice.action === "copy-link") {
         try { await vscode.env.clipboard.writeText(hostState.threadLink(thread.id)); }
-        catch (cause) { await vscode.window.showErrorMessage(cause instanceof Error ? cause.message : String(cause)); }
+        catch (cause) { await nativeUi.showErrorMessage(cause instanceof Error ? cause.message : String(cause)); }
         return;
       }
       if (choice.action === "copy-menu") {
         const path = thread.worktreePath ?? state?.projects.find((project) => project.id === thread.projectId)?.workspaceRoot;
-        const item = await vscode.window.showQuickPick([...(path ? [{ label: "Path", value: path }] : []), ...(thread.branch ? [{ label: "Branch", value: thread.branch }] : []), { label: "Thread ID", value: thread.id }].map((entry) => ({ ...entry, description: entry.value })), { title: `Copy other from ${thread.title}` });
+        const item = await nativeUi.showQuickPick([...(path ? [{ label: "Path", value: path }] : []), ...(thread.branch ? [{ label: "Branch", value: thread.branch }] : []), { label: "Thread ID", value: thread.id }].map((entry) => ({ ...entry, description: entry.value })), { title: `Copy other from ${thread.title}` });
         if (item) await vscode.env.clipboard.writeText(item.value);
         return;
       }
@@ -272,7 +273,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         void sharedMachines.refresh();
       }
       if (event.affectsConfiguration("t3-vscode.forkFeatures.enabled") || event.affectsConfiguration("t3-vscode.dateFormat") || event.affectsConfiguration("t3-vscode.timeFormat") || event.affectsConfiguration("t3-vscode.messageNavigation") || event.affectsConfiguration("t3-vscode.sendShortcut") || event.affectsConfiguration("t3-vscode.broadcastMode") || event.affectsConfiguration("t3-vscode.scheduledTasks.defaultSpeed") || event.affectsConfiguration("t3-vscode.usage.panelAccounts") || FONT_SIZE_KEYS.some((key) => event.affectsConfiguration(`t3-vscode.${key}`))) hostState?.refreshAppearance();
-      if (event.affectsConfiguration("t3-vscode.usage") || event.affectsConfiguration("t3-vscode.refresh")) meters.update();
+      if (event.affectsConfiguration("t3-vscode.usage") || event.affectsConfiguration("t3-vscode.refresh") || event.affectsConfiguration("t3-vscode.broadcastMode")) meters.update();
       if (event.affectsConfiguration("t3-vscode.refresh.defaultIntervalMinutes") || event.affectsConfiguration("t3-vscode.refresh.worktreeIntervalMinutes")) hostState?.refreshIntervalsChanged();
       if (event.affectsConfiguration("t3-vscode.t3Home")) {
         void vscode.window
@@ -324,7 +325,7 @@ async function pickConversationProject(projects: ReadonlyArray<ProjectSummary>, 
       return { label: project?.title ?? basename(root), description: root, selection: project ? { projectId: project.id } : { workspaceRoot: root } };
     });
     if (choices.length === 1) return choices[0]!.selection;
-    return (await vscode.window.showQuickPick(choices, { title: "Conversation workspace folder", matchOnDescription: true }))?.selection ?? null;
+    return (await nativeUi.showQuickPick(choices, { title: "Conversation workspace folder", matchOnDescription: true }))?.selection ?? null;
   }
   if (projects.length || supportsNoProject) {
     const choices: Array<vscode.QuickPickItem & { selection: ProjectSelection | null }> = [
@@ -332,7 +333,7 @@ async function pickConversationProject(projects: ReadonlyArray<ProjectSummary>, 
       ...projects.map((project) => ({ label: project.title, description: project.workspaceRoot, selection: { projectId: project.id } })),
       { label: "$(folder-opened) Choose folder…", description: "Use a folder as a T3 project", selection: null },
     ];
-    const choice = await vscode.window.showQuickPick(choices, { title: "Conversation project", matchOnDescription: true });
+    const choice = await nativeUi.showQuickPick(choices, { title: "Conversation project", matchOnDescription: true });
     if (!choice) return null;
     if (choice.selection) return choice.selection;
   }

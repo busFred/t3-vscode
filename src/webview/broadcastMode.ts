@@ -4,19 +4,11 @@
  * highlight, and fields holding them show bullets. Only pixels change; the DOM, sent and copied
  * text stay as they are, so typing, paste and native undo in the composer are untouched.
  */
+import { SENSITIVE } from "../shared/broadcastText";
+
 const TEXT_BLOCK = "p, .line, [data-line], li, td, th, h1, h2, h3, h4, h5, h6, blockquote";
 
-export const SENSITIVE = new RegExp(
-  [
-    /[\w.+%-]{1,64}@[\w.-]+\.[a-z]{2,}/,
-    /\b(?:\d{1,3}\.){3}\d{1,3}\b/,
-    /(?:[\da-f]{0,4}:){3,7}[\da-f]{0,4}|[\da-f]{0,4}::[\da-f]{1,4}\b/,
-    /\b(?:sk[-_]|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|AIza|AKIA|npm_|hf_)[\w-]{8,}/,
-    /\b(?:bearer\s+|[\w-]{0,64}(?:api[_-]?key|token|password|secret)\b["']?\s*[:=]\s*["']?)[\w.+/%=~-]{6,}/,
-    /(?:US\$|[$€£])\s?\d[\d,.\u00a0\u202f]*|\b\d[\d,.\u00a0\u202f]{0,32}\s?(?:US\$|\$US\b|[$€£]|USD\b)/,
-  ].map((pattern) => pattern.source).join("|"),
-  "gi",
-);
+export { SENSITIVE };
 
 // Upstream's broadcast.css, with VS Code's foreground for the caret.
 const CSS = `

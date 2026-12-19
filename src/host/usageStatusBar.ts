@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import * as nativeUi from "./nativeUi.js";
 import { deadlineStore } from "@t3tools/client-runtime/clock";
 import type { HostStateSnapshot } from "../shared/bridge.js";
 import { explicitLegacyUsageSeconds, resolveRefreshSettings, type RefreshSettings } from "../shared/refreshSettings.js";
@@ -70,18 +71,19 @@ export class UsageStatusBar implements vscode.Disposable {
       const siblings = meters.filter((other) => other.account.brand === account.brand);
       const alias = siblings.length > 1 ? ` ${siblings.findIndex((other) => other.account === account) + 1}` : "";
       const text = meterText(account, windows, now);
-      item.name = `T3 VSCode · ${group ? groupTitle(group) : account.label}`;
-      item.text = `$(t3-vscode-${account.brand})${alias} ${text}`;
+      // Broadcast mode masks account emails and amounts in what VS Code draws for the meter.
+      item.name = nativeUi.mask(`T3 VSCode · ${group ? groupTitle(group) : account.label}`);
+      item.text = nativeUi.mask(`$(t3-vscode-${account.brand})${alias} ${text}`);
       const hover = { account, group, now, notices: usageNotices(state, account.driver), dateFormat: state.dateFormat, timeFormat: state.timeFormat };
-      const hoverKey = usageHoverKey(hover, nextReset);
+      const hoverKey = `${nativeUi.broadcastOn()}:${usageHoverKey(hover, nextReset)}`;
       if (meter.hoverKey !== hoverKey) {
-        const tooltip = new vscode.MarkdownString(usageHoverMarkdown(hover));
+        const tooltip = new vscode.MarkdownString(nativeUi.mask(usageHoverMarkdown(hover)));
         tooltip.isTrusted = { enabledCommands: ["t3-vscode.configureUsage", "t3-vscode.selectUsageProvider"] };
         item.tooltip = tooltip;
         meter.hoverKey = hoverKey;
       }
       item.command = { command: "t3-vscode.showUsage", title: "Usage", arguments: [key] };
-      item.accessibilityInformation = { label: `${group ? groupTitle(group) : account.label} remaining usage: ${text}. Open Account & Usage.` };
+      item.accessibilityInformation = { label: nativeUi.mask(`${group ? groupTitle(group) : account.label} remaining usage: ${text}. Open Account & Usage.`) };
       item.show();
     });
   }
@@ -107,7 +109,7 @@ export class UsageStatusBar implements vscode.Disposable {
   async selectProvider(): Promise<void> {
     const groups = usageGroups(this.state()).filter((group) => group.reporting.length > 0);
     const current = this.choice.resolve(groups);
-    const selected = await vscode.window.showQuickPick<vscode.QuickPickItem & { readonly driver: string | undefined }>([
+    const selected = await nativeUi.showQuickPick<vscode.QuickPickItem & { readonly driver: string | undefined }>([
       { label: "Follow configured meters", description: "Use the active conversation and pinned meters", driver: undefined },
       ...groups.map((group) => {
         const remaining = tightestRemaining(group);
@@ -122,7 +124,7 @@ export class UsageStatusBar implements vscode.Disposable {
     const groups = usageGroups(this.state());
     const config = vscode.workspace.getConfiguration("t3-vscode");
     const current = resolveAccountsDisplay(config.get("usage.statusBarAccounts"));
-    const mode = await vscode.window.showQuickPick([
+    const mode = await nativeUi.showQuickPick([
       { label: "$(layers) Pooled", description: "One meter per provider: average remaining, soonest reset", value: "pooled" as const },
       { label: "$(list-flat) Per account", description: "One meter for each account you choose", value: "perAccount" as const },
     ].map((item) => ({ ...item, ...(item.value === current ? { detail: "Current" } : {}) })), { title: "T3 VSCode: Configure Status Meters (1/2)", placeHolder: "How should providers with several accounts appear in the status bar?" });
@@ -139,12 +141,12 @@ export class UsageStatusBar implements vscode.Disposable {
         detail: `Remaining: ${meterText(account, windows)}`, picked: [...pinnedAccounts].some((pin) => accountPinMatches(account, pin)), key: account.key, group: "show" as const })));
     const windowChoices: Choice[] = ([["session", "Session"], ["week", "Week"], ["modelWeeks", "Model weeks (Fable, Opus…)"], ["month", "Month"]] as const)
       .map(([key, label]) => ({ label, picked: windows.includes(key), key, group: "window" }));
-    const selected = await vscode.window.showQuickPick<Choice>([
+    const selected = await nativeUi.showQuickPick<Choice>([
       separator("Show"), { label: "$(arrow-swap) Follow the active conversation", description: "Use the provider of the focused chat", picked: config.get<boolean>("usage.followActiveConversation", true), key: "follow" },
       ...targets, separator("Windows"), ...windowChoices,
     ], { canPickMany: true, title: "T3 VSCode: Configure Status Meters (2/2)", placeHolder: mode.value === "pooled" ? "Pin providers and choose windows" : "Pin accounts and choose windows", matchOnDescription: true });
     if (!selected) return;
-    if (!selected.some((item) => item.group === "window")) { void vscode.window.showWarningMessage("Choose at least one usage window for the status bar."); return; }
+    if (!selected.some((item) => item.group === "window")) { void nativeUi.showWarningMessage("Choose at least one usage window for the status bar."); return; }
     const shown = selected.filter((item) => item.group === "show").map((item) => item.key!);
     await config.update("usage.statusBarAccounts", mode.value, vscode.ConfigurationTarget.Global);
     await config.update("usage.followActiveConversation", selected.some((item) => item.key === "follow"), vscode.ConfigurationTarget.Global);

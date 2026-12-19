@@ -125,19 +125,19 @@ export class WebviewRegistry {
 export interface HandoffChoice { readonly environmentId: string; readonly label: string; readonly reason: string | null }
 /** T3 0.1.17's "Continue on another machine" dialog as a native pick; a machine with a reason cannot take the chat. */
 async function promptHandoffMachine(title: string, options: ReadonlyArray<HandoffChoice>): Promise<string | undefined> {
-  const vscode = await import("vscode");
-  if (!options.length) { await vscode.window.showInformationMessage("This machine has no linked machines. Link one in T3 Code Settings."); return undefined; }
-  const choice = await vscode.window.showQuickPick(options.map((option) => ({ label: option.label, ...(option.reason ? { detail: option.reason } : {}), option })), {
+  const nativeUi = await import("./nativeUi.js");
+  if (!options.length) { await nativeUi.showInformationMessage("This machine has no linked machines. Link one in T3 Code Settings."); return undefined; }
+  const choice = await nativeUi.showQuickPick(options.map((option) => ({ label: option.label, ...(option.reason ? { detail: option.reason } : {}), option })), {
     title: `Continue "${title}" on another machine`,
     placeHolder: "The chat moves with its conversation and its folder. This copy becomes read-only.",
   });
   if (!choice) return undefined;
-  if (choice.option.reason !== null) { await vscode.window.showWarningMessage(choice.option.reason); return undefined; }
+  if (choice.option.reason !== null) { await nativeUi.showWarningMessage(choice.option.reason); return undefined; }
   return choice.option.environmentId;
 }
 async function promptSnoozeUntil(): Promise<string | undefined> {
-  const vscode = await import("vscode");
-  const text = await vscode.window.showInputBox({ title: "Snooze until", prompt: "A duration (90m, 2h, 3d), a time (14:00) or a date and time (2026-10-25 14:00)",
+  const nativeUi = await import("./nativeUi.js");
+  const text = await nativeUi.showInputBox({ title: "Snooze until", prompt: "A duration (90m, 2h, 3d), a time (14:00) or a date and time (2026-10-25 14:00)",
     validateInput: (value) => parseCustomSnooze(value, new Date()) ? null : "Enter a future time, such as 2h, 14:00 or 2026-10-25 14:00." });
   return text === undefined ? undefined : parseCustomSnooze(text, new Date()) ?? undefined;
 }
@@ -165,11 +165,11 @@ export class BridgeHandler {
     };
   constructor(hostState: HostState, registry: WebviewRegistry, showSettings: () => PromiseLike<unknown> = async () => (await import("vscode")).commands.executeCommand("workbench.action.openSettings", "@ext:hungtienhuang.t3-vscode"),
     prompts: BridgeHandler["prompts"] = {
-      rename: async (title: string): Promise<string | undefined> => (await import("vscode")).window.showInputBox({ title: "Rename thread", value: title, validateInput: (value) => value.trim() ? null : "Enter a title." }),
-      confirmDelete: async (title: string): Promise<boolean> => (await (await import("vscode")).window.showWarningMessage(`Delete "${title}"?`, { modal: true }, "Delete thread")) === "Delete thread",
+      rename: async (title: string): Promise<string | undefined> => (await import("./nativeUi.js")).showInputBox({ title: "Rename thread", value: title, validateInput: (value) => value.trim() ? null : "Enter a title." }),
+      confirmDelete: async (title: string): Promise<boolean> => (await (await import("./nativeUi.js")).showWarningMessage(`Delete "${title}"?`, { modal: true }, "Delete thread")) === "Delete thread",
       snoozeUntil: promptSnoozeUntil,
       pickMachine: promptHandoffMachine,
-      notify: async (message: string) => (await import("vscode")).window.showInformationMessage(message),
+      notify: async (message: string) => (await import("./nativeUi.js")).showInformationMessage(message),
     }, openDiff: BridgeHandler["openDiff"] = async () => { throw new Error("Native diff editor is unavailable."); },
     viewActions: BridgeHandler["viewActions"] = {}) { this.hostState = hostState; this.registry = registry; this.showSettings = showSettings; this.prompts = prompts; this.openDiff = openDiff; this.viewActions = viewActions; }
   async performThreadAction(id: string, action: string, title?: string, viewId = SIDEBAR_VIEW_ID): Promise<void> {
@@ -388,9 +388,9 @@ export class BridgeHandler {
         case "mcpAppRequest": return { id: message.id, result: await this.hostState.mcpAppRequest(id(),
           { sourceThreadId: stringParam(params, "sourceThreadId"), itemId: stringParam(params, "itemId") },
           stringParam(params, "appMethod"), params.input, {
-            confirm: async (text) => (await (await import("vscode")).window.showWarningMessage(text, { modal: true }, "Allow")) === "Allow",
+            confirm: async (text) => (await (await import("./nativeUi.js")).showWarningMessage(text, { modal: true }, "Allow")) === "Allow",
             confirmTool: async (text) => {
-              const choice = await (await import("vscode")).window.showWarningMessage(text, { modal: true, detail: "Allowing for this session covers later calls to this tool with any arguments, until the window reloads or reconnects." }, "Allow once", "Allow for this session");
+              const choice = await (await import("./nativeUi.js")).showWarningMessage(text, { modal: true, detail: "Allowing for this session covers later calls to this tool with any arguments, until the window reloads or reconnects." }, "Allow once", "Allow for this session");
               return choice === "Allow for this session" ? "session" : choice === "Allow once" ? "once" : "deny";
             },
             openLink: async (url) => { await this.openLink(url, id()); },
@@ -465,7 +465,7 @@ export class BridgeHandler {
           const sideChat = await this.hostState.sendMessage(stringParam(params, "text"), params.threadId === undefined ? undefined : id(), viewId, params.mode === undefined ? "auto" : stringParam(params, "mode"), params.attachmentIds as string[] | undefined, references as Array<{ contextId: string; attachmentId: string }> | undefined, replies, threadRecords, params.fromQuestion === true);
           if (sideChat && this.viewActions.openSessionTab) {
             try { await this.viewActions.openSessionTab(sideChat, false, viewId); }
-            catch (cause) { void (await import("vscode")).window.showErrorMessage(cause instanceof Error ? cause.message : "Could not open the side chat."); }
+            catch (cause) { void (await import("./nativeUi.js")).showErrorMessage(cause instanceof Error ? cause.message : "Could not open the side chat."); }
           }
           break;
         }
@@ -631,7 +631,7 @@ export class BridgeHandler {
   }
   private nativeWorktreePort(): WorktreeNativePort {
     return {
-      confirm: async (message, detail, action) => (await (await import("vscode")).window.showWarningMessage(message, { modal: true, detail }, action)) === action,
+      confirm: async (message, detail, action) => (await (await import("./nativeUi.js")).showWarningMessage(message, { modal: true, detail }, action)) === action,
       openWindow: async (path) => { const vscode = await import("vscode"); return vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(path), { forceNewWindow: true }); },
       terminal: async (command) => { const vscode = await import("vscode"); const terminal = vscode.window.createTerminal({ name: command.title, cwd: command.cwd, shellPath: command.executable, shellArgs: command.args, env: command.env }); terminal.show(); },
       openDiff: this.openDiff,

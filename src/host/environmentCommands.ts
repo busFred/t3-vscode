@@ -5,6 +5,7 @@ import { AuthMcpClientAccess, ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contr
 import * as Schema from "effect/Schema";
 /** Commands that pair, enable, disable and remove remote T3 environments. */
 import * as vscode from "vscode";
+import * as nativeUi from "./nativeUi.js";
 import { EnvironmentCatalog, EnvironmentPairingError, pairRemoteEnvironment } from "./environmentCatalog.js";
 import type { MultiEnvironmentClient } from "./multiEnvironmentClient.js";
 import { environmentDisplayStatus } from "../shared/environmentStatus.js";
@@ -23,7 +24,7 @@ export function registerEnvironmentCommands(input: {
     const host = linked?.urls[0];
     let prefilled: string | undefined;
     try { if (host) prefilled = new URL("pair", `${host.replace(/\/$/, "")}/`).href + "#token="; } catch { /* A bad address can still be replaced with a fresh link. */ }
-    const link = await vscode.window.showInputBox({
+    const link = await nativeUi.showInputBox({
       title: "Add T3 Environment",
       prompt: "Paste a pairing link created with \"Create link\" in T3 Code on the other machine.",
       placeHolder: "https://machine.tailnet.ts.net/pair#token=…", ...(prefilled ? { value: prefilled } : {}), password: true, ignoreFocusOut: true,
@@ -33,9 +34,9 @@ export function registerEnvironmentCommands(input: {
       const record = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Pairing with T3 environment…" },
         () => pairRemoteEnvironment(link.trim(), { deps: pairingDeps, ...(input.localEnvironmentId() ? { localEnvironmentId: input.localEnvironmentId()! } : {}), ...(linked ? { expectedEnvironmentId: linked.environmentId } : {}) }));
       await catalog.upsert(record);
-      void vscode.window.showInformationMessage(`T3 VSCode: paired with ${record.label}. Its sessions for this repository appear in Sessions.`);
+      void nativeUi.showInformationMessage(`T3 VSCode: paired with ${record.label}. Its sessions for this repository appear in Sessions.`);
     } catch (cause) {
-      void vscode.window.showErrorMessage(`T3 VSCode: ${cause instanceof EnvironmentPairingError ? cause.message : "Pairing failed. Create a new link and try again."}`);
+      void nativeUi.showErrorMessage(`T3 VSCode: ${cause instanceof EnvironmentPairingError ? cause.message : "Pairing failed. Create a new link and try again."}`);
     }
   };
   const addMachine = async (value: unknown): Promise<void> => {
@@ -67,7 +68,7 @@ export function registerEnvironmentCommands(input: {
   const removeEnvironment = async (environmentId: string) => {
     const record = (await catalog.list()).find((entry) => entry.environmentId === environmentId);
     if (!record) return;
-    const confirmed = await vscode.window.showWarningMessage(`Remove ${record.label}?`, {
+    const confirmed = await nativeUi.showWarningMessage(`Remove ${record.label}?`, {
       modal: true, detail: "Its sessions disappear from every VS Code profile on this machine. Revoke the client in T3 Code on that machine to invalidate the pairing there.",
     }, "Remove");
     if (confirmed === "Remove") await catalog.remove(record.environmentId);
@@ -87,13 +88,13 @@ export function registerEnvironmentCommands(input: {
       })),
       { label: "$(add) Add environment…" },
     ];
-    const picked = await vscode.window.showQuickPick(items, { title: "T3 Environments", placeHolder: records.length ? "Choose an environment" : "No paired environments" });
+    const picked = await nativeUi.showQuickPick(items, { title: "T3 Environments", placeHolder: records.length ? "Choose an environment" : "No paired environments" });
     if (!picked) return;
     if (!picked.environmentId) { await addEnvironment(picked.linked); return; }
     const record = records.find((entry) => entry.environmentId === picked.environmentId);
     if (!record) return;
     const actions = [record.enabled ? "Disable" : "Enable", ...(record.enabled ? ["Reconnect"] : []), "Remove"];
-    const action = await vscode.window.showQuickPick(actions, { title: record.label });
+    const action = await nativeUi.showQuickPick(actions, { title: record.label });
     if (action === "Enable" || action === "Disable") await catalog.setEnabled(record.environmentId, action === "Enable");
     else if (action === "Reconnect") client.reconnectRemote(record.environmentId);
     else if (action === "Remove") await removeEnvironment(record.environmentId);
@@ -101,7 +102,7 @@ export function registerEnvironmentCommands(input: {
   /** The name lives on the machine's server, so every device that connects to it shows the new one. */
   const renameEnvironment = async (environmentId: string | undefined) => {
     const current = client.configForEnvironment(environmentId)?.environment.label ?? "";
-    const name = await vscode.window.showInputBox({
+    const name = await nativeUi.showInputBox({
       title: `Rename ${current || "machine"}`, value: current, ignoreFocusOut: true,
       prompt: "Every device connected to this machine shows the new name. Leave it empty to use the computer's own name.",
       validateInput: (value) => value.trim().length > ENVIRONMENT_NAME_MAX_LENGTH ? `Use at most ${ENVIRONMENT_NAME_MAX_LENGTH} characters.` : undefined,
@@ -127,7 +128,7 @@ export function registerEnvironmentCommands(input: {
   client.onRemoteRevoked = (record) => {
     void catalog.removeIfToken(record.environmentId, record.accessToken).then(async (removed) => {
       if (!removed) return; // Already re-paired elsewhere.
-      const choice = await vscode.window.showWarningMessage(`T3 VSCode: ${record.label} revoked this computer's access and was removed.`, "Pair again");
+      const choice = await nativeUi.showWarningMessage(`T3 VSCode: ${record.label} revoked this computer's access and was removed.`, "Pair again");
       if (choice === "Pair again") await addEnvironment();
     }).catch(() => undefined);
   };

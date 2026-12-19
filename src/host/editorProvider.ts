@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import * as nativeUi from "./nativeUi.js";
 import { createHash } from "node:crypto";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";
 import { HostState, SIDEBAR_VIEW_ID } from "./hostState.js";
@@ -49,7 +50,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
       this.registry.remove(active);
       for (const tab of new Set([active, ...this.tabs.map(t => t.id)])) {
         this.positions.delete(tab);
-        void this.host.removeView(tab).catch(error => vscode.window.showErrorMessage(String(error)));
+        void this.host.removeView(tab).catch(error => nativeUi.showErrorMessage(String(error)));
       }
       this.tabs = []; this.activeTab = undefined; this.restoreTarget = undefined;
     });
@@ -101,7 +102,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
       this.restoreTarget = undefined;
       void this.enqueue(async () => {
         if (this.chat && !this.activeTab && this.tabs.includes(target)) await this.activateChat(target.id);
-      }).catch(error => vscode.window.showErrorMessage(String(error)));
+      }).catch(error => nativeUi.showErrorMessage(String(error)));
     }
     // Only the active thread can change through History or the first send on a paired machine.
     const active = this.activeTab;
@@ -110,7 +111,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
       this.tabs = this.tabs.map(tab => tab === active ? next : tab);
       this.activeTab = next;
       this.tabsChanged();
-      void this.host.syncSidebarSelection(active.id).catch(error => vscode.window.showErrorMessage(String(error)));
+      void this.host.syncSidebarSelection(active.id).catch(error => nativeUi.showErrorMessage(String(error)));
     }
   }
   private tabsChanged(send = true): void {
@@ -350,7 +351,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     const disposed = panel.onDidDispose(() => {
       closed = true;
       off();
-      void this.host.removeView(id).catch(cause => vscode.window.showErrorMessage(String(cause)));
+      void this.host.removeView(id).catch(cause => nativeUi.showErrorMessage(String(cause)));
     });
     await selecting;
   }
@@ -561,7 +562,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
           if (threadId && !this.tabs.some(t => t.threadId === threadId) && ![...this.panels.keys()].some(other => this.host.viewTitle(other).activeThreadId === threadId))
             await this.host.discardUnusedSideChat(threadId);
         }
-      }).catch((cause) => vscode.window.showErrorMessage(String(cause)));
+      }).catch((cause) => nativeUi.showErrorMessage(String(cause)));
     });
   }
 
