@@ -10,7 +10,7 @@ import { captureTurnBaseline, findTurnBaseline } from "./turnBaseline.js";
 import { randomUUID } from "node:crypto";
 import {
   PullRequestRef, SourceControlSignInInput, SourceControlAppAccessInput,
-  GuestShareCreateInput, OrchestrationV2ForceStopThreadInput, CommandId, ProjectId, ThreadId, TurnItemId, OrchestrationV2Command, ScheduledTaskId, ScheduledTaskWebhookDeliveryId, ScheduledTaskUpsertInput, type ScheduledTask,
+  GuestShareCreateInput, OrchestrationV2ForceStopThreadInput, EnvironmentId, CommandId, ProjectId, ThreadId, TurnItemId, OrchestrationV2Command, ScheduledTaskId, ScheduledTaskWebhookDeliveryId, ScheduledTaskUpsertInput, type ScheduledTask,
   OrchestrationV2ThreadLaunchInput, VcsCreateWorktreeInput, VcsListRefsInput, GitPreparePullRequestThreadInput, GitRunStackedActionInput, ServerSettingsPatch, type WorktreeSetupStreamEvent,
   ORCHESTRATION_V2_WS_METHODS as V2, WS_METHODS,
   McpAppCallToolInput, McpAppToolInfoInput, McpAppReadResourceInput, McpAppUpdateModelContextInput,
@@ -197,6 +197,17 @@ export class T3Client {
   }
   createGuestShare(id: string) {
     return this.run(this.requireSession().client[WS_METHODS.guestShareCreate](Schema.decodeUnknownSync(GuestShareCreateInput)({ threadId: id })));
+  }
+  /** Linked machines a thread can move to. T3 0.1.17 adds `scratch` when it moves a No project thread's folder too. */
+  threadHandoffOptions(id: string) {
+    return this.run(this.requireSession().client[WS_METHODS.threadHandoffOptions]({ threadId: threadId(id) }));
+  }
+  threadHandoffStart(id: string, environmentId: string) {
+    return this.run(this.requireSession().client[WS_METHODS.threadHandoffStart]({ threadId: threadId(id), environmentId: EnvironmentId.make(environmentId) }));
+  }
+  /** Run on the destination: the user who moved a thread makes it theirs there. */
+  async threadHandoffAdopt(id: string): Promise<void> {
+    await this.run(this.requireSession().client[WS_METHODS.threadHandoffAdopt]({ threadId: threadId(id) }));
   }
   launchThread(input: unknown) {
     return this.run(this.requireSession().client[V2.launchThread](Schema.decodeUnknownSync(OrchestrationV2ThreadLaunchInput)(input)));

@@ -8,6 +8,7 @@ import { parseSearchFilters } from "../shared/sessionSearch.js";
 import type * as vscode from "vscode";
 import { Events, isObject, paramsObject, stringParam, validateRpcMessage, type BridgeEvent, type ChatPosition, type ChatPresentation, type HostStateSnapshot, type RpcResult } from "../shared/bridge.js";
 import { SIDEBAR_VIEW_ID, type HostState } from "./hostState.js";
+import { NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION } from "../shared/serverVersion.js";
 import { resolveChatFileLink } from "./fileLinks.js";
 import type { TurnDiff, TurnDiffFile } from "./turnDiff.js";
 import type { ReviewDiffFileContentsResult } from "@t3tools/contracts";
@@ -121,6 +122,19 @@ export class WebviewRegistry {
   }
 }
 /** Custom snooze: a duration or a local time, resolved with T3's own snooze rules. */
+export interface HandoffChoice { readonly environmentId: string; readonly label: string; readonly reason: string | null }
+/** T3 0.1.17's "Continue on another machine" dialog as a native pick; a machine with a reason cannot take the chat. */
+async function promptHandoffMachine(title: string, options: ReadonlyArray<HandoffChoice>): Promise<string | undefined> {
+  const vscode = await import("vscode");
+  if (!options.length) { await vscode.window.showInformationMessage("This machine has no linked machines. Link one in T3 Code Settings."); return undefined; }
+  const choice = await vscode.window.showQuickPick(options.map((option) => ({ label: option.label, ...(option.reason ? { detail: option.reason } : {}), option })), {
+    title: `Continue "${title}" on another machine`,
+    placeHolder: "The chat moves with its conversation and its folder. This copy becomes read-only.",
+  });
+  if (!choice) return undefined;
+  if (choice.option.reason !== null) { await vscode.window.showWarningMessage(choice.option.reason); return undefined; }
+  return choice.option.environmentId;
+}
 async function promptSnoozeUntil(): Promise<string | undefined> {
   const vscode = await import("vscode");
   const text = await vscode.window.showInputBox({ title: "Snooze until", prompt: "A duration (90m, 2h, 3d), a time (14:00) or a date and time (2026-10-25 14:00)",
@@ -135,7 +149,8 @@ export class BridgeHandler {
   private readonly hostState: HostState;
   private readonly registry: WebviewRegistry;
   private readonly showSettings: () => PromiseLike<unknown>;
-  private readonly prompts: { rename: (title: string) => PromiseLike<string | undefined>; confirmDelete: (title: string) => PromiseLike<boolean>; snoozeUntil?: () => PromiseLike<string | undefined> };
+  private readonly prompts: { rename: (title: string) => PromiseLike<string | undefined>; confirmDelete: (title: string) => PromiseLike<boolean>; snoozeUntil?: () => PromiseLike<string | undefined>;
+    pickMachine?: (title: string, options: ReadonlyArray<HandoffChoice>) => PromiseLike<string | undefined>; notify?: (message: string) => PromiseLike<unknown> };
   private readonly openDiff: (diff: TurnDiff, load: (file: TurnDiffFile) => Promise<ReviewDiffFileContentsResult>, path?: string) => Promise<void>;
   private readonly viewActions: {
       chatTab?: (viewId: string, params: Record<string, unknown>) => Promise<void>;
@@ -153,6 +168,8 @@ export class BridgeHandler {
       rename: async (title: string): Promise<string | undefined> => (await import("vscode")).window.showInputBox({ title: "Rename thread", value: title, validateInput: (value) => value.trim() ? null : "Enter a title." }),
       confirmDelete: async (title: string): Promise<boolean> => (await (await import("vscode")).window.showWarningMessage(`Delete "${title}"?`, { modal: true }, "Delete thread")) === "Delete thread",
       snoozeUntil: promptSnoozeUntil,
+      pickMachine: promptHandoffMachine,
+      notify: async (message: string) => (await import("vscode")).window.showInformationMessage(message),
     }, openDiff: BridgeHandler["openDiff"] = async () => { throw new Error("Native diff editor is unavailable."); },
     viewActions: BridgeHandler["viewActions"] = {}) { this.hostState = hostState; this.registry = registry; this.showSettings = showSettings; this.prompts = prompts; this.openDiff = openDiff; this.viewActions = viewActions; }
   async performThreadAction(id: string, action: string, title?: string, viewId = SIDEBAR_VIEW_ID): Promise<void> {
@@ -163,6 +180,20 @@ export class BridgeHandler {
       if (title === undefined) return;
     }
     if (action === "delete" && !await this.prompts.confirmDelete(thread.title)) return;
+    if (action === "move-to-machine") {
+      const { options, scratch } = await this.hostState.threadHandoffOptions(id);
+      // Servers before T3 0.1.17 answer without `scratch` and refuse a No project folder.
+      if (scratch !== true) throw new Error(`Moving a No project chat needs T3 Code ${NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION} or later on this machine.`);
+      const environmentId = await (this.prompts.pickMachine ?? promptHandoffMachine)(thread.title, options);
+      if (!environmentId) return;
+      this.hostState.assertView(viewId);
+      const label = options.find((option) => option.environmentId === environmentId)?.label ?? environmentId;
+      const moved = await this.hostState.startThreadHandoff(id, environmentId)
+        .catch((cause: unknown) => { throw new Error(`Could not move the thread to ${label}: ${cause instanceof Error ? cause.message : String(cause)}`); });
+      if (moved.state === "failed") throw new Error(`Could not move the thread to ${label}: ${moved.lastError}`);
+      await this.prompts.notify?.(moved.state === "departed" ? `"${thread.title}" now continues on ${moved.label}.` : `Moving "${thread.title}" to ${moved.label}…`);
+      return;
+    }
     if (action === "snooze" && title === undefined) {
       title = await (this.prompts.snoozeUntil ?? promptSnoozeUntil)();
       if (title === undefined) return;

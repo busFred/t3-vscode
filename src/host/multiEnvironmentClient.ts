@@ -25,7 +25,7 @@ export interface RemoteEnvironmentStatus {
   readonly expiresAt: number | null; readonly ignoredStatus?: IgnorableEnvironmentStatus;
 }
 export interface ThreadEnvironment { readonly environmentId: string; readonly label: string }
-type RemoteClient = Partial<Pick<T3Client, "mintPeerPairingCode" | "forceStopThread" | "listPeerLinks" | "updateSettings">> & Pick<T3Client, "pullRequestRequest" | "createGuestShare" | "connect" | "disconnect" | "connected" | "onClose" | "onConfig" | "config" | "snapshotShell" | "subscribeShell" | "subscribeThread"
+type RemoteClient = Partial<Pick<T3Client, "mintPeerPairingCode" | "forceStopThread" | "listPeerLinks" | "updateSettings" | "threadHandoffOptions" | "threadHandoffStart" | "threadHandoffAdopt">> & Pick<T3Client, "pullRequestRequest" | "createGuestShare" | "connect" | "disconnect" | "connected" | "onClose" | "onConfig" | "config" | "snapshotShell" | "subscribeShell" | "subscribeThread"
   | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "answerLinkRequest" | "getHistory" | "getTurnItem" | "searchThreads" | "searchThreadStream" | "createAssetUrl" | "uploadAttachment"
   | "deleteAttachment" | "getTurnDiff" | "subscribeWorktreeSetup" | "cancelWorktreeSetup" | "launchThread" | "listRefs" | "searchPaths" | "refreshProviders"
   | "startProjectClone" | "cancelProjectClone" | "retryProjectClone" | "subscribeProjectClones" | "writeProjectFile" | "deleteProject">;
@@ -528,6 +528,23 @@ export class MultiEnvironmentClient {
     return this.forThread((input as { threadId?: string } | null)?.threadId).answerSecretRequest(input);
   }
   async createGuestShare(id: string) { return this.forThread(id).createGuestShare(id); }
+  threadHandoffOptions(id: string) {
+    const client = this.forThread(id);
+    if (!client.threadHandoffOptions) throw new Error("Moving threads is unavailable for this environment.");
+    return client.threadHandoffOptions(id);
+  }
+  threadHandoffStart(id: string, environmentId: string) {
+    const client = this.forThread(id);
+    if (!client.threadHandoffStart) throw new Error("Moving threads is unavailable for this environment.");
+    return client.threadHandoffStart(id, environmentId);
+  }
+  /** Best effort, as in T3: without a connection there, the moved thread offers adoption itself. */
+  async adoptThreadHandoff(environmentId: string, id: string): Promise<void> {
+    const remote = this.remotes.get(environmentId);
+    const client = remote ? remote.state === "connected" && remote.client?.connected ? remote.client : undefined
+      : this.primary.config?.environment?.environmentId === environmentId ? this.primary : undefined;
+    await client?.threadHandoffAdopt?.(id);
+  }
   async getHistory(id: string, cursor: string) { return this.forThread(id).getHistory(id, cursor); }
   async getTurnItem(id: string, itemId: string) { return this.forThread(id).getTurnItem(id, itemId); }
   async getTurnDiff(id: string, fromTurnCount: number, toTurnCount: number) { return this.forThread(id).getTurnDiff(id, fromTurnCount, toTurnCount); }

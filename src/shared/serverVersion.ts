@@ -23,6 +23,17 @@ export function responseRepliesSupported(version: string | undefined): boolean {
     : actual.minor !== minimum.minor ? actual.minor > minimum.minor : actual.patch >= minimum.patch;
 }
 
+/** T3 0.1.17 moves a No project thread with its folder; older servers refuse a thread outside a Git checkout. */
+export const NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION = "0.1.17";
+
+/** As for replies, an unknown or unparseable version hides the move rather than offer one the server refuses. */
+export function noProjectMoveSupported(version: string | undefined): boolean {
+  const actual = version ? parseSemver(version) : null; const minimum = parseSemver(NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION)!;
+  if (!actual) return false;
+  return actual.major !== minimum.major ? actual.major > minimum.major
+    : actual.minor !== minimum.minor ? actual.minor > minimum.minor : actual.patch >= minimum.patch;
+}
+
 export function unsupportedServerMessage(version: string): string {
   return `T3 Code ${version} is too old for this extension. Update T3 Code to ${MINIMUM_SERVER_VERSION} or later.`;
 }

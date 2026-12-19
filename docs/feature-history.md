@@ -2316,6 +2316,21 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
 
 ### Remote environments
 
+#### Unreleased — move a No project chat to another machine (T3 0.1.17)
+
+- A **No project** chat's menu (and the native **Thread Actions** picker) offers **Continue on
+  another machine…**, as T3 Code 0.1.17 does for a No project thread and its files. A native pick
+  lists the machine's linked machines with T3's reason beside any that cannot take it. The server
+  moves the conversation and its folder; the copy here becomes read-only, and where this window is
+  also connected to the destination the moved chat is made the user's there (T3's adopt step).
+- Shown only when the chat's own server is T3 Code 0.1.17 or later (fork `0.1.17-rev.*` included)
+  and offers linked environments, the chat is not archived, a subagent or a side chat, and no move
+  is already under way; it is disabled while a response runs. A server whose options answer lacks
+  T3 0.1.17's `scratch` flag is refused with an update message rather than attempted. Threads in a
+  project are not offered this move in the extension.
+- Validation: `src/host/threadActions.test.ts` covers the version and capability gate, the older
+  server's refusal, the machine reasons, the start and the adopt call.
+
 #### Unreleased — Paired machine diagnostics
 
 The T3 VSCode output channel records paired machine connections, retries, closures and expired or revoked pairings. Each machine has a short identifier so logs omit its address and credentials.

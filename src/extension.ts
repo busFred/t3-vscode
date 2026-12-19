@@ -226,6 +226,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         ...(!thread.archived && !thread.sideChatBlock ? [{ label: "$(comment-discussion) Start side chat", action: "start-side-chat" }] : []),
         ...(thread.canMarkUnread ? [{ label: "$(mail) Mark unread", action: "mark-unread" }] : []),
         ...(thread.autoSettle !== undefined ? [{ label: thread.autoSettle ? "$(watch) Turn auto-settle off" : "$(watch) Turn auto-settle on", action: thread.autoSettle ? "auto-settle-off" : "auto-settle-on" }] : []),
+        ...(thread.canMoveToMachine && !thread.activeRunId ? [{ label: "$(arrow-swap) Continue on another machine…", action: "move-to-machine" }] : []),
         { label: "$(link) Copy link", action: "copy-link" },
         { label: "$(clippy) Copy other…", action: "copy-menu" },
         { label: thread.archived ? "$(archive) Restore thread" : "$(archive) Archive thread", action: thread.archived ? "unarchive" : "archive" },

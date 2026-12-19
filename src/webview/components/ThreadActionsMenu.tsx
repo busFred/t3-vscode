@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { GuestShareDialog } from "./GuestShareControls";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlarmClockIcon, ArchiveIcon, CheckIcon, ChevronRightIcon, CopyIcon, CopyPlusIcon, LinkIcon, MessagesSquareIcon, MailIcon, PencilIcon, PinIcon, RotateCcwIcon, TimerIcon, Trash2Icon, WandSparklesIcon } from "lucide-react";
+import { AlarmClockIcon, ArchiveIcon, ArrowRightLeftIcon, CheckIcon, ChevronRightIcon, CopyIcon, CopyPlusIcon, LinkIcon, MessagesSquareIcon, MailIcon, PencilIcon, PinIcon, RotateCcwIcon, TimerIcon, Trash2Icon, WandSparklesIcon } from "lucide-react";
 import { resolveSnoozePresets } from "@t3tools/client-runtime/state/thread-settled";
 import type { ThreadSummary } from "../../shared/bridge";
 import { useActions } from "../actions";
@@ -113,6 +113,8 @@ export function ThreadActionsMenu({ thread, workspaceRoot, position, onClose }: 
       { kind: "action" as const, key: "on", label: "Enabled", checked: thread.autoSettle, run: () => choose("auto-settle-on") },
       { kind: "action" as const, key: "off", label: "Disabled", checked: !thread.autoSettle, run: () => choose("auto-settle-off") },
     ] }] : []),
+    // T3 0.1.17: a No project chat moves with its folder to a linked machine.
+    ...(thread.canMoveToMachine ? [{ kind: "action" as const, key: "move-to-machine", label: "Continue on another machine…", icon: <ArrowRightLeftIcon size={ICON} />, disabled: Boolean(thread.activeRunId), title: thread.activeRunId ? "Wait for the current response to finish" : undefined, run: () => choose("move-to-machine") }] : []),
     { kind: "action", key: "guest-share", label: "Share with guest", disabled: !!thread.guestSharingDisabledReason, title: thread.guestSharingDisabledReason, run: () => setSharing(true) },
     ...(thread.guestShare ? [{ kind: "action" as const, key: "stop-sharing", label: "Stop sharing", run: () => choose("stop-sharing") }] : []),
     { kind: "separator", key: "copy-separator" },

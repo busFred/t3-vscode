@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { ProviderSessionId, ProviderThreadId, RunId, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";
 import { FakeWebview } from "./testing/fakeWebview.js";
-import { viewsHarness, publishText } from "./testing/fakeTransport.js";
+import { FakeTransport, harness, viewsHarness, publishText } from "./testing/fakeTransport.js";
 
 test("Deleting a conversation releases its subscriptions while unrelated tabs remain selected", async (t) => {
   const { host, client } = await viewsHarness(); t.after(() => host.dispose());
@@ -114,4 +114,42 @@ test("A forged response, a streamed response, or a known incapable provider cann
   assert.equal(host.snapshot().transcript[0]?.canFork, false);
   await assert.rejects(host.forkFromResponse("first", "first", "text-first"), /cannot be forked/);
   assert.equal(client.commands.length, 0);
+});
+
+test("A No project chat moves to a linked machine only where a T3 0.1.17 server can take its folder", async (t) => {
+  const client = new FakeTransport();
+  client.config = { ...client.config, scratchWorkspaceRoot: "/tmp/fake-t3-test/scratch" };
+  const { host } = await harness({ pickProject: async () => ({ noProject: true }) }, client);
+  t.after(() => host.dispose());
+  await host.chooseProject(); const id = await host.newThread();
+  const environment = (serverVersion: string, peerLinks = true) => {
+    client.config = { ...client.config, environment: { environmentId: "here", label: "Here", serverVersion, capabilities: { repositoryIdentity: false, peerLinks } } as unknown as NonNullable<typeof client.config.environment> };
+    client.shell = { ...client.shell, snapshotSequence: client.shell.snapshotSequence + 1 };
+    client.shellHandler?.({ kind: "snapshot", snapshot: client.shell });
+  };
+  const offered = () => host.snapshot().threads.find((thread) => thread.id === id)?.canMoveToMachine === true;
+  environment("0.1.16-rev.6"); assert.equal(offered(), false, "older servers refuse a folder outside a Git checkout");
+  environment("0.1.17", false); assert.equal(offered(), false, "a server without links has nowhere to move it");
+  environment("0.1.17-rev.0"); assert.equal(offered(), true);
+  const starts: Array<[string, string]> = [], adopted: Array<[string, string]> = [];
+  let scratch: boolean | undefined;
+  Object.assign(client, {
+    threadHandoffOptions: async () => ({ options: [{ environmentId: "studio", label: "Studio", projectId: null, reason: null }, { environmentId: "laptop", label: "Laptop", projectId: null, reason: "Update T3 Code there" }], ...(scratch === undefined ? {} : { scratch }) }),
+    threadHandoffStart: async (threadId: string, environmentId: string) => { starts.push([threadId, environmentId]); return { state: "departed", handoffId: "move", environmentId, label: "Studio", threadId: "moved-thread" }; },
+    adoptThreadHandoff: async (environmentId: string, threadId: string) => { adopted.push([environmentId, threadId]); },
+  });
+  const notices: string[] = []; let choices: ReadonlyArray<{ environmentId: string; reason: string | null }> = [];
+  const bridge = new BridgeHandler(host, new WebviewRegistry(), async () => {}, { rename: async () => undefined, confirmDelete: async () => false,
+    pickMachine: async (_title, options) => { choices = options; return "studio"; }, notify: async (message) => notices.push(message) });
+  // A server that answers without `scratch` predates No project moves, whatever its version says.
+  await assert.rejects(bridge.performThreadAction(id, "move-to-machine"), /T3 Code 0\.1\.17 or later/);
+  scratch = true;
+  await bridge.performThreadAction(id, "move-to-machine");
+  assert.deepEqual(choices.map((choice) => choice.reason), [null, "Update T3 Code there"]);
+  assert.deepEqual(starts, [[id, "studio"]]); assert.deepEqual(adopted, [["studio", "moved-thread"]]);
+  assert.match(notices[0]!, /now continues on Studio/);
+  // Threads in a project are not offered here.
+  const inProject = host.snapshot().threads.find((thread) => thread.projectId !== host.snapshot().threads.find((entry) => entry.id === id)?.projectId);
+  assert.ok(inProject); assert.equal(inProject.canMoveToMachine, undefined);
+  await assert.rejects(host.threadHandoffOptions(inProject.id), /Only No project chats/);
 });

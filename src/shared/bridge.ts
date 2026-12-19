@@ -162,6 +162,8 @@ export interface ThreadSummary {
   /** How a finished subagent ended, when it did not complete normally. */
   readonly subagentOutcome?: "failed" | "stopped";
   readonly canChooseWorkspace?: boolean;
+  /** A No project thread its T3 0.1.17+ server can move, with its folder, to a linked machine. */
+  readonly canMoveToMachine?: boolean;
   readonly worktreePath?: string | null;
   readonly id: string; readonly projectId: string; readonly title: string; readonly status: string;
   readonly modelSelection: ModelSelection;
