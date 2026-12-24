@@ -11,4 +11,7 @@ export interface ConnectionSetup {
   readonly serviceSupported: boolean;
   readonly startupHint?: string;
   readonly problem?: ConnectionProblem;
+  /** Start can ask the background service or the desktop app to run T3. */
+  readonly canStart?: boolean;
+  readonly starting?: boolean;
 }

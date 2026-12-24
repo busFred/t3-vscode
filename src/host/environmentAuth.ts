@@ -9,7 +9,7 @@ import * as RemoteAuth from "@t3tools/client-runtime/authorization";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";
 import { authHeaders, bearerAuth, dpopAuth, type AccessToken, type ConnectionAuth } from "./connectionAuth.js";
-import { createDeviceKey, createDpopProof, importDeviceKey, type DeviceKey } from "./deviceKey.js";
+import { createDpopProof, importDeviceKey, type DeviceKey, type StoredDeviceKey } from "./deviceKey.js";
 import { reachesLinkedEnvironment, type RemoteBearerSession, type RemoteEnvironmentRecord } from "./environmentCatalog.js";
 import { makeEnvironmentHttpApiGroupClient } from "@t3tools/client-runtime/rpc/http";
 
@@ -18,9 +18,9 @@ const tokenUrl = (httpBaseUrl: string) => new URL("/oauth/token", httpBaseUrl).t
 const runWithFetch = <A, E>(effect: Effect.Effect<A, E, any>): Promise<A> =>
   Effect.runPromise(Effect.provide(effect, FetchHttpClient.layer) as Effect.Effect<A, E>);
 
-/** Exchanges a pairing link's one-time credential for a session bound to a new key, returned with the session to store with the pairing. */
-export async function bootstrapDpopSession(input: { httpBaseUrl: string; credential: string; requestInit?: RequestInit }): Promise<RemoteBearerSession> {
-  const { key, stored } = await createDeviceKey();
+/** Exchanges a one-time credential for a session bound to this installation's key, returned with the session to store with the pairing. */
+export async function bootstrapDpopSession(input: { httpBaseUrl: string; credential: string; deviceKey: StoredDeviceKey; requestInit?: RequestInit }): Promise<RemoteBearerSession> {
+  const stored = input.deviceKey, key = await importDeviceKey(stored);
   const dpopProof = await createDpopProof(key, { method: "POST", url: tokenUrl(input.httpBaseUrl) });
   const session = await runWithFetch(RemoteAuth.exchangeRemoteDpopAccessToken({ httpBaseUrl: input.httpBaseUrl, credential: input.credential, clientMetadata: CLIENT_METADATA, dpopProof, ...(input.requestInit ? { requestInit: input.requestInit } : {}) }));
   return { ...session, dpopKey: stored };

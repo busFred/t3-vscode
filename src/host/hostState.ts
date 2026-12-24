@@ -77,7 +77,10 @@ import { latestContextUsage } from "../shared/contextUsage.js";
 import { taskEditVersion, supportedSchedule, type TaskOrigin, type ScheduledTaskEditorRequest } from "../shared/scheduledTasks.js";
 import { sessionActivityAt } from "./sessionActivity.js";
 import { environmentDisplayStatus, environmentIndicator, expiryLabel, grantsSettingsWrite, type EnvironmentRow } from "../shared/environmentStatus.js";
-import { pairWithServer, PairingError } from "./pairing.js";
+import { pairWithServer, PairingError, type PairedSession } from "./pairing.js";
+import type { StoredDeviceKey } from "./deviceKey.js";
+import { localSessionAuth } from "./localSession.js";
+import type { StartOutcome } from "./serverStart.js";
 import { connectionSetup, discoverServer, sameOrigin, type DiscoveredServer } from "./serverDiscovery.js";
 import type { ConnectionProblem, ConnectionSetup } from "../shared/connectionSetup.js";
 import type { CredentialStore } from "./sessionStore.js";
@@ -153,6 +156,11 @@ export interface HostStateOptions {
   readonly pickProject?: (projects: ReadonlyArray<ProjectSummary>, supportsNoProject: boolean, workspaceRoots: ReadonlyArray<string>) => Promise<ProjectSelection | null>;
   readonly discover?: typeof discoverServer;
   readonly pair?: typeof pairWithServer;
+  /** The key this installation signs in with; absent pairs with a plain 30-day session. */
+  readonly deviceKey?: () => Promise<StoredDeviceKey>;
+  /** Asks the background service or the desktop app to start T3. */
+  readonly startServer?: () => Promise<StartOutcome>;
+  readonly startCheckMs?: number;
   readonly reconnectDelayMs?: number;
   /** Delay before refetching the archive after a thread leaves the active list. */
   readonly archiveRefreshDelayMs?: number;
@@ -232,6 +240,8 @@ const ATTENTION_ENVIRONMENT = EnvironmentId.make("attention");
 const describeError = (cause: unknown): string => cause instanceof Error ? cause.message : String(cause);
 /** A stored address that no longer parses must not break the sidebar. */
 const hostOf = (url: string): string => { try { return new URL(url).host; } catch { return url; } };
+/** Checks for the started server, a second apart: a first start prepares its database. */
+const START_CHECKS = 60;
 function authFailure(cause: unknown): boolean {
   return typeof cause === "object" && cause !== null && (
     ("reason" in cause && cause.reason === "authentication") ||
@@ -255,6 +265,7 @@ export class HostState {
   private recovery: { views: Map<string, HostStateSnapshot>; threads: Map<string, ThreadState> } | null = null;
   private notice: string | undefined;
   private connectionProblem: ConnectionProblem | undefined;
+  private starting = false;
   private readonly setup: ConnectionSetup;
   private server: DiscoveredServer | null = null;
   /** Scopes of this computer's session with the local server; empty when unknown. */
@@ -1173,6 +1184,22 @@ export class HostState {
   }
   start(): Promise<void> { return this.enqueue(() => this.connect(false)); }
   reconnect(): Promise<void> { return this.enqueue(() => this.connect(false)); }
+  /** Asks for T3 to be started, then connects once it answers. Several clicks or windows start it once. */
+  async startServer(): Promise<void> {
+    if (!this.options.startServer || this.starting || this.phase !== "no-server") return;
+    this.starting = true; this.emit();
+    try {
+      if (await this.options.startServer() === "unavailable") throw new Error("T3 Code could not be started from here. Open it yourself, or use the commands below, then retry.");
+      const discover = this.options.discover ?? discoverServer, checkMs = this.options.startCheckMs ?? 1_000;
+      for (let attempt = 0; attempt < START_CHECKS; attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, checkMs));
+        // Closed, or connected meanwhile by Retry.
+        if (this.disposed || this.phase !== "no-server") return;
+        if ((await discover(this.options.home, this.options.serverStartupHint)).ok) { await this.reconnect(); return; }
+      }
+      throw new Error("T3 Code was asked to start, but does not answer yet. Give it a moment, then retry.");
+    } finally { this.starting = false; this.emit(); }
+  }
   pairNow(): Promise<void> { return this.enqueue(() => this.connect(true)); }
   refreshAppearance(): void { this.emit(); }
   /** Remote connection states changed; their sessions arrive through the merged shell stream. */
@@ -1269,7 +1296,7 @@ export class HostState {
         this.setPhase("connecting");
         this.localScopes = stored.scopes;
         this.options.log?.info("Local server connecting");
-        try { await this.client.connect(this.server, stored.accessToken); }
+        try { await this.client.connect(this.server, await this.localAuth(stored)); }
         catch (cause) {
           if (!authFailure(cause)) throw cause;
           this.options.log?.warn("Local pairing expired or revoked, pairing again");
@@ -1279,12 +1306,13 @@ export class HostState {
       if (!this.client.connected) {
         this.setPhase("pairing");
         const session = await (this.options.pair ?? pairWithServer)({ home: this.options.home,
-          origin: this.server.origin, environmentId: this.server.descriptor.environmentId });
+          origin: this.server.origin, environmentId: this.server.descriptor.environmentId,
+          ...(this.options.deviceKey && this.server.descriptor.capabilities?.accessTokenRenewal === true ? { deviceKey: this.options.deviceKey } : {}) });
         await this.options.credentials.save(session);
         this.setPhase("connecting");
         this.localScopes = session.scopes;
         this.options.log?.info("Local server connecting after pairing");
-        await this.client.connect(this.server, session.accessToken);
+        await this.client.connect(this.server, await this.localAuth(session));
       }
       if (this.disposed) { await this.client.disconnect(); return; }
       this.shell = await this.client.snapshotShell();
@@ -1304,6 +1332,7 @@ export class HostState {
       this.setPhase("error", describeError(cause), { kind });
     }
   }
+  private localAuth(session: PairedSession) { return localSessionAuth(session, renewed => this.options.credentials.save(renewed)); }
   private async recoverConnection(): Promise<void> {
     if (this.phase === "ready") {
       // Discovery and pairing tear down the live subscriptions. Keep their last rendered state
@@ -3839,7 +3868,7 @@ export class HostState {
       ...(this.worktrees ? { worktrees: this.memo("worktrees", [threads, ...this.acceptedMessages.keys()], () => this.worktrees!.snapshot()) } : {}),
       ...(viewId === SIDEBAR_VIEW_ID ? { machineCheckouts: this.sidebarMachineCheckouts() } : {}),
       revision: this.revision, clipboardNonce: this.clipboardNonce, phase: this.phase, home: this.options.home,
-      connectionSetup: { ...this.setup, ...(this.connectionProblem ? { problem: this.connectionProblem } : {}) },
+      connectionSetup: { ...this.setup, ...(this.options.startServer && !this.setup.startupHint ? { canStart: true, ...(this.starting ? { starting: true } : {}) } : {}), ...(this.connectionProblem ? { problem: this.connectionProblem } : {}) },
       ...(this.sessionSearches.get(viewId) ? { sessionSearch: this.sessionSearches.get(viewId)!.state } : {}),
       workspaceRoots: this.workspaceRoots(),
       ...((activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.pastedSecretFiles === true ? { pastedSecretFiles: true } : {}),

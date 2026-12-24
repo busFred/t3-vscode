@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 /** Commands that pair, enable, disable and remove remote T3 environments. */
 import * as vscode from "vscode";
 import * as nativeUi from "./nativeUi.js";
-import { EnvironmentCatalog, EnvironmentPairingError, pairRemoteEnvironment } from "./environmentCatalog.js";
+import { EnvironmentCatalog, EnvironmentPairingError, pairRemoteEnvironment, type EnvironmentPairingDeps } from "./environmentCatalog.js";
 import type { MultiEnvironmentClient } from "./multiEnvironmentClient.js";
 import { environmentDisplayStatus } from "../shared/environmentStatus.js";
 import { ignoreChange } from "../shared/environmentActions.js";
@@ -15,11 +15,19 @@ const stateLabel = { connecting: "Connecting…", connected: "Connected", error:
 
 export function registerEnvironmentCommands(input: {
   readonly catalog: EnvironmentCatalog; readonly client: MultiEnvironmentClient; readonly localEnvironmentId: () => string | undefined;
+  /** Set while T3 Code's own Machines page adds and removes machines: nothing here offers to. */
+  readonly managedInT3Code?: () => boolean;
+  readonly signIn?: (environmentId: string) => Promise<boolean>;
   readonly linkedMachines?: () => ReadonlyArray<Pick<import("@t3tools/contracts").PeerLinkSummary, "environmentId" | "label" | "urls">>;
 }): { readonly addMachine: (input: unknown) => Promise<void>; readonly environmentAction: (action: string, environmentId?: string) => Promise<void>; readonly clearRecoveredIgnores: () => void; readonly disposables: vscode.Disposable[] } {
   const { catalog, client } = input;
   // Machines that renew sessions get one bound to this computer's key; older machines keep 30-day bearer pairings.
-  const pairingDeps = { bootstrapDpop: bootstrapDpopSession };
+  const pairingDeps: Partial<EnvironmentPairingDeps> = { bootstrapDpop: async (request) => bootstrapDpopSession({ ...request, deviceKey: await catalog.deviceKey() }) };
+  const managed = () => input.managedInT3Code?.() === true;
+  const signIn = async (environmentId: string, label: string) => {
+    const signedIn = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Signing in to ${label}…` }, async () => await input.signIn?.(environmentId) === true);
+    if (!signedIn) void nativeUi.showErrorMessage(`T3 VSCode: could not sign in to ${label}. Check in T3 Code, under Settings → Machines, that it is on and linked with this computer.`);
+  };
   const addEnvironment = async (linked?: { environmentId: string; urls: ReadonlyArray<string> }) => {
     const host = linked?.urls[0];
     let prefilled: string | undefined;
@@ -84,18 +92,22 @@ export function registerEnvironmentCommands(input: {
           detail: record.enabled ? `${stateLabel[status?.state ?? "connecting"]}${status?.error ? ` — ${status.error}` : ""}` : stateLabel.disabled };
       }),
       ...(input.linkedMachines?.() ?? []).filter(link => !records.some(record => record.environmentId === link.environmentId)).map((link): Item => ({
-        label: link.label, description: "Linked — Connect", linked: link, detail: link.urls[0] ?? "Pair with a link from this machine.",
+        label: link.label, description: managed() ? "Signed out here — Sign in" : "Linked — Connect", linked: link, detail: link.urls[0] ?? (managed() ? "Linked in T3 Code." : "Pair with a link from this machine."),
       })),
-      { label: "$(add) Add environment…" },
+      ...(managed() ? [] : [{ label: "$(add) Add environment…" }]),
     ];
+    if (!items.length) { void nativeUi.showInformationMessage("T3 VSCode: no other machines yet. Add them in T3 Code, under Settings → Machines."); return; }
     const picked = await nativeUi.showQuickPick(items, { title: "T3 Environments", placeHolder: records.length ? "Choose an environment" : "No paired environments" });
     if (!picked) return;
+    if (picked.linked && managed()) { await signIn(picked.linked.environmentId, picked.label); return; }
     if (!picked.environmentId) { await addEnvironment(picked.linked); return; }
     const record = records.find((entry) => entry.environmentId === picked.environmentId);
     if (!record) return;
-    const actions = [record.enabled ? "Disable" : "Enable", ...(record.enabled ? ["Reconnect"] : []), "Remove"];
+    const canSignIn = managed() && input.linkedMachines?.().some(link => link.environmentId === record.environmentId) === true;
+    const actions = [...(canSignIn && statuses.get(record.environmentId)?.state === "expired" ? ["Sign in again"] : []), record.enabled ? "Disable" : "Enable", ...(record.enabled ? ["Reconnect"] : []), "Remove"];
     const action = await nativeUi.showQuickPick(actions, { title: record.label });
     if (action === "Enable" || action === "Disable") await catalog.setEnabled(record.environmentId, action === "Enable");
+    else if (action === "Sign in again") await signIn(record.environmentId, record.label);
     else if (action === "Reconnect") client.reconnectRemote(record.environmentId);
     else if (action === "Remove") await removeEnvironment(record.environmentId);
   };
@@ -128,6 +140,12 @@ export function registerEnvironmentCommands(input: {
   client.onRemoteRevoked = (record) => {
     void catalog.removeIfToken(record.environmentId, record.accessToken).then(async (removed) => {
       if (!removed) return; // Already re-paired elsewhere.
+      if (managed()) {
+        // Removed from T3 Code's list as a whole, or only this VS Code was signed out there.
+        const choice = await nativeUi.showInformationMessage(`T3 VSCode: ${record.label} signed VS Code out.`, "Sign in again");
+        if (choice) await signIn(record.environmentId, record.label);
+        return;
+      }
       const choice = await nativeUi.showWarningMessage(`T3 VSCode: ${record.label} revoked this computer's access and was removed.`, "Pair again");
       if (choice === "Pair again") await addEnvironment();
     }).catch(() => undefined);

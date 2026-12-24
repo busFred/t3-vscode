@@ -39,6 +39,10 @@ export const connectionSetup = (home: string, startupHint?: string, platform = p
   };
 };
 
+/** Whether the desktop app, started by its link, keeps its state in `home` too. */
+export const appUsesHome = (home: string, environmentHome = process.env.T3CODE_HOME): boolean =>
+  resolve(home) === join(homedir(), ".t3") && !environmentHome?.trim();
+
 export interface ServerRuntimeState {
   readonly version: number;
   readonly pid: number;

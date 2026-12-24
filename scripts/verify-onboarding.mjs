@@ -24,7 +24,8 @@ export async function verifyOnboarding(page, evidence) {
     await page.setViewportSize({ width: 360, height: 900 });
     await theme(true);
     await replace({ phase: "no-server", home: "/tmp/t3-vscode-onboarding-fixture", notice: "No runtime file was found.", connectionSetup: { ...isolated, problem: { kind: "missing-runtime" } } });
-    await page.getByRole("heading", { name: "Connect to T3 Code", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "T3 Code isn’t running", exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Start T3 Code", exact: true }).count(), 0, "Start is offered only when the host can do it.");
     assert.equal(await page.locator('.setup-service').count(), 0, "An isolated home must not suggest installing the normal service.");
     await page.getByRole("button", { name: "Open installation guide", exact: true }).click();
     await request("openLink", { href: "https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md#command-line" });
@@ -38,6 +39,12 @@ export async function verifyOnboarding(page, evidence) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 
     await replace({ home: "/home/fixture/.t3", connectionSetup: { ...normal, problem: { kind: "missing-runtime" } } });
+    await replace({ connectionSetup: { ...normal, canStart: true, problem: { kind: "missing-runtime" } } });
+    await page.getByRole("button", { name: "Start T3 Code", exact: true }).click();
+    await request("startServer");
+    await replace({ connectionSetup: { ...normal, canStart: true, starting: true, problem: { kind: "missing-runtime" } } });
+    assert.equal(await page.getByRole("button", { name: "Starting…", exact: true }).isDisabled(), true);
+    await replace({ connectionSetup: { ...normal, canStart: true, problem: { kind: "missing-runtime" } } });
     await page.locator('.setup-service summary').click();
     await page.getByRole("button", { name: "Copy t3 service install", exact: true }).click();
     await request("copyText", { text: "t3 service install" });
@@ -51,7 +58,7 @@ export async function verifyOnboarding(page, evidence) {
     await theme(true);
 
     const cases = [
-      ["server-stopped", "Your T3 server has stopped", "no-server"],
+      ["server-stopped", "T3 Code isn’t running", "no-server"],
       ["unreachable", "T3 isn’t responding", "no-server"],
       ["incompatible", "This T3 server isn’t compatible", "no-server"],
       ["cli-missing", "T3 is running. Pairing needs attention.", "error"],

@@ -496,6 +496,7 @@ export class BridgeHandler {
             params.beforeRunId as string | null | undefined, viewId); break;
         }
         case "reconnect": await this.hostState.reconnect(); break;
+        case "startServer": await this.hostState.startServer(); break;
         case "startPairing": await this.hostState.pairNow(); break;
         case "setModel": await this.hostState.setModel(params.threadId === undefined ? undefined : id(), params.modelSelection, viewId); break;
         case "setModelOption": await this.hostState.setModelOption(params.threadId === undefined ? undefined : id(), stringParam(params, "optionId"), params.value, viewId); break;

@@ -3,6 +3,8 @@ import { compareT3Versions, parseSemver } from "@t3tools/shared/semver";
 const minimumForkVersions = {
   sharedMachineList: "0.1.14-rev.2",
   sharedModelPreferences: "0.1.14-rev.1",
+  /** Settings → Machines in T3 Code adds and removes machines for VS Code too. */
+  machinesInT3Code: "0.1.17-rev.4",
 } as const;
 
 export type ForkFeature = keyof typeof minimumForkVersions;

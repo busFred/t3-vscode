@@ -23,6 +23,11 @@ export function sharedMachineListSupported(enabled: boolean, config: ServerConfi
     && config?.environment.capabilities.linkClientPairing === true && !peerLinksDenial(config);
 }
 
+/** Whether T3 Code's own Machines page is where the user adds and removes machines, with VS Code following it. */
+export const machinesManagedInT3Code = (enabled: boolean, addLinkedMachines: boolean, config: ServerConfig | null): boolean =>
+  addLinkedMachines && sharedMachineListSupported(enabled, config, true)
+  && forkFeatureEnabled("machinesInT3Code", enabled, config?.environment.serverVersion);
+
 /** Reconcile successful link lists from the extension's local server only. */
 export function createSharedMachineList(input: {
   catalog: EnvironmentCatalog;
@@ -54,32 +59,35 @@ export function createSharedMachineList(input: {
   const source = () => !disposed && sharedMachineListSupported(input.enabled(), client.config, client.connected) ? client.config!.environment.environmentId : undefined;
   const wanted = async (via: EnvironmentId, target: EnvironmentId) => source() === via && input.addLinkedMachines() && via !== target
     && !await catalog.wasRemoved(target) && !(await catalog.list()).some(record => record.environmentId === target);
-  const connect = async (via: EnvironmentId, link: PeerLinkName): Promise<LinkedEnvironmentConnection> => {
+  /** `replacing` swaps an existing sign-in for a new one instead of adding a machine. */
+  const connect = async (via: EnvironmentId, link: PeerLinkName, replacing?: RemoteEnvironmentRecord): Promise<LinkedEnvironmentConnection> => {
+    const wantedNow = async () => replacing ? source() === via && input.addLinkedMachines() : wanted(via, link.environmentId);
     const manual = { type: "manual", label: link.label, host: null } as const;
     const release = await catalog.claimAutoAdd(link.environmentId);
     if (!release) return manual;
     try {
-      if (!await wanted(via, link.environmentId)) return manual;
+      if (!await wantedNow()) return manual;
       return await connectLinkedEnvironment({
         label: link.label,
         requestPairing: async () => {
-          if (!await wanted(via, link.environmentId)) return null;
+          if (!await wantedNow()) return null;
           const result = await client.pairLinkedClient(link.environmentId).catch(() => null);
           if (result && source() === via && linksVia === via) knownUrls.set(link.environmentId, result.urls);
           return result;
         },
         reaches: host => reaches(host, link.environmentId),
         pair: async ({ host, pairingCode }) => {
-          if (!await wanted(via, link.environmentId)) return false;
+          if (!await wantedNow()) return false;
           const target = new URL("pair", `${host.replace(/\/$/, "")}/`);
           target.hash = `token=${encodeURIComponent(pairingCode)}`;
-          const record = await pair(target.href, { localEnvironmentId: via, expectedEnvironmentId: link.environmentId, refuseRedirects: true, deps: { bootstrapDpop: bootstrapDpopSession } });
+          const record = await pair(target.href, { localEnvironmentId: via, expectedEnvironmentId: link.environmentId, refuseRedirects: true, deps: { bootstrapDpop: async request => bootstrapDpopSession({ ...request, deviceKey: await catalog.deviceKey() }) } });
           let saved = false;
           try {
-            saved = source() === via && input.addLinkedMachines() && await catalog.upsertAutoAdded(record, via)
+            saved = source() === via && input.addLinkedMachines()
+              && await (replacing ? catalog.replaceSignIn(replacing, record, via) : catalog.upsertAutoAdded(record, via))
               && await catalog.ownsAutoAdded(record, via);
             return saved;
-          } finally { if (!saved) await revoke(record); }
+          } finally { if (!saved) await revoke(record); else if (replacing) await revoke(replacing); }
         },
       });
     } finally { await release(); }
@@ -89,6 +97,19 @@ export function createSharedMachineList(input: {
     const record = await catalog.removeAutoAdded(target, via).catch(error => { removalFailed = true; throw error; });
     if (record) await revoke(record);
   };
+  const movedToDeviceKey = new Set<string>();
+  /** Signs machines added before this installation had one key in again with it, so T3 Code shows VS Code once. */
+  const moveToDeviceKey = async (via: EnvironmentId) => {
+    const key = await catalog.deviceKey();
+    for (const record of await catalog.list()) {
+      const link = links.find(entry => entry.environmentId === record.environmentId && entry.access === "full-access");
+      if (!link || !record.enabled || record.autoAddedVia !== via || !record.dpopKey || record.dpopKey.x === key.x || movedToDeviceKey.has(record.environmentId)) continue;
+      movedToDeviceKey.add(record.environmentId);
+      // The old sign-in keeps working when this one fails.
+      await connect(via, link, record).catch(() => undefined);
+    }
+  };
+  const managed = () => machinesManagedInT3Code(input.enabled(), input.addLinkedMachines(), client.config);
   const reconcile = createLinkedEnvironmentAutoAdder(connect, remove);
   const readEntries = async (revision: number) => {
     if (entriesCache && entriesRevision === revision) return entriesCache;
@@ -106,7 +127,10 @@ export function createSharedMachineList(input: {
     const result = await client.listPeerLinkNames();
     if (source() !== via || !focused()) return;
     if (linksVia !== via) knownUrls.clear();
+    // A machine that left T3 Code's list starts over: added there again, VS Code signs in again.
+    const gone = linksVia === via && managed() ? links.filter(old => !result.links.some(link => link.environmentId === old.environmentId)) : [];
     links = result.links; linksVia = via;
+    for (const { environmentId } of gone) if (await catalog.wasRemoved(environmentId)) await catalog.forgetRemoval(environmentId);
     const signature = JSON.stringify(links.map(link => [link.environmentId, link.access]).sort((a, b) => a[0]!.localeCompare(b[0]!)));
     const revision = catalogRevision, adds = input.addLinkedMachines();
     if (lastReconciled?.via === via && lastReconciled.signature === signature && lastReconciled.adds === adds && lastReconciled.revision === revision) return;
@@ -122,6 +146,7 @@ export function createSharedMachineList(input: {
     removalFailed = false;
     await reconcile({ viaEnvironmentId: via, links, readEntries: () => entries,
       isWanted: target => source() === via && input.addLinkedMachines() && !entries.has(target) && removed.get(target) !== true });
+    if (managed()) await moveToDeviceKey(via).catch(() => undefined);
     lastReconciled = removalFailed ? undefined : { via, signature, adds, revision };
   });
   const updateTimer = () => {
@@ -143,6 +168,15 @@ export function createSharedMachineList(input: {
   };
   return {
     refresh,
+    /** The user asked for it: signs in to a linked machine that was signed out or removed here. */
+    signIn: async (environmentId: string): Promise<boolean> => {
+      const via = source();
+      const link = via === linksVia ? links.find(entry => entry.environmentId === environmentId) : undefined;
+      if (!via || !link) return false;
+      await catalog.forgetRemoval(environmentId);
+      const current = (await catalog.list()).find(record => record.environmentId === environmentId);
+      return (await connect(via, link, current)).type === "connected";
+    },
     linkedMachines: () => source() === linksVia ? links.filter(link => link.environmentId !== linksVia).map(link => ({ ...link, urls: knownUrls.get(link.environmentId) ?? [] })) : [],
     dispose: () => { disposed = true; catalogChanges.dispose(); updateTimer(); },
   };

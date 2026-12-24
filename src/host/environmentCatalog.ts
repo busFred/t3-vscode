@@ -14,7 +14,7 @@ import * as RemoteEnvironment from "@t3tools/client-runtime/environment";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";
-import { parseDeviceKey, type StoredDeviceKey } from "./deviceKey.js";
+import { createDeviceKey, parseDeviceKey, type StoredDeviceKey } from "./deviceKey.js";
 
 export interface RemoteEnvironmentRecord {
   readonly environmentId: string;
@@ -59,9 +59,11 @@ export const KEY_BOUND_CATALOG_KEY = "t3-vscode.environments.keyBound.v1";
  * cannot rewrite the shared catalog, so it can never bring back a machine another window removed.
  */
 export const ENVIRONMENT_TOKEN_KEY_PREFIX = "t3-vscode.environmentToken.v1.";
+/** The key every new pairing of this installation signs with, in every window and profile. */
+export const DEVICE_KEY = "t3-vscode.deviceKey.v1";
 const REMOVED_PREFIX = "t3-vscode.removedLinkedEnvironment.v1.";
 const memoryLocks = new WeakMap<SecretBackend, Set<string>>();
-/** A pairing's identity: when it was made and the key it signs with, which is unique to it. */
+/** A pairing's identity: when it was made and the key it signs with. Pairings share the key, so `upsert` keeps the time unique per machine. */
 export const pairingId = (record: Pick<RemoteEnvironmentRecord, "addedAt" | "dpopKey">) => `${record.addedAt}.${record.dpopKey?.x ?? ""}`;
 /** One key per pairing, so a late write for an earlier pairing of the machine never replaces a newer pairing's token. */
 const tokenKey = (record: Pick<RemoteEnvironmentRecord, "environmentId" | "addedAt" | "dpopKey">) => `${ENVIRONMENT_TOKEN_KEY_PREFIX}${record.environmentId}.${pairingId(record)}`;
@@ -232,10 +234,41 @@ export class EnvironmentCatalog {
     return removed;
   }
 
-  async upsert(record: RemoteEnvironmentRecord): Promise<void> {
+  /** This installation's key, made on first use. */
+  deviceKey(): Promise<StoredDeviceKey> {
+    return this.exclusive(async () => {
+      const raw = await this.secrets.get(DEVICE_KEY);
+      let stored: StoredDeviceKey | null = null;
+      try { stored = raw ? parseDeviceKey(JSON.parse(raw)) : null; } catch { /* Unreadable: a new one replaces it; pairings keep their own copy. */ }
+      if (stored) return stored;
+      const created = (await createDeviceKey()).stored;
+      await this.secrets.store(DEVICE_KEY, JSON.stringify(created));
+      return created;
+    });
+  }
+
+  /** Lets automatic sign-in add a machine again that was removed or signed out here. */
+  async forgetRemoval(environmentId: string): Promise<void> { await this.secrets.delete(REMOVED_PREFIX + environmentId); }
+
+  /** Swaps `previous` for a new sign-in on the same machine, unless it changed meanwhile. */
+  async replaceSignIn(previous: RemoteEnvironmentRecord, next: RemoteEnvironmentRecord, viaEnvironmentId: string): Promise<boolean> {
     let replaced: RemoteEnvironmentRecord | undefined;
+    await this.mutate(all => {
+      replaced = all.find(entry => entry.environmentId === previous.environmentId && sameRecordPairing(entry, previous));
+      return replaced ? all.map(entry => entry === replaced ? { ...next, enabled: entry.enabled, autoAddedVia: viaEnvironmentId } : entry) : all;
+    }, async () => {
+      if (replaced) await this.secrets.delete(tokenKey(replaced));
+    });
+    return !!replaced;
+  }
+
+  async upsert(input: RemoteEnvironmentRecord): Promise<void> {
+    let record = input, replaced: RemoteEnvironmentRecord | undefined;
     await this.mutate((all) => {
       replaced = all.find((e) => e.environmentId === record.environmentId);
+      if (replaced && replaced.accessToken !== record.accessToken && pairingId(replaced) === pairingId(record)) {
+        record = { ...record, addedAt: new Date(Date.parse(record.addedAt) + 1).toISOString() };
+      }
       return replaced ? all.map((e) => (e.environmentId === record.environmentId ? record : e)) : [...all, record];
     }, async () => {
       // A new pairing of the machine leaves the previous pairing's renewed token behind.

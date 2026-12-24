@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { EnvironmentId, type PeerLinkName, type ServerConfig, type PeerLinkClientPairingResult } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { EnvironmentCatalog, type RemoteEnvironmentRecord, type SecretBackend, type pairRemoteEnvironment } from "./environmentCatalog.js";
-import { createSharedMachineList, sharedMachineListSupported } from "./sharedMachineList.js";
+import { createDeviceKey } from "./deviceKey.js";
+import { createSharedMachineList, machinesManagedInT3Code, sharedMachineListSupported } from "./sharedMachineList.js";
 
 const id = EnvironmentId.make;
 const local = id("local"), remote = id("remote"), other = id("hand-paired");
@@ -238,4 +239,51 @@ test("Names with missing access can add and retain machines; known lower access 
   f.setLinks([]); await f.sync.refresh();
   assert.deepEqual(f.revoked, [remote, legacy], "An absent name means the link disappeared or expired");
   assert.deepEqual(await f.catalog.list(), []);
+});
+
+test("T3 Code's Machines page takes over only from the release that has it, while machines are added automatically", () => {
+  const rev4 = config("0.1.17-rev.4");
+  assert.equal(machinesManagedInT3Code(true, true, rev4), true);
+  assert.equal(machinesManagedInT3Code(true, true, config("0.1.17-rev.3")), false);
+  assert.equal(machinesManagedInT3Code(true, true, config("0.1.17")), false, "upstream keeps VS Code's own machine list");
+  assert.equal(machinesManagedInT3Code(false, true, rev4), false);
+  assert.equal(machinesManagedInT3Code(true, false, rev4), false, "nothing would add machines then");
+  assert.equal(machinesManagedInT3Code(true, true, null), false);
+});
+
+test("A machine signed out here comes back when asked, or when T3 Code links it anew", async t => {
+  const f = fixture(t);
+  f.client.config = config("0.1.17-rev.4");
+  await f.sync.refresh();
+  await f.catalog.remove(remote);
+  await f.sync.refresh();
+  assert.deepEqual(await f.catalog.list(), [], "it stays signed out by itself");
+  assert.equal(await f.sync.signIn(remote), true);
+  assert.equal((await f.catalog.list()).length, 1);
+  await f.catalog.remove(remote);
+  f.setLinks([]); await f.sync.refresh();
+  assert.equal(await f.sync.signIn(remote), false, "nothing links it");
+  f.setLinks([link()]); await f.sync.refresh();
+  assert.equal((await f.catalog.list()).length, 1);
+});
+
+test("Machines added with a key of their own move to the installation's key once, and keep it when that fails", async t => {
+  const f = fixture(t);
+  f.client.config = config("0.1.17-rev.4");
+  const own = (await createDeviceKey()).stored;
+  const old = record(remote, { auth: "dpop", dpopKey: own, accessToken: "old" });
+  await f.catalog.upsertAutoAdded(old, local);
+  await f.catalog.upsert(record(other, { auth: "dpop", dpopKey: own, accessToken: "hand" }));
+  f.setLinks([link(), link(other)]);
+  const pairNow = f.options.pair;
+  f.options.pair = (async () => { throw new Error("offline"); }) as typeof pairNow;
+  const failing = createSharedMachineList(f.options); t.after(failing.dispose);
+  await failing.refresh();
+  assert.equal((await f.catalog.list())[0]!.accessToken, "old");
+  const key = await f.catalog.deviceKey();
+  f.options.pair = (async (_url, options) => record(id(options!.expectedEnvironmentId!), { auth: "dpop", dpopKey: key, accessToken: "new", addedAt: "2026-12-08T00:00:00Z" })) as typeof pairNow;
+  const working = createSharedMachineList(f.options); t.after(working.dispose);
+  await working.refresh(); await working.refresh();
+  assert.deepEqual((await f.catalog.list()).map(entry => [entry.environmentId, entry.accessToken]), [[remote, "new"], [other, "hand"]]);
+  assert.deepEqual(f.revoked, [remote]);
 });

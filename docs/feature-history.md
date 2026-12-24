@@ -55,8 +55,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Conversation tab titles](#conversation-tab-titles) | Editor and sidebar tabs follow conversation titles. | v0.0.2 | v0.3.20 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
 | [Broadcast mode](#broadcast-mode) | Beta: masks detected emails, IP addresses, API keys and amounts on screen while sharing it. | v0.3.21 | v0.3.21 |
-| [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.21 |
-| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names. | v0.3.0 | v0.3.21 |
+| [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, starts an installed T3 Code, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | Unreleased |
+| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names; with the fork from 0.1.17-rev.4, T3 Code's own Machines page does. | v0.3.0 | Unreleased |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
@@ -2313,6 +2313,22 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Local connection and pairing
 
+#### Unreleased — Start, and one key per installation
+
+- A missing or stopped server now reads **T3 Code isn’t running**, with **Start T3 Code**. It asks the
+  installed background service (`t3 service start`, on Linux, macOS and Windows) when that service
+  serves this T3 directory, else opens the desktop app through its `t3code://app/` link. The link is
+  used only in a local window with the normal T3 directory. The extension then waits up to a minute
+  and connects. It never runs `t3 serve` itself: that server would end with VS Code or be left behind
+  with nobody to stop it. When neither is available it says so, and the manual steps stay below.
+- Local sign-in is bound to this installation's key where the server renews such sessions (T3 Code
+  0.1.11), so it no longer ends after 30 days. It is stored apart from older bearer sessions, which
+  keep working until they end.
+- Validation: `src/host/serverStart.test.ts` and `src/host/keyBoundSessions.test.ts`; an isolated real
+  server covered Start through a stand-in service command, connecting, renewing an old token and
+  pairing again after a revocation. Start was not run on Windows, nor against a real installed service
+  or desktop app.
+
 #### v0.3.21 — Connection diagnostics and retries
 
 The T3 VSCode output channel records connections, closures, ping timeouts, pairing failures, retry outcomes and snapshots that take over 250 ms. If all three retries fail, setup shows the last problem.
@@ -2402,6 +2418,21 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
 - Keep local discovery through the T3 home unchanged. Add pairing of other machines by link; see [Remote environments](#remote-environments).
 
 ### Remote environments
+
+#### Unreleased — machines are managed in T3 Code (fork 0.1.17-rev.4)
+
+- With fork features and **Add Linked Machines** on and a local fork server from 0.1.17-rev.4, the
+  Machines button, **Add Environment from Pairing Link** and the **…** menu's environment entries are
+  hidden: machines are added and removed under **Settings → Machines** in T3 Code, and VS Code follows.
+  With upstream's T3 Code, an older fork, or either setting off, nothing changes.
+- **Manage Environments** stays in the Command Palette without its Add entry, to disable, reconnect or
+  remove a machine. A linked machine that was removed or signed out here offers **Sign in**. A machine
+  that left T3 Code's list and is added there again is signed in to again without asking.
+- All pairings of one installation now use one key, so T3 Code lists VS Code once and can sign it out
+  everywhere at once. Machines that were added automatically with a key of their own are signed in to
+  again with it, once, and the old session is revoked. Machines paired by hand keep their key until
+  they are paired again.
+- Validation: `src/host/sharedMachineList.test.ts` and `src/host/keyBoundSessions.test.ts`.
 
 #### v0.3.21 — move a No project chat to another machine (T3 0.1.17)
 

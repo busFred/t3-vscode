@@ -6,6 +6,8 @@ Reference detail for the extension's behavior. See [README.md](../README.md) for
 
 T3 Code 0.1.5 or newer is required. Linux is the first verified platform. Install the T3 Code CLI using its [installation guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md), then run `t3` to start the server and open its web app. Open **Settings → Providers** in T3 to connect a provider. Alternatively, keep `t3 serve` running in a terminal and open the web address it prints. Return to T3 VSCode and choose **Retry connection**; the extension pairs automatically and the sidebar opens Sessions directly. If providers still need setup, guidance appears above Sessions while existing conversations remain available.
 
+When T3 Code is installed but not running, choose **Start T3 Code**. It starts the background service if that is installed, or opens the desktop app, and VS Code connects by itself.
+
 Running in the background is optional. On Linux or macOS, `t3 service install` installs and starts the service; see the [service instructions](https://github.com/pingdotgg/t3code/blob/main/docs/user/background-service.md). Stop a manually started foreground server before switching. You can also install the service first and configure providers in T3's web app afterward. Use `t3 service status` to diagnose an installed service and `t3 service restart` to restart it. To use sessions from another machine, see [Other machines](#other-machines).
 
 ### Other machines
@@ -33,6 +35,8 @@ A machine paired before it was updated to T3 Code 0.1.11 keeps its old kind of p
 Paired machines and their credentials are stored once in VS Code's secret storage and shared by every profile on this computer, so pair each machine only once.
 
 With **Fork Features: Enabled** on a supported local fork server, VS Code automatically adds machines your local T3 server links to with **Full access**, using its own sign-in on each machine. **Manage Environments** labels these connections **Added automatically**. If a full-access link disappears or its access is reduced, VS Code removes its automatic connection and attempts to revoke its own sign-in there. Machines you paired yourself stay in your list. Choosing **Remove** or having your sign-in revoked is remembered across profiles, so automatic addition leaves that machine alone until you pair it again. A linked machine that cannot be automatically added appears as **Linked — Connect** in Manage Environments.
+
+From fork version 0.1.17-rev.4 on, add and remove machines in T3 Code itself, under **Settings → Machines**. The Machines button and the commands that add environments are then hidden in VS Code. **Manage Environments** in the Command Palette still disables, reconnects or removes a machine here, and offers **Sign in** for a linked one that was signed out.
 
 Turn off **Fork Features: Add Linked Machines** (`t3-vscode.forkFeatures.addLinkedMachines`) under Connection to stop automatic additions while keeping link-following removal on. Turning off fork features pauses both automatic additions and removals.
 

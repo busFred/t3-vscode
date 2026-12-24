@@ -8,6 +8,8 @@ import { tryAcquireCatalogLock } from "./environmentCatalogLock.js";
 import { computeDpopJwkThumbprint, verifyDpopProof } from "@t3tools/shared/dpop";
 import { v2ShellSnapshot } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { createDeviceKey, createDpopProof, importDeviceKey } from "./deviceKey.js";
+import { localSessionAuth } from "./localSession.js";
+import { SecretCredentialStore } from "./sessionStore.js";
 import { authHeaders, bearerAuth, type ConnectionAuth } from "./connectionAuth.js";
 import { EnvironmentCatalog, ENVIRONMENT_CATALOG_KEY, pairRemoteEnvironment, type RemoteEnvironmentRecord, type SecretBackend } from "./environmentCatalog.js";
 import { recordAuth, revokeRemoteSession } from "./environmentAuth.js";
@@ -525,4 +527,40 @@ test("A closing connection that finishes unsubscribing after its replacement con
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(multi.remoteStatuses()[0]!.state, "connected");
   await multi.dispose();
+});
+
+test("One installation key serves every new pairing, in every window, and is kept", async () => {
+  const secrets = memorySecrets();
+  const [a, b] = await Promise.all([new EnvironmentCatalog(secrets).deviceKey(), new EnvironmentCatalog(secrets).deviceKey()]);
+  assert.deepEqual(a, b);
+  assert.deepEqual(await new EnvironmentCatalog(secrets).deviceKey(), a);
+  secrets.values.set("t3-vscode.deviceKey.v1", "damaged");
+  assert.notEqual((await new EnvironmentCatalog(secrets).deviceKey()).x, a.x);
+});
+
+test("Pairing a machine again with the same key at the same moment is still a new pairing", async () => {
+  const secrets = memorySecrets(), catalog = new EnvironmentCatalog(secrets);
+  const first = keyBound({ accessToken: "first", expiresAt: 100 });
+  await catalog.upsert(first);
+  await catalog.updateToken(first, { accessToken: "first-renewed", expiresAt: 900 });
+  await catalog.upsert({ ...first, accessToken: "second", expiresAt: 200 });
+  assert.equal((await catalog.list())[0]!.accessToken, "second");
+  assert.equal(await catalog.updateToken(first, { accessToken: "late", expiresAt: 999 }), null, "a late renewal of the first pairing is not stored");
+});
+
+test("The local session's key-bound token renews, is stored apart from bearer sessions and never read as one", async () => {
+  const secrets = memorySecrets(), store = new SecretCredentialStore(secrets as never);
+  const base = { origin: "http://127.0.0.1:1", environmentId: "e", scopes: [], accessToken: "old", expiresAt: Date.now() - 1 };
+  await store.save({ ...base, dpopKey: testKey.stored });
+  assert.equal(secrets.values.has("t3-vscode.session.v1"), false, "an older extension window finds no token to misuse");
+  const session = (await store.get())!;
+  let renewals = 0;
+  const auth = await localSessionAuth(session, value => store.save(value), async () => { renewals += 1; return { accessToken: "new", expiresAt: Date.now() + 3_600_000 }; });
+  assert.ok(typeof auth !== "string" && auth.scheme === "DPoP");
+  assert.deepEqual((await Promise.all([auth.current(), auth.current()])).map(({ token }) => token), ["new", "new"]);
+  assert.equal(renewals, 1);
+  assert.equal((await store.get())!.accessToken, "new");
+  assert.equal(await localSessionAuth({ ...base, accessToken: "plain" }, async () => {}), "plain");
+  await store.clear();
+  assert.equal(await store.get(), null);
 });

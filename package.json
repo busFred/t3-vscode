@@ -244,6 +244,8 @@
       "commandPalette": [
         { "command": "t3-vscode.moveToSecondarySidebar", "when": "false" },
         { "command": "t3-vscode.selectUsageProvider", "when": "false" },
+        { "command": "t3-vscode.showMachines", "when": "!t3-vscode.machinesInT3Code" },
+        { "command": "t3-vscode.addEnvironment", "when": "!t3-vscode.machinesInT3Code" },
         {
           "command": "t3-vscode.showMachines.ok",
           "when": "false"
@@ -286,12 +288,12 @@
         },
         {
           "command": "t3-vscode.addEnvironment",
-          "when": "view == t3.webview",
+          "when": "view == t3.webview && !t3-vscode.machinesInT3Code",
           "group": "2_connection@2"
         },
         {
           "command": "t3-vscode.manageEnvironments",
-          "when": "view == t3.webview",
+          "when": "view == t3.webview && !t3-vscode.machinesInT3Code",
           "group": "2_connection@3"
         },
         {
@@ -306,17 +308,17 @@
         },
         {
           "command": "t3-vscode.showMachines.ok",
-          "when": "view == t3.webview && t3-vscode.machinesStatus == ok",
+          "when": "view == t3.webview && !t3-vscode.machinesInT3Code && t3-vscode.machinesStatus == ok",
           "group": "navigation@5"
         },
         {
           "command": "t3-vscode.showMachines.warn",
-          "when": "view == t3.webview && t3-vscode.machinesStatus != ok && t3-vscode.machinesStatus != error",
+          "when": "view == t3.webview && !t3-vscode.machinesInT3Code && t3-vscode.machinesStatus != ok && t3-vscode.machinesStatus != error",
           "group": "navigation@5"
         },
         {
           "command": "t3-vscode.showMachines.error",
-          "when": "view == t3.webview && t3-vscode.machinesStatus == error",
+          "when": "view == t3.webview && !t3-vscode.machinesInT3Code && t3-vscode.machinesStatus == error",
           "group": "navigation@5"
         },
         {

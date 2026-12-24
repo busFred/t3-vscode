@@ -2,10 +2,10 @@
  * Signing keys behind key-bound ("DPoP", RFC 9449) sessions on paired machines (T3 Code 0.1.11).
  *
  * A machine that advertises `accessTokenRenewal` binds a pairing-link session to a key, and the
- * session's token then renews with a proof from that key instead of expiring after 30 days. Each
- * pairing gets its own P-256 key, stored with that pairing's record in VS Code SecretStorage, so a key
- * and the session it signs for are always written together: no window can pair with a key another
- * window has since replaced.
+ * session's token then renews with a proof from that key instead of expiring after 30 days. All
+ * pairings of one VS Code installation use the same P-256 key, so T3 Code can show it as one device and
+ * sign it out everywhere at once. Each pairing's record keeps a copy, so a key and the session it signs
+ * for are always written together, and pairings made with a key of their own keep working.
  */
 import { createHash, randomUUID, webcrypto } from "node:crypto";
 import { normalizeDpopHtu } from "@t3tools/shared/dpopCommon";
@@ -46,7 +46,7 @@ export function importDeviceKey(stored: StoredDeviceKey): Promise<DeviceKey> {
   return key;
 }
 
-/** A new key for one pairing: the signing key, and the private JWK to store with that pairing. */
+/** A new key: the signing key, and the private JWK to store. */
 export async function createDeviceKey(): Promise<{ key: DeviceKey; stored: StoredDeviceKey }> {
   const pair = await webcrypto.subtle.generateKey(ALGORITHM, true, ["sign", "verify"]);
   const stored = parseDeviceKey(await webcrypto.subtle.exportKey("jwk", pair.privateKey));

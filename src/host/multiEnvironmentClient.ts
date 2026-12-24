@@ -11,6 +11,7 @@ import { ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contracts";
 import * as ShellState from "@t3tools/client-runtime/state/shell";
 import { T3Client, type Subscription } from "./t3Client.js";
 import type { DiscoveredServer } from "./serverDiscovery.js";
+import type { ConnectionAuth } from "./connectionAuth.js";
 import { pairingId, type IgnorableEnvironmentStatus, type RemoteEnvironmentRecord } from "./environmentCatalog.js";
 import { grantsSettingsWrite, type RemoteConnectionState } from "../shared/environmentStatus.js";
 import * as RemoteAuth from "@t3tools/client-runtime/authorization";
@@ -498,7 +499,7 @@ export class MultiEnvironmentClient {
   }
 
   // ---- Local connection lifecycle (unchanged semantics) ----
-  connect(server: DiscoveredServer, accessToken: string): Promise<void> { return this.primary.connect(server, accessToken); }
+  connect(server: DiscoveredServer, credential: string | ConnectionAuth): Promise<void> { return this.primary.connect(server, credential); }
   async disconnect(): Promise<void> { this.primaryShell = null; await this.primary.disconnect(); }
   async dispose(): Promise<void> {
     this.disposed = true;

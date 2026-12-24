@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { ArrowUpRightIcon, CopyIcon, GlobeIcon, InfoIcon, RefreshCwIcon, SettingsIcon } from "lucide-react";
+import { ArrowUpRightIcon, CopyIcon, GlobeIcon, InfoIcon, PlayIcon, RefreshCwIcon, SettingsIcon } from "lucide-react";
 import type { HostStateSnapshot } from "../../shared/bridge";
 import type { ConnectionProblem } from "../../shared/connectionSetup";
 import { useActions } from "../actions";
@@ -25,8 +25,8 @@ function Step({ number, title, children }: { readonly number: number; readonly t
 }
 
 const copy: Record<ConnectionProblem["kind"], { title: string; description: string; notice: string; detail: string; stage: string }> = {
-  "missing-runtime": { title: "Connect to T3 Code", description: "Start T3 Code on this computer to bring your conversations into VS Code.", notice: "No running server found", detail: "T3 may already be installed. A running server is needed to connect.", stage: "Find a local server" },
-  "server-stopped": { title: "Your T3 server has stopped", description: "Start it again to reconnect to your conversations.", notice: "The last server is no longer running", detail: "The process recorded in this T3 directory has stopped.", stage: "Find a local server" },
+  "missing-runtime": { title: "T3 Code isn’t running", description: "Start T3 Code on this computer to bring your conversations into VS Code.", notice: "No running server found", detail: "T3 may already be installed. A running server is needed to connect.", stage: "Find a local server" },
+  "server-stopped": { title: "T3 Code isn’t running", description: "Start it again to reconnect to your conversations.", notice: "The last server is no longer running", detail: "The process recorded in this T3 directory has stopped.", stage: "Find a local server" },
   unreachable: { title: "T3 isn’t responding", description: "A local server is recorded, but its connection check did not complete.", notice: "Could not reach the recorded server", detail: "The server may still be starting or may need attention.", stage: "Check the server" },
   incompatible: { title: "This T3 server isn’t compatible", description: "T3 Code and this extension need compatible versions to connect.", notice: "The server uses a different connection protocol", detail: "Check the versions of T3 Code and T3 VSCode before retrying.", stage: "Check compatibility" },
   "cli-missing": { title: "T3 is running. Pairing needs attention.", description: "VS Code found your server but could not create its connection credential.", notice: "The t3 command could not be found", detail: "The command must be available to the VS Code extension host.", stage: "Pair with the server" },
@@ -42,12 +42,16 @@ export function ServerSetup({ state }: { readonly state: HostStateSnapshot }) {
   const pairing = kind === "pairing" || kind === "cli-missing";
   const stoppedService = kind === "server-stopped" && setup?.problem?.serviceManaged && setup.serviceSupported;
   const manualSetup = (kind === "missing-runtime" || kind === "server-stopped") && !stoppedService;
+  const canStart = setup?.canStart === true && state.phase === "no-server" && (kind === "missing-runtime" || kind === "server-stopped");
   const firstTime = kind === "missing-runtime" && !setup?.startupHint;
 
   return <main className="server-setup">
     <header className="setup-brand"><T3VSCodeIcon width={30} height={30} aria-hidden="true" /><strong>T3 VSCode</strong><span className="setup-connection-state">Not connected</span></header>
     <div className="setup-heading"><h1>{message.title}</h1><p>{message.description}</p></div>
     <div className="setup-notice"><InfoIcon size={17} aria-hidden="true" /><div><strong>{message.notice}</strong><p>{message.detail}</p><div className="setup-home"><span>T3 directory</span><code>{state.home}</code><button className="text-button" onClick={() => { void run("openSettings"); }}>Change</button></div></div></div>
+
+    {canStart ? <div className="setup-actions"><button className="btn primary" disabled={setup.starting} onClick={() => { void run("startServer"); }}><PlayIcon size={14} />{setup.starting ? "Starting…" : "Start T3 Code"}</button></div> : null}
+    {canStart ? <p className="setup-action-hint">Starts the background service or the desktop app, whichever is installed. VS Code connects by itself. To start it another way:</p> : null}
 
     {manualSetup ? <>
       {firstTime ? <p className="setup-section-label">First-time setup</p> : null}
@@ -72,7 +76,7 @@ export function ServerSetup({ state }: { readonly state: HostStateSnapshot }) {
 
     {manualSetup && setup?.serviceSupported ? <details className="setup-service"><summary>Run in the background <span>Optional · Linux &amp; macOS</span></summary><div><p>Keep T3 running without an open terminal.</p><Command text="t3 service install" /><p>This installs and starts the service. If you started T3 in the terminal above, stop that foreground server before switching.</p><p>You can also install the service first and finish provider setup in T3’s web app afterward.</p><Guide href={service}>Background service guide</Guide></div></details> : null}
 
-    <div className="setup-actions"><button className="btn primary" onClick={() => { void run(pairing ? "startPairing" : "reconnect"); }}><RefreshCwIcon size={14} />{pairing ? "Pair again" : "Retry connection"}</button><button className="btn" onClick={() => { void run("openSettings"); }}><SettingsIcon size={14} />Connection settings</button>{state.phase === "error" && !pairing ? <button className="text-button" onClick={() => { void run("startPairing"); }}>Pair again</button> : null}</div>
+    <div className="setup-actions"><button className={canStart ? "btn" : "btn primary"} onClick={() => { void run(pairing ? "startPairing" : "reconnect"); }}><RefreshCwIcon size={14} />{pairing ? "Pair again" : "Retry connection"}</button><button className="btn" onClick={() => { void run("openSettings"); }}><SettingsIcon size={14} />Connection settings</button>{state.phase === "error" && !pairing ? <button className="text-button" onClick={() => { void run("startPairing"); }}>Pair again</button> : null}</div>
     <p className="setup-action-hint">Once T3 is running, retry here. VS Code pairs automatically and the sidebar opens Sessions.</p>
     <details className="setup-diagnostics" open={kind === "connection" || kind === "pairing"}><summary>Connection details</summary><dl><dt>Stage</dt><dd>{message.stage}</dd><dt>T3 directory</dt><dd><code>{state.home}</code></dd>{state.notice ? <><dt>Result</dt><dd>{state.notice}</dd></> : null}</dl><p>Using a custom directory? Set <code>t3-vscode.t3Home</code> to the same directory used by T3, then reload VS Code.</p></details>
     <footer>Connects to T3 Code on this computer. Other machines can be added after connecting. <Guide href={install}>Setup guide</Guide></footer>

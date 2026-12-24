@@ -2,7 +2,8 @@
  * Pairing (architecture doc §4): shell out to `t3 pair`, parse the printed
  * one-time token, then complete the same exchange the web client's /pair flow
  * performs — headlessly, via POST /oauth/token (spike #1 resolution). The
- * result is a durable 30-day bearer session.
+ * result is bound to this installation's key where the server renews such
+ * sessions, and a durable 30-day bearer session otherwise.
  */
 
 import { exec, execFile } from "node:child_process";
@@ -12,6 +13,8 @@ import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import { resolveSpawnCommand, type ResolvedSpawnCommand } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";
+import type { StoredDeviceKey } from "./deviceKey.js";
+import { bootstrapDpopSession } from "./environmentAuth.js";
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -22,6 +25,8 @@ export interface PairedSession {
   readonly accessToken: string;
   readonly expiresAt: number;
   readonly scopes: ReadonlyArray<string>;
+  /** Set when the session is bound to this installation's key; its token then renews and never travels as a bearer token. */
+  readonly dpopKey?: StoredDeviceKey;
 }
 
 const PAIR_TIMEOUT_MS = 45_000;
@@ -53,18 +58,22 @@ const pairingCommandRuntime: PairingCommandRuntime = {
   direct: execFileAsync,
 };
 
+/** Runs the installed `t3` command and returns what it printed. */
+export const runT3Command = async (args: ReadonlyArray<string>, timeout: number, runtime = pairingCommandRuntime): Promise<string> => {
+  const launch = await runtime.resolve("t3", args);
+  const options = { timeout, windowsHide: true };
+  // The resolver escapes both the command and arguments for Windows batch
+  // launchers. Passing one prepared string also avoids Node's deprecated
+  // shell:true + args form; native executables keep literal argument arrays.
+  const run = launch.shell
+    ? await runtime.shell([launch.command, ...launch.args].join(" "), options)
+    : await runtime.direct(launch.command, [...launch.args], options);
+  return run.stdout;
+};
+
 export const runPairingCommand = async (home: string, runtime = pairingCommandRuntime): Promise<string> => {
-  const baseArgs = ["pair", "--label", "VS Code"];
   try {
-    const launch = await runtime.resolve("t3", [...baseArgs, "--base-dir", home]);
-    const options = { timeout: PAIR_TIMEOUT_MS, windowsHide: true };
-    // The resolver escapes both the command and arguments for Windows batch
-    // launchers. Passing one prepared string also avoids Node's deprecated
-    // shell:true + args form; native executables keep literal argument arrays.
-    const run = launch.shell
-      ? await runtime.shell([launch.command, ...launch.args].join(" "), options)
-      : await runtime.direct(launch.command, [...launch.args], options);
-    return run.stdout;
+    return await runT3Command(["pair", "--label", "VS Code", "--base-dir", home], PAIR_TIMEOUT_MS, runtime);
   } catch (cause) {
     const stderr = (cause as { stderr?: string }).stderr ?? "";
     const missing = (cause as { code?: string }).code === "ENOENT";
@@ -80,6 +89,8 @@ export const pairWithServer = async (input: {
   readonly home: string;
   readonly origin: string;
   readonly environmentId: string;
+  /** Given for a server that renews key-bound sessions, so one device list row covers this VS Code everywhere. */
+  readonly deviceKey?: () => Promise<StoredDeviceKey>;
 }): Promise<PairedSession> => {
   const stdout = await runPairingCommand(input.home);
   const token = TOKEN_PATTERN.exec(stdout)?.[1] ?? URL_TOKEN_PATTERN.exec(stdout)?.[1];
@@ -88,7 +99,9 @@ export const pairWithServer = async (input: {
   }
 
   const target = resolveRemotePairingTarget({ host: input.origin, pairingCode: token });
-  const result = await Effect.runPromise(
+  const result = input.deviceKey ? await bootstrapDpopSession({
+    httpBaseUrl: target.httpBaseUrl, credential: target.credential, deviceKey: await input.deviceKey(),
+  }) : await Effect.runPromise(
     Effect.provide(
       RemoteAuth.bootstrapRemoteBearerSession({
         httpBaseUrl: target.httpBaseUrl,
@@ -105,5 +118,6 @@ export const pairWithServer = async (input: {
     accessToken: result.access_token,
     expiresAt: Date.now() + result.expires_in * 1000,
     scopes: result.scope?.split(" ").filter((s) => s.length > 0) ?? [],
+    ...("dpopKey" in result && result.dpopKey ? { dpopKey: result.dpopKey } : {}),
   };
 };

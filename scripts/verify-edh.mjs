@@ -214,20 +214,21 @@ try {
   const sidebar = await findWebview("sidebar");
   if (setupOnly) {
     await sidebar.wait('document.querySelector(".server-setup")');
-    assert.equal(await sidebar.evaluate('document.querySelector(".server-setup h1").textContent'), 'Connect to T3 Code');
+    assert.equal(await sidebar.evaluate('document.querySelector(".server-setup h1").textContent'), 'T3 Code isn’t running');
+    assert.equal(await sidebar.evaluate('[...document.querySelectorAll(".setup-actions button")].some((button) => button.textContent === "Start T3 Code")'), true);
     assert.equal(await sidebar.evaluate('document.querySelectorAll(".setup-command").length'), 2);
     assert.equal(await sidebar.evaluate('document.querySelectorAll(".setup-service").length'), 0);
     assert.ok((await sidebar.evaluate('document.querySelector(".setup-command code").textContent')).includes(home));
-    assert.ok((await sidebar.evaluate('document.querySelector(".server-setup").textContent')).includes('Remote servers aren’t supported'));
+    assert.ok((await sidebar.evaluate('document.querySelector(".server-setup").textContent')).includes('Other machines can be added after connecting'));
     await workbench.screenshot({ path: join(evidence, 'edh-server-setup.png') });
     await sidebar.evaluate(`new Promise((resolve, reject) => {
       const timer = setTimeout(() => { window.removeEventListener('message', receive); reject(new Error('Retry did not finish')); }, 30_000);
       function receive(event) { if (event.data?.id && event.data.result?.phase === 'no-server') { clearTimeout(timer); window.removeEventListener('message', receive); resolve(true); } }
       window.addEventListener('message', receive);
-      document.querySelector('.setup-actions .primary').click();
+      [...document.querySelectorAll('.setup-actions button')].find((button) => button.textContent === 'Retry connection').click();
     })`);
     await sidebar.wait('document.querySelector(".server-setup")');
-    await sidebar.evaluate(`document.querySelector('.setup-actions button:last-child').click()`);
+    await sidebar.evaluate(`[...document.querySelectorAll('.setup-actions button')].find((button) => button.textContent === 'Connection settings').click()`);
     await workbench.locator('.settings-editor').waitFor();
     assert.equal(await workbench.getByText('Unable to write to User Settings', { exact: false }).count(), 0);
     console.log('PASS: native onboarding preserves the isolated home, manual startup, Retry and extension Settings');

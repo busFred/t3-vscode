@@ -15,14 +15,15 @@ import * as nativeUi from "./host/nativeUi.js";
 import { resolveSnoozePresets } from "@t3tools/client-runtime/state/thread-settled";
 import { BridgeHandler, WebviewRegistry } from "./host/bridge.js";
 import { HostState, SIDEBAR_VIEW_ID } from "./host/hostState.js";
-import { resolveT3Home } from "./host/serverDiscovery.js";
+import { appUsesHome, resolveT3Home } from "./host/serverDiscovery.js";
+import { startT3 } from "./host/serverStart.js";
 import { SecretCredentialStore } from "./host/sessionStore.js";
 import { T3Client } from "./host/t3Client.js";
 import { coalescedRun } from "./host/coalescedRun.js";
 import { recordKey, renewDpopToken, revokeRemoteSession } from "./host/environmentAuth.js";
 import { MultiEnvironmentClient } from "./host/multiEnvironmentClient.js";
 import { EnvironmentCatalog } from "./host/environmentCatalog.js";
-import { createSharedMachineList } from "./host/sharedMachineList.js";
+import { createSharedMachineList, machinesManagedInT3Code } from "./host/sharedMachineList.js";
 import { registerEnvironmentCommands } from "./host/environmentCommands.js";
 import { getWorkspaceContext } from "./host/workspaceContext.js";
 import { Events, type ProjectSelection, type ProjectSummary } from "./shared/bridge.js";
@@ -65,11 +66,28 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     addLinkedMachines: () => addLinkedMachines,
     revoke: record => revokeRemoteSession(record, message => output.warn(message)),
   });
+  // Kept over restarts, so the Machines button does not show for a moment before the server has answered.
+  const MANAGED = "t3-vscode.machinesInT3Code";
+  let machinesInT3Code = context.globalState.get<boolean>(MANAGED, false);
+  const showManaged = () => vscode.commands.executeCommand("setContext", MANAGED, machinesInT3Code);
+  void showManaged();
+  const updateManaged = () => {
+    // Off, a server cannot say; what it said last still counts.
+    const next = machinesManagedInT3Code(forkFeaturesEnabled, addLinkedMachines, client.config) || (machinesInT3Code && !client.connected && forkFeaturesEnabled && addLinkedMachines);
+    if (next === machinesInT3Code) return;
+    machinesInT3Code = next;
+    void context.globalState.update(MANAGED, next);
+    void showManaged();
+  };
   const environmentControls = registerEnvironmentCommands({ catalog, client, localEnvironmentId: () => hostState?.snapshot().environment?.environmentId,
-    linkedMachines: sharedMachines.linkedMachines });
+    linkedMachines: sharedMachines.linkedMachines, managedInT3Code: () => machinesInT3Code, signIn: sharedMachines.signIn });
   const modelPreferences = new ModelPreferenceStore(context.globalState);
   const taskOrigins = new TaskOriginStore(context.globalState);
-  hostState = new HostState({ log: output, draftStore: new ComposerDraftStore(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "composer-drafts", createHash("sha256").update(home).digest("hex").slice(0, 24))), home, serverStartupHint, credentials: new SecretCredentialStore(context.secrets, output),
+  hostState = new HostState({ log: output, deviceKey: () => catalog.deviceKey(),
+    // A link opens the app on the computer showing this window, so only a local window may use it.
+    startServer: () => startT3({ home, openApp: appUsesHome(home) && !vscode.env.remoteName && vscode.env.uiKind === vscode.UIKind.Desktop
+      ? link => vscode.env.openExternal(vscode.Uri.parse(link)) : null }),
+    draftStore: new ComposerDraftStore(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "composer-drafts", createHash("sha256").update(home).digest("hex").slice(0, 24))), home, serverStartupHint, credentials: new SecretCredentialStore(context.secrets, output),
     // The Sessions sidebar renders no transcript, so it is not built or pushed for that view.
     rendersTranscript: (viewId: string) => viewId !== SIDEBAR_VIEW_ID,
     worktreeRefreshMinutes: () => readRefreshSettings().worktreeIntervalMinutes,
@@ -140,6 +158,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   const unlisten = hostState.onDidChangeState((state) => {
     bridge.pushState();
+    updateManaged();
     provider.updateTitles(state);
     const status = state.environments?.indicator;
     if (machinesStatus !== status) {
@@ -271,6 +290,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         const settings = vscode.workspace.getConfiguration("t3-vscode");
         forkFeaturesEnabled = settings.get<boolean>("forkFeatures.enabled", false);
         addLinkedMachines = settings.get<boolean>("forkFeatures.addLinkedMachines", true);
+        updateManaged();
         void sharedMachines.refresh();
       }
       if (event.affectsConfiguration("t3-vscode.forkFeatures.enabled") || event.affectsConfiguration("t3-vscode.dateFormat") || event.affectsConfiguration("t3-vscode.timeFormat") || event.affectsConfiguration("t3-vscode.messageNavigation") || event.affectsConfiguration("t3-vscode.sendShortcut") || event.affectsConfiguration("t3-vscode.broadcastMode") || event.affectsConfiguration("t3-vscode.scheduledTasks.defaultSpeed") || event.affectsConfiguration("t3-vscode.usage.panelAccounts") || FONT_SIZE_KEYS.some((key) => event.affectsConfiguration(`t3-vscode.${key}`))) hostState?.refreshAppearance();
