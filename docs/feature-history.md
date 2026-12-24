@@ -2432,7 +2432,15 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
   everywhere at once. Machines that were added automatically with a key of their own are signed in to
   again with it, once, and the old session is revoked. Machines paired by hand keep their key until
   they are paired again.
-- Validation: `src/host/sharedMachineList.test.ts` and `src/host/keyBoundSessions.test.ts`.
+- A machine that signed only VS Code out shows as expired in **Manage Environments**, which offers
+  **Sign in again**; unlinked in T3 Code, it leaves VS Code too.
+- Validation: `src/host/sharedMachineList.test.ts` and `src/host/keyBoundSessions.test.ts`; two real
+  isolated servers linked both ways covered the move to one key, signing in again, unlinking and
+  linking again; `scripts/verify-multi-environment.ts` 14/14. Unit tests 987 passed, 1 skipped;
+  `scripts/verify-ui.mjs`, `verify-composer-undo.ts` and `verify-edh.mjs --setup-only` pass.
+  `verify-edh.mjs --undo-only` passes 15 scenarios; its two operating-system clipboard scenarios
+  time out on this computer, on the unchanged `79f9048` as well, and must pass before packaging.
+  `verify-machines-picker.mjs` stops at a date text it also stops at on `79f9048`.
 
 #### v0.3.21 — move a No project chat to another machine (T3 0.1.17)
 
