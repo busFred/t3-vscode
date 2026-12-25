@@ -564,3 +564,14 @@ test("The local session's key-bound token renews, is stored apart from bearer se
   await store.clear();
   assert.equal(await store.get(), null);
 });
+
+test("A newer sign-in of the other kind replaces the old one instead of losing to it on every reload", async () => {
+  const secrets = memorySecrets(), store = new SecretCredentialStore(secrets as never);
+  const base = { environmentId: "e", scopes: [], expiresAt: Date.now() + 3_600_000 };
+  await store.save({ ...base, origin: "http://127.0.0.1:1", accessToken: "key-bound", dpopKey: testKey.stored });
+  await store.save({ ...base, origin: "http://127.0.0.1:2", accessToken: "plain" });
+  assert.equal((await store.get())!.accessToken, "plain", "a server before 0.1.11 was paired last");
+  await store.save({ ...base, origin: "http://127.0.0.1:1", accessToken: "key-bound again", dpopKey: testKey.stored });
+  assert.equal((await store.get())!.accessToken, "key-bound again");
+  assert.equal(secrets.values.size, 1);
+});

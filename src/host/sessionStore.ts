@@ -54,7 +54,10 @@ export class SecretCredentialStore implements CredentialStore {
   }
 
   async save(session: PairedSession): Promise<void> {
-    await this.secrets.store(session.dpopKey ? KEY_BOUND : KEY, JSON.stringify(session));
+    const [entry, other] = session.dpopKey ? [KEY_BOUND, KEY] : [KEY, KEY_BOUND];
+    await this.secrets.store(entry, JSON.stringify(session));
+    // One sign-in at a time: a left-over key-bound one would be read first and pair again on every reload.
+    await this.secrets.delete(other);
   }
 
   async clear(): Promise<void> {
