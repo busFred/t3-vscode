@@ -202,8 +202,11 @@ try {
     try { await fetch(`${origin}/json/version`); break; } catch { await new Promise((resolve) => setTimeout(resolve, 200)); }
   }
   browser = await chromium.connectOverCDP(origin);
-  workbench = browser.contexts().flatMap((context) => context.pages()).find((page) => page.url().includes("workbench"));
-  assert.ok(workbench);
+  // The debugging port answers before the window is there.
+  while (!(workbench = browser.contexts().flatMap((context) => context.pages()).find((page) => page.url().includes("workbench")))) {
+    assert.ok(Date.now() < deadline, "VS Code opened no window");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
   await workbench.locator('.action-label[aria-label="T3 VSCode"]').first().click();
   const sidebar = await findWebview("sidebar");
   if (setupOnly) {
