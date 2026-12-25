@@ -2560,22 +2560,30 @@ export class HostState {
     // Only the user's own machines share their lists; the local server knows which ones are.
     const sharesLists = (id: string | undefined, config: HostTransport["config"]) => config?.environment?.capabilities?.everywhereSettings === true
       && (id === undefined || this.client.config?.settings?.ownMachines?.some(own => own === id) === true);
-    const change = source.environment && sharesLists(sourceId, source) ? modelListChange(source.settings, source.environment.environmentId, patch, Date.now()) : null;
-    const targets: Array<{ readonly id: string | undefined; readonly label: string; readonly patch: ServerSettingsPatch }> = [
-      { id: sourceId, label: source.environment?.label ?? "This machine", patch: change?.type === "everywhere" ? { everywhere: change.entries } : patch },
-    ];
-    const otherEnvironments = [
+    const others = [
       ...(sourceId && this.client.connected ? [{ id: undefined, label: this.client.config?.environment?.label ?? "This machine", config: this.client.config }] : []),
       ...(this.client.remoteStatuses?.() ?? []).filter(entry => entry.enabled && entry.state === "connected" && entry.environmentId !== sourceId)
         .map(entry => ({ id: entry.environmentId, label: entry.label, config: this.client.configForEnvironment?.(entry.environmentId) ?? null })),
+    ].filter(entry => entry.config?.settings && this.sharedModelPreferencesEnabled(entry.config));
+    const patchFor = (config: HostTransport["config"]) => filterModelPreferencesPatch(patch, instanceId => config!.providers.some(provider => provider.instanceId === instanceId && provider.driver === drivers.get(instanceId)));
+    // The shared lists change as the conversation's machine sees them, or, where that is somebody else's, as one of the user's own does.
+    const own = [{ id: sourceId, config: source }, ...others].filter(({ id, config }) => sharesLists(id, config));
+    const lead = own.find(({ id }) => id === sourceId) ?? own.find(({ config }) => Object.keys(patchFor(config)).length);
+    const change = lead?.config?.settings && lead.config.environment
+      ? modelListChange(lead.config.settings, lead.config.environment.environmentId, lead.id === sourceId ? patch : patchFor(lead.config), Date.now(), own.map(({ config }) => config!.settings!.everywhere ?? {})) : null;
+    const leads = lead?.id === sourceId;
+    const targets: Array<{ readonly id: string | undefined; readonly label: string; readonly patch: ServerSettingsPatch }> = [
+      { id: sourceId, label: source.environment?.label ?? "This machine", patch: leads && change?.type === "everywhere" ? { everywhere: change.entries } : patch },
     ];
-    for (const target of change?.type === "machine" ? [] : otherEnvironments) {
-      if (!target.config?.settings || !this.sharedModelPreferencesEnabled(target.config)) continue;
-      if (change?.type === "everywhere" && sharesLists(target.id, target.config)) { targets.push({ id: target.id, label: target.label, patch: { everywhere: change.entries } }); continue; }
-      let targetPatch = filterModelPreferencesPatch(patch, instanceId => target.config!.providers.some(provider => provider.instanceId === instanceId && provider.driver === drivers.get(instanceId)));
+    for (const target of leads && change?.type === "machine" ? [] : others) {
+      if (change && sharesLists(target.id, target.config)) {
+        if (change.type === "everywhere") { targets.push({ id: target.id, label: target.label, patch: { everywhere: change.entries } }); continue; }
+        if (target.id !== lead?.id) continue;
+      }
+      let targetPatch = patchFor(target.config);
       if (!Object.keys(targetPatch).length) continue;
       const order = targetPatch.setProviderModelOrder;
-      const current = order && getProviderModelPreference(target.config.settings.providerModelPreferences ?? {}, order.provider)?.modelOrder;
+      const current = order && getProviderModelPreference(target.config!.settings!.providerModelPreferences ?? {}, order.provider)?.modelOrder;
       if (order && current) targetPatch = { ...targetPatch, setProviderModelOrder: { ...order, modelOrder: mergeModelOrder(current, order.modelOrder) } };
       targets.push({ id: target.id, label: target.label, patch: targetPatch });
     }
