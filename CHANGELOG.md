@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+Works with T3 Code fork 0.1.17-rev.4 and later as T3 Code itself does there. With an older or an official T3 Code, or with **Fork Features** off, the Machines button and lists stay as they were.
+
+**New**
+
+- **Start T3 Code**: when T3 Code is installed but not running, a button starts its background service or the desktop app, and VS Code connects by itself. Pairing still needs the `t3` command.
+- **Question cards show what the agent added to decide by**: text, pictures and pages, for the card and for each question, and its replies to what you asked meanwhile. Looking at them never sends your answer.
+- Messages that an idle session keeps for later say **Waiting until** and the time.
+- **Tasks paused by settling**: settling a session pauses its repeating tasks. The task list and editor say so, and settling offers **Keep running**.
+
+**Changed**
+
+- With **Fork Features** on, machines are added and removed in T3 Code, under **Settings → Machines**, and VS Code follows. Machines that were added automatically are signed in to again once, by themselves. T3 Code lists VS Code once and can sign it out everywhere.
+- With **Fork Features** on, stars, hidden models and model order change on all your machines at once. A machine that has its own list keeps it, and one that missed a change no longer takes it away from the others. In a chat on somebody else's machine, your own machines with lists of their own stay as they are.
+- The local sign-in renews itself while you use it, instead of ending after 30 days (T3 Code 0.1.11 or later).
+- Setup and link texts no longer name settings pages that moved in T3 Code.
+- Saving a scheduled task leaves the script T3 Code runs before it as it is.
+- Bundled T3 Code fork client packages now come from v0.1.17-rev.5.
+
+**Gone from VS Code** once T3 Code manages the machines (fork 0.1.17-rev.4 or later, **Fork Features** on)
+
+- The **Machines** button with its health icon, and with it **Rename**, **Ignore** and **Machine details**. Use T3 Code's **Machines** page.
+- **Add Environment from Pairing Link**. **Manage Environments** stays in the Command Palette, to disable, reconnect, remove or sign in again.
+- Cloning this project onto a machine stays: in a new chat, open the machine name above the message box and choose **Add to another machine**.
+
 ## 0.3.21 — Prerelease
 
 - **Continue a No project chat on another machine** (T3 Code 0.1.17): the chat menu and **Thread Actions** offer it for a No project chat when its server runs T3 Code 0.1.17 or later and has a linked machine. The conversation and its folder move; the copy here becomes read-only.

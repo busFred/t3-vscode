@@ -232,6 +232,11 @@ Single-clicking an entry opens a native VS Code preview tab. Another preview rep
   instead of showing the task as merely disabled, and settling here names the paused tasks once, with **Keep running**.
 - Local tasks only, as the rest of the task list. Validation: `src/host/threadActions.test.ts`.
 
+#### Unreleased — gate scripts stay the server's (fork 0.1.17-rev.5)
+
+- From 0.1.17-rev.5 agents can set the script that decides whether a task runs. The editor here does not show it, and a
+  save no longer sends it along, so it cannot put an older one back. Validation: `src/host/scheduledTasks.test.ts`.
+
 #### v0.3.16 — clear result-session binding
 
 - Choosing **Post results to: new session** on an existing task explicitly clears its saved result session, preserving the task’s origin.
@@ -1718,7 +1723,9 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
   them. A plain write had become each machine's own exception there, which later changes in T3 Code no longer
   reached. A machine that has its own list changes only that one; other people's and older servers are as before.
 - A list travels whole, so what the owner's connected machines have is merged first: a machine that missed a change
-  does not take it away from the others.
+  does not take it away from the others. A machine removed in T3 Code is left out as soon as the removal is known.
+- A change made in a chat on somebody else's machine also changes the shared list on the owner's machines. Those with
+  their own list keep it; if all have one, only the chat's machine changes, as in T3 Code.
 - Validation: `src/host/modelPreferences.test.ts`.
 
 #### v0.3.16 — shared model preferences on the fork
