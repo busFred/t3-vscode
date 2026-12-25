@@ -36,6 +36,7 @@ import {
 } from "./threadPullRequest.ts";
 import { secretRequestPageUrl } from "./secretRequest.ts";
 import { hasOnlyPairedSurrogates } from "./threadMetadataMcp.ts";
+import { ThreadSection } from "./threadTags.ts";
 import { LastThreadTitleRegeneration, ThreadTitleRegeneration } from "./threadTitle.ts";
 import {
   ThreadGroup,
@@ -284,6 +285,8 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
     description:
       "starting means the child's provider has not started its turn yet, so no work has begun.",
   }),
+  /** While `starting`: what keeps the launch back, until when, and what would end it. */
+  startHeldBy: Schema.optional(Schema.String),
   workState: Schema.Literals(["working", "waiting_for_children", "result_available"]),
   hasPendingChildRuns: Schema.Boolean,
   latestTerminalRunId: Schema.NullOr(RunId),
@@ -478,6 +481,8 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   /** Absent from linked environments that predate it. */
   pinned: Schema.optional(Schema.Boolean),
   group: Schema.optional(ThreadGroup),
+  /** The sections this thread owns (`key`), or the one it is listed in (`key` and `name`). */
+  section: Schema.optional(ThreadSection),
   /** Absent from linked environments that predate it. */
   blockedOnThreadWait: Schema.optional(Schema.Boolean),
   /** Absent from linked environments that predate it. */
@@ -564,6 +569,8 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   /** Absent from linked environments that predate it. */
   pinned: Schema.optional(Schema.Boolean),
   group: Schema.optional(ThreadGroup),
+  /** The sections this thread owns (`key`), or the one it is listed in (`key` and `name`). */
+  section: Schema.optional(ThreadSection),
   /** Absent from linked environments that predate it. */
   blockedOnThreadWait: Schema.optional(Schema.Boolean),
   /** Absent from linked environments that predate it. */
@@ -633,7 +640,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   threadId: ThreadId,
   message: OrchestratorMcpPrompt,
-  mode: Schema.optional(Schema.Literals(["auto", "queue", "steer", "restart"])),
+  mode: Schema.optional(Schema.Literals(["auto", "urgent", "later", "queue", "steer", "restart"])),
   freshContext: Schema.optional(
     Schema.Boolean.annotate({
       description:
@@ -661,6 +668,9 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
   /** The message started together with other queued messages in this run, whose result it shares. */
   batchedIntoRunId: Schema.optional(RunId),
   delivery: Schema.Literals(["started", "queued", "steered", "restarted"]),
+  /** Held at an idle thread: when it is delivered, unless something wakes the thread first. */
+  heldUntil: Schema.optional(IsoDateTime),
+  note: Schema.optional(Schema.String),
   /** With `steered`: whether the provider has read the message yet. */
   read: Schema.optional(Schema.Boolean),
 });
@@ -794,6 +804,7 @@ export const MAX_HANDOFF_SUBAGENT_BRANCHES = 500;
 
 export const OrchestratorMcpThreadImportInput = Schema.Struct({
   group: Schema.optional(ThreadGroup),
+  section: Schema.optional(ThreadSection),
   /** Where the conversation comes from; with `handoffId`, this names the import. */
   source: Schema.Struct({
     environmentId: EnvironmentId,
@@ -989,6 +1000,10 @@ export const OrchestratorMcpScheduledTask = Schema.Struct({
       "Webhook bearer URL, returned only on task creation to callers allowed to run it. Lists and updates omit it; the user can copy it from Settings. Creation may omit it without T3 Connect remote access or run permission.",
   }),
   webhookSignature: Schema.optional(Schema.Literals(["none", "set"])),
+  pausedWhileSettled: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "On, but paused while the bound thread is settled or archived. Resumes when it reopens. `enabled: true` runs it anyway.",
+  }),
   blockedByPolicy: Schema.optional(Schema.String).annotate({
     description: "Present when an administrator's policy stops this task from running.",
   }),

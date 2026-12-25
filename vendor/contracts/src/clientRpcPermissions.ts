@@ -63,6 +63,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.pullRequestsGenerateReviewGuide]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectsCreateFromThread]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadsMoveWorkspace]: AuthOrchestrationOperateScope,
+  [WS_METHODS.threadsMoveToNewWorktree]: AuthOrchestrationOperateScope,
   [WS_METHODS.sourceControlCloneRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlPublishRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlStar]: AuthSourceControlWriteScope,
@@ -100,6 +101,15 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.workflowsAnswer]: AuthOrchestrationOperateScope,
   [WS_METHODS.workflowsResume]: AuthOrchestrationOperateScope,
   [WS_METHODS.workflowsCancel]: AuthOrchestrationOperateScope,
+  // Can change a shell profile, which runs code there, as a terminal does.
+  [WS_METHODS.projectsWriteHostFile]: AuthTerminalOperateScope,
+  // Agents run a skill's scripts and follow its text, so these are the bar of `projects.writeHostFile`.
+  [WS_METHODS.agentFilesWrite]: AuthTerminalOperateScope,
+  [WS_METHODS.agentFilesCreateSkill]: AuthTerminalOperateScope,
+  [WS_METHODS.agentFilesImportSkill]: AuthTerminalOperateScope,
+  [WS_METHODS.agentFilesRemove]: AuthTerminalOperateScope,
+  [WS_METHODS.agentFilesLinkRepository]: AuthTerminalOperateScope,
+  [WS_METHODS.agentFilesUnlinkRepository]: AuthTerminalOperateScope,
   // The server runs this file: saving it is running code there, as a terminal does.
   [WS_METHODS.workflowsSaveDefinition]: AuthTerminalOperateScope,
   [WS_METHODS.workflowsDeleteDefinition]: AuthTerminalOperateScope,

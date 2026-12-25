@@ -171,24 +171,20 @@ export function linkedThreadFailure(
         detail:
           serverMessage ||
           resolve(
-            msg`Turn it on in ${{ via }}'s Settings → Labs to read threads on the machines it links to.`,
+            msg`Turn it on in ${{ via }}'s Settings to read threads on the machines it links to.`,
           ),
         retryable,
       };
     case "unknown_link":
       return {
         title: resolve(msg`${{ via }} is no longer linked to ${{ label }}`),
-        detail: resolve(
-          msg`Link it again in ${{ via }}'s Settings → Connections to read its threads from here.`,
-        ),
+        detail: resolve(msg`Link it again in ${{ via }}'s Settings to read its threads from here.`),
         retryable,
       };
     case "expired":
       return {
         title: resolve(msg`The link from ${{ via }} to ${{ label }} expired`),
-        detail: resolve(
-          msg`Link it again in ${{ via }}'s Settings → Connections with a new pairing code.`,
-        ),
+        detail: resolve(msg`Link it again in ${{ via }}'s Settings with a new pairing code.`),
         retryable,
       };
     case "rejected":

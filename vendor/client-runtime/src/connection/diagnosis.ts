@@ -185,7 +185,7 @@ function steps(
   resolve: M,
 ): string[] {
   const checkHost = resolve(
-    msg`On ${{ host }}, check Settings > Sharing & access or run \`t3 connect status\`.`,
+    msg`On ${{ host }}, check T3 Connect in Settings or run \`t3 connect status\`.`,
   );
   switch (located.cause) {
     case "offline":
@@ -201,10 +201,10 @@ function steps(
       return [
         code
           ? resolve(
-              msg`On a device already connected to ${{ host }}, open Settings > Sharing & access and approve the device showing ${{ code }}.`,
+              msg`On a device already connected to ${{ host }}, open T3 Code and approve the device showing ${{ code }}.`,
             )
           : resolve(
-              msg`On a device already connected to ${{ host }}, open Settings > Sharing & access and approve this device.`,
+              msg`On a device already connected to ${{ host }}, open T3 Code and approve this device.`,
             ),
         resolve(
           msg`Or run \`t3 auth connect-device approve ${{ code: code ?? "<code>" }}\` on ${{ host }}.`,
@@ -260,7 +260,7 @@ function steps(
         resolve(
           msg("Check that this device is signed in to the same T3 Connect account as the host."),
         ),
-        resolve(msg`On ${{ host }}, open Settings > Sharing & access and turn T3 Connect on.`),
+        resolve(msg`On ${{ host }}, open Settings and turn T3 Connect on.`),
       ];
     case "tunnel_pending":
       return [resolve(msg("Wait a minute. T3 Code retries on its own.")), checkHost];
@@ -270,9 +270,7 @@ function steps(
         resolve(msg("If it keeps failing, copy the diagnostics and report it.")),
       ];
     case "tunnel_not_enabled":
-      return [
-        resolve(msg`On ${{ host }}, open Settings > Sharing & access and turn T3 Connect on.`),
-      ];
+      return [resolve(msg`On ${{ host }}, open Settings and turn T3 Connect on.`)];
     case "released":
     case "tunnel_down":
       return [

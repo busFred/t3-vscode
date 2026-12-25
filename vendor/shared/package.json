@@ -262,6 +262,30 @@
       "types": "./src/projectScripts.ts",
       "import": "./src/projectScripts.ts"
     },
+    "./everywhereSettingLists": {
+      "types": "./src/everywhereSettingLists.ts",
+      "import": "./src/everywhereSettingLists.ts"
+    },
+    "./workspaces": {
+      "types": "./src/workspaces.ts",
+      "import": "./src/workspaces.ts"
+    },
+    "./everywhereAccounts": {
+      "types": "./src/everywhereAccounts.ts",
+      "import": "./src/everywhereAccounts.ts"
+    },
+    "./everywhereShortcuts": {
+      "types": "./src/everywhereShortcuts.ts",
+      "import": "./src/everywhereShortcuts.ts"
+    },
+    "./everywhereMachines": {
+      "types": "./src/everywhereMachines.ts",
+      "import": "./src/everywhereMachines.ts"
+    },
+    "./everywhereSettings": {
+      "types": "./src/everywhereSettings.ts",
+      "import": "./src/everywhereSettings.ts"
+    },
     "./projectSettings": {
       "types": "./src/projectSettings.ts",
       "import": "./src/projectSettings.ts"
@@ -346,6 +370,10 @@
       "types": "./src/keybindings.ts",
       "import": "./src/keybindings.ts"
     },
+    "./keybindingPresets": {
+      "types": "./src/keybindingPresets.ts",
+      "import": "./src/keybindingPresets.ts"
+    },
     "./keyboardLayout": {
       "types": "./src/keyboardLayout.ts",
       "import": "./src/keyboardLayout.ts"
@@ -361,6 +389,10 @@
     "./paletteSearch": {
       "types": "./src/paletteSearch.ts",
       "import": "./src/paletteSearch.ts"
+    },
+    "./unaskedQuestion": {
+      "types": "./src/unaskedQuestion.ts",
+      "import": "./src/unaskedQuestion.ts"
     },
     "./threadPullRequests": {
       "types": "./src/threadPullRequests.ts",

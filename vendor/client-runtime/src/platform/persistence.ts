@@ -10,6 +10,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type * as Stream from "effect/Stream";
 
 import { MarkedText } from "../errors/translatable.ts";
 import type { ConnectionRegistration } from "../connection/catalog.ts";
@@ -61,6 +62,11 @@ export class ConnectionTargetStore extends Context.Service<
     /** Environments removed on this device and not registered again since. */
     readonly listRemoved: Effect.Effect<ReadonlyArray<EnvironmentId>, ConnectionPersistenceError>;
     readonly listPinned: Effect.Effect<ReadonlyArray<EnvironmentId>, ConnectionPersistenceError>;
+    /**
+     * Fires after another window of this app saved or removed an environment; the lists above
+     * include it by then. Absent where one window owns the store.
+     */
+    readonly changedElsewhere?: Stream.Stream<void>;
     readonly listLastConnectedRoutes: Effect.Effect<
       ReadonlyMap<EnvironmentId, string>,
       ConnectionPersistenceError

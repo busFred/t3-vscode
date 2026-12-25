@@ -1,10 +1,13 @@
 import {
   type ChatAttachment,
   isCompactionCommandMessage,
+  isOrchestrationV2WorkActive,
+  isRunHeldForLater,
   type OrchestrationV2ProviderCapabilities,
 } from "@t3tools/contracts";
 import { copySorted } from "@t3tools/shared/Array";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
+import * as DateTime from "effect/DateTime";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -49,11 +52,20 @@ export interface QueuedThreadRun {
 export interface ThreadQueueWorkflowState {
   readonly activeRun: Run | null;
   readonly queuedRuns: ReadonlyArray<QueuedThreadRun>;
+  /** Paused until a person resumes it. Messages held for later go on their own. */
   readonly isHeld: boolean;
+  /** When the messages an idle thread holds for later start their turn, unless sent sooner. */
+  readonly laterAt: DateTime.Utc | null;
   readonly canPromoteToSteer: boolean;
   /** The active run is a compaction, so promoting a queued message stops it instead of steering. */
   readonly promoteSkipsCompaction: boolean;
   readonly canSendNow: boolean;
+}
+
+export function hasPausedQueue(projection: Pick<Projection, "runs">): boolean {
+  return projection.runs.some(
+    (run) => run.status === "queued" && run.queueHeld === true && !isRunHeldForLater(run),
+  );
 }
 
 export function resolveActiveThreadRun(projection: Pick<Projection, "runs">): Run | null {
@@ -195,6 +207,67 @@ export function getUserQueuedThreadRuns(
   );
 }
 
+export interface HeldSubagentResults {
+  /** One of the held results; sending it now sends everything held, and no paused message. */
+  readonly runId: Run["id"];
+  readonly results: number;
+  readonly working: number;
+  readonly until: DateTime.Utc;
+}
+
+/** The subagent results an idle thread holds until others are done, or null when it holds none. */
+export function deriveHeldSubagentResults(
+  projection: Pick<Projection, "runs" | "messages" | "subagents">,
+): HeldSubagentResults | null {
+  const held = projection.runs.filter(isRunHeldForLater);
+  if (held.length === 0 || resolveActiveThreadRun(projection) !== null) return null;
+  const messageIds = new Set(held.map((run) => run.userMessageId));
+  const results = projection.messages.reduce(
+    (count, message) =>
+      messageIds.has(message.id)
+        ? count + (message.delegatedCompletion?.taskIds.length ?? 0)
+        : count,
+    0,
+  );
+  const until = held.reduce<DateTime.Utc | undefined>(
+    (earliest, { heldUntil }) =>
+      earliest === undefined || heldUntil === undefined
+        ? (earliest ?? heldUntil)
+        : DateTime.min(earliest, heldUntil),
+    undefined,
+  );
+  const resultMessageIds = new Set(
+    projection.messages
+      .filter((message) => message.delegatedCompletion !== undefined)
+      .map((message) => message.id),
+  );
+  const first = held.find((run) => resultMessageIds.has(run.userMessageId));
+  if (results === 0 || until === undefined || first === undefined) return null;
+  return {
+    runId: first.id,
+    results,
+    working: projection.subagents.filter(
+      (task) => task.origin === "app_owned" && isOrchestrationV2WorkActive(task.status),
+    ).length,
+    until,
+  };
+}
+
+/** The work a thread still waits on, without finished subagents whose results it only holds. */
+export function withoutHeldSubagentResults<Task extends { readonly taskId: string }>(
+  projection: Pick<Projection, "runs" | "messages" | "subagents"> | null,
+  tasks: ReadonlyArray<Task>,
+): ReadonlyArray<Task> {
+  if (projection === null || deriveHeldSubagentResults(projection) === null) return tasks;
+  const ended = new Set<string>(
+    projection.subagents
+      .filter((task) => !isOrchestrationV2WorkActive(task.status))
+      .map((task) => task.id),
+  );
+  const working = tasks.filter((task) => !ended.has(task.taskId));
+  return working.length === 0 ? tasks : working;
+}
+
 export function deriveThreadQueueWorkflowState(
   projection: Projection,
   resolve: M = mSource,
@@ -239,7 +312,10 @@ export function deriveThreadQueueWorkflowState(
   return {
     activeRun,
     queuedRuns,
-    isHeld: projection.runs.some((run) => run.status === "queued" && run.queueHeld === true),
+    isHeld: hasPausedQueue(projection),
+    // During a turn they are due already: they join it or start the next one.
+    laterAt:
+      activeRun === null ? (projection.runs.find(isRunHeldForLater)?.heldUntil ?? null) : null,
     canSendNow:
       activeRun === null &&
       projection.thread.archivedAt == null &&

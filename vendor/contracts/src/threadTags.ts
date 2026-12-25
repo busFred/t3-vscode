@@ -16,3 +16,61 @@ export type ThreadTag = typeof ThreadTag.Type;
 export const StoredThreadTags = Schema.Array(Schema.String).pipe(
   Schema.catchDecoding(() => Effect.succeedSome([])),
 );
+
+const SECTION_TAG_PREFIX = "section:";
+
+/**
+ * Where a thread stands among the sections under a session. The session that owns a key's sections
+ * has the key alone; a thread listed in one has the section's name too. A thread has at most one,
+ * so an owner is never itself in a section.
+ */
+export const ThreadSection = Schema.Struct({
+  key: TrimmedNonEmptyString,
+  name: Schema.optional(TrimmedNonEmptyString),
+}).check(
+  Schema.makeFilter(({ key, name }) =>
+    key.includes("/")
+      ? "A section key cannot contain a slash."
+      : isThreadTag(sectionTag({ key, name }))
+        ? true
+        : "A section key and name must be a single line, at most 55 characters together.",
+  ),
+);
+export type ThreadSection = typeof ThreadSection.Type;
+
+const isThreadTag = Schema.is(ThreadTag);
+
+// `section:<key>` on the owner, `section:<key>/<name>` on a thread in one of its sections.
+const sectionTag = ({ key, name }: ThreadSection): ThreadTag =>
+  `${SECTION_TAG_PREFIX}${key}${name === undefined ? "" : `/${name}`}` as ThreadTag;
+
+const isSectionTag = (tag: string) => tag.startsWith(SECTION_TAG_PREFIX);
+
+/** The newest label wins, so a change that adds one before dropping the last never blinks. */
+export function threadSectionOf(tags: ReadonlyArray<string> | undefined): ThreadSection | null {
+  const tag = tags?.findLast(isSectionTag);
+  if (tag === undefined) return null;
+  const label = tag.slice(SECTION_TAG_PREFIX.length);
+  const slash = label.indexOf("/");
+  const key = (slash === -1 ? label : label.slice(0, slash)).trim();
+  const name = slash === -1 ? undefined : label.slice(slash + 1).trim();
+  if (key === "" || name === "") return null;
+  return name === undefined ? { key } : { key, name };
+}
+
+/** Tags without section labels: what a fork keeps, and what a list of tags may show. */
+export const withoutSectionTags = (tags: ReadonlyArray<string>): ReadonlyArray<string> =>
+  tags.filter((tag) => !isSectionTag(tag));
+
+/** The tag changes, in order, that leave a thread with `section` as its only section label. */
+export function sectionTagChanges(
+  tags: ReadonlyArray<string> | undefined,
+  section: ThreadSection | null,
+): ReadonlyArray<{ readonly tag: ThreadTag; readonly tagged: boolean }> {
+  const next = section === null ? null : sectionTag(section);
+  const old = (tags ?? []).filter((tag) => isSectionTag(tag) && tag !== next) as ThreadTag[];
+  return [
+    ...(next === null ? [] : [{ tag: next, tagged: true }]),
+    ...old.map((tag) => ({ tag, tagged: false })),
+  ];
+}

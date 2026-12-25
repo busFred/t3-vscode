@@ -7,6 +7,21 @@ import {
 } from "./orchestrationV2.ts";
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
 import {
+  AgentAddedInstructions,
+  AgentAddedInstructionsInput,
+  AgentFileReadInput,
+  AgentFileReadResult,
+  AgentFilesError,
+  AgentFileWriteInput,
+  AgentInstructionFiles,
+  AgentSkillFiles,
+  SkillAddedResult,
+  SkillCreateInput,
+  SkillFileRemoveInput,
+  SkillImportInput,
+  SkillRepositoryInput,
+} from "./agentFiles.ts";
+import {
   AgentMcpServers,
   AgentToolsList,
   AgentToolsListError,
@@ -344,6 +359,7 @@ import {
   ProjectSearchEntriesResult,
   ProjectWriteFileError,
   ProjectWriteFileInput,
+  ProjectWriteHostFileInput,
   ProjectWriteFileResult,
 } from "./project.ts";
 import {
@@ -539,6 +555,7 @@ import {
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
+import { WorktreeMcpSetupScriptStatus } from "./worktreeMcp.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -547,11 +564,13 @@ export const WS_METHODS = {
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
   projectsWriteFile: "projects.writeFile",
+  projectsWriteHostFile: "projects.writeHostFile",
   projectsMutate: "projects.mutate",
   projectsEnsureScratch: "projects.ensureScratch",
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
+  threadsMoveToNewWorktree: "threads.moveToNewWorktree",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -651,6 +670,16 @@ export const WS_METHODS = {
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
   toolsAgentMcpServers: "tools.agentMcpServers",
+  agentFilesSkills: "agentFiles.skills",
+  agentFilesInstructions: "agentFiles.instructions",
+  agentFilesAddedInstructions: "agentFiles.addedInstructions",
+  agentFilesRead: "agentFiles.read",
+  agentFilesWrite: "agentFiles.write",
+  agentFilesCreateSkill: "agentFiles.createSkill",
+  agentFilesImportSkill: "agentFiles.importSkill",
+  agentFilesRemove: "agentFiles.remove",
+  agentFilesLinkRepository: "agentFiles.linkRepository",
+  agentFilesUnlinkRepository: "agentFiles.unlinkRepository",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -1038,6 +1067,66 @@ const WsToolsAgentMcpServersRpc = Rpc.make(WS_METHODS.toolsAgentMcpServers, {
   payload: Schema.Struct({}),
   success: AgentMcpServers,
   error: EnvironmentAuthorizationError,
+});
+
+const WsAgentFilesSkillsRpc = Rpc.make(WS_METHODS.agentFilesSkills, {
+  payload: Schema.Struct({}),
+  success: AgentSkillFiles,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesInstructionsRpc = Rpc.make(WS_METHODS.agentFilesInstructions, {
+  payload: Schema.Struct({}),
+  success: AgentInstructionFiles,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesAddedInstructionsRpc = Rpc.make(WS_METHODS.agentFilesAddedInstructions, {
+  payload: AgentAddedInstructionsInput,
+  success: AgentAddedInstructions,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesReadRpc = Rpc.make(WS_METHODS.agentFilesRead, {
+  payload: AgentFileReadInput,
+  success: AgentFileReadResult,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesWriteRpc = Rpc.make(WS_METHODS.agentFilesWrite, {
+  payload: AgentFileWriteInput,
+  success: Schema.Void,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesCreateSkillRpc = Rpc.make(WS_METHODS.agentFilesCreateSkill, {
+  payload: SkillCreateInput,
+  success: SkillAddedResult,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesImportSkillRpc = Rpc.make(WS_METHODS.agentFilesImportSkill, {
+  payload: SkillImportInput,
+  success: SkillAddedResult,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesRemoveRpc = Rpc.make(WS_METHODS.agentFilesRemove, {
+  payload: SkillFileRemoveInput,
+  success: Schema.Void,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesLinkRepositoryRpc = Rpc.make(WS_METHODS.agentFilesLinkRepository, {
+  payload: SkillRepositoryInput,
+  success: Schema.Void,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesUnlinkRepositoryRpc = Rpc.make(WS_METHODS.agentFilesUnlinkRepository, {
+  payload: SkillRepositoryInput,
+  success: Schema.Void,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
 });
 
 const WsServerRunStorageCleanupRpc = Rpc.make(WS_METHODS.serverRunStorageCleanup, {
@@ -1866,6 +1955,12 @@ const WsProjectsWriteFileRpc = Rpc.make(WS_METHODS.projectsWriteFile, {
   error: Schema.Union([ProjectWriteFileError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectsWriteHostFileRpc = Rpc.make(WS_METHODS.projectsWriteHostFile, {
+  payload: ProjectWriteHostFileInput,
+  success: ProjectWriteFileResult,
+  error: Schema.Union([ProjectWriteFileError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsMutateRpc = Rpc.make(WS_METHODS.projectsMutate, {
   payload: ProjectMutation,
   success: Project,
@@ -1904,6 +1999,21 @@ const WsThreadsMoveWorkspaceRpc = Rpc.make(WS_METHODS.threadsMoveWorkspace, {
     target: ThreadWorkspaceDestination,
   }),
   success: Schema.Struct({ projectId: ProjectId, cwd: TrimmedNonEmptyString }),
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
+export const ThreadMoveToNewWorktreeResult = Schema.Struct({
+  worktreePath: TrimmedNonEmptyString,
+  branch: TrimmedNonEmptyString,
+  setupScript: WorktreeMcpSetupScriptStatus,
+  /** Set when a repository the project only contains could not get its worktree. */
+  leftOutDetail: Schema.optionalKey(Schema.String),
+});
+export type ThreadMoveToNewWorktreeResult = typeof ThreadMoveToNewWorktreeResult.Type;
+
+const WsThreadsMoveToNewWorktreeRpc = Rpc.make(WS_METHODS.threadsMoveToNewWorktree, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: ThreadMoveToNewWorktreeResult,
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
@@ -2809,6 +2919,16 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
   WsToolsAgentMcpServersRpc,
+  WsAgentFilesSkillsRpc,
+  WsAgentFilesInstructionsRpc,
+  WsAgentFilesAddedInstructionsRpc,
+  WsAgentFilesReadRpc,
+  WsAgentFilesWriteRpc,
+  WsAgentFilesCreateSkillRpc,
+  WsAgentFilesImportSkillRpc,
+  WsAgentFilesRemoveRpc,
+  WsAgentFilesLinkRepositoryRpc,
+  WsAgentFilesUnlinkRepositoryRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,
@@ -2965,7 +3085,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
+  WsThreadsMoveToNewWorktreeRpc,
   WsProjectsWriteFileRpc,
+  WsProjectsWriteHostFileRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,

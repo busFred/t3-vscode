@@ -118,6 +118,31 @@ export function buildTemporaryWorktreeBranchName(
   return `${WORKTREE_BRANCH_PREFIX}/${token}`;
 }
 
+/**
+ * A new worktree's branch, named after its thread's title. Git stores branches as files, so a
+ * name is also taken by a branch it nests under or contains.
+ */
+export function buildWorktreeBranchNameFromTitle(
+  title: string,
+  existing: ReadonlyArray<string>,
+  naming: BranchNamingOptions,
+): string {
+  const words = sanitizeBranchFragment(title.replaceAll("/", "-"));
+  const named = formatGeneratedBranchName(words, naming);
+  const base = existing.some((name) => named.startsWith(`${name}/`))
+    ? named.replaceAll("/", "-")
+    : named;
+  let candidate = base;
+  for (
+    let suffix = 2;
+    existing.some((name) => name === candidate || name.startsWith(`${candidate}/`));
+    suffix++
+  ) {
+    candidate = `${base}-${suffix}`;
+  }
+  return candidate;
+}
+
 /** Flatten temporary t3/<hex> refs because an existing t3 branch blocks nested refs. */
 export function flattenTemporaryWorktreeBranchName(refName: string): string {
   const normalized = refName.trim().toLowerCase();

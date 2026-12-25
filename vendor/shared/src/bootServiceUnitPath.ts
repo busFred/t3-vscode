@@ -14,6 +14,12 @@ export const BOOT_SERVICE_PLIST_FILE = `${BOOT_SERVICE_LAUNCHD_LABEL}.plist`;
 /** Task Scheduler keeps its own copy; this one lets status and repair read the task back. */
 export const BOOT_SERVICE_TASK_FILE = `${BOOT_SERVICE_NAME}-task.xml`;
 
+/**
+ * In the T3 home's `runtime`: names the version an update selected while the service still runs
+ * the old one. The launcher that takes over removes it.
+ */
+export const SERVICE_RESTART_PENDING_FILE = ".restart-pending";
+
 export const defaultSystemdUnitDir = (path: PathOps, homeDir: string, xdgConfigHome: string) =>
   path.join(
     path.isAbsolute(xdgConfigHome) ? xdgConfigHome : path.join(homeDir, ".config"),

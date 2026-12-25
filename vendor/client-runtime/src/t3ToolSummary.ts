@@ -1136,6 +1136,52 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "ask-user": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Asked ${{ count }} question`,
+                other: part`Asked ${{ count }} questions`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to ask ${{ count }} question`,
+                other: part`Tried to ask ${{ count }} questions`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "side-chat-open": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Opened ${{ count }} side chat`,
+                other: part`Opened ${{ count }} side chats`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to open ${{ count }} side chat`,
+                other: part`Tried to open ${{ count }} side chats`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "send-to-user": {
       const count = selected.length;
       label = done

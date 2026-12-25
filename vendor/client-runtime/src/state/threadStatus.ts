@@ -68,6 +68,19 @@ export function waitsOnlyOnUserAction(
   );
 }
 
+/** The agent asked without waiting and is still working, so its open question holds nothing up. */
+export function worksBesideQuestion(
+  thread: Pick<ThreadListStatusInput, "hasPendingApprovals" | "runtime" | "source"> &
+    Partial<Pick<ThreadListStatusInput, "pendingSubagentRequest">>,
+): boolean {
+  return (
+    thread.source?.pendingRuntimeRequest?.blocking === false &&
+    !thread.hasPendingApprovals &&
+    thread.pendingSubagentRequest == null &&
+    (thread.runtime?.status === "running" || thread.runtime?.status === "starting")
+  );
+}
+
 export function resolveThreadRequest(thread: ThreadListStatusInput) {
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return "approval";

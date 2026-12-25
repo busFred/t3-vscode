@@ -120,17 +120,17 @@ export class CloudSpeechError extends Schema.TaggedError<CloudSpeechError>()(
     const name = CLOUD_SPEECH_PROVIDER_NAMES[this.provider];
     switch (this.reason) {
       case "missing-key":
-        return `Add your ${name} API key in Settings → Voice.`;
+        return `Add your ${name} API key for voice in Settings.`;
       case "key-changed":
         return `The ${name} key changed before your recording was sent. Try again.`;
       case "unreadable-key":
-        return `Couldn’t read the ${name} API key. Unlock the vault on the selected environment or update the key in Settings → Voice. No audio was sent to ${name}.`;
+        return `Couldn’t read the ${name} API key. Unlock the vault on the selected environment or update the key in Settings. No audio was sent to ${name}.`;
       case "rejected-key":
-        return `${name} rejected this API key. Check its permissions and billing in Settings → Voice.`;
+        return `${name} rejected this API key. Check its permissions and billing, or change it in Settings.`;
       case "rate-limit":
         return `${name} reached a usage limit. Check the account's quota or try again later.`;
       case "model-unavailable":
-        return `The chosen model isn’t available on ${name}. Choose another model in Settings → Voice.`;
+        return `The chosen model isn’t available on ${name}. Choose another voice model in Settings.`;
       case "unavailable":
         return `${name} couldn’t transcribe this recording. Try again later.`;
     }

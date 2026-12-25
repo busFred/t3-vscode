@@ -193,13 +193,16 @@ function resolveThreadAwarenessPhaseV2(
   thread: ProjectThreadAwarenessV2Input["thread"],
   subagentRequest: SubagentRequestAwareness | null,
 ): AgentAwarenessPhase | null {
-  if (thread.pendingRuntimeRequest?.kind === "user_input") return "waiting_for_input";
-  if (
-    thread.pendingRuntimeRequest !== null &&
-    thread.pendingRuntimeRequest.kind !== "auth_refresh"
-  ) {
-    return "waiting_for_approval";
+  const request = thread.pendingRuntimeRequest;
+  if (request?.blocking === false) {
+    // The agent doesn't wait for the answer, so what it does or did comes first.
+    return (
+      resolveThreadAwarenessPhaseV2({ ...thread, pendingRuntimeRequest: null }, subagentRequest) ??
+      "waiting_for_input"
+    );
   }
+  if (request?.kind === "user_input") return "waiting_for_input";
+  if (request !== null && request.kind !== "auth_refresh") return "waiting_for_approval";
   if (backgroundWorkNeedsUserAction(thread.pendingBackgroundTasks ?? [])) {
     return "waiting_for_input";
   }

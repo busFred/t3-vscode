@@ -1,4 +1,5 @@
 import {
+  isProviderLimitNotice,
   latestExecutedRun,
   latestRootProviderFailure,
   latestRootProviderFailureItem,
@@ -603,13 +604,9 @@ function threadErrorSource(
 
 export interface UsageLimitNoticeRows {
   readonly itemIds: ReadonlySet<ThreadStructureTurnItem["id"]>;
-  /** Hidden only when its text reads as the provider's limit message; see PROVIDER_LIMIT_NOTICE. */
+  /** Hidden only when its text reads as the provider's limit message; see isProviderLimitNotice. */
   readonly providerNoticeItemId: ThreadStructureTurnItem["id"] | null;
 }
-
-// Claude Code's own limit messages, such as "You've hit your 5-hour limit · resets 7:10am".
-const PROVIDER_LIMIT_NOTICE =
-  /^(?:You[’']ve hit your (?:(?:5-hour|session|weekly|usage) )?limit|You[’']re out of extra usage|Claude AI usage limit reached)(?: · resets (?:[1-9]|1[0-2])(?::[0-5]\d)?(?:am|pm)(?: \([A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*\))?)?\.?$/i;
 
 /**
  * The timeline rows that repeat a usage-limit pause while its recovery notice shows: the run's
@@ -673,7 +670,7 @@ export function withoutUsageLimitNoticeRows<
     notice.itemIds.has(item.id) ||
     (item.id === notice.providerNoticeItemId &&
       item.type === "assistant_message" &&
-      PROVIDER_LIMIT_NOTICE.test(item.text.trim()));
+      isProviderLimitNotice(item.text));
   return rows.some(hidden) ? rows.filter((row) => !hidden(row)) : rows;
 }
 

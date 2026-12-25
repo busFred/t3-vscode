@@ -37,6 +37,15 @@ export interface ContextMenuItem<T extends string = string> {
   children?: readonly ContextMenuItem<T>[];
 }
 
+export const ThreadPopoutBounds = Schema.Struct({
+  /** Missing where the desktop hides window positions from apps, as Wayland does. */
+  x: Schema.optionalKey(Schema.Finite),
+  y: Schema.optionalKey(Schema.Finite),
+  width: Schema.optionalKey(Schema.Finite),
+  height: Schema.optionalKey(Schema.Finite),
+});
+export type ThreadPopoutBounds = typeof ThreadPopoutBounds.Type;
+
 export type QuitShortcutHintEvent =
   | { readonly state: "down"; readonly mode: Exclude<QuitConfirmationMode, "direct"> }
   | { readonly state: "up" };
@@ -1177,10 +1186,43 @@ export interface DesktopBridge {
   revealWindow: () => Promise<void>;
   /**
    * A thread pop-out is an empty window this page draws into. The main process refuses
-   * `window.open`, so this lets the next `window.open("about:blank", name)` through.
+   * `window.open`, so this lets the next `window.open("about:blank", name)` through. `bounds` is
+   * where to open it; without a place on a connected screen it opens on this window's screen.
    */
-  allowThreadPopout: (name: string) => Promise<void>;
+  allowThreadPopout: (name: string, bounds?: ThreadPopoutBounds) => Promise<void>;
   revealThreadPopout: (name: string) => Promise<void>;
+  /** Hears where each pop-out is: once as it opens, then after the user moves or resizes it. */
+  onThreadPopoutBounds?: (
+    listener: (name: string, bounds: ThreadPopoutBounds) => void,
+  ) => () => void;
+  /**
+   * Opens the settings window at one of its places, such as `/settings-window/look-chat`, or
+   * brings it forward. Missing in versions whose settings are a page of the main window.
+   */
+  openSettingsWindow?: (path?: string) => Promise<void>;
+  /** Opens the window with every account's usage limits, or brings it forward. */
+  openLimitsWindow?: () => Promise<void>;
+  /** In the limits window: makes it as tall as its page, up to the screen. */
+  fitLimitsWindow?: (pageHeight: number) => Promise<void>;
+  /** In the settings window: hears where a link in another window wants it to go. */
+  onSettingsWindowNavigate?: (listener: (path: string) => void) => () => void;
+  /** In the settings window: closes it as its title bar button does, so it can ask first. */
+  closeSettingsWindow?: () => Promise<void>;
+  /** In the settings window: whether closing it now would lose edits. */
+  setSettingsWindowUnsaved?: (unsaved: boolean) => Promise<void>;
+  /** In the settings window: closing it, or quitting, waits for `answerSettingsWindowClose`. */
+  onSettingsWindowClose?: (listener: () => void) => () => void;
+  answerSettingsWindowClose?: (proceed: boolean) => Promise<void>;
+  /**
+   * Whether the app is quitting, so a window that closes was not closed by the user. True as well
+   * when the app cannot answer any more.
+   */
+  isQuitting?: () => boolean;
+  /**
+   * Whether the main window is on screen. `document.hidden` cannot tell while it draws other
+   * windows: Electron reports a page without background throttling as visible.
+   */
+  isMainWindowShown?: () => boolean;
   /**
    * The OS locale as a BCP-47 tag, which the renderer cannot read for itself:
    * the packaged app ships only the `en-US` Chromium locale pak, so

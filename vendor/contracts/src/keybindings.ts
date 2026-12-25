@@ -127,9 +127,11 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "chat.find",
   "chat.citeSelection",
   "editor.openFavorite",
+  "file.quoteSelection",
   "usage.cost",
   "usage.tokens",
   "usage.limits",
+  "usage.openLimitsWindow",
   "usage.period.day",
   "usage.period.week",
   "usage.period.month",
@@ -173,6 +175,16 @@ export const KeybindingsConfig = Schema.Array(KeybindingRule).check(
   Schema.isMaxLength(MAX_KEYBINDINGS_COUNT),
 );
 export type KeybindingsConfig = typeof KeybindingsConfig.Type;
+
+/** The shortcuts to start from: VS Code's, T3 Code's, or the set the user saved. */
+export const KeybindingPreset = Schema.Literals(["vscode", "t3", "profile"]);
+export type KeybindingPreset = typeof KeybindingPreset.Type;
+
+/** The set saved as "My profile", by the operating system it was made on. */
+export const KeybindingProfiles = Schema.Record(
+  Schema.String,
+  ForwardCompatibleArray(KeybindingRule).check(Schema.isMaxLength(MAX_KEYBINDINGS_COUNT)),
+);
 
 // Untrimmed: the `space` token resolves to the key " ".
 const KeybindingShortcutKey = Schema.String.check(

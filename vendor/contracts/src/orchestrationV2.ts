@@ -48,6 +48,7 @@ import {
   NonBlankString,
   TrimmedNonEmptyString,
   TurnItemId,
+  ForwardCompatibleArray,
 } from "./baseSchemas.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import { AssetImageDimensions } from "./assets.ts";
@@ -640,6 +641,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   unsettledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  /** The last settle was a quiet check's or the inactivity rule's, so the checks keep running. */
+  settledKeepingChecks: Schema.optional(Schema.Boolean),
   snoozedUntil: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   lastSnoozeWakeAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -965,6 +968,10 @@ export const OrchestrationV2Run = Schema.Struct({
   status: OrchestrationV2RunStatus,
   queuePosition: Schema.optional(Schema.NullOr(PositiveInt)),
   queueHeld: Schema.optional(Schema.Boolean),
+  /** With `queueHeld`: an idle thread's `later` message, let go at this time or by any earlier start. */
+  heldUntil: Schema.optional(Schema.DateTimeUtc),
+  /** With `heldUntil`: settling the thread keeps this message, which reopens it at its time. */
+  keepOnSettle: Schema.optional(Schema.Literal(true)),
   /** The sender asked for a separate turn; it holds back later auto sends only once it has waited a while. */
   explicitQueue: Schema.optional(Schema.Literal(true)),
   steerWhenReadyRunId: Schema.optional(RunId),
@@ -976,6 +983,11 @@ export const OrchestrationV2Run = Schema.Struct({
   restartContinuationOfRunId: Schema.optional(RunId),
   manualContinuationOfRunId: Schema.optional(RunId),
   usageLimitContinuationOfRunId: Schema.optional(RunId),
+  /**
+   * The usage-limited run this one goes on from by itself. If the login refuses it
+   * before it did any work, it is taken back and that run stands as before.
+   */
+  limitTryOfRunId: Schema.optional(RunId),
   delegatedTaskId: Schema.optional(NodeId),
   workStartedAt: Schema.optional(Schema.DateTimeUtc),
   restartCancelledBackgroundWork: Schema.optional(
@@ -1004,6 +1016,13 @@ export const OrchestrationV2Run = Schema.Struct({
   batchedIntoRunId: Schema.optional(RunId),
 });
 export type OrchestrationV2Run = typeof OrchestrationV2Run.Type;
+
+/** A `later` message waiting for its time. Any other held run waits in a paused queue for a person. */
+export function isRunHeldForLater(
+  run: Pick<OrchestrationV2Run, "status" | "queueHeld" | "heldUntil">,
+): boolean {
+  return run.status === "queued" && run.queueHeld === true && run.heldUntil !== undefined;
+}
 
 export const OrchestrationV2RunOutputSubmitted = Schema.Struct({
   runId: RunId,
@@ -1613,6 +1632,11 @@ export const OrchestrationV2RuntimeRequest = Schema.Struct({
 });
 export type OrchestrationV2RuntimeRequest = typeof OrchestrationV2RuntimeRequest.Type;
 
+/** Whether a request holds the thread up. A question answered by message does not: work goes on beside it. */
+export const isBlockingRuntimeRequest = (
+  request: Pick<OrchestrationV2RuntimeRequest, "status" | "responseCapability">,
+): boolean => request.status === "pending" && request.responseCapability.type !== "message";
+
 /** Live questions a running provider turn waits on. A message steered into that turn never reaches them. */
 export function liveQuestionRequestIds(projection: {
   readonly runtimeRequests: ReadonlyArray<OrchestrationV2RuntimeRequest>;
@@ -1771,6 +1795,21 @@ export const OrchestrationV2PlanStep = Schema.Struct({
 });
 export type OrchestrationV2PlanStep = typeof OrchestrationV2PlanStep.Type;
 
+/** A part of what a question card shows above its question: text, or a page as `html_render` shows. */
+export const OrchestrationV2QuestionContextPart = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("markdown"), markdown: Schema.String }),
+  Schema.Struct({
+    type: Schema.Literal("html"),
+    attachmentId: Schema.String,
+    title: Schema.String,
+    height: Schema.Number,
+    heights: Schema.optional(Schema.Array(Schema.Tuple([Schema.Int, Schema.Int]))),
+  }),
+]);
+export type OrchestrationV2QuestionContextPart = typeof OrchestrationV2QuestionContextPart.Type;
+
+const OrchestrationV2QuestionContext = ForwardCompatibleArray(OrchestrationV2QuestionContextPart);
+
 export const OrchestrationV2UserInputQuestion = Schema.Struct({
   id: TrimmedNonEmptyString,
   header: TrimmedNonEmptyString,
@@ -1789,6 +1828,8 @@ export const OrchestrationV2UserInputQuestion = Schema.Struct({
   allowCustomAnswer: Schema.optional(Schema.Boolean),
   initialAnswer: Schema.optional(Schema.String),
   required: Schema.optional(Schema.Boolean),
+  /** What only this question needs, next to the card's own `context`. */
+  context: Schema.optional(OrchestrationV2QuestionContext),
 });
 export type OrchestrationV2UserInputQuestion = typeof OrchestrationV2UserInputQuestion.Type;
 
@@ -2271,6 +2312,17 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       questions: Schema.Array(OrchestrationV2UserInputQuestion),
       questionAnswer: Schema.optional(UserInputAttachmentAnswerPayload),
       responseMode: Schema.optional(Schema.Literal("message")),
+      context: Schema.optional(OrchestrationV2QuestionContext),
+      /** What the user asked in the chat while the card was open, and the agent's answers. */
+      replies: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            runId: RunId,
+            question: Schema.String,
+            answer: OrchestrationV2QuestionContext,
+          }),
+        ),
+      ),
     }),
     Schema.Struct({
       ...base,
@@ -2536,6 +2588,7 @@ export const OrchestrationV2DomainEvent = Schema.Union([
       "thread.model-selection-updated",
       "thread.provider-switched",
       "thread.guest-share-updated",
+      "thread.side-chat-promoted",
     ]),
     payload: OrchestrationV2AppThread,
   }),
@@ -3156,6 +3209,7 @@ export const OrchestrationV2RunJson = OrchestrationV2Run.mapFields((fields) => (
   startedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   completedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   workStartedAt: Schema.optional(Schema.DateTimeUtcFromString),
+  heldUntil: Schema.optional(Schema.DateTimeUtcFromString),
 }));
 export type OrchestrationV2RunJson = typeof OrchestrationV2RunJson.Type;
 
@@ -3420,6 +3474,7 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
       "thread.model-selection-updated",
       "thread.provider-switched",
       "thread.guest-share-updated",
+      "thread.side-chat-promoted",
     ]),
     payload: OrchestrationV2AppThreadJson,
   }),
@@ -3649,6 +3704,7 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     expectedLatestRunId: Schema.optional(RunId),
     settledAt: Schema.optional(Schema.DateTimeUtc),
+    keepsChecks: Schema.optional(Schema.Literal(true)),
   }),
   /** Rejects changes since snapshotAt to preserve user actions. */
   Schema.Struct({
@@ -3657,6 +3713,7 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     snapshotAt: Schema.DateTimeUtc,
     settledAt: Schema.optional(Schema.DateTimeUtc),
+    keepsChecks: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.unsettle"),
@@ -3665,6 +3722,12 @@ export const OrchestrationV2Command = Schema.Union([
     reason: Schema.Literal("user"),
     // Undo of a settle restores the Active anchor it cleared instead of moving the thread to the top.
     restoreUnsettledAt: Schema.optional(Schema.NullOr(IsoDateTime)),
+  }),
+  /** Turns a side chat into a listed fork of its parent. Rejected for any other thread. */
+  Schema.Struct({
+    type: Schema.Literal("thread.side-chat.promote"),
+    commandId: CommandId,
+    threadId: ThreadId,
   }),
   Schema.Struct({
     type: Schema.Literal("thread.snooze"),
@@ -3906,12 +3969,18 @@ export const OrchestrationV2Command = Schema.Union([
     sourcePlanRef: Schema.optional(Schema.Struct({ threadId: ThreadId, planId: PlanId })),
     restartContinuationOfRunId: Schema.optional(RunId),
     usageLimitContinuationOfRunId: Schema.optional(RunId),
+    /** Resumes before the stated reset, because the login has answered since. */
+    usageLimitEnded: Schema.optional(Schema.Literal(true)),
     manualContinuationOfRunId: Schema.optional(RunId),
     steerFollowUpOfRunId: Schema.optional(RunId),
     steerFollowUpAfterRunOrdinal: Schema.optional(NonNegativeInt),
     usageLimitRecoveryRequestId: Schema.optional(CommandId),
     deliveryIntent: Schema.optional(Schema.Literals(["auto", "steer", "restart"])),
     explicitQueue: Schema.optional(Schema.Literal(true)),
+    /** An idle thread keeps the message waiting for the `laterMessageHoldMinutes` setting. */
+    holdWhenIdle: Schema.optional(Schema.Literal(true)),
+    /** With `holdWhenIdle`: settling the thread keeps the message, which reopens it at its time. */
+    keepOnSettle: Schema.optional(Schema.Literal(true)),
     delegatedCompletion: Schema.optional(
       Schema.Struct({
         parentRunId: RunId,
@@ -4167,6 +4236,8 @@ const OrchestrationV2InternalCommand = Schema.Union([
     threadId: ThreadId,
     projectId: ProjectId,
     worktreePath: Schema.NullOr(TrimmedNonEmptyString),
+    /** Omitted: a changed folder's branch is unknown until it is read. */
+    branch: Schema.optional(TrimmedNonEmptyString),
     expectedProjectId: ProjectId,
     expectedWorktreePath: Schema.NullOr(TrimmedNonEmptyString),
   }),
@@ -4404,6 +4475,25 @@ const OrchestrationV2InternalCommand = Schema.Union([
     handoffStatus: OrchestrationV2HandoffRequestStatus,
     acceptedEnvironmentId: Schema.optional(EnvironmentId),
     acceptedLabel: Schema.optional(Schema.String),
+  }),
+  /** Shows a question the agent does not wait on. Internal so only a run's own agent can ask. */
+  Schema.Struct({
+    type: Schema.Literal("user_input_request.record"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+    requestId: RuntimeRequestId,
+    turnItemId: TurnItemId,
+    questions: Schema.NonEmptyArray(OrchestrationV2UserInputQuestion),
+    context: Schema.optional(OrchestrationV2QuestionContext),
+  }),
+  /** Replaces the context of an open card its agent does not wait on. */
+  Schema.Struct({
+    type: Schema.Literal("user_input_request.context.replace"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    turnItemId: TurnItemId,
+    context: OrchestrationV2QuestionContext,
   }),
   /**
    * Records or updates a link an agent asked the user to make. Internal so no

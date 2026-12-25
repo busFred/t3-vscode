@@ -472,6 +472,12 @@ export const AuthClientSession = Schema.Struct({
   ...authScopeResponseFields,
   method: ServerAuthSessionMethod,
   client: AuthClientMetadata,
+  /**
+   * The device key the session is bound to, as `AuthConnectDevice` names it, so a client can tell
+   * one device's sessions on several environments apart from another's. It proves the same key,
+   * never whose device it is. Absent on sessions without a key and on older servers.
+   */
+  proofKeyThumbprint: Schema.optionalKey(TrimmedNonEmptyString),
   issuedAt: Schema.DateTimeUtc,
   expiresAt: Schema.DateTimeUtc,
   lastConnectedAt: Schema.NullOr(Schema.DateTimeUtc),

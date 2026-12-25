@@ -225,7 +225,7 @@ export class SpeechSynthesisError extends Schema.TaggedError<SpeechSynthesisErro
     const name = READ_ALOUD_LABELS[this.provider];
     switch (this.reason) {
       case "missing-key":
-        return `Add your ${name} API key in Settings → Voice.`;
+        return `Add your ${name} API key for voice in Settings.`;
       case "unreadable-key":
         return `Unlock the API key vault on the selected environment. No text was sent to ${name}.`;
       case "key-changed":
@@ -235,9 +235,9 @@ export class SpeechSynthesisError extends Schema.TaggedError<SpeechSynthesisErro
       case "rate-limit":
         return `${name} reached a usage limit. Try again later.`;
       case "model-unavailable":
-        return `Choose an available ${name} speech model in Settings → Voice.`;
+        return `Choose an available ${name} speech model in Settings.`;
       case "missing-model":
-        return "Download a local speech model in Settings → Voice.";
+        return "Download a local speech model in Settings.";
       case "unavailable":
         return `${name} could not generate speech. Try again later.`;
     }

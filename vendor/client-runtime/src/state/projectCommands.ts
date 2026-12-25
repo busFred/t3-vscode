@@ -244,11 +244,33 @@ export function createProjectEnvironmentAtoms<R, E>(
         key: ({ environmentId, input }) => `${environmentId}:${input.threadId}`,
       },
     }),
+    moveThreadToNewWorktree: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:threads:move-to-new-worktree",
+      tag: WS_METHODS.threadsMoveToNewWorktree,
+      scheduler: projectScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => `${environmentId}:${input.threadId}`,
+      },
+    }),
     createFromThread: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:create-from-thread",
       tag: WS_METHODS.projectsCreateFromThread,
       scheduler: projectScheduler,
       concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
+    }),
+    writeHostFile: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:write-host-file",
+      tag: WS_METHODS.projectsWriteHostFile,
+      scheduler: fileScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.relativePath]),
+      },
+      execute: (input) =>
+        requestGuarded(WS_METHODS.projectsWriteHostFile, input).pipe(
+          Effect.tap(() => fileMetadata.invalidate(input.relativePath)),
+        ),
     }),
     writeFile: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:write-file",

@@ -100,6 +100,7 @@ import {
   EnvironmentSpeechStatus,
   EnvironmentSpeechTranscriptionResult,
 } from "./speech.ts";
+import { PeerLinkEverywhereRequest, PeerLinkEverywhereResponse } from "./everywhereSettings.ts";
 import { PeerLinkClientPairingCredential, PeerLinkClientPairingRequest } from "./peerLink.ts";
 import {
   PeerLinkSettingsSecretRequest,
@@ -276,6 +277,8 @@ export class EnvironmentScopeRequiredError extends Schema.TaggedError<Environmen
     code: Schema.Literal("insufficient_scope"),
     requiredScope: AuthEnvironmentScope,
     requiredPermission: Schema.optionalKey(Schema.String),
+    /** Why, where the request alone does not say. Older servers omit it. */
+    detail: Schema.optionalKey(Schema.String),
     traceId: TrimmedNonEmptyString,
   },
   { httpApiStatus: 403 },
@@ -285,6 +288,7 @@ export class EnvironmentScopeRequiredError extends Schema.TaggedError<Environmen
   }
 
   override get message(): string {
+    if (this.detail !== undefined) return this.detail;
     return `This request needs the ${this.requiredPermission ?? this.requiredScope} scope, which this client does not have.`;
   }
 }
@@ -1437,6 +1441,31 @@ class EnvironmentPeerLinkHttpApi extends HttpApiGroup.make("peerLink")
       headers: OptionalBearerHeaders,
       payload: PeerLinkSettingsSecretRequest,
       success: PeerLinkSettingsSecretResponse,
+      error: [
+        EnvironmentHttpUnauthorizedError,
+        EnvironmentHttpForbiddenError,
+        EnvironmentHttpInternalServerError,
+      ],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("everywhere", "/api/peer-link/everywhere", {
+      headers: OptionalBearerHeaders,
+      payload: PeerLinkEverywhereRequest,
+      success: PeerLinkEverywhereResponse,
+      error: [
+        EnvironmentHttpUnauthorizedError,
+        EnvironmentHttpForbiddenError,
+        EnvironmentHttpInternalServerError,
+      ],
+    }),
+  )
+  // Says only that something changed: this environment then fetches from its own machines.
+  .add(
+    HttpApiEndpoint.post("everywhereChanged", "/api/peer-link/everywhere-changed", {
+      headers: OptionalBearerHeaders,
+      payload: Schema.Struct({}),
+      success: Schema.Struct({}),
       error: [
         EnvironmentHttpUnauthorizedError,
         EnvironmentHttpForbiddenError,

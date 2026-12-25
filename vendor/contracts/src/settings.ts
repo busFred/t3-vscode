@@ -30,6 +30,7 @@ import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
+import { EverywhereSettings, ReadableEverywhereSettings } from "./everywhereSettings.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
 import {
   EnvironmentMachineKind,
@@ -37,7 +38,7 @@ import {
   ThreadEnvMode,
   WorktreeSubmodules,
 } from "./environment.ts";
-import { KeybindingShortcut } from "./keybindings.ts";
+import { KeybindingPreset, KeybindingProfiles, KeybindingShortcut } from "./keybindings.ts";
 import {
   CustomModelSetting,
   DEFAULT_TEXT_GENERATION_MODEL,
@@ -115,6 +116,22 @@ export const SidebarAutoSettleAfterDays = Schema.Number.check(
 );
 export type SidebarAutoSettleAfterDays = typeof SidebarAutoSettleAfterDays.Type;
 const DEFAULT_SIDEBAR_AUTO_SETTLE_AFTER_DAYS: SidebarAutoSettleAfterDays = 7;
+
+const MIN_LATER_MESSAGE_HOLD_MINUTES = 1;
+const MAX_LATER_MESSAGE_HOLD_MINUTES = 60;
+const LaterMessageHoldMinutes = Schema.Number.check(
+  Schema.isInt(),
+  Schema.isBetween({
+    minimum: MIN_LATER_MESSAGE_HOLD_MINUTES,
+    maximum: MAX_LATER_MESSAGE_HOLD_MINUTES,
+  }),
+);
+
+const MAX_SUBAGENT_RESULT_HOLD_MINUTES = 60;
+const SubagentResultHoldMinutes = Schema.Number.check(
+  Schema.isInt(),
+  Schema.isBetween({ minimum: 0, maximum: MAX_SUBAGENT_RESULT_HOLD_MINUTES }),
+);
 
 export const MAX_SNOOZE_PRESET_MINUTES = 30 * 24 * 60;
 export const MAX_SNOOZE_PRESETS = 8;
@@ -297,6 +314,20 @@ export const NotificationMode = Schema.Literals([
 ]);
 export type NotificationMode = typeof NotificationMode.Type;
 
+/** "own" is a file the user picked, which each computer keeps for itself. */
+export const NotificationSound = Schema.Literals([
+  "bus-bell",
+  "meow",
+  "t3-attention",
+  "t3-done",
+  "own",
+  "none",
+]);
+export type NotificationSound = typeof NotificationSound.Type;
+
+const NotificationVolume = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }));
+const DEFAULT_NOTIFICATION_VOLUME = 70;
+
 export const QuitConfirmationMode = Schema.Literals(["direct", "hold", "double-click"]);
 export type QuitConfirmationMode = typeof QuitConfirmationMode.Type;
 const DEFAULT_QUIT_CONFIRMATION_MODE: QuitConfirmationMode = "hold";
@@ -372,8 +403,39 @@ export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
 export const LayoutMode = Schema.Literals(["native", "vscode"]);
 export type LayoutMode = typeof LayoutMode.Type;
 
+/** Where a project's color shows: its icon, also its rows in the session list, or nowhere. */
+export const ProjectColorMode = Schema.Literals(["icon", "icon-and-row", "none"]);
+export type ProjectColorMode = typeof ProjectColorMode.Type;
+
 export const ChatWidth = Schema.Literals(["comfortable", "wide", "full"]);
 export type ChatWidth = typeof ChatWidth.Type;
+
+export const MAX_CHAT_COLUMNS = 12;
+export const MIN_CHAT_LINE_WIDTH = 50;
+export const MAX_CHAT_LINE_WIDTH = 120;
+export const CHAT_LINE_WIDTH_STEP = 5;
+/** The range for the shortest lines a chat with columns may draw before it drops one. */
+export const LOWEST_CHAT_MIN_LINE_WIDTH = 40;
+export const HIGHEST_CHAT_MIN_LINE_WIDTH = 100;
+/** How many columns a chat splits its messages into, before the pane's width limits them. */
+export const ChatColumns = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: MAX_CHAT_COLUMNS }),
+);
+/** Characters per line. */
+export const ChatLineWidth = Schema.Int.check(
+  Schema.isBetween({ minimum: MIN_CHAT_LINE_WIDTH, maximum: MAX_CHAT_LINE_WIDTH }),
+);
+export const ChatMinLineWidth = Schema.Int.check(
+  Schema.isBetween({ minimum: LOWEST_CHAT_MIN_LINE_WIDTH, maximum: HIGHEST_CHAT_MIN_LINE_WIDTH }),
+);
+
+/** What a chat does when its columns do not fit: shorter lines, one column, or one fewer at a time. */
+export const ChatColumnsWhenNarrow = Schema.Literals(["keep", "one", "fewer"]);
+export type ChatColumnsWhenNarrow = typeof ChatColumnsWhenNarrow.Type;
+
+/** What the columns button in a chat changes unless the user switches it there. */
+export const ChatColumnsButtonScope = Schema.Literals(["tab", "every"]);
+export type ChatColumnsButtonScope = typeof ChatColumnsButtonScope.Type;
 
 /** How wide inline HTML previews grow: "chat" keeps them in the chat column. */
 export const HtmlPreviewWidth = Schema.Literals(["chat", "wide", "full"]);
@@ -439,15 +501,52 @@ export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination
 export const ClientSettingsFields = Schema.Struct({
   // Tracks the decode-time upgrades below; see upgradeAppearanceDefaults.
   appearanceDefaultsVersion: Schema.Int.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
+  /** Older versions' one setting. Now only the default for the choices below that are null. */
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
   ),
+  notifyNeedsYouAlert: Schema.NullOr(Schema.Boolean).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  notifyNeedsYouSound: Schema.NullOr(NotificationSound).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  notifyNeedsYouVolume: NotificationVolume.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_NOTIFICATION_VOLUME)),
+  ),
+  notifyFinishedAlert: Schema.NullOr(Schema.Boolean).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  notifyFinishedSound: Schema.NullOr(NotificationSound).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  notifyFinishedVolume: NotificationVolume.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_NOTIFICATION_VOLUME)),
+  ),
+  notifySoundsEvenLoudness: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   inAppNotificationsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   diffColorScheme: DiffColorScheme.pipe(
     Schema.withDecodingDefault(Effect.succeed("red-green" as const)),
   ),
   layoutMode: LayoutMode.pipe(Schema.withDecodingDefault(Effect.succeed("native" as const))),
   chatWidth: ChatWidth.pipe(Schema.withDecodingDefault(Effect.succeed("comfortable" as const))),
+  chatColumns: ChatColumns.pipe(Schema.withDecodingDefault(Effect.succeed(1))),
+  /** Ignores chatColumns and shows as many columns as the pane fits. */
+  chatColumnsFit: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Null follows chatWidth. */
+  chatLineWidth: Schema.NullOr(ChatLineWidth).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  chatColumnsWhenNarrow: ChatColumnsWhenNarrow.pipe(
+    Schema.withDecodingDefault(Effect.succeed("keep" as const)),
+  ),
+  chatColumnsButtonScope: ChatColumnsButtonScope.pipe(
+    Schema.withDecodingDefault(Effect.succeed("tab" as const)),
+  ),
+  /** Characters per line below which a chat that does not keep its columns has too little room. */
+  chatMinLineWidth: ChatMinLineWidth.pipe(
+    Schema.withDecodingDefault(Effect.succeed(MIN_CHAT_LINE_WIDTH)),
+  ),
   htmlPreviewWidth: HtmlPreviewWidth.pipe(
     Schema.withDecodingDefault(Effect.succeed("chat" as const)),
   ),
@@ -624,6 +723,9 @@ export const ClientSettingsFields = Schema.Struct({
   ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   sidebarProjectSortOrder: SidebarProjectSortOrder.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_PROJECT_SORT_ORDER)),
+  ),
+  projectColorMode: ProjectColorMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed("icon" as const)),
   ),
   sidebarThreadSortOrder: SidebarThreadSortOrder.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_THREAD_SORT_ORDER)),
@@ -1595,6 +1697,11 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(Schema.decodeSync(StorageCleanupSettings)({}))),
   ),
 
+  keybindingPreset: KeybindingPreset.pipe(
+    Schema.withDecodingDefault(Effect.succeed("vscode" as const)),
+  ),
+  keybindingProfiles: KeybindingProfiles.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+
   worktreesDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   /** macOS only, Labs beta: clone new worktrees from a cached checkout instead of writing every file. */
   fastWorktreeCheckout: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
@@ -1623,6 +1730,11 @@ export const ServerSettings = Schema.Struct({
   enableAgentBrowserAccess: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Lets clients reach this machine's loopback ports over `/api/preview/tunnel`. */
   enablePreviewTunnel: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /**
+   * Whether agents on linked environments may work here. A preference, not a barrier: a linked
+   * machine with full access can still sign a client in here.
+   */
+  allowLinkedAgents: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   cloudSpeechCredentials: CloudSpeechCredentials.pipe(
     Schema.withDecodingDefault(
       Effect.succeed({ openai: "", xai: "", openrouter: "", elevenlabs: "" }),
@@ -1696,6 +1808,22 @@ export const ServerSettings = Schema.Struct({
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Starts a thread's leading queued messages from other threads as one turn instead of one each. */
   batchQueuedAgentMessages: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Whether other threads' ordinary messages wait at an idle thread too, not only `later` ones. */
+  holdAgentMessages: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  // 0 would keep apps up to 0.1.17-rev.3 from reading these settings, so off is `holdAgentMessages`.
+  /** How long an idle thread's first held message waits before a turn starts for it. */
+  laterMessageHoldMinutes: LaterMessageHoldMinutes.pipe(
+    Schema.withDecodingDefault(Effect.succeed(5)),
+  ),
+  /**
+   * How long an idle thread keeps a subagent's result while others still work, so they wake it once.
+   * 0 starts a turn for each at once.
+   */
+  subagentResultHoldMinutes: SubagentResultHoldMinutes.pipe(
+    Schema.withDecodingDefault(Effect.succeed(5)),
+  ),
+  /** Sends an agent back once when its reply asks the user something and no question card does. */
+  remindUnaskedQuestions: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   snoozePresets: SnoozePresetSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SNOOZE_PRESETS)),
   ),
@@ -1782,6 +1910,12 @@ export const ServerSettings = Schema.Struct({
   sharedDeviceSettings: ReadableSharedDeviceSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
+  /** Values for everywhere and their differences; the other fields hold what applies here. */
+  everywhere: ReadableEverywhereSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  /** The user's other machines: the only ones this server takes `everywhere` from. */
+  ownMachines: Schema.Array(EnvironmentId).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /** Installed with `everywhere`: a setting still at its default takes the value from there. */
+  joinedEverywhereNew: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   environmentIcon: ForwardCompatibleNullable(EnvironmentMachineKind).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -2325,6 +2459,7 @@ export const ServerSettingsOperation = Schema.Literals([
   "prepare-directory",
   "write-managed-setting",
   "use-disallowed-provider",
+  "share-project-setting",
 ]);
 export type ServerSettingsOperation = typeof ServerSettingsOperation.Type;
 
@@ -2357,6 +2492,9 @@ export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>
         this.providerLabel ?? this.providerInstanceId ?? "this",
       );
     }
+    if (this.operation === "share-project-setting") {
+      return "This project setting also applies on your other machines. Changing it needs permission to manage access.";
+    }
     const provider =
       this.providerInstanceId === undefined ? "" : ` for provider ${this.providerInstanceId}`;
     const variable =
@@ -2380,6 +2518,8 @@ const ModelSelectionPatch = Schema.Struct({
 });
 
 export const ServerSettingsPatch = Schema.Struct({
+  keybindingPreset: Schema.optionalKey(KeybindingPreset),
+  keybindingProfiles: Schema.optionalKey(KeybindingProfiles),
   rememberCodexMcpToolApproval: Schema.optionalKey(CodexMcpToolApproval),
   revokeCodexMcpToolApprovals: Schema.optionalKey(Schema.Array(CodexMcpToolApproval)),
   setModelFavorites: Schema.optionalKey(
@@ -2441,6 +2581,7 @@ export const ServerSettingsPatch = Schema.Struct({
   requireConnectDeviceApproval: Schema.optionalKey(Schema.Boolean),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),
   enablePreviewTunnel: Schema.optionalKey(Schema.Boolean),
+  allowLinkedAgents: Schema.optionalKey(Schema.Boolean),
   cloudSpeechCredentials: Schema.optionalKey(
     Schema.Struct({
       openai: Schema.optionalKey(SettingsSecretValue),
@@ -2499,6 +2640,10 @@ export const ServerSettingsPatch = Schema.Struct({
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),
   batchQueuedAgentMessages: Schema.optionalKey(Schema.Boolean),
+  holdAgentMessages: Schema.optionalKey(Schema.Boolean),
+  laterMessageHoldMinutes: Schema.optionalKey(LaterMessageHoldMinutes),
+  subagentResultHoldMinutes: Schema.optionalKey(SubagentResultHoldMinutes),
+  remindUnaskedQuestions: Schema.optionalKey(Schema.Boolean),
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),
   hideTaggedThreads: Schema.optionalKey(Schema.Boolean),
   guestSharingEnabled: Schema.optionalKey(Schema.Boolean),
@@ -2533,6 +2678,9 @@ export const ServerSettingsPatch = Schema.Struct({
   ),
   defaultSidebarRowLayoutSetAt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
   sharedDeviceSettings: Schema.optionalKey(SharedDeviceSettings),
+  /** Merged per entry, the newest wins; it also changes the settings the entries name. */
+  everywhere: Schema.optionalKey(EverywhereSettings),
+  ownMachines: Schema.optionalKey(Schema.Array(EnvironmentId).check(Schema.isMaxLength(128))),
   environmentIcon: Schema.optionalKey(Schema.NullOr(EnvironmentMachineKind)),
   environmentName: Schema.optionalKey(EnvironmentName),
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(ThreadEnvMode)),
@@ -2631,15 +2779,58 @@ function carriesProjectScripts(patch: ServerSettingsPatch): boolean {
   );
 }
 
+/** The settings field an entry changes, by its name before the first dot, where the two differ. */
+export const EVERYWHERE_ENTRY_FIELDS = {
+  accountHiddenModels: "providerModelPreferences",
+  accountModelOrder: "providerModelPreferences",
+  accountStarredModels: "favorites",
+  accountIdleCompaction: "providerInstances",
+  shortcut: "keybindingProfiles",
+  workspace: "hideTaggedThreads",
+  machine: "ownMachines",
+} as const satisfies Readonly<Record<string, keyof ServerSettings>>;
+
+/**
+ * An entry changes the setting it names, so it takes what writing that setting takes. It also
+ * reaches the user's other machines, so it takes managing access as well.
+ */
+function requiredScopesForEverywhereEntry(
+  key: string,
+  value: unknown,
+): ReadonlyArray<AuthEnvironmentScope> {
+  const [name = ""] = key.split(/[@.]/, 1);
+  if (name === "client") return [AuthAccessWriteScope, AuthSettingsWriteScope];
+  const field = Object.hasOwn(EVERYWHERE_ENTRY_FIELDS, name)
+    ? EVERYWHERE_ENTRY_FIELDS[name as keyof typeof EVERYWHERE_ENTRY_FIELDS]
+    : name;
+  if (field === "everywhere" || !Object.hasOwn(ServerSettings.fields, field)) {
+    return [
+      AuthAccessWriteScope,
+      AuthSettingsWriteScope,
+      AuthProvidersManageScope,
+      AuthOrchestrationOperateScope,
+    ];
+  }
+  return [AuthAccessWriteScope, ...requiredScopesForServerSettingsPatch({ [field]: value })];
+}
+
 export function requiredScopesForServerSettingsPatch(
   patch: ServerSettingsPatch,
 ): ReadonlyArray<AuthEnvironmentScope> {
   let changesProviders = patch.removeProjectMcpServer !== undefined;
   let changesSettings = false;
   let changesAccess = false;
+  const everywhereScopes = Object.entries(patch.everywhere ?? {}).flatMap(([key, { value }]) =>
+    requiredScopesForEverywhereEntry(key, value ?? null),
+  );
   for (const [key, value] of Object.entries(patch)) {
-    if (value === undefined) continue;
-    if (key === "requireConnectDeviceApproval" || key === "enablePreviewTunnel") {
+    if (value === undefined || key === "everywhere") continue;
+    if (
+      key === "requireConnectDeviceApproval" ||
+      key === "enablePreviewTunnel" ||
+      key === "allowLinkedAgents" ||
+      key === "ownMachines"
+    ) {
       changesAccess = true;
     } else if (
       key === "providers" ||
@@ -2670,13 +2861,16 @@ export function requiredScopesForServerSettingsPatch(
   ) {
     changesProviders = true;
   }
-  return [
-    ...(changesSettings || (!changesProviders && !changesAccess) ? [AuthSettingsWriteScope] : []),
+  const scopes = [
+    ...(changesSettings || (!changesProviders && !changesAccess && everywhereScopes.length === 0)
+      ? [AuthSettingsWriteScope]
+      : []),
     ...(changesProviders ? [AuthProvidersManageScope] : []),
     ...(changesAccess ? [AuthAccessWriteScope] : []),
     // Saving a script is choosing a command for the host to run, wherever the patch carries it.
     ...(carriesProjectScripts(patch) ? [AuthOrchestrationOperateScope] : []),
   ];
+  return everywhereScopes.length === 0 ? scopes : [...new Set([...scopes, ...everywhereScopes])];
 }
 
 /** Host-executed project scripts require settings-write authority in addition to orchestration:operate. */

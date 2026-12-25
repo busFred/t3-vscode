@@ -85,7 +85,12 @@ function applyProjectFile(
   let effective: Record<string, unknown> | null = null;
   let sources: Record<ProjectScopedServerSettingKey, ProjectSettingSource> | null = null;
   for (const key of Object.keys(PROJECT_FILE_BACKED_SETTINGS) as ProjectFileBackedSettingKey[]) {
-    if (resolved.settings[key] !== null) continue;
+    // The project's file is its own difference, so it wins over a value set everywhere.
+    const fileWins =
+      resolved.sources[key] === "environment" &&
+      resolved.settings.everywhere[key]?.value !== undefined &&
+      projectFile?.[PROJECT_FILE_BACKED_SETTINGS[key].field] !== undefined;
+    if (resolved.settings[key] !== null && !fileWins) continue;
     const { value, source } = resolveProjectFileBackedSetting(key, null, projectFile);
     effective ??= { ...resolved.settings };
     sources ??= { ...resolved.sources };

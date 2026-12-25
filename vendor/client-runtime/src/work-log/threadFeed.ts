@@ -3480,6 +3480,8 @@ export function buildThreadFeed(
       continue;
     if (
       item.type === "user_message" &&
+      // The question card doesn't say who answered, so an agent's answer keeps its message.
+      item.createdBy !== "agent" &&
       foldedAnswerRunIdByMessageId.get(item.messageId) === item.runId
     )
       continue;

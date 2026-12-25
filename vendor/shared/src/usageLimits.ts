@@ -558,11 +558,10 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
   return [...accounts.values()];
 }
 
-/** Hub accounts whose read failed and that no other report shows as a row, with their names. */
-export function unshownFailedHubAccounts(
+function shownLimitRows(
   presentations: LimitPresentations,
-): ReadonlyMap<UsageLimitSourceAccount, string> {
-  const resolveKey = limitAccountKeyResolver(presentations);
+  resolveKey: ReturnType<typeof accountKeyResolver>,
+): Set<string> {
   const shownRows = new Set<string>();
   for (const [environmentId, presentation] of presentations) {
     for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
@@ -578,6 +577,79 @@ export function unshownFailedHubAccounts(
       }
     }
   }
+  return shownRows;
+}
+
+/**
+ * The accounts `collectLimitAccounts` leaves out because no machine could read their limits, each
+ * once. Their `limits` say why. An agent that has no limits at all is not one of them.
+ */
+export function collectUnreadLimitAccounts(
+  presentations: LimitPresentations,
+): readonly LimitAccount[] {
+  const resolveKey = limitAccountKeyResolver(presentations);
+  const shownRows = shownLimitRows(presentations, resolveKey);
+  const unread = new Map<string, LimitAccount>();
+  for (const [environmentId, presentation] of presentations) {
+    const environment = { environmentId, label: presentation.entry.target.label };
+    for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
+      const limits = provider.usageLimits;
+      const row = nativeRowKey(resolveKey, environmentId, provider);
+      if (!limits || shownRows.has(row)) continue;
+      if (
+        limits.unavailable?.reason === "unsupported" &&
+        !limits.unavailable.message &&
+        !limits.externalUsage
+      ) {
+        continue;
+      }
+      const seen = unread.get(row);
+      if (seen) {
+        unread.set(row, { ...seen, environments: [...seen.environments, environment] });
+        continue;
+      }
+      unread.set(row, {
+        key: `${environmentId}:${provider.instanceId}`,
+        driver: provider.driver,
+        displayName: provider.displayName?.trim() || null,
+        email: provider.auth.email,
+        plan: provider.auth.label,
+        accentColor: provider.accentColor,
+        environments: [environment],
+        sourceLabel: null,
+        redeem: null,
+        limits,
+      });
+    }
+    for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
+      for (const account of source.accounts) {
+        const row = hubRowKey(resolveKey, environmentId, source, account);
+        if (account.usageLimits.unavailable?.reason !== "probeFailed") continue;
+        if (shownRows.has(row) || unread.has(row)) continue;
+        unread.set(row, {
+          key: row,
+          driver: account.driver,
+          displayName: account.email ? null : hubAccountName(account),
+          email: account.email,
+          plan: account.plan,
+          accentColor: undefined,
+          environments: [],
+          sourceLabel: source.label,
+          redeem: null,
+          limits: account.usageLimits,
+        });
+      }
+    }
+  }
+  return [...unread.values()];
+}
+
+/** Hub accounts whose read failed and that no other report shows as a row, with their names. */
+export function unshownFailedHubAccounts(
+  presentations: LimitPresentations,
+): ReadonlyMap<UsageLimitSourceAccount, string> {
+  const resolveKey = limitAccountKeyResolver(presentations);
+  const shownRows = shownLimitRows(presentations, resolveKey);
   const failed = new Map<UsageLimitSourceAccount, string>();
   for (const [environmentId, presentation] of presentations) {
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
@@ -714,6 +786,14 @@ function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "
     return { rank: 1, key: idPrefix ?? "3p" };
   }
   return { rank: 2, key };
+}
+
+/** Which of an Antigravity login's two model families a window limits; null for a later one. */
+export function antigravityModelFamily(
+  window: Pick<ServerProviderUsageWindow, "id" | "label">,
+): "gemini" | "claudeAndGpt" | null {
+  const { rank } = antigravityWindowGroup(window);
+  return rank === 0 ? "gemini" : rank === 1 ? "claudeAndGpt" : null;
 }
 
 function compareUsageWindows(

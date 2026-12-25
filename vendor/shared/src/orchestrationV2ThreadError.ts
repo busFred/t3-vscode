@@ -152,3 +152,38 @@ function outlivedBeforeStart(
       (!earlier.completedAt || DateTime.toEpochMillis(earlier.completedAt) >= cancelledAt),
   );
 }
+
+// Claude Code's own limit messages, such as "You've hit your 5-hour limit · resets 7:10am".
+const PROVIDER_LIMIT_NOTICE =
+  /^(?:You[’']ve hit your (?:(?:5-hour|session|weekly|usage) )?limit|You[’']re out of extra usage|Claude AI usage limit reached)(?: · resets (?:[1-9]|1[0-2])(?::[0-5]\d)?(?:am|pm)(?: \([A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*\))?)?\.?$/i;
+
+/** Whether a reply is the provider's own usage limit message, not something the model said. */
+export function isProviderLimitNotice(text: string): boolean {
+  return PROVIDER_LIMIT_NOTICE.test(text.trim());
+}
+
+/** Whether a reply in a turn that ended on a usage limit is only that refusal. */
+export function isRefusalText(text: string, refusal: string): boolean {
+  const reply = text.trim();
+  return (
+    reply === "" ||
+    reply === refusal.trim() ||
+    isProviderLimitNotice(reply) ||
+    // Claude Code writes a gateway's refusal as a reply too.
+    reply.startsWith("API Error: ")
+  );
+}
+
+/** Whether a provider's row shows work in a turn that a usage limit refused. In doubt it does. */
+export function showsWorkBeforeRefusal(item: OrchestrationV2TurnItem, refusal: string): boolean {
+  switch (item.type) {
+    case "error":
+    case "system_notice":
+    case "handoff":
+      return false;
+    case "assistant_message":
+      return !isRefusalText(item.text, refusal);
+    default:
+      return true;
+  }
+}
