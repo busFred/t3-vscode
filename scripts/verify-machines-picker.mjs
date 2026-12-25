@@ -171,10 +171,10 @@ try {
   const hover = page.locator(".monaco-hover").filter({ hasText: "Codex · 3 accounts" });
   const week = hover.locator("p").filter({ has: page.locator("strong").getByText("Week", { exact: true }) });
   await week.waitFor();
-  assert.match(await week.innerText(), /^Week · 45% used[\s\S]*Resets .*personal@example\.test/);
+  assert.match(await week.innerText(), /^Week · 55% left[\s\S]*Resets .*personal@example\.test/);
   const bars = await hover.locator("code").allTextContents();
   assert.deepEqual(bars.filter(code => /^[█░▒─]{8}$/.test(code)), [
-    "██░░░░░░", "█████░░░", "███████░", "██░░░░░░", "█████░░░", "▒▒▒▒▒▒▒▒",
+    "██████░░", "███░░░░░", "█░░░░░░░", "██████░░", "███░░░░░", "▒▒▒▒▒▒▒▒",
   ]);
   assert.equal(await hover.getByText("Remaining by account").count(), 0);
   await hover.getByRole("link", { name: "Manage", exact: true }).waitFor();
