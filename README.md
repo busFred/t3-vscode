@@ -53,7 +53,7 @@ Captured from the extension in an isolated VS Code window with synthetic convers
 T3 Code and its providers are separate applications you install and run yourself.
 
 1. Install the T3 Code CLI — [installation guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md).
-2. Run `t3`, then connect a provider under **Settings → Providers**.
+2. Run `t3`, then connect a provider in its **Settings** (**Agents** in fork version 0.1.17-rev.4, **Providers** in others).
 3. In VS Code, open the **T3 VSCode** view and choose **Retry connection**.
 
 Pairing with the local server is automatic. Running T3 as a [background service](https://github.com/pingdotgg/t3code/blob/main/docs/user/background-service.md) is optional; if connection fails, **Connection details** names the failed stage.

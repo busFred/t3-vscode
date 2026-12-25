@@ -59,7 +59,7 @@ export function ServerSetup({ state }: { readonly state: HostStateSnapshot }) {
         {firstTime ? <Step number={1} title="Install the T3 command-line tool"><p>Already have the <code>t3</code> command? Go to the next step.</p><Guide href={`${install}#command-line`}>Open installation guide</Guide></Step> : null}
         <Step number={firstTime ? 2 : 1} title={setup?.startupHint ? "Start your development server" : "Open T3 and set up a provider"}>
           {setup?.startupHint ? <p className="setup-startup-hint">{setup.startupHint}</p> : <><p>Run this in a terminal to start T3 and open its web app.</p>{setup ? <Command text={setup.startCommand} /> : <p>Start T3 using the data directory shown above.</p>}</>}
-          <p>In T3, open <strong>Settings → Providers</strong> and connect a provider. Already set up? Just keep T3 running.</p>
+          <p>In T3, open <strong>Settings</strong> and connect a provider. Already set up? Just keep T3 running.</p>
           {setup ? <details className="setup-manual"><summary>{setup.startupHint ? "Start this server manually" : "Prefer to open the browser yourself?"}</summary><Command text={setup.serveCommand} /><p>Keep this terminal running and open the web address it prints. Complete provider setup there.</p></details> : null}
         </Step>
       </ol>
@@ -88,5 +88,5 @@ export function ProviderSetupNotice({ state }: { readonly state: HostStateSnapsh
   const run = useActions();
   const [checking, setChecking] = useState(false);
   if (state.providers.some((provider) => provider.enabled && provider.installed && provider.availability !== "unavailable" && provider.models.length > 0)) return null;
-  return <section className="provider-setup" aria-label="Provider setup"><strong>Connected. Set up a provider to chat.</strong><p>Open <strong>Settings → Providers</strong> in T3, connect a provider, then check again.</p><div><button className="text-button" onClick={() => { void run("openWebUi"); }}><GlobeIcon size={13} />Open T3 web app</button><button className="text-button" disabled={checking} onClick={() => { setChecking(true); void run("refreshUsage").finally(() => setChecking(false)); }}>{checking ? "Checking…" : "Check providers"}</button><Guide href={`${install}#providers`}>Provider setup guide</Guide></div></section>;
+  return <section className="provider-setup" aria-label="Provider setup"><strong>Connected. Set up a provider to chat.</strong><p>Open <strong>Settings</strong> in T3, connect a provider, then check again.</p><div><button className="text-button" onClick={() => { void run("openWebUi"); }}><GlobeIcon size={13} />Open T3 web app</button><button className="text-button" disabled={checking} onClick={() => { setChecking(true); void run("refreshUsage").finally(() => setChecking(false)); }}>{checking ? "Checking…" : "Check providers"}</button><Guide href={`${install}#providers`}>Provider setup guide</Guide></div></section>;
 }

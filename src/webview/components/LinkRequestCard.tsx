@@ -56,7 +56,7 @@ function PendingLinkRequest({ item }: { item: LinkItem }) {
         {machines.map(machine => <option key={machine.environmentId} value={machine.environmentId}>{machine.label}{machine.linked ? " · Agents" : " · Conversations"}</option>)}
       </select></label> : null}
       {peers?.error ? <p role="alert">{peers.error}</p> : null}
-      {machine?.linked ? <p className="subtle">Agents here can already use {machine?.label}. Change their access in Settings → Connections.</p> : <>
+      {machine?.linked ? <p className="subtle">Agents here can already use {machine?.label}. Change their access in T3 Code's settings.</p> : <>
       {!machine?.urls.length ? <label>Environment address<input className="question-custom" value={address} onChange={event => setAddress(event.target.value)} placeholder="https://…" /></label> : null}
       <label>Access<select value={access} onChange={event => setAccess(event.target.value as AuthMcpClientAccess)}>{Object.entries(accessLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label>Pairing code<input type="password" data-broadcast-field className="question-custom secret-input" value={code} autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" onChange={event => setCode(event.target.value)} /></label>

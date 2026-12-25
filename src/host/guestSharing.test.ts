@@ -56,7 +56,7 @@ test("Settings and managed Connect policy block link creation with the upstream 
   const { host, client } = await setup(); t.after(() => host.dispose());
   const id = host.snapshot().threads[0]!.id;
   client.config = { ...client.config, settings: { guestSharingEnabled: false } as ServerSettings };
-  assert.equal(host.snapshot().threads[0]?.guestSharingDisabledReason, "Guest links are off. Turn them on in Settings > Labs.");
+  assert.equal(host.snapshot().threads[0]?.guestSharingDisabledReason, "Guest links are off. Turn them on in T3 Code's settings.");
   await assert.rejects(host.createGuestShare(id), /Guest links are off/);
   client.config = { ...client.config, settings: { guestSharingEnabled: true } as ServerSettings, managedPolicy: { organization: "Example", limits: { connect: false } } as ServerConfig["managedPolicy"] } as unknown as typeof client.config;
   const reason = host.snapshot().threads[0]?.guestSharingDisabledReason;
