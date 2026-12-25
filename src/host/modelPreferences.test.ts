@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId, type ServerSettingsPatch, type ServerConfig } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, machineEntryKey, ProviderInstanceId, type ServerSettingsPatch, type ServerConfig } from "@t3tools/contracts";
 import { FakeTransport, harness, provider, viewsHarness } from "./testing/fakeTransport.js";
 import { settleEverywhere } from "@t3tools/shared/everywhereSettings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
@@ -238,7 +238,8 @@ test("Lists T3 Code keeps the same on all the user's machines change everywhere,
   assert.deepEqual(entries("audit")[`${setting}@machine:audit`]?.value ?? entries("audit")[setting]?.value, [model]);
 });
 
-test("A machine that missed a change neither takes it away nor loses the new one, and a stranger's chat leaves no exceptions", async (t) => {
+/** Real rev.4 write rules on several machines: "audit" is this computer, the rest are connected to it. */
+async function machines(t: { after: (run: () => unknown) => void }) {
   const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => true }); t.after(() => host.dispose());
   const setting = `accountStarredModels.${provider.instanceId}`, orderSetting = `accountModelOrder.${provider.instanceId}`;
   const slugs = ["x", "y", "z"], many = { ...provider, models: slugs.map((slug) => ({ ...provider.models[0]!, slug, name: slug })) };
@@ -255,30 +256,67 @@ test("A machine that missed a change neither takes it away nor loses the new one
     const settings = settleEverywhere(before.settings!, applyServerSettingsPatch(before.settings!, patch), patch.everywhere, { machineId: id, projects: new Map(), now: Date.now() });
     servers.set(id, { ...before, settings }); client.config = servers.get("audit")!; return settings;
   };
-  let connected = ["mine"];
   Object.assign(client, {
     updateSettings: async (patch: ServerSettingsPatch) => update("audit", patch), configForEnvironment: (id: string) => servers.get(id),
     environmentCalls: (id: string) => ({ updateSettings: async (patch: ServerSettingsPatch) => update(id, patch) }),
-    remoteStatuses: () => connected.map(id => ({ environmentId: id, label: id, httpBaseUrl: `https://${id}.invalid`, enabled: true, state: "connected", expiresAt: null })),
+    remoteStatuses: () => [...servers.keys()].filter((id) => id !== "audit").map(id => ({ environmentId: id, label: id, httpBaseUrl: `https://${id}.invalid`, enabled: true, state: "connected", expiresAt: null })),
   });
   const shared = (id: string) => servers.get(id)!.settings!.everywhere;
   const stars = (id: string) => servers.get(id)!.settings!.favorites!.map(({ model }) => model).sort();
+  const set = (id: string, server: ServerConfig) => { servers.set(id, server); client.config = servers.get("audit") ?? client.config; };
+  /** Opens a chat on a machine and returns the view it is in. */
+  const chatOn = async (id: string) => {
+    Object.assign(client, { threadEnvironment: (thread: string) => thread === "second" ? { environmentId: id, label: id } : undefined, configForThread: (thread: string) => servers.get(thread === "second" ? id : "audit") });
+    host.registerView(`chat-${id}`); await host.selectThread("second", `chat-${id}`); return `chat-${id}`;
+  };
+  const exceptions = (id: string) => Object.keys(shared(id)).filter((key) => key.includes("@machine:"));
+  return { host, servers, config, set, chatOn, stars, exceptions, setting, early, late };
+}
+
+test("A machine that missed a change neither takes it away nor loses the new one, and a stranger's chat leaves no exceptions", async (t) => {
+  const { host, servers, config, set, chatOn, stars, exceptions, early, late } = await machines(t);
   // The conversation's machine has only x; the other one also got y meanwhile.
-  servers.set("audit", config("audit", ["mine"], ["x"], ["x", "y"], early)); servers.set("mine", config("mine", ["audit"], ["x", "y"], ["w", "x", "y"], late)); client.config = servers.get("audit")!;
+  set("audit", config("audit", ["mine"], ["x"], ["x", "y"], early)); set("mine", config("mine", ["audit"], ["x", "y"], ["w", "x", "y"], late));
   await host.toggleFavoriteModel(provider.instanceId, "z");
-  for (const id of ["audit", "mine"]) { assert.deepEqual(stars(id), ["x", "y", "z"], id); assert.deepEqual(Object.keys(shared(id)).filter((key) => key.includes("@")), [], id); }
+  for (const id of ["audit", "mine"]) { assert.deepEqual(stars(id), ["x", "y", "z"], id); assert.deepEqual(exceptions(id), [], id); }
   await host.moveModel(provider.instanceId, "y", "up"); // "w" exists only on the other machine
   for (const id of ["audit", "mine"]) assert.deepEqual(servers.get(id)!.settings!.providerModelPreferences![provider.instanceId]!.modelOrder, ["w", "y", "x", "z"], id);
   // One that never met the shared list keeps its own when it does, as T3 decides; the others stay as they are.
-  servers.set("audit", config("audit", ["mine"], ["x"], [], "")); servers.set("mine", config("mine", ["audit"], ["x", "y"], [], late)); client.config = servers.get("audit")!;
+  set("audit", config("audit", ["mine"], ["x"], [], "")); set("mine", config("mine", ["audit"], ["x", "y"], [], late));
   await host.toggleFavoriteModel(provider.instanceId, "z");
-  assert.deepEqual(stars("audit"), ["x", "z"]); assert.deepEqual(stars("mine"), ["x", "y"]); assert.deepEqual(Object.keys(shared("mine")).filter((key) => key.includes("@")), []);
+  assert.deepEqual(stars("audit"), ["x", "z"]); assert.deepEqual(stars("mine"), ["x", "y"]); assert.deepEqual(exceptions("mine"), []);
   // A star in a chat on somebody else's machine: plain there, shared on the user's own.
-  connected = ["mine", "theirs"];
-  servers.set("audit", config("audit", ["mine"], ["x"], [], early)); servers.set("mine", config("mine", ["audit"], ["x", "y"], [], late)); servers.set("theirs", config("theirs", [], [], [], "")); client.config = servers.get("audit")!;
-  Object.assign(client, { threadEnvironment: (id: string) => id === "second" ? { environmentId: "theirs", label: "theirs" } : undefined, configForThread: (id: string) => servers.get(id === "second" ? "theirs" : "audit") });
-  host.registerView("their-tab"); await host.selectThread("second", "their-tab");
-  await host.toggleFavoriteModel(provider.instanceId, "z", "their-tab");
+  set("audit", config("audit", ["mine"], ["x"], [], early)); set("mine", config("mine", ["audit"], ["x", "y"], [], late)); set("theirs", config("theirs", [], [], [], ""));
+  await host.toggleFavoriteModel(provider.instanceId, "z", await chatOn("theirs"));
   assert.deepEqual(stars("theirs"), ["z"]);
-  for (const id of ["audit", "mine"]) { assert.deepEqual(stars(id), ["x", "y", "z"], id); assert.deepEqual(Object.keys(shared(id)).filter((key) => key.includes("@")), [], id); }
+  for (const id of ["audit", "mine"]) { assert.deepEqual(stars(id), ["x", "y", "z"], id); assert.deepEqual(exceptions(id), [], id); }
+});
+
+test("A machine just removed in T3 Code neither feeds its lists in nor gets the change", async (t) => {
+  const { host, servers, config, set, stars, early, late } = await machines(t);
+  const local = config("audit", ["gone"], ["x"], [], early);
+  // The mark has arrived; the list of the user's machines has not caught up.
+  set("audit", { ...local, settings: { ...local.settings!, everywhere: { ...local.settings!.everywhere, [machineEntryKey({ fact: "removed", machineId: "gone" })]: { value: true, setAt: late } } } });
+  set("gone", config("gone", ["audit"], ["x", "y"], [], late));
+  const before = servers.get("gone")!.settings!.everywhere;
+  await host.toggleFavoriteModel(provider.instanceId, "z");
+  assert.deepEqual(stars("audit"), ["x", "z"], "y came from the removed machine");
+  assert.deepEqual([stars("gone"), servers.get("gone")!.settings!.everywhere], [["x", "y"], before], "nothing goes to it any more");
+});
+
+test("A change in a stranger's chat reaches all of the user's machines that share a list, and none that has its own", async (t) => {
+  const { host, config, set, chatOn, stars, exceptions, setting, early, late } = await machines(t);
+  const ownList = (id: string, own: string[]) => {
+    const server = config(id, own, ["x"], [], early);
+    return { ...server, settings: { ...server.settings!, favorites: [], everywhere: { ...server.settings!.everywhere, [`${setting}@machine:${id}`]: { value: [], setAt: late } } } } as ServerConfig;
+  };
+  // This computer has a list of its own; the two others share one.
+  set("audit", ownList("audit", ["mine", "third"])); set("mine", config("mine", [], ["x"], [], early)); set("third", config("third", [], ["x"], [], early)); set("theirs", config("theirs", [], [], [], ""));
+  const chat = await chatOn("theirs"); await host.toggleFavoriteModel(provider.instanceId, "z", chat);
+  assert.deepEqual(stars("theirs"), ["z"]); assert.deepEqual(stars("audit"), [], "it keeps its own list");
+  for (const id of ["mine", "third"]) { assert.deepEqual(stars(id), ["x", "z"], id); assert.deepEqual(exceptions(id), [], id); }
+  // All have their own: as in T3 Code, only the chat's machine changes.
+  set("mine", ownList("mine", [])); set("third", ownList("third", [])); set("theirs", config("theirs", [], [], [], ""));
+  await host.toggleFavoriteModel(provider.instanceId, "z", chat);
+  assert.deepEqual(["theirs", "audit", "mine", "third"].map(stars), [["z"], [], [], []]);
 });

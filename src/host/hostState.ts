@@ -80,6 +80,7 @@ import { environmentDisplayStatus, environmentIndicator, expiryLabel, grantsSett
 import { pairWithServer, PairingError, type PairedSession } from "./pairing.js";
 import type { StoredDeviceKey } from "./deviceKey.js";
 import { questionContextParts } from "../shared/questionContext.js";
+import { isRemovedMachine } from "@t3tools/shared/everywhereMachines";
 import { modelListChange } from "./everywhereModelLists.js";
 import { localSessionAuth } from "./localSession.js";
 import type { StartOutcome } from "./serverStart.js";
@@ -2557,28 +2558,32 @@ export class HostState {
     const { environmentId: sourceId, config: source } = context;
     if (!source?.settings) throw new Error("T3 has not sent its settings yet.");
     const drivers = new Map(source.providers.map(provider => [provider.instanceId, provider.driver]));
+    // A removal counts as soon as its mark is here, before the list of the user's machines follows.
+    const removed = (id: string) => isRemovedMachine(this.client.config?.settings?.everywhere ?? {}, id);
     // Only the user's own machines share their lists; the local server knows which ones are.
     const sharesLists = (id: string | undefined, config: HostTransport["config"]) => config?.environment?.capabilities?.everywhereSettings === true
-      && (id === undefined || this.client.config?.settings?.ownMachines?.some(own => own === id) === true);
+      && (id === undefined || !removed(id) && this.client.config?.settings?.ownMachines?.some(own => own === id) === true);
     const others = [
       ...(sourceId && this.client.connected ? [{ id: undefined, label: this.client.config?.environment?.label ?? "This machine", config: this.client.config }] : []),
-      ...(this.client.remoteStatuses?.() ?? []).filter(entry => entry.enabled && entry.state === "connected" && entry.environmentId !== sourceId)
+      ...(this.client.remoteStatuses?.() ?? []).filter(entry => entry.enabled && entry.state === "connected" && entry.environmentId !== sourceId && !removed(entry.environmentId))
         .map(entry => ({ id: entry.environmentId, label: entry.label, config: this.client.configForEnvironment?.(entry.environmentId) ?? null })),
     ].filter(entry => entry.config?.settings && this.sharedModelPreferencesEnabled(entry.config));
     const patchFor = (config: HostTransport["config"]) => filterModelPreferencesPatch(patch, instanceId => config!.providers.some(provider => provider.instanceId === instanceId && provider.driver === drivers.get(instanceId)));
-    // The shared lists change as the conversation's machine sees them, or, where that is somebody else's, as one of the user's own does.
     const own = [{ id: sourceId, config: source }, ...others].filter(({ id, config }) => sharesLists(id, config));
-    const lead = own.find(({ id }) => id === sourceId) ?? own.find(({ config }) => Object.keys(patchFor(config)).length);
-    const change = lead?.config?.settings && lead.config.environment
-      ? modelListChange(lead.config.settings, lead.config.environment.environmentId, lead.id === sourceId ? patch : patchFor(lead.config), Date.now(), own.map(({ config }) => config!.settings!.everywhere ?? {})) : null;
-    const leads = lead?.id === sourceId;
+    const known = own.map(({ config }) => config!.settings!.everywhere ?? {}), now = Date.now();
+    const changeOn = (config: HostTransport["config"], patch: ServerSettingsPatch) => config?.settings && config.environment ? modelListChange(config.settings, config.environment.environmentId, patch, now, known) : null;
+    // The shared lists change as the conversation's machine sees them. Where that is somebody else's, they change as one of the user's
+    // machines that follows them does; if all keep their own, only the conversation's machine changes, as in T3 Code.
+    const fromOwn = own.some(({ id }) => id === sourceId);
+    const changes = fromOwn ? [changeOn(source, patch)] : own.flatMap(({ config }) => { const there = patchFor(config); return Object.keys(there).length ? [changeOn(config, there)] : []; });
+    const change = changes.find(entry => entry?.type === "everywhere") ?? changes.find(entry => entry?.type === "machine");
     const targets: Array<{ readonly id: string | undefined; readonly label: string; readonly patch: ServerSettingsPatch }> = [
-      { id: sourceId, label: source.environment?.label ?? "This machine", patch: leads && change?.type === "everywhere" ? { everywhere: change.entries } : patch },
+      { id: sourceId, label: source.environment?.label ?? "This machine", patch: fromOwn && change?.type === "everywhere" ? { everywhere: change.entries } : patch },
     ];
-    for (const target of leads && change?.type === "machine" ? [] : others) {
+    for (const target of fromOwn && change?.type === "machine" ? [] : others) {
       if (change && sharesLists(target.id, target.config)) {
-        if (change.type === "everywhere") { targets.push({ id: target.id, label: target.label, patch: { everywhere: change.entries } }); continue; }
-        if (target.id !== lead?.id) continue;
+        if (change.type === "everywhere") targets.push({ id: target.id, label: target.label, patch: { everywhere: change.entries } });
+        continue;
       }
       let targetPatch = patchFor(target.config);
       if (!Object.keys(targetPatch).length) continue;
