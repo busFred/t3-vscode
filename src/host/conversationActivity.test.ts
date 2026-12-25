@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as DateTime from "effect/DateTime";
 import { viewsHarness } from "./testing/fakeTransport.js";
 import { activityFixture, publishActivity } from "./testing/activityFixture.js";
 import { conversationActivity } from "./conversationActivity.js";
@@ -45,4 +46,11 @@ test("A held queue can resume, but unsupported steering and stale reordering can
   await host.queueAction("first", "resume", undefined, undefined, undefined);
   assert.equal(host.snapshot().queue?.held, false);
   await assert.rejects(host.queueAction("first", "resume", undefined, undefined, undefined), /not paused/);
+});
+test("Messages an idle session keeps for later say until when, and are not a paused queue", () => {
+  const projection = activityFixture("first"); const heldUntil = DateTime.makeUnsafe("2026-12-24T18:00:00Z");
+  const later = projection.runs.filter((run) => run.status !== "running").map((run) => run.status === "queued" ? { ...run, heldUntil, queueHeld: true } : run);
+  const queue = conversationActivity({ ...projection, runs: later }).queue;
+  assert.equal(queue?.heldUntil, "2026-12-24T18:00:00.000Z"); assert.equal(queue?.held, false);
+  assert.equal(conversationActivity(projection).queue?.heldUntil, undefined);
 });

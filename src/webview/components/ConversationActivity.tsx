@@ -3,6 +3,7 @@ import { CheckIcon, ChevronDownIcon, CircleDotIcon, CircleIcon, CornerUpRightIco
 import { waitingSummary } from "../../shared/sessionTree";
 import type { HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
+import { useDateTimeFormat } from "../timeFormat";
 import { keepsTypedKeys } from "../../shared/questionShortcuts";
 import { sendQueuedNowKeys } from "../../shared/sendShortcut";
 
@@ -11,7 +12,7 @@ const sendNowKeys = sendQueuedNowKeys(isMac);
 
 /** `sendHeadNow` receives Send now for the first queued message, so the composer's shortcut shares this list's guard. */
 export function ConversationActivity({ state, sendHeadNow: composerSendHead }: { readonly state: HostStateSnapshot; readonly sendHeadNow?: MutableRefObject<((repeat: boolean) => void) | null> }) {
-  const run = useActions();
+  const run = useActions(); const { dateTime } = useDateTimeFormat();
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -59,7 +60,7 @@ export function ConversationActivity({ state, sendHeadNow: composerSendHead }: {
   if (!queue?.entries.length && !tasks && !backgroundItems.length) return null;
   return <div className="conversation-activity">
     {queue?.entries.length ? <section className="queue-section">
-      <button className="activity-summary" aria-label={`${queueOpen ? "Collapse" : "Expand"} queued messages`} aria-expanded={queueOpen} onClick={() => setQueueOpen(!queueOpen)}><ListOrderedIcon size={14} /><span>Queued{queue.held ? " · Paused" : ""}</span><span className="activity-count">{queue.entries.length}</span><ChevronDownIcon size={13} className={queueOpen ? "expanded" : ""} /></button>
+      <button className="activity-summary" aria-label={`${queueOpen ? "Collapse" : "Expand"} queued messages`} aria-expanded={queueOpen} onClick={() => setQueueOpen(!queueOpen)}><ListOrderedIcon size={14} /><span>Queued{queue.held ? " · Paused" : queue.heldUntil ? ` · Waiting until ${dateTime(new Date(queue.heldUntil))}` : ""}</span><span className="activity-count">{queue.entries.length}</span><ChevronDownIcon size={13} className={queueOpen ? "expanded" : ""} /></button>
       {queue.held ? <button className="text-button queue-resume" disabled={busy !== null} onClick={() => { void action("resume"); }}><PlayIcon size={12} /> Resume queue</button> : null}
       {queueOpen ? <div className="queue-list" onDragOver={(event) => { if (dragging) event.preventDefault(); }} onDrop={(event) => { if (!dragging || event.target !== event.currentTarget) return; event.preventDefault(); void action("reorder", dragging, { beforeRunId: null }); setDragging(null); }}>
         {queue.entries.map((entry) => <div className={`queued-message${dragging === entry.runId ? " dragging" : ""}`} key={entry.runId} onDragOver={(event) => { if (dragging && dragging !== entry.runId) event.preventDefault(); }} onDrop={(event) => { if (!dragging || dragging === entry.runId) return; event.preventDefault(); event.stopPropagation(); void action("reorder", dragging, { beforeRunId: entry.runId }); setDragging(null); }}>

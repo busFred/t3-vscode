@@ -3,7 +3,8 @@ import { registerSecretFill } from "../secretFill";
 import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-requests";
 import { resolvePendingUserInputAnswer, setPendingUserInputCustomAnswer, togglePendingUserInputOptionSelection, isPendingUserInputOptionSelected, type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 /** T3's docked approval/question flow, with responses sent through the host. */
-import { type ComponentProps, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { readHtmlRenderReference } from "@t3tools/shared/htmlRender";
+import { type ComponentProps, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ThreadPendingApproval, ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import type { ChildRequestSummary, HostStateSnapshot, PendingSecretRequest } from "../../shared/bridge";
@@ -11,6 +12,8 @@ import { parseSideChatCommand } from "../../shared/sideChats";
 import { useActions } from "../actions";
 import { HeldNote, useReconnecting } from "../reconnecting";
 import { useBridgeQuery } from "../useBridgeQuery";
+import { ChatMarkdown } from "./ChatMarkdown";
+import { HtmlVisual } from "./HtmlVisual";
 import { ComposerPendingApprovalPanel } from "./t3/ComposerPendingApprovalPanel";
 import { answerKeySubmits, type SendShortcut } from "../../shared/sendShortcut";
 import { digitShortcutQuestion, keepsTypedKeys, questionOptionIndex } from "../../shared/questionShortcuts";
@@ -64,6 +67,16 @@ function collapseOnEscape(event: KeyboardEvent<HTMLElement>, open: boolean, onTo
   onToggle();
 }
 
+/** What the agent put on the card for the reader to decide by, and what they asked meanwhile (fork 0.1.17-rev.4). */
+function QuestionContext({ parts, threadId, requestId }: { readonly parts: ThreadPendingUserInput["context"]; readonly threadId: string; readonly requestId: string }) {
+  const source = useMemo(() => ({ sourceThreadId: threadId, itemId: requestId }), [threadId, requestId]);
+  return parts?.map((part, index) => {
+    if (part.type === "markdown") return <ChatMarkdown key={index} text={part.markdown} threadId={threadId} assetSource={source} />;
+    const page = readHtmlRenderReference(part);
+    return page ? <HtmlVisual key={page.attachmentId} visual={page} threadId={threadId} source={source} ofQuestion /> : null;
+  });
+}
+
 function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, onToggle }: { prompt: ThreadPendingUserInput; threadId: string; sideChatAvailable: boolean; sendShortcut: SendShortcut | undefined; open: boolean; onToggle: () => void }) {
   const run = useActions();
   const held = useReconnecting();
@@ -115,7 +128,10 @@ function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, on
   }, [digitQuestion]);
   return <form ref={card} className={open ? "question-card" : "question-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={(event) => { event.preventDefault(); submit(); }}>
     <RequestHeading open={open} summary={questionSummary(prompt.questions[0])} onToggle={onToggle} />
-    {open ? <>{prompt.questions.map((question) => <fieldset key={question.id} disabled={disabled} onFocus={() => setFocusedQuestion(question.id)}><legend>{question.question}</legend>
+    {open ? <><QuestionContext parts={prompt.context} threadId={threadId} requestId={prompt.requestId} />
+    {prompt.replies?.map((reply) => <div key={reply.runId} className="question-history"><strong>You asked: {reply.question}</strong><QuestionContext parts={reply.answer} threadId={threadId} requestId={prompt.requestId} /></div>)}
+    {prompt.questions.map((question) => <fieldset key={question.id} disabled={disabled} onFocus={() => setFocusedQuestion(question.id)}><legend>{question.question}</legend>
+      <QuestionContext parts={question.context} threadId={threadId} requestId={prompt.requestId} />
       <div className="question-options">{question.options.map((option, index) => {
         const value = option.value ?? option.label;
         const selected = isPendingUserInputOptionSelected(question, drafts[question.id], value);

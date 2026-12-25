@@ -4,7 +4,7 @@ Reference detail for the extension's behavior. See [README.md](../README.md) for
 
 ## Connect to a T3 server
 
-T3 Code 0.1.5 or newer is required. Linux is the first verified platform. Install the T3 Code CLI using its [installation guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md), then run `t3` to start the server and open its web app. Open **Settings → Providers** in T3 to connect a provider. Alternatively, keep `t3 serve` running in a terminal and open the web address it prints. Return to T3 VSCode and choose **Retry connection**; the extension pairs automatically and the sidebar opens Sessions directly. If providers still need setup, guidance appears above Sessions while existing conversations remain available.
+T3 Code 0.1.5 or newer is required. Linux is the first verified platform. Install the T3 Code CLI using its [installation guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md), then run `t3` to start the server and open its web app. Open **Settings → Providers** in T3 (**Settings → Agents** in fork version 0.1.17-rev.4) to connect a provider. Alternatively, keep `t3 serve` running in a terminal and open the web address it prints. Return to T3 VSCode and choose **Retry connection**; the extension pairs automatically and the sidebar opens Sessions directly. If providers still need setup, guidance appears above Sessions while existing conversations remain available.
 
 When T3 Code is installed but not running, choose **Start T3 Code**. It starts the background service if that is installed, or opens the desktop app, and VS Code connects by itself.
 
@@ -18,7 +18,7 @@ Open **Machines** from the T3 VSCode view title, between the globe and Settings.
 
 A connected machine missing the current repository shows **Project missing**. Use **Add this project…** to clone the repository there. The machine's actions show progress and offer Retry or Clear if the clone fails.
 
-Choose **Add machine…**, enter its address, then select **Conversations in VS Code** and/or **Let agents use it** (both default on when allowed). Choose agent access and enter a fresh pairing code from the other machine’s **Settings → Connections → Create link** or `t3 pair`. When adding both, VS Code first signs in for conversations, then creates a separate code for agents using that session. If the second step fails, the conversation access is kept.
+Choose **Add machine…**, enter its address, then select **Conversations in VS Code** and/or **Let agents use it** (both default on when allowed). Choose agent access and enter a fresh pairing code from the other machine’s **Settings → Connections → Create link** (**Settings → Machines** in fork version 0.1.17-rev.4) or `t3 pair`. When adding both, VS Code first signs in for conversations, then creates a separate code for agents using that session. If the second step fails, the conversation access is kept.
 
 The sidebar **…** menu also offers **Add Environment from Pairing Link** and **Manage Environments**.
 
@@ -101,7 +101,7 @@ Subagents appear beneath their parent session in a tree whose branches start col
 
 ### Guest sharing
 
-Open a conversation's actions menu and choose **Share with guest**. Create and copy the link; it works once and expires in 24 hours. The guest can see the conversation, including command output and reasoning. A new link ends the current one. Enable guest links in T3 **Settings → Labs** if needed; managed policy can also block sharing.
+Open a conversation's actions menu and choose **Share with guest**. Create and copy the link; it works once and expires in 24 hours. The guest can see the conversation, including command output and reasoning. A new link ends the current one. Enable guest links in T3 **Settings → Labs** (**Settings → Machines** in fork version 0.1.17-rev.4) if needed; managed policy can also block sharing.
 
 Guest messages and attachments wait for your review. Choose **Send** or **Dismiss** for each one. Use **Stop sharing** in the conversation or its actions menu to end the share.
 
@@ -156,7 +156,7 @@ An already-missing environment only updates its record; it never causes checkout
 
 **Account & Usage** starts collapsed. Expand it to refresh limits and see the selected provider's reported update time. In **Per account**, when a provider reports more than one kind of limit, click a window's title (Session, Week, Fable, Month…) to fold it; a folded window keeps the lowest remaining share on its title line. Folded windows are remembered. **Pooled** windows are one line each and do not fold.
 
-The dropdown lists providers (Claude, Codex…). Each combines its own harness account with every account a usage hub configured in T3 (**Settings → Usage providers**, such as CLI Proxy) reports for it; T3 VSCode needs no setup of its own. With several accounts, a small dropdown beside Refresh switches between **Pooled** (each window's average remaining, with the soonest account's reset; hover the reset to see which account) and **Per account** (one equal-length bar per account in every window; hover a bar for its email). A harness signed in with an API key reports no limits, so its windows read “unavailable” without an error; a hub that cannot be read still shows its error.
+The dropdown lists providers (Claude, Codex…). Each combines its own harness account with every account a usage hub configured in T3 (**Settings → Usage providers**, or **Settings → Agents** in fork version 0.1.17-rev.4, such as CLI Proxy) reports for it; T3 VSCode needs no setup of its own. With several accounts, a small dropdown beside Refresh switches between **Pooled** (each window's average remaining, with the soonest account's reset; hover the reset to see which account) and **Per account** (one equal-length bar per account in every window; hover a bar for its email). A harness signed in with an API key reports no limits, so its windows read “unavailable” without an error; a hub that cannot be read still shows its error.
 
 The status bar shows a small provider icon followed by reported session/week/month percentages, such as `S 94% · W 77% · M 72%`. Unreported windows are omitted; a single window uses its full name, such as `Week 77%`, and no reported windows show `Usage unavailable`. Hover for the plan, percentage used, usage bars, and reset dates and times. Click to expand Account & Usage for that provider. Use the Command Palette's **T3 VSCode: Configure Status Meters** command or **Status meters** in Account & Usage to choose pooled or per-account meters, follow the focused chat, pin providers or accounts, and pick which windows appear. A pooled meter's tooltip shows one bar per limit, with a segment for each account. **T3 VSCode: Refresh Usage Meters** refreshes the figures immediately rather than waiting for the interval.
 
@@ -223,6 +223,8 @@ Shift+Enter always inserts a new line. Whenever Ctrl/Cmd+Enter is the send key, 
 ### Answering questions
 
 When an agent asks a question, its card appears above the message box. Pick options or type your own answer, then choose **Submit answers**; picking an option only selects it. Number keys **1**–**9** pick that option, as in T3 Code, whenever focus is outside a text field, for example after clicking the card or the conversation. They answer the question you last focused, or the first one with options, which shows the numbers beside its options. In the message box or an answer field, digits stay text. The send shortcut submits a typed answer.
+
+With fork version 0.1.17-rev.4, the card also shows what the agent added to decide by, such as text, pictures or a page, and its replies to what you asked meanwhile.
 
 ### Slash commands and file suggestions
 
@@ -295,6 +297,8 @@ Select **Message text only (progressive)** in Find to stream compatible plain-qu
 **Tasks** lists the selected project's scheduled work, including independent tasks with no parent conversation. With one project, the list starts directly at **TASKS**; a project selector appears only when multiple projects are available. The chat header's **Scheduled** button lists only tasks with a known origin in that session. Existing tasks whose origin T3 does not record remain in the project list as **Origin unknown**; result destinations are not treated as proof of origin. Origin associations created by this extension are saved locally in VS Code, scoped to server/project/task.
 
 Click a task to edit it on a secondary sidebar page. Choose its model, advertised effort, prompt, schedule, result destination and enabled state. Model changes apply only to the task. Models with a speed option also get a **Speed** select, whose **Server default** entry leaves the speed unset. New tasks use advertised **GPT-6 Luna / Low** when available, at Standard speed unless `t3-vscode.scheduledTasks.defaultSpeed` is `inherit`; otherwise choose a model explicitly. **Save task** updates future runs and returns to the list; **Run now** is separate. **Back** retains the task draft, and **Cancel** discards it. Unsupported newer schedules stay visible with enable/run controls, but require T3 Web for full editing.
+
+Fork version 0.1.17-rev.4 pauses a session's repeating tasks while it is settled. The list and the editor say so, and settling a session here offers **Keep running**.
 
 For a one-time task, choose **Once** and set **Run on**. For a webhook task, choose **Webhook**, add any filters (all must match), and save to create the endpoint. Reopen the task to copy an available public endpoint, rotate its token or inspect **Recent deliveries** and their details. Rotation invalidates the old URL; a public URL requires a T3 Connect link. Policy blocks appear in the task editor.
 

@@ -163,3 +163,22 @@ test("A No project chat moves to a linked machine only where a T3 0.1.17 server 
   assert.ok(inProject); assert.equal(inProject.canMoveToMachine, undefined);
   await assert.rejects(host.threadHandoffOptions(inProject.id), /Only No project chats/);
 });
+
+test("Settling says which repeating tasks it paused and keeps them running on request", async (t) => {
+  const { host, client } = await viewsHarness(); t.after(() => host.dispose());
+  await host.selectThread("first");
+  const projectId = host.snapshot().threads.find((thread) => thread.id === "first")!.projectId;
+  const task = (id: string, threadId: string, paused: boolean) => ({ id, title: `Check ${id}`, projectId, threadId, enabled: !paused, ...(paused ? { pausedWhileSettled: true } : {}), schedule: { type: "interval", everyMs: 60_000 }, runtimeMode: "full-access" }) as unknown as typeof client.scheduledTasks[number];
+  const publish = (paused: boolean) => { client.scheduledTasks = [task("mine", "first", paused), task("other", "second", false)]; client.scheduledHandler?.(client.scheduledTasks); };
+  publish(false);
+  const offers: string[] = []; let answer = false; let offered = () => {};
+  const bridge = new BridgeHandler(host, new WebviewRegistry(), async () => {}, { rename: async () => undefined, confirmDelete: async () => true,
+    offer: async (message, action) => { offers.push(`${message} ${action}`); offered(); return answer; } });
+  const settle = async () => { const asked = new Promise<void>((resolve) => { offered = resolve; }); await bridge.performThreadAction("first", "settle"); publish(true); await asked; await new Promise((resolve) => setTimeout(resolve, 20)); };
+  await settle();
+  assert.deepEqual(offers, ['"Check mine" is paused while its session is settled. Keep running']);
+  assert.equal(client.scheduledTasks.find((entry) => entry.id === "mine")?.enabled, false);
+  answer = true; publish(false); await settle();
+  assert.equal(client.scheduledTasks.find((entry) => entry.id === "mine")?.enabled, true);
+  assert.deepEqual(await host.pausedBySettling("second", 20), []);
+});

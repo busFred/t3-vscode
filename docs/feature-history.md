@@ -9,7 +9,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
 | [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | v0.3.21 |
-| [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.16 |
+| [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | Unreleased |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | v0.3.21 |
 | [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | v0.3.21 |
@@ -18,7 +18,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
 | [Conversation search](#conversation-search) | Searches native thread titles and message snippets. | v0.0.1 | v0.1.22 |
 | [Find in session](#find-in-session) | Progressive message-text and full-history occurrence search, persistent filters and collapsible Above/Side results. | v0.1.13 | v0.3.7 |
-| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications and number-key answers. | v0.0.1 | v0.3.17 |
+| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications and number-key answers. | v0.0.1 | Unreleased |
 | [Link requests](#link-requests) | Review or decline requests to link environments. | v0.3.7 | v0.3.7 |
 | [Message navigation rail](#message-navigation-rail) | Previews (with send time) and jumps between exchanges in the current conversation, centred in the whole conversation; earlier pages load at the top. | v0.0.8 | v0.3.15 |
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.15 |
@@ -29,7 +29,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
 | [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle. | v0.0.6 | v0.3.17 |
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
-| [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.17 |
+| [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | Unreleased |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure. | v0.0.1 | v0.1.23 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.21 |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.21 |
@@ -40,8 +40,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors and an expanded preview. | v0.0.8 | v0.0.8 |
 | [Two-column reading](#two-column-reading) | Removed in v0.1.10 after performance feedback. | v0.0.9 | v0.1.10 |
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions. | v0.0.8 | v0.0.9 |
-| [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | v0.3.16 |
-| [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.16 |
+| [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | Unreleased |
+| [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | Unreleased |
 | [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.21 |
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.9 |
 | [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | v0.3.21 |
@@ -225,6 +225,12 @@ Single-clicking an entry opens a native VS Code preview tab. Another preview rep
 - Colors are more solid: status icons and labels (Done, Failed, Woke, branch, machine) draw at full strength instead of 70–85% opacity, chips use VS Code's opaque badge colors, and restore badges are filled.
 
 ### Scheduled task management
+
+#### Unreleased — tasks paused by settling their session (fork 0.1.17-rev.4)
+
+- T3 Code 0.1.17-rev.4 pauses a session's repeating tasks while it is settled. The task list and editor say so
+  instead of showing the task as merely disabled, and settling here names the paused tasks once, with **Keep running**.
+- Local tasks only, as the rest of the task list. Validation: `src/host/threadActions.test.ts`.
 
 #### v0.3.16 — clear result-session binding
 
@@ -617,6 +623,13 @@ Session resources retain the current History selection for restoration. Opening 
 - Clear highlights when the query is cleared or search closes, honor source/content/case/word filters, and retain the existing Above/Side search panel, source-only fallback and draft state.
 
 ### Conversation status and notifications
+
+#### Unreleased — question cards show their context (fork 0.1.17-rev.4)
+
+- A question card shows what the agent added to decide by, text, pictures and pages: first the card's own, then
+  earlier replies ("You asked: …"), then each question's under its heading. Before, VS Code left all of it out.
+- A page or picture opens only when the question itself names it. Servers that send no context look as before.
+- Validation: `src/webview/questionContext.test.ts`, `src/host/chatAssets.test.ts`.
 
 #### v0.3.17 — number keys answer a waiting question
 
@@ -1080,6 +1093,11 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - Enter that inserts a new line continues Markdown lists like Shift+Enter, as one undo step. IME composition, Enter/Tab suggestion picking and Alt+Enter reference opening are unchanged. Alt+Enter away from a reference no longer sends, as in T3 Code.
 
 ### Queue controls and task progress
+
+#### Unreleased — messages an idle session keeps for later (fork 0.1.17-rev.4)
+
+- The queue reads **Waiting until** and the time when the server holds its messages until then. **Send now** still sends one at once.
+- Validation: `src/host/conversationActivity.test.ts`.
 
 #### v0.3.17 — Ctrl+Enter sends the first queued message now
 
@@ -1692,6 +1710,13 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 ## Providers and usage
 
 ### Models and provider instances
+
+#### Unreleased — one list on all your machines (fork 0.1.17-rev.4)
+
+- On the owner's own machines, shared model visibility, order and stars change the list T3 Code keeps for all of
+  them. A plain write had become each machine's own exception there, which later changes in T3 Code no longer
+  reached. A machine that has its own list changes only that one; other people's and older servers are as before.
+- Validation: `src/host/modelPreferences.test.ts`.
 
 #### v0.3.16 — shared model preferences on the fork
 

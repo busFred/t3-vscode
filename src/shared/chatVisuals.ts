@@ -56,6 +56,7 @@ export function htmlVisualHeight(visual: HtmlVisual, width: number): number {
 }
 export interface ChatAssetSource { readonly sourceThreadId: string; readonly itemId: string }
 export interface ChatAsset { readonly url: string; readonly expiresAt: number }
-export type ChatAssetReference = { readonly kind: "html" } | { readonly kind: "mcp-app" } | { readonly kind: "attachment"; readonly attachmentId: string } | { readonly kind: "media"; readonly path: string }
+/** `attachmentId` picks one of a question card's pages; its source item is then the request's id. */
+export type ChatAssetReference = { readonly kind: "html"; readonly attachmentId?: string } | { readonly kind: "mcp-app" } | { readonly kind: "attachment"; readonly attachmentId: string } | { readonly kind: "media"; readonly path: string }
   /** An image block in a dynamic tool's own output (MCP and OpenCode results), by position. */
   | { readonly kind: "tool-output-image"; readonly index: number };

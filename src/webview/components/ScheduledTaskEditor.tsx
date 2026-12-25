@@ -158,6 +158,7 @@ export function ScheduledTaskEditor({ state, draft, onChange, onReturn, onReload
       {draft.threadId ? <small>Uses the result session’s workspace.</small> : draft.workspaceStrategy.type === "worktree" ? <label>Base branch<input aria-label="Task base branch" value={draft.workspaceStrategy.baseRef} onChange={(event) => { if (draft.workspaceStrategy.type === "worktree") patch({ workspaceStrategy: { ...draft.workspaceStrategy, baseRef: event.target.value } }); }} /></label> : draft.workspaceStrategy.type === "existing_worktree" ? <small>{draft.workspaceStrategy.worktreePath}</small> : <small>{project?.workspaceRoot}</small>}
       {draft.base ? <small>Permissions: {draft.base.runtimeMode} · {draft.base.interactionMode}</small> : null}</details>
       <label className="task-enabled"><input type="checkbox" aria-label="Task enabled" checked={draft.enabled} onChange={(event) => patch({ enabled: event.target.checked })} />Enabled</label>
+      {draft.base?.pausedWhileSettled && !draft.enabled ? <small>Paused while its session is settled. Tick Enabled to keep it running.</small> : null}
       {draft.base?.nextRunAt ? <small>Next run: {dateTime(new Date(draft.base.nextRunAt))}</small> : null}
       </fieldset>
     </div>

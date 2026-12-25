@@ -232,6 +232,8 @@ export interface ConversationQueue {
   readonly canSendNow?: boolean;
   readonly canReorder: boolean;
   readonly held: boolean;
+  /** An idle session keeps these messages until then, unless something starts it first (fork 0.1.17-rev.4). */
+  readonly heldUntil?: string;
   readonly entries: ReadonlyArray<{ readonly runId: string; readonly text: string; readonly attachmentNames: ReadonlyArray<string> }>;
 }
 export interface ConversationTasks {

@@ -79,6 +79,7 @@ import { sessionActivityAt } from "./sessionActivity.js";
 import { environmentDisplayStatus, environmentIndicator, expiryLabel, grantsSettingsWrite, type EnvironmentRow } from "../shared/environmentStatus.js";
 import { pairWithServer, PairingError, type PairedSession } from "./pairing.js";
 import type { StoredDeviceKey } from "./deviceKey.js";
+import { questionContextParts } from "../shared/questionContext.js";
 import { modelListChange } from "./everywhereModelLists.js";
 import { localSessionAuth } from "./localSession.js";
 import type { StartOutcome } from "./serverStart.js";
@@ -287,6 +288,7 @@ export class HostState {
   private scheduledTasks: ReadonlyArray<ScheduledTask> = [];
   private scheduledTaskError: string | undefined;
   private scheduledTasksLoading = true;
+  private readonly scheduledTaskWaiters = new Set<() => void>();
   private scheduledSubscription: Subscription | null = null;
   private scheduledGeneration = 0;
   private disposed = false;
@@ -2915,7 +2917,7 @@ export class HostState {
   private guestSharingDisabledReason(id: string): string | undefined {
     const config = this.configForThread(id);
     return managedCapabilityDenial(config?.managedPolicy, "connect")
-      ?? (config?.settings?.guestSharingEnabled === true ? undefined : "Guest links are off. Turn them on in Settings > Labs.");
+      ?? (config?.settings?.guestSharingEnabled === true ? undefined : "Guest links are off. Turn them on in T3 Code's settings.");
   }
   /**
    * Why a No project thread cannot move to a linked machine now, or null when it can (T3 0.1.17,
@@ -3568,7 +3570,8 @@ export class HostState {
   }
   async chatAsset(id: string, source: ChatAssetSource, reference: ChatAssetReference, viewId = SIDEBAR_VIEW_ID) {
     this.requireView(viewId); this.requireThread(id);
-    const row = this.threads.get(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === source.sourceThreadId && row.sourceItemId === source.itemId);
+    const row = this.threads.get(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === source.sourceThreadId
+      && (row.sourceItemId === source.itemId || row.item.type === "user_input_request" && row.item.requestId === source.itemId));
     if (!row && reference.kind === "attachment" && source.sourceThreadId === id) {
       const guestShare = this.threads.get(id)?.projection?.thread.guestShare;
       const message = guestShare?.messages.find((message) => message.id === source.itemId && message.status === "pending");
@@ -3582,7 +3585,8 @@ export class HostState {
     const item = row.item;
     let resource: Parameters<HostTransport["createAssetUrl"]>[0];
     if (reference.kind === "html") {
-      const visual = htmlVisual(encodeTurnItem(item));
+      const visual = item.type === "user_input_request" ? questionContextParts(item).flatMap(part => part.type === "html" && part.attachmentId === reference.attachmentId ? [part] : [])[0]
+        : htmlVisual(encodeTurnItem(item));
       if (!visual) throw new Error("This item has no rendered HTML page.");
       resource = { _tag: "attachment", attachmentId: visual.attachmentId, fileName: "visualization.html", mimeType: "text/html", disposition: "inline" };
     } else if (reference.kind === "mcp-app") {
@@ -3601,7 +3605,8 @@ export class HostState {
       if (!attachment) throw new Error("This attachment does not belong to the selected message.");
       resource = { _tag: "attachment", attachmentId: attachment.id, fileName: attachment.name, mimeType: attachment.mimeType, disposition: "inline" };
     } else {
-      const text = "text" in item && typeof item.text === "string" ? item.text : item.type === "subagent" ? item.result ?? item.progress ?? item.prompt : "";
+      const text = "text" in item && typeof item.text === "string" ? item.text : item.type === "subagent" ? item.result ?? item.progress ?? item.prompt
+        : item.type === "user_input_request" ? questionContextParts(item).map(part => part.type === "markdown" ? part.markdown : "").join("\n") : "";
       if (!text.includes(reference.path) && !text.includes(encodeURI(reference.path)) && !(item.type === "dynamic_tool" && item.viewedImagePath === reference.path)) throw new Error("This media reference does not belong to the selected message.");
       const thread = this.findThread(source.sourceThreadId) ?? this.requireThread(id);
       const cwd = this.workspaceForThread(thread.id) ?? undefined;
@@ -3926,6 +3931,7 @@ export class HostState {
       this.scheduledSubscription = await this.client.subscribeScheduledTasks((tasks) => {
         if (generation !== this.scheduledGeneration || this.disposed) return;
         this.scheduledTasks = tasks; this.scheduledTaskError = undefined; this.scheduleEmit();
+        for (const wake of this.scheduledTaskWaiters) wake();
       }, () => { if (generation === this.scheduledGeneration) { this.scheduledTaskError = "Task updates disconnected. Refresh to reconnect."; this.scheduleEmit(); } });
     } catch (cause) { if (generation === this.scheduledGeneration) { this.scheduledTasksLoading = false; this.scheduledTaskError = `Scheduled tasks unavailable: ${describeError(cause)}`; } }
     this.scheduleEmit();
@@ -4010,6 +4016,17 @@ export class HostState {
       if (denial ?? modeDenial) throw new Error(denial ?? modeDenial);
       const result = await this.client.setScheduledTaskEnabled(id, enabled);
       this.scheduledTasks = this.scheduledTasks.map((task) => task.id === id ? result.task : task); this.emit();
+    });
+  }
+  /** The repeating tasks a settle paused, once the server tells (fork 0.1.17-rev.4, right after it); an older one never does. */
+  pausedBySettling(threadId: string, withinMs = 5_000): Promise<ReadonlyArray<ScheduledTask>> {
+    const paused = () => this.scheduledTasks.filter((task) => task.threadId === threadId && task.pausedWhileSettled === true);
+    if (this.remoteThread(threadId) || paused().length) return Promise.resolve(this.remoteThread(threadId) ? [] : paused());
+    return new Promise((resolve) => {
+      const finish = () => { clearTimeout(timer); this.scheduledTaskWaiters.delete(wake); resolve(paused()); };
+      const wake = () => { if (paused().length) finish(); };
+      const timer = setTimeout(finish, withinMs); timer.unref?.();
+      this.scheduledTaskWaiters.add(wake);
     });
   }
   runScheduledTask(id: string, projectId: string): Promise<void> {

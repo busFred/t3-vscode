@@ -5,9 +5,10 @@ import { useChatAsset } from "./ChatMedia";
 import { useVisualTheme } from "../visualTheme";
 import { useActions } from "../actions";
 
-export function HtmlVisual({ visual, threadId, source }: { visual: HtmlVisualData; threadId: string; source: ChatAssetSource }) {
+/** `ofQuestion`: a page in a question card, whose source item is the request. */
+export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { visual: HtmlVisualData; threadId: string; source: ChatAssetSource; ofQuestion?: boolean }) {
   const run = useActions(); const frame = useRef<HTMLIFrameElement>(null); const wrapper = useRef<HTMLDivElement>(null);
-  const { asset, error, retry } = useChatAsset(threadId, source, { kind: "html" });
+  const { asset, error, retry } = useChatAsset(threadId, source, { kind: "html", ...(ofQuestion ? { attachmentId: visual.attachmentId } : {}) });
   const theme = useVisualTheme(); const [width, setWidth] = useState(728); const [loaded, setLoaded] = useState(false);
   const initialTheme = useRef(theme);
   useEffect(() => {

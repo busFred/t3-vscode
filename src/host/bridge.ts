@@ -162,7 +162,8 @@ export class BridgeHandler {
   private readonly registry: WebviewRegistry;
   private readonly showSettings: () => PromiseLike<unknown>;
   private readonly prompts: { rename: (title: string) => PromiseLike<string | undefined>; confirmDelete: (title: string) => PromiseLike<boolean>; snoozeUntil?: () => PromiseLike<string | undefined>;
-    pickMachine?: (title: string, options: ReadonlyArray<HandoffChoice>) => PromiseLike<string | undefined>; notify?: (message: string) => PromiseLike<unknown> };
+    pickMachine?: (title: string, options: ReadonlyArray<HandoffChoice>) => PromiseLike<string | undefined>; notify?: (message: string) => PromiseLike<unknown>;
+    offer?: (message: string, action: string) => PromiseLike<boolean> };
   private readonly openDiff: (diff: TurnDiff, load: (file: TurnDiffFile) => Promise<ReviewDiffFileContentsResult>, path?: string) => Promise<void>;
   private readonly viewActions: {
       chatTab?: (viewId: string, params: Record<string, unknown>) => Promise<void>;
@@ -182,6 +183,7 @@ export class BridgeHandler {
       snoozeUntil: promptSnoozeUntil,
       pickMachine: promptHandoffMachine,
       notify: async (message: string) => (await import("./nativeUi.js")).showInformationMessage(message),
+      offer: async (message: string, action: string) => (await (await import("./nativeUi.js")).showInformationMessage(message, action)) === action,
     }, openDiff: BridgeHandler["openDiff"] = async () => { throw new Error("Native diff editor is unavailable."); },
     viewActions: BridgeHandler["viewActions"] = {}) { this.hostState = hostState; this.registry = registry; this.showSettings = showSettings; this.prompts = prompts; this.openDiff = openDiff; this.viewActions = viewActions; }
   async performThreadAction(id: string, action: string, title?: string, viewId = SIDEBAR_VIEW_ID): Promise<void> {
@@ -217,11 +219,21 @@ export class BridgeHandler {
     const discarded = action === "archive" || action === "delete" ? this.hostState.snapshot(viewId).threads
       .filter(entry => entry.relationshipToParent === "side-chat" && (entry.id === id || entry.parentThreadId === id)).map(entry => entry.id) : [];
     const created = action === "start-side-chat" ? await this.hostState.startSideChat(id, viewId) : await this.hostState.threadAction(id, action, title);
+    if (action === "settle") void this.offerPausedTasks(id).catch((cause: unknown) => this.prompts.notify?.(`Could not keep the tasks running: ${cause instanceof Error ? cause.message : String(cause)}`));
     this.registry.discardSideChatDrafts(discarded.filter(entry => this.hostState.sideChatClosed(entry)));
     if ((action === "duplicate" || action === "start-side-chat") && created) {
       if (this.viewActions.openSessionTab) await this.viewActions.openSessionTab(created, false, viewId);
       else await this.hostState.selectThread(created, viewId);
     }
+  }
+  /** Settling pauses the session's repeating tasks; say so once, with the way to let them run on. */
+  private async offerPausedTasks(threadId: string): Promise<void> {
+    if (!this.prompts.offer) return;
+    const paused = await this.hostState.pausedBySettling(threadId);
+    if (!paused.length) return;
+    const message = paused.length === 1 ? `"${paused[0]!.title}" is paused while its session is settled.` : `${paused.length} scheduled tasks are paused while their session is settled.`;
+    if (!await this.prompts.offer(message, "Keep running")) return;
+    for (const task of paused) await this.hostState.setScheduledTaskEnabled(task.id, task.projectId, true);
   }
   attach(webview: vscode.Webview, viewId: string, shared = false): vscode.Disposable {
     let attached = true;
@@ -418,7 +430,7 @@ export class BridgeHandler {
         case "chatAsset": {
           const reference = paramsObject(params.reference);
           const kind = stringParam(reference, "kind");
-          const assetReference = (kind === "html" || kind === "mcp-app") ? { kind } as const : kind === "attachment" ? { kind, attachmentId: stringParam(reference, "attachmentId") } as const : kind === "media" ? { kind, path: stringParam(reference, "path") } as const
+          const assetReference = kind === "html" && typeof reference.attachmentId === "string" ? { kind, attachmentId: reference.attachmentId } as const : (kind === "html" || kind === "mcp-app") ? { kind } as const : kind === "attachment" ? { kind, attachmentId: stringParam(reference, "attachmentId") } as const : kind === "media" ? { kind, path: stringParam(reference, "path") } as const
             : kind === "tool-output-image" ? { kind, index: Number(reference.index) } as const : null;
           if (!assetReference) throw new Error("Unsupported chat asset.");
           return { id: message.id, result: await this.hostState.chatAsset(id(), { sourceThreadId: stringParam(params, "sourceThreadId"), itemId: stringParam(params, "itemId") }, assetReference, viewId) };

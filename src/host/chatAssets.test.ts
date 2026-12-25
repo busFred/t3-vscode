@@ -59,3 +59,30 @@ test("A thread link addresses the hosted app, scoped to the conversation's own m
   assert.match(link, /^https:\/\/app\.t3\.codes\/threads\/[^/]+\/first$/, "The link opens from outside T3 Code");
   assert.throws(() => host.threadLink("outside-thread"), /no longer available/);
 });
+
+test("A question card's pages and pictures resolve by its request, and only what the card names", async (t) => {
+  const { host, client } = await viewsHarness(); t.after(() => host.dispose());
+  await host.selectThread("first"); publishText(client, "first", "before");
+  const page = (attachmentId: string) => ({ type: "html" as const, attachmentId, title: "Mockup", height: 400 });
+  const { text: _text, ...base } = (await client.getThreadProjection("first")).turnItems[0] as Extract<OrchestrationV2TurnItem, { type: "assistant_message" }>;
+  const item = { ...base,
+    id: TurnItemId.make("ask"), threadId: ThreadId.make("first"), type: "user_input_request", status: "waiting", requestId: "request-1",
+    context: [{ type: "markdown", markdown: "![before](assets/before.png)" }, page("card-page")],
+    questions: [{ id: "q", header: "Look", question: "Which?", options: [], context: [page("own-page")] }],
+    replies: [{ runId: "run", question: "Why?", answer: [page("reply-page")] }],
+  } as unknown as OrchestrationV2TurnItem;
+  const projection = await client.getThreadProjection("first");
+  client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 2, projection: { ...projection, turnItems: [item],
+    visibleTurnItems: [{ position: 0, visibility: "local", sourceThreadId: item.threadId, sourceItemId: item.id, item }] } });
+  const source = { sourceThreadId: "first", itemId: "request-1" };
+  const before = client.assetRequests.length;
+  for (const attachmentId of ["card-page", "own-page", "reply-page"]) {
+    await host.chatAsset("first", source, { kind: "html", attachmentId });
+    assert.deepEqual(client.assetRequests.at(-1), { _tag: "attachment", attachmentId, fileName: "visualization.html", mimeType: "text/html", disposition: "inline" });
+  }
+  await host.chatAsset("first", source, { kind: "media", path: "assets/before.png" });
+  await assert.rejects(host.chatAsset("first", source, { kind: "html", attachmentId: "someone-elses" }), /no rendered HTML page/);
+  await assert.rejects(host.chatAsset("first", source, { kind: "html" }), /no rendered HTML page/);
+  await assert.rejects(host.chatAsset("first", source, { kind: "media", path: "/etc/passwd" }), /does not belong/);
+  assert.equal(client.assetRequests.length, before + 4);
+});
