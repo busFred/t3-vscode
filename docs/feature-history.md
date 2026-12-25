@@ -234,8 +234,10 @@ Single-clicking an entry opens a native VS Code preview tab. Another preview rep
 
 #### Unreleased — gate scripts stay the server's (fork 0.1.17-rev.5)
 
-- From 0.1.17-rev.5 agents can set the script that decides whether a task runs. The editor here does not show it, and a
-  save no longer sends it along, so it cannot put an older one back. Validation: `src/host/scheduledTasks.test.ts`.
+- From 0.1.17-rev.5 agents can set the script that decides whether a timed run starts. The editor shows it under
+  **Runs a script first**, read only, with the full text on hover, and says that it moves along when the result session
+  or the workspace changes. T3 Code's own form edits it. A save no longer sends it, so it cannot put an older one back.
+- Validation: `src/webview/taskGateScript.test.ts`, `src/host/scheduledTasks.test.ts`.
 
 #### v0.3.16 — clear result-session binding
 
@@ -2460,7 +2462,8 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
 - With fork features and **Add Linked Machines** on and a local fork server from 0.1.17-rev.4, the
   Machines button, **Add Environment from Pairing Link** and the **…** menu's environment entries are
   hidden: machines are added and removed under **Settings → Machines** in T3 Code, and VS Code follows.
-  Renaming, ignoring a problem, machine details and the health icon go with the button. Cloning this project
+  Renaming, ignoring a problem, machine details, the health icon and giving, renewing or removing an agent's access
+  go with the button. Cloning this project
   onto a machine stays in a new chat's machine menu, **Add to another machine**.
   With upstream's T3 Code, an older fork, or either setting off, nothing changes.
 - **Manage Environments** stays in the Command Palette without its Add entry, to disable, reconnect or

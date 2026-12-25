@@ -10,6 +10,7 @@ Works with T3 Code fork 0.1.17-rev.4 and later as T3 Code itself does there. Wit
 - **Question cards show what the agent added to decide by**: text, pictures and pages, for the card and for each question, and its replies to what you asked meanwhile. Looking at them never sends your answer.
 - Messages that an idle session keeps for later say **Waiting until** and the time.
 - **Tasks paused by settling**: settling a session pauses its repeating tasks. The task list and editor say so, and settling offers **Keep running**.
+- A scheduled task that runs a script first now shows it in the task editor, read only, and says so when a change of session or workspace moves the script along. Edit the script in T3 Code.
 
 **Changed**
 
@@ -23,6 +24,7 @@ Works with T3 Code fork 0.1.17-rev.4 and later as T3 Code itself does there. Wit
 **Gone from VS Code** once T3 Code manages the machines (fork 0.1.17-rev.4 or later, **Fork Features** on)
 
 - The **Machines** button with its health icon, and with it **Rename**, **Ignore** and **Machine details**. Use T3 Code's **Machines** page.
+- **Enable agent access**, **Renew agent access** and **Remove agent access**. In T3 Code, under **Settings → Machines → My machines**, confirming that machines are yours links them for agents both ways, with full access and no end date. **Agents on other machines can work here** on a machine's page turns their agents away. For less access or an end date, run `t3 environment link`; `t3 environment unlink` ends one link.
 - **Add Environment from Pairing Link**. **Manage Environments** stays in the Command Palette, to disable, reconnect, remove or sign in again.
 - Cloning this project onto a machine stays: in a new chat, open the machine name above the message box and choose **Add to another machine**.
 
