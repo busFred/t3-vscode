@@ -965,6 +965,13 @@ export const OrchestratorMcpScheduleTaskInput = Schema.Struct({
       description: "Use `auto` when the bound thread's agent waits in one long turn.",
     }),
   ),
+  gateScript: Schema.optional(
+    // Short enough that the person who approves it reads all of it.
+    Schema.NullOr(Schema.String.check(Schema.isMaxLength(1_000))).annotate({
+      description:
+        "One shell line. Runs first, without a model: exit 0 starts the run, anything else skips it. Null removes it.",
+    }),
+  ),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
 });
 export type OrchestratorMcpScheduleTaskInput = typeof OrchestratorMcpScheduleTaskInput.Type;
@@ -992,6 +999,9 @@ export const OrchestratorMcpScheduledTask = Schema.Struct({
   // Extension adapter: ScheduledTask is a StructWithRest here, so its fields sit on `.schema`.
   sendMode: ScheduledTask.schema.fields.sendMode,
   schedule: ScheduledTaskSchedule,
+  gateScript: Schema.optional(Schema.String).annotate({
+    description: "Lists omit it unless `scheduledTaskId` is given.",
+  }),
   nextRunAt: Schema.NullOr(IsoDateTime),
   lastRunStatus: ScheduledTaskRunStatus,
   lastRunQueued: ScheduledTask.schema.fields.lastRunQueued,
@@ -1041,6 +1051,7 @@ export const OrchestratorMcpUpdateScheduledTaskInput = Schema.Struct({
   bindToCurrentThread: Schema.optional(Schema.Boolean),
   freshSession: Schema.optional(Schema.Boolean),
   sendMode: OrchestratorMcpScheduleTaskInput.fields.sendMode,
+  gateScript: OrchestratorMcpScheduleTaskInput.fields.gateScript,
 });
 export type OrchestratorMcpUpdateScheduledTaskInput =
   typeof OrchestratorMcpUpdateScheduledTaskInput.Type;
