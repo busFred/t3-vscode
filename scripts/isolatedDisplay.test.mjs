@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isolatedDisplayEnvironment, startIsolatedDisplay } from "./isolatedDisplay.mjs";
 
-test("GUI helpers share the private X display without inheriting the desktop Wayland socket", () => {
-  const desktop = { DISPLAY: ":0", WAYLAND_DISPLAY: "wayland-0", PATH: "/usr/bin" };
-  assert.deepEqual(isolatedDisplayEnvironment(":90", desktop), { DISPLAY: ":90", PATH: "/usr/bin" });
+test("GUI helpers share the private X display without falling back to the Wayland desktop", () => {
+  const desktop = { DISPLAY: ":0", WAYLAND_DISPLAY: "wayland-0", XDG_SESSION_TYPE: "wayland", PATH: "/usr/bin" };
+  assert.deepEqual(isolatedDisplayEnvironment(":90", desktop), { DISPLAY: ":90", XDG_SESSION_TYPE: "x11", PATH: "/usr/bin" });
   assert.equal(desktop.WAYLAND_DISPLAY, "wayland-0", "Do not mutate the parent's environment");
 });
 

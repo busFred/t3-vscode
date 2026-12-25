@@ -6,7 +6,8 @@ const has = (command) => { try { execFileSync("which", [command], { stdio: "igno
 
 /** Every GUI child, including clipboard helpers, must share the private X display. */
 export function isolatedDisplayEnvironment(display, base = process.env) {
-  const environment = { ...base, DISPLAY: display };
+  // Chromium and Electron pick their screen by the session type, and find the desktop's Wayland socket without WAYLAND_DISPLAY.
+  const environment = { ...base, DISPLAY: display, XDG_SESSION_TYPE: "x11" };
   delete environment.WAYLAND_DISPLAY;
   return environment;
 }
