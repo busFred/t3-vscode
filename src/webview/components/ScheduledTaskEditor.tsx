@@ -55,6 +55,11 @@ export function ScheduledTaskEditor({ state, draft, onChange, onReturn, onReload
   const speed = speedControl(model, draft.modelSelection);
   const speedValue = speed?.explicit ? speed.current?.id ?? "" : "";
   const origin = draft.originThreadId ? state.threads.find((thread) => thread.id === draft.originThreadId)?.title ?? "Origin session unavailable" : draft.base && !draft.base.originKnown ? "Origin unknown" : "Independent task";
+  // Only timed runs start with the script; T3 Code's own form edits it.
+  const gateScript = draft.scheduleType === "webhook" ? undefined : draft.base?.gateScript;
+  const newSession = !!draft.base && draft.threadId !== draft.base.threadId;
+  const newWorkspace = !!draft.base && draft.threadId === null && !newSession && JSON.stringify(draft.workspaceStrategy) !== JSON.stringify(draft.base.workspaceStrategy);
+  const gateMoves = <small role="status">The script moves with the task and runs there.</small>;
   const interval = Number(draft.minutes) * 60_000;
   const filters = draft.filters ?? [];
   const parsedFilters = parseWebhookFilterDrafts(filters);
@@ -147,15 +152,17 @@ export function ScheduledTaskEditor({ state, draft, onChange, onReturn, onReload
         {"error" in parsedFilters ? <p className="task-status" role="alert">{parsedFilters.error}</p> : null}
       </div> : null}
       {draft.base?.blockedByPolicy !== undefined ? <p className="task-status" role="alert">{draft.base.blockedByPolicy}</p> : null}
+      {gateScript ? <div className="task-gate"><span>Runs a script first</span><code title={gateScript}>{gateScript}</code></div> : null}
       <label>Post results to<select aria-label="Task result destination" value={draft.threadId ?? ""} onChange={(event) => patch({ threadId: event.target.value || null })}>
         <option value="">New session each run</option>
         {draft.threadId && !state.threads.some((thread) => thread.id === draft.threadId && thread.projectId === draft.projectId) ? <option value={draft.threadId}>Saved session (unavailable)</option> : null}
         {state.threads.filter((thread) => thread.projectId === draft.projectId).map((thread) => <option key={thread.id} value={thread.id}>{thread.title || "Untitled"}</option>)}
-      </select></label>
+      </select>{gateScript && newSession ? gateMoves : null}</label>
       <details className="task-workspace"><summary>Workspace</summary><label>Checkout<select aria-label="Task workspace" value={draft.workspaceStrategy.type} disabled={draft.threadId !== null} onChange={(event) => patch({ workspaceStrategy: event.target.value === "root" ? { type: "root" } : { type: "worktree", baseRef: "main", startFromOrigin: false } })}>
         <option value="root">Project checkout</option><option value="worktree">New worktree each run</option>{draft.workspaceStrategy.type === "existing_worktree" ? <option value="existing_worktree">Saved worktree</option> : null}
       </select></label>
       {draft.threadId ? <small>Uses the result session’s workspace.</small> : draft.workspaceStrategy.type === "worktree" ? <label>Base branch<input aria-label="Task base branch" value={draft.workspaceStrategy.baseRef} onChange={(event) => { if (draft.workspaceStrategy.type === "worktree") patch({ workspaceStrategy: { ...draft.workspaceStrategy, baseRef: event.target.value } }); }} /></label> : draft.workspaceStrategy.type === "existing_worktree" ? <small>{draft.workspaceStrategy.worktreePath}</small> : <small>{project?.workspaceRoot}</small>}
+      {gateScript && newWorkspace ? gateMoves : null}
       {draft.base ? <small>Permissions: {draft.base.runtimeMode} · {draft.base.interactionMode}</small> : null}</details>
       <label className="task-enabled"><input type="checkbox" aria-label="Task enabled" checked={draft.enabled} onChange={(event) => patch({ enabled: event.target.checked })} />Enabled</label>
       {draft.base?.pausedWhileSettled && !draft.enabled ? <small>Paused while its session is settled. Tick Enabled to keep it running.</small> : null}

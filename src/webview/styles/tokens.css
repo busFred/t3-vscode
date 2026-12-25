@@ -910,6 +910,8 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .task-editor-fields label, .task-model-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: .75rem; }
 .task-editor-fields input:not([type="checkbox"]), .task-editor-fields select, .task-editor-fields textarea { width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--input); border-radius: 5px; background: var(--card); color: var(--foreground); }
 .task-editor-fields .task-prompt { min-height: 155px; resize: vertical; font-size: var(--font-size-prompt, 14px); line-height: 1.6; }
+.task-gate { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: .75rem; }
+.task-gate code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
 .task-editor-fields small { font-size: .6875rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .task-model-choice { display: flex; align-items: center; justify-content: space-between; text-align: left; overflow-wrap: anywhere; padding: 6px 8px; border: 1px solid var(--input); border-radius: 5px; }
 .task-weekdays { display: flex; flex-wrap: wrap; gap: 8px; }
