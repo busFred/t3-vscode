@@ -2351,8 +2351,9 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
   keep working until they end.
 - Validation: `src/host/serverStart.test.ts` and `src/host/keyBoundSessions.test.ts`; an isolated real
   server covered Start through a stand-in service command, connecting, renewing an old token and
-  pairing again after a revocation. Start was not run on Windows, nor against a real installed service
-  or desktop app.
+  pairing again after a revocation. On Linux, Start was also run in a sandbox against the released
+  0.1.17-rev.4 desktop app and its installed service, from real VS Code: both connected. With the
+  desktop app alone, pairing still asks for the `t3` command. Start was not run on Windows or macOS.
 
 #### v0.3.21 — Connection diagnostics and retries
 
@@ -2463,9 +2464,9 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
   isolated servers linked both ways covered the move to one key, signing in again, unlinking and
   linking again; `scripts/verify-multi-environment.ts` 14/14. Unit tests 987 passed, 1 skipped;
   `scripts/verify-ui.mjs`, `verify-composer-undo.ts` and `verify-edh.mjs --setup-only` pass.
-  `verify-edh.mjs --undo-only` passes 15 scenarios; its two operating-system clipboard scenarios
-  time out on this computer, on the unchanged `79f9048` as well, and must pass before packaging.
-  `verify-machines-picker.mjs` stops at a date text it also stops at on `79f9048`.
+  Again with two released 0.1.17-rev.4 servers: signing in by itself, first and later messages on
+  both, one shared star on both, and leaving with the link. `verify-edh.mjs --undo-only` and
+  `verify-machines-picker.mjs` pass in full; what stopped them was in the checks themselves.
 
 #### v0.3.21 — move a No project chat to another machine (T3 0.1.17)
 
