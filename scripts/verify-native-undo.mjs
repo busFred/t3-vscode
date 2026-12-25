@@ -308,9 +308,13 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
       await click(view, option);
       await view.wait(`document.querySelector('button[aria-label="Remove side chat reference"]') && document.activeElement === document.querySelector('${message}')`);
     }, "Before @");
-    const sideTab = await conversationTab(side, 'last');
-    await sideTab.hover();
-    await sideTab.locator('.tab-actions .action-label[aria-label^="Close"]').click();
+    // T3 may still rename the new chat here, which leaves the tab found by its old title behind.
+    for (let attempt = 1; ; attempt += 1) try {
+      const sideTab = await conversationTab(side, 'last');
+      await sideTab.hover({ timeout: 5_000 });
+      await sideTab.locator('.tab-actions .action-label[aria-label^="Close"]').click({ timeout: 5_000 });
+      break;
+    } catch (error) { if (attempt === 4) throw error; }
     await (await conversationTab(view)).click();
     await scenario(view, `${label}: editor reference / hidden tab`, async () => {
       await writeFile(join(home, 'workspace/undo-reference.ts'), 'const undoReference = 1;\n');
