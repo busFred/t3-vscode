@@ -38,7 +38,7 @@ export function ExpandedVisual({ title, children, onClose, className = "" }: { t
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     document.addEventListener("keydown", close); return () => document.removeEventListener("keydown", close);
   }, [onClose]);
-  return createPortal(<div className="visual-expanded" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}><div className={`visual-expanded-content ${className}`} onClick={(event) => event.stopPropagation()}><button className="icon-button" autoFocus aria-label="Close preview" onClick={onClose}><XIcon size={17} /></button>{children}</div></div>, document.body);
+  return createPortal(<div className="visual-expanded" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}><div className={`visual-expanded-content ${className}`} onClick={(event) => event.stopPropagation()}><button type="button" className="icon-button" autoFocus aria-label="Close preview" onClick={onClose}><XIcon size={17} /></button>{children}</div></div>, document.body);
 }
 export function openVisual(detail: { title: string; src: string } | { title: string; svg: string }) {
   window.dispatchEvent(new CustomEvent("t3-expand-visual", { detail }));
@@ -80,11 +80,11 @@ function ImageViewer({ title, src }: { title: string; src: string }) {
   const ready = image.width > 0; const panning = canPan(scale, fit);
   return <>
     <div className="image-viewer-tools" role="toolbar" aria-label="Image tools">
-      <button className="icon-button" title="Zoom out (-)" aria-label="Zoom out" disabled={!ready || !panning} onClick={() => zoom(1 / ZOOM_STEP)}><ZoomOutIcon size={15} /></button>
+      <button type="button" className="icon-button" title="Zoom out (-)" aria-label="Zoom out" disabled={!ready || !panning} onClick={() => zoom(1 / ZOOM_STEP)}><ZoomOutIcon size={15} /></button>
       <span className="image-zoom-label">{ready ? formatZoom(scale) : "…"}</span>
-      <button className="icon-button" title="Zoom in (+)" aria-label="Zoom in" disabled={!ready || scale >= MAX_ZOOM} onClick={() => zoom(ZOOM_STEP)}><ZoomInIcon size={15} /></button>
-      <button className="icon-button" title="Fit to window (0)" aria-label="Fit to window" disabled={!ready || state.zoom === null} onClick={() => setState(FIT)}><ScanIcon size={15} /></button>
-      <button className="icon-button" title="Copy image (Ctrl+C)" aria-label="Copy image" onClick={() => latest.current.copy()}>{status?.ok ? <CheckIcon size={15} /> : <CopyIcon size={15} />}</button>
+      <button type="button" className="icon-button" title="Zoom in (+)" aria-label="Zoom in" disabled={!ready || scale >= MAX_ZOOM} onClick={() => zoom(ZOOM_STEP)}><ZoomInIcon size={15} /></button>
+      <button type="button" className="icon-button" title="Fit to window (0)" aria-label="Fit to window" disabled={!ready || state.zoom === null} onClick={() => setState(FIT)}><ScanIcon size={15} /></button>
+      <button type="button" className="icon-button" title="Copy image (Ctrl+C)" aria-label="Copy image" onClick={() => latest.current.copy()}>{status?.ok ? <CheckIcon size={15} /> : <CopyIcon size={15} />}</button>
       <span className={`image-copy-status${status?.ok === false ? " failed" : ""}`} role="status">{status?.text}</span>
     </div>
     <div ref={stage} className={`image-stage${panning ? " pannable" : ""}${dragging ? " dragging" : ""}`}
@@ -133,17 +133,17 @@ export function ChatMedia({ src, alt = "Image", threadId, source, attachmentId, 
     // The chip carries its own loading and failure states so a pending asset does not push a line
     // of status text into a row that is meant to stay one line tall.
     const broken = error ?? (failed ? "Media could not be loaded." : null);
-    const chip = <button className="inline-attachment" {...menuData} data-image-src={url} aria-label={`Preview image ${alt}`} title={broken ?? alt} disabled={!url && !broken} onClick={() => {
+    const chip = <button type="button" className="inline-attachment" {...menuData} data-image-src={url} aria-label={`Preview image ${alt}`} title={broken ?? alt} disabled={!url && !broken} onClick={() => {
       if (broken) { setFailed(false); retry(); return; }
       if (url) openVisual({ title: alt, src: url });
     }}><ImageIcon size={12} />{alt}{broken ? " \u00b7 Retry" : ""}</button>;
     // As the inline preview's failure state did, a file the agent read can still be opened as itself.
-    if (broken && reference?.kind === "media") return <span className="visual-failure" role="status">{chip}<button className="text-button" onClick={() => { void run("openLink", { href: src, threadId }); }}>Open</button></span>;
+    if (broken && reference?.kind === "media") return <span className="visual-failure" role="status">{chip}<button type="button" className="text-button" onClick={() => { void run("openLink", { href: src, threadId }); }}>Open</button></span>;
     return chip;
   }
-  if (error || failed) return <span className="visual-failure" role="status">{alt}: {error ?? "Media could not be loaded."}<button className="text-button" onClick={() => { setFailed(false); retry(); }}>Retry</button><button className="text-button" onClick={() => { void run("openLink", { href: src, threadId }); }}>Open</button></span>;
+  if (error || failed) return <span className="visual-failure" role="status">{alt}: {error ?? "Media could not be loaded."}<button type="button" className="text-button" onClick={() => { setFailed(false); retry(); }}>Retry</button><button type="button" className="text-button" onClick={() => { void run("openLink", { href: src, threadId }); }}>Open</button></span>;
   if (!url) return <span className="visual-loading" role="status">Loading {alt}…</span>;
   if (kind === "video") return <video className="chat-media" controls preload="metadata" src={url} aria-label={alt} onError={() => setFailed(true)} />;
   if (kind === "audio") return <audio className="chat-media" controls preload="metadata" src={url} aria-label={alt} onError={() => setFailed(true)} />;
-  return <span className="chat-image"><button className="image-preview-button" aria-label={`Preview ${alt}`} onClick={() => openVisual({ title: alt, src: url })}><img className="chat-media" {...menuData} src={url} alt={alt} loading="lazy" onError={() => setFailed(true)} /></button><button className="icon-button expand-visual" title="Expand image" aria-label={`Expand ${alt}`} onClick={() => openVisual({ title: alt, src: url })}><Maximize2Icon size={13} /></button></span>;
+  return <span className="chat-image"><button type="button" className="image-preview-button" aria-label={`Preview ${alt}`} onClick={() => openVisual({ title: alt, src: url })}><img className="chat-media" {...menuData} src={url} alt={alt} loading="lazy" onError={() => setFailed(true)} /></button><button type="button" className="icon-button expand-visual" title="Expand image" aria-label={`Expand ${alt}`} onClick={() => openVisual({ title: alt, src: url })}><Maximize2Icon size={13} /></button></span>;
 }

@@ -8,7 +8,7 @@ export function InlineAttachment({ attachment, threadId, source }: { attachment:
   const run = useActions();
   const { asset, error, retry } = useChatAsset(threadId, source, { kind: "attachment", attachmentId: attachment.id });
   const image = attachment.mimeType.startsWith("image/");
-  return <button className="inline-attachment" aria-label={`${image ? "Preview" : "Open"} attachment ${attachment.name}`} title={error ?? attachment.name} disabled={!asset && !error} onClick={() => {
+  return <button type="button" className="inline-attachment" aria-label={`${image ? "Preview" : "Open"} attachment ${attachment.name}`} title={error ?? attachment.name} disabled={!asset && !error} onClick={() => {
     if (error) { retry(); return; }
     if (!asset) return;
     if (image) openVisual({ title: attachment.name, src: asset.url });

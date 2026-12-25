@@ -28,8 +28,8 @@ export function MermaidVisual({ source, streaming = false }: { source: string; s
   }, [key, streaming, attempt]);
   const svg = result.key === key ? result.svg : undefined; const error = result.key === key ? result.error : undefined;
   return <div className="mermaid-visual" data-chat-visual="mermaid">
-    {svg ? <><div className="mermaid-svg" dangerouslySetInnerHTML={{ __html: svg }} /><button className="icon-button expand-visual" aria-label="Expand diagram" title="Expand diagram" onClick={() => openVisual({ title: "Mermaid diagram", svg })}><Maximize2Icon size={13} /></button></> : <>
-      <p className={error ? "visual-failure" : "visual-loading"} role="status">{streaming ? "Diagram will render when the response finishes." : error ? "Could not render this diagram. Its source is available below." : "Rendering diagram…"}{error ? <button className="text-button" onClick={() => setAttempt((value) => value + 1)}>Retry</button> : null}</p><pre><code>{source}</code></pre>
+    {svg ? <><div className="mermaid-svg" dangerouslySetInnerHTML={{ __html: svg }} /><button type="button" className="icon-button expand-visual" aria-label="Expand diagram" title="Expand diagram" onClick={() => openVisual({ title: "Mermaid diagram", svg })}><Maximize2Icon size={13} /></button></> : <>
+      <p className={error ? "visual-failure" : "visual-loading"} role="status">{streaming ? "Diagram will render when the response finishes." : error ? "Could not render this diagram. Its source is available below." : "Rendering diagram…"}{error ? <button type="button" className="text-button" onClick={() => setAttempt((value) => value + 1)}>Retry</button> : null}</p><pre><code>{source}</code></pre>
     </>}
   </div>;
 }

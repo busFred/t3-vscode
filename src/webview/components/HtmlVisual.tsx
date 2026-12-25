@@ -39,9 +39,9 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
   useEffect(() => { initialTheme.current = theme; setLoaded(false); }, [asset?.url]);
   const themeHash = `#t3-theme=${encodeURIComponent(JSON.stringify({ appearance: initialTheme.current.appearance, variables: initialTheme.current.variables }))}`;
   return <div ref={wrapper} className="html-visual" data-chat-visual="html">
-    {error ? <div className="visual-failure" role="status">{error}<button className="text-button" onClick={retry}>Retry</button></div> : asset ? <>
+    {error ? <div className="visual-failure" role="status">{error}<button type="button" className="text-button" onClick={retry}>Retry</button></div> : asset ? <>
       <iframe ref={frame} src={`${asset.url}${themeHash}`} title={visual.title} className="html-visual-frame" style={{ height: htmlVisualHeight(visual, width) }} sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerPolicy="no-referrer" onLoad={() => { setLoaded(true); updateTheme(); }} />
-      <div className="visual-actions"><span>{visual.title}</span><button className="icon-button" title="Reload visualization" aria-label="Reload visualization" onClick={retry}><RefreshCwIcon size={13} /></button><button className="icon-button" title="Open visualization in browser" aria-label="Open visualization in browser" onClick={() => { void run("openLink", { href: `${asset.url}${themeHash}`, threadId }); }}><ExternalLinkIcon size={13} /></button></div>
+      <div className="visual-actions"><span>{visual.title}</span><button type="button" className="icon-button" title="Reload visualization" aria-label="Reload visualization" onClick={retry}><RefreshCwIcon size={13} /></button><button type="button" className="icon-button" title="Open visualization in browser" aria-label="Open visualization in browser" onClick={() => { void run("openLink", { href: `${asset.url}${themeHash}`, threadId }); }}><ExternalLinkIcon size={13} /></button></div>
     </> : <div className="visual-loading" role="status">Loading {visual.title}…</div>}
   </div>;
 }

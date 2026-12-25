@@ -163,7 +163,7 @@ function ApprovalCard({ approval, pendingCount, threadId, sendShortcut, open, on
       <HeldNote held={held} />
       <div className="request-actions">{(approval.options ?? [
         { decision: "decline", label: "Decline" }, { decision: "acceptForSession", label: "Allow this session" }, { decision: "accept", label: "Approve" },
-      ]).map((option) => <button className={option.decision === "accept" ? "btn primary" : "btn"} key={option.decision} title={"warning" in option ? option.warning : undefined} disabled={responding || held || approval.responseCapability !== "live"} onClick={() => {
+      ]).map((option) => <button type="button" className={option.decision === "accept" ? "btn primary" : "btn"} key={option.decision} title={"warning" in option ? option.warning : undefined} disabled={responding || held || approval.responseCapability !== "live"} onClick={() => {
         setResponding(true);
         void run("respondToRequest", { threadId, requestId: approval.requestId, decision: option.decision, ...(option.decision === "decline" && approval.supportsFeedback ? { feedback } : {}) }).finally(() => setResponding(false));
       }}>{option.label}</button>)}</div>

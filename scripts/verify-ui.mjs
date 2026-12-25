@@ -3,7 +3,7 @@ import { verifyMessageOptions } from "./verify-message-options.mjs";
 import assert from "node:assert/strict";
 import { readFile, mkdir } from "node:fs/promises";
 import { createServer } from "node:http";
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./isolatedDisplay.mjs";
 import { verifyOnboarding } from "./verify-onboarding.mjs";
 
 const evidence = process.env.T3_VSCODE_UI_EVIDENCE ?? "/tmp/t3-vscode-ui";
@@ -150,7 +150,7 @@ const server = createServer((request, response) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 // `--expose-gc` lets the broadcast-mode check prove that masking holds no removed elements.
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true, args: ["--no-sandbox", "--js-flags=--expose-gc"] });
+const browser = await launchBrowser({ args: ["--js-flags=--expose-gc"] });
 const errors = [];
 try {
   const chat = await browser.newPage({ viewport: { width: 360, height: 800 } });
@@ -282,6 +282,30 @@ try {
   await page.getByRole("button", { name: "Submit answers" }).click();
   // T3's pending-input rules: a typed answer replaces checked options, even on multi-select questions.
   assert.equal(await page.evaluate(() => window.__requests.findLast((request) => request.method === "respondToRequest").params.answers.checks), "real server");
+  // Looking at what a question card shows never sends the answer: every button in it but Submit leaves the card open.
+  await page.evaluate(() => window.__replace({ pending: { approvals: [], userInputs: [{ requestId: "context", createdAt: "2026-10-06T12:00:00Z", responseCapability: "live", dismissible: true,
+    context: [{ type: "markdown", markdown: "![Card picture](assets/diagram.svg)\n\n```ts\nconst x = 1;\n```\n\n```mermaid\ngraph TD; A-->B\n```" }, { type: "html", attachmentId: "card-page", title: "Card page", height: 120 }],
+    replies: [{ runId: "r", question: "Smaller?", answer: [{ type: "markdown", markdown: "![Reply picture](assets/diagram.svg)" }] }],
+    questions: [{ id: "look", header: "Look", question: "Which look?", multiSelect: false, options: [{ label: "Plain", description: "No frame", value: "plain" }, { label: "Framed", description: "A frame", value: "framed" }],
+      context: [{ type: "markdown", markdown: "![Own picture](assets/diagram.svg)" }] }] }] } }));
+  const contextCard = page.locator(".question-card"), answersBeforeContext = await answered();
+  await contextCard.locator(".image-preview-button").nth(2).waitFor(); await contextCard.locator(".mermaid-svg svg").waitFor(); await contextCard.locator(".html-visual-frame").waitFor();
+  await contextCard.getByLabel("Plain", { exact: false }).check();
+  const lookButtons = contextCard.locator("button:not(.request-heading):not(.request-actions button)"), lookNames = await lookButtons.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
+  for (const kind of [/^Preview /, /^Expand Card picture/, /Expand diagram/, /Copy code/, /Wrap lines/, /Reload visualization/, /Open visualization in browser/]) assert.ok(lookNames.some((name) => kind.test(name ?? "")), `${kind} is on the card: ${lookNames}`);
+  for (let index = 0; index < lookNames.length; index += 1) {
+    await lookButtons.nth(index).click();
+    await page.waitForTimeout(80);
+    assert.equal(await answered(), answersBeforeContext, `${lookNames[index]} must not send the answer`);
+    if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+  }
+  await contextCard.screenshot({ path: `${evidence}/question-context.png` });
+  // Enter on an option sends the chosen answer, as before cards had context; it presses no picture's button.
+  await contextCard.getByLabel("Plain", { exact: false }).focus(); await page.keyboard.press("Enter");
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  assert.equal(await answered(), answersBeforeContext + 1);
+  assert.equal(await page.evaluate(() => window.__requests.findLast((request) => request.method === "respondToRequest").params.answers.look), "plain");
   await page.setViewportSize({ width: 360, height: 820 });
   await page.evaluate(() => { document.body.dataset.surface = "sidebar"; window.__replace({}); });
   await page.getByRole("button", { name: "Server integration checks", exact: true }).click();
