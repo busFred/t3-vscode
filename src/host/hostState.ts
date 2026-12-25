@@ -4000,7 +4000,9 @@ export class HostState {
         title: input.title, prompt: input.prompt, enabled: input.enabled, schedule: input.schedule, projectId,
         threadId: target, ...(target === null && previous?.threadId ? { unbindThread: true } : {}), workspaceStrategy: input.workspaceStrategy ?? previous?.workspaceStrategy ?? { type: "root" },
         modelSelection: selection, runtimeMode: previous?.runtimeMode ?? this.compatibleRuntimeMode(selection, "full-access"),
-        interactionMode: previous?.interactionMode ?? "default", createdBy: previous?.createdBy ?? "user", creationSource: previous?.creationSource ?? "web" });
+        interactionMode: previous?.interactionMode ?? "default", createdBy: previous?.createdBy ?? "user", creationSource: previous?.creationSource ?? "web",
+        // Not editable here; left out, the server keeps its own, also when an agent changes it during this save.
+        gateScript: undefined });
       const webhookDenial = managedCapabilityDenial(this.client.config?.managedPolicy, "webhookTasks");
       if (payload.enabled && payload.schedule.type === "webhook" && webhookDenial) throw new Error(webhookDenial);
       const modeDenial = payload.enabled && payload.threadId === null ? managedRuntimeModeDenial(this.client.config?.managedPolicy, payload.runtimeMode) : undefined;

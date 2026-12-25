@@ -140,3 +140,13 @@ test("Unknown once and webhook schedule fields remain read-only", () => {
   assert.equal(supportedSchedule({ type: "once", runAt: "2026-11-05T12:30:00.000Z", future: 42 }), false);
   assert.equal(supportedSchedule({ type: "webhook", signature: null, future: 42 }), false);
 });
+
+test("Saving a task leaves its gate script to the server", async (t) => {
+  const client = new FakeTransport();
+  const task = { ...scheduledTaskFixture({ modelSelection: { instanceId: provider.instanceId, model: provider.models[0]!.slug } }), gateScript: "test -f ready" };
+  client.scheduledTasks = [task];
+  const { host } = await harness({}, client); t.after(() => host.dispose());
+  await host.saveScheduledTask({ ...task, title: "Renamed", existing: true, editVersion: taskEditVersion(task) });
+  const saved = client.taskSaves[0] as Record<string, unknown>;
+  assert.equal(saved.title, "Renamed"); assert.equal(saved.gateScript, undefined);
+});
