@@ -9,7 +9,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
 | [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | v0.3.21 |
-| [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | Unreleased |
+| [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.22 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | v0.3.21 |
 | [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | v0.3.21 |
@@ -18,7 +18,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
 | [Conversation search](#conversation-search) | Searches native thread titles and message snippets. | v0.0.1 | v0.1.22 |
 | [Find in session](#find-in-session) | Progressive message-text and full-history occurrence search, persistent filters and collapsible Above/Side results. | v0.1.13 | v0.3.7 |
-| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications and number-key answers. | v0.0.1 | Unreleased |
+| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications and number-key answers. | v0.0.1 | v0.3.22 |
 | [Link requests](#link-requests) | Review or decline requests to link environments. | v0.3.7 | v0.3.7 |
 | [Message navigation rail](#message-navigation-rail) | Previews (with send time) and jumps between exchanges in the current conversation, centred in the whole conversation; earlier pages load at the top. | v0.0.8 | v0.3.15 |
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.15 |
@@ -29,7 +29,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
 | [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle. | v0.0.6 | v0.3.17 |
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
-| [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | Unreleased |
+| [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.22 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure. | v0.0.1 | v0.1.23 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.21 |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.21 |
@@ -40,8 +40,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors and an expanded preview. | v0.0.8 | v0.0.8 |
 | [Two-column reading](#two-column-reading) | Removed in v0.1.10 after performance feedback. | v0.0.9 | v0.1.10 |
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions. | v0.0.8 | v0.0.9 |
-| [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | Unreleased |
-| [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | Unreleased |
+| [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | v0.3.22 |
+| [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.22 |
 | [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.21 |
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.9 |
 | [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | v0.3.21 |
@@ -55,8 +55,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Conversation tab titles](#conversation-tab-titles) | Editor and sidebar tabs follow conversation titles. | v0.0.2 | v0.3.20 |
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
 | [Broadcast mode](#broadcast-mode) | Beta: masks detected emails, IP addresses, API keys and amounts on screen while sharing it. | v0.3.21 | v0.3.21 |
-| [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, starts an installed T3 Code, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | Unreleased |
-| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names; with the fork from 0.1.17-rev.4, T3 Code's own Machines page does. | v0.3.0 | Unreleased |
+| [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, starts an installed T3 Code, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.22 |
+| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names; with the fork from 0.1.17-rev.4, T3 Code's own Machines page does. | v0.3.0 | v0.3.22 |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
@@ -226,13 +226,13 @@ Single-clicking an entry opens a native VS Code preview tab. Another preview rep
 
 ### Scheduled task management
 
-#### Unreleased — tasks paused by settling their session (fork 0.1.17-rev.4)
+#### v0.3.22 — tasks paused by settling their session (fork 0.1.17-rev.4)
 
 - T3 Code 0.1.17-rev.4 pauses a session's repeating tasks while it is settled. The task list and editor say so
   instead of showing the task as merely disabled, and settling here names the paused tasks once, with **Keep running**.
 - Local tasks only, as the rest of the task list. Validation: `src/host/threadActions.test.ts`.
 
-#### Unreleased — gate scripts stay the server's (fork 0.1.17-rev.5)
+#### v0.3.22 — gate scripts stay the server's (fork 0.1.17-rev.5)
 
 - From 0.1.17-rev.5 agents can set the script that decides whether a timed run starts. The editor shows it under
   **Runs a script first**, read only, with the full text on hover, and says that it moves along when the result session
@@ -631,7 +631,7 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation status and notifications
 
-#### Unreleased — question cards show their context (fork 0.1.17-rev.4)
+#### v0.3.22 — question cards show their context (fork 0.1.17-rev.4)
 
 - A question card shows what the agent added to decide by, text, pictures and pages: first the card's own, then
   earlier replies ("You asked: …"), then each question's under its heading. Before, VS Code left all of it out.
@@ -1102,7 +1102,7 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 
 ### Queue controls and task progress
 
-#### Unreleased — messages an idle session keeps for later (fork 0.1.17-rev.4)
+#### v0.3.22 — messages an idle session keeps for later (fork 0.1.17-rev.4)
 
 - The queue reads **Waiting until** and the time when the server holds its messages until then. **Send now** still sends one at once.
 - Validation: `src/host/conversationActivity.test.ts`.
@@ -1719,7 +1719,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Models and provider instances
 
-#### Unreleased — one list on all your machines (fork 0.1.17-rev.4)
+#### v0.3.22 — one list on all your machines (fork 0.1.17-rev.4)
 
 - On the owner's own machines, shared model visibility, order and stars change the list T3 Code keeps for all of
   them. A plain write had become each machine's own exception there, which later changes in T3 Code no longer
@@ -2350,7 +2350,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
 
 ### Local connection and pairing
 
-#### Unreleased — Start, and one key per installation
+#### v0.3.22 — Start, and one key per installation
 
 - A missing or stopped server now reads **T3 Code isn’t running**, with **Start T3 Code**. It asks the
   installed background service (`t3 service start`, on Linux, macOS and Windows) when that service
@@ -2457,7 +2457,7 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
 
 ### Remote environments
 
-#### Unreleased — machines are managed in T3 Code (fork 0.1.17-rev.4)
+#### v0.3.22 — machines are managed in T3 Code (fork 0.1.17-rev.4)
 
 - With fork features and **Add Linked Machines** on and a local fork server from 0.1.17-rev.4, the
   Machines button, **Add Environment from Pairing Link** and the **…** menu's environment entries are
@@ -3422,3 +3422,11 @@ The packaging workflow is recorded in [AGENTS.md](../AGENTS.md). User instructio
 - Fresh-context Opus regression review of `v0.3.20..e7a66f5`: no blocking issues. Its four non-blocking findings were fixed before release (usage provider choice keeps meter settings; launched chats are followed from the shell stream instead of polling; a tab's pasted-key id is dropped on close and send; approvals and answers wait while reconnecting), each with a test that fails without its fix. A fresh-context Opus re-check of everything since `e7a66f5` found nothing blocking; its smaller follow-ups (a drop or closing the window ends or skips the launched-chat wait) were fixed and re-checked until nothing was left.
 - Checks on the final source `69c7592`: typecheck clean; 980/980 unit tests (with `CHROMIUM_PATH`); `verify-ui.mjs` 9/9 three times; `verify-views.ts` 18/18 (one earlier run on `816fc79` timed out once under heavy machine load and passed on both re-runs).
 - Real VS Code against an isolated T3 Code 0.1.17-rev.0 server (built from the tag commit, seeded isolated home): `verify-edh.mjs --undo-only` 19/19 at 2026-12-19 16:03 ET on the first attempt, no waiver. `--t3-017-only` 5/5 three times in a row (effort shortcuts in tabs and the Secondary Side Bar, pasted-key chip undo, broadcast masking of native surfaces), after fixing a race in that check that read the Thread Actions title before VS Code filled it in.
+
+### v0.3.22
+
+- Version 0.3.22 (`preview: true`, Marketplace pre-release), authorized by the owner on December 25, 2026 ("Yes, as pre-release"), with this version's entries above and client packages from the released `v0.1.17-rev.5` tag (`8608a91348`).
+- Regression review with fresh context (Claude Opus 5.6) of `79f9048..622d88a`: one blocking finding, that looking at a picture or page on a question card could send the answer, and four smaller ones (an out-of-date machine could wipe a shared model list, a check that opened VS Code on the desktop, a local sign-in that paired again on every reload, and cloning missing from the guide). All were fixed and reviewed again, with sign-off for `4a22a5a`. The review checked native undo for the changed code. After it only the version and these notes changed.
+- Known and left: an open task editor shows the script as it was when the editor opened. Saving does not send it, so nothing is overwritten.
+- Checks on the final source: typecheck clean; 1002/1002 unit tests (with `CHROMIUM_PATH`); `verify-ui.mjs` 9/9; `verify-multi-environment.ts` 14/14. On Linux, **Start T3 Code** was run in a sandbox with the released 0.1.17-rev.4 desktop app and service; Windows and macOS are untested.
+- Real VS Code on a private display against an isolated server of the released T3 Code 0.1.17-rev.5: `verify-edh.mjs --undo-only` 19/19 at 2026-12-25 00:39 ET, no waiver.

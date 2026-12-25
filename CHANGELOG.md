@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.22 — Prerelease
 
 Works with T3 Code fork 0.1.17-rev.4 and later as T3 Code itself does there. With an older or an official T3 Code, or with **Fork Features** off, the Machines button and lists stay as they were.
 
