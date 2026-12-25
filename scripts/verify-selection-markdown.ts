@@ -1,21 +1,21 @@
 /** Real DOM ranges and Markdown output; a disposable browser, no T3 service/provider. */
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { launchBrowser } from "./isolatedDisplay.mjs";
-import ts from "typescript";
+import { createRequire } from "node:module";
 
-const source = await readFile(new URL('../src/webview/selectionMarkdown.ts', import.meta.url), 'utf8');
-const js = ts.transpileModule(source.replace('export function', 'function'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
+const require = createRequire(import.meta.url);
+const { buildSync } = require(createRequire(require.resolve("vite")).resolve("esbuild")) as { buildSync: (options: object) => { outputFiles: ReadonlyArray<{ text: string }> } };
+const js = buildSync({ entryPoints: [new URL("../src/webview/selectionMarkdown.ts", import.meta.url).pathname], bundle: true, format: "iife", globalName: "T3Selection", write: false }).outputFiles[0]!.text;
 const browser = await launchBrowser();
 try {
   const page = await browser.newPage();
-  await page.addScriptTag({ content: `${js}\nwindow.serializeSelection = selectionMarkdown;` });
+  await page.addScriptTag({ content: js });
   const copy = (html: string, selector?: string) => page.evaluate(({ html, selector }) => {
     const root = document.createElement('div'); root.innerHTML = html; document.body.replaceChildren(root);
     const range = document.createRange(); range.selectNodeContents(selector ? root.querySelector(selector)! : root);
-    return (window as unknown as { serializeSelection: (range: Range, root: HTMLElement) => string }).serializeSelection(range, root);
+    return (window as unknown as { T3Selection: { selectionMarkdown: (range: Range, root: HTMLElement) => string } }).T3Selection.selectionMarkdown(range, root);
   }, { html, selector });
-  assert.equal(await copy('<p>A <strong>bold</strong> <em>word</em> and <a href="https://example.com">link</a>.</p>'), 'A **bold** *word* and [link](https://example.com)\\.');
+  assert.equal(await copy('<p>A <strong>bold</strong> <em>word</em> and <a href="https://example.com">link</a>.</p>'), 'A **bold** *word* and [link](https://example.com).');
   assert.equal(await copy('<p>A <strong>bold word</strong> after.</p>', 'strong'), '**bold word**');
   assert.equal(await copy('<ul><li>Parent<ul><li>Child</li></ul></li><li>Sibling</li></ul>'), '- Parent\n  - Child\n- Sibling');
   assert.equal(await copy('<ol start="3"><li>Third</li><li>Fourth</li></ol>'), '3. Third\n4. Fourth');
