@@ -79,6 +79,7 @@ import { sessionActivityAt } from "./sessionActivity.js";
 import { environmentDisplayStatus, environmentIndicator, expiryLabel, grantsSettingsWrite, type EnvironmentRow } from "../shared/environmentStatus.js";
 import { pairWithServer, PairingError, type PairedSession } from "./pairing.js";
 import type { StoredDeviceKey } from "./deviceKey.js";
+import { modelListChange } from "./everywhereModelLists.js";
 import { localSessionAuth } from "./localSession.js";
 import type { StartOutcome } from "./serverStart.js";
 import { connectionSetup, discoverServer, sameOrigin, type DiscoveredServer } from "./serverDiscovery.js";
@@ -2554,16 +2555,21 @@ export class HostState {
     const { environmentId: sourceId, config: source } = context;
     if (!source?.settings) throw new Error("T3 has not sent its settings yet.");
     const drivers = new Map(source.providers.map(provider => [provider.instanceId, provider.driver]));
-    const targets = [
-      { id: sourceId, label: source.environment?.label ?? "This machine", patch },
+    // Only the user's own machines share their lists; the local server knows which ones are.
+    const sharesLists = (id: string | undefined, config: HostTransport["config"]) => config?.environment?.capabilities?.everywhereSettings === true
+      && (id === undefined || this.client.config?.settings?.ownMachines?.some(own => own === id) === true);
+    const change = source.environment && sharesLists(sourceId, source) ? modelListChange(source.settings, source.environment.environmentId, patch, Date.now()) : null;
+    const targets: Array<{ readonly id: string | undefined; readonly label: string; readonly patch: ServerSettingsPatch }> = [
+      { id: sourceId, label: source.environment?.label ?? "This machine", patch: change?.type === "everywhere" ? { everywhere: change.entries } : patch },
     ];
     const otherEnvironments = [
       ...(sourceId && this.client.connected ? [{ id: undefined, label: this.client.config?.environment?.label ?? "This machine", config: this.client.config }] : []),
       ...(this.client.remoteStatuses?.() ?? []).filter(entry => entry.enabled && entry.state === "connected" && entry.environmentId !== sourceId)
         .map(entry => ({ id: entry.environmentId, label: entry.label, config: this.client.configForEnvironment?.(entry.environmentId) ?? null })),
     ];
-    for (const target of otherEnvironments) {
+    for (const target of change?.type === "machine" ? [] : otherEnvironments) {
       if (!target.config?.settings || !this.sharedModelPreferencesEnabled(target.config)) continue;
+      if (change?.type === "everywhere" && sharesLists(target.id, target.config)) { targets.push({ id: target.id, label: target.label, patch: { everywhere: change.entries } }); continue; }
       let targetPatch = filterModelPreferencesPatch(patch, instanceId => target.config!.providers.some(provider => provider.instanceId === instanceId && provider.driver === drivers.get(instanceId)));
       if (!Object.keys(targetPatch).length) continue;
       const order = targetPatch.setProviderModelOrder;

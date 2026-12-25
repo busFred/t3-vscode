@@ -88,6 +88,14 @@
    /**
     * Beta: thread groups, for this machine's threads on every client and for its agents. Off hides
     * groups and refuses agent edits; threads keep their group.
+--- a/shared/src/everywhereSettingLists.ts
++++ b/shared/src/everywhereSettingLists.ts
+@@ -87,3 +87,5 @@
+   ownMachines: "here",
++  // Extension adapter: the Labs gate of older servers, as in the settings.
++  linkedEnvironmentsEnabled: "here",
+   sharedDeviceSettings: "here",
+   projectSettingsOverrides: "here",
 --- a/contracts/src/orchestratorMcp.ts
 +++ b/contracts/src/orchestratorMcp.ts
 @@ -980,3 +980,4 @@

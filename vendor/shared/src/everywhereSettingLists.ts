@@ -86,6 +86,8 @@ export const SERVER_SETTING_TRAVEL = {
   everywhere: "here",
   joinedEverywhereNew: "here",
   ownMachines: "here",
+  // Extension adapter: the Labs gate of older servers, as in the settings.
+  linkedEnvironmentsEnabled: "here",
   sharedDeviceSettings: "here",
   projectSettingsOverrides: "here",
   projectSettingsFolded: "here",

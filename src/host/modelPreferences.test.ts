@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId, type ServerSettingsPatch, type ServerConfig } from "@t3tools/contracts";
 import { FakeTransport, harness, provider, viewsHarness } from "./testing/fakeTransport.js";
+import { settleEverywhere } from "@t3tools/shared/everywhereSettings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import type { ModelPickerPreferences } from "../shared/modelPreferences.js";
 
@@ -191,4 +192,48 @@ test("Shared preferences route from each view's server and propagate only to con
   assert.deepEqual(host.snapshot("remote-tab").providerModelPreferences?.kimi, { hiddenModels: [localModel], modelOrder: [localModel, "luna"] });
   assert.deepEqual(host.snapshot().providerModelPreferences?.kimi, { hiddenModels: [localModel], modelOrder: ["local-only", localModel, "luna"] });
   assert.deepEqual(host.snapshot().favoriteModels, [{ instanceId: "kimi", model: "luna" }]);
+});
+
+test("Lists T3 Code keeps the same on all the user's machines change everywhere, never as one machine's exception", async (t) => {
+  const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => true }); t.after(() => host.dispose());
+  const model = provider.models[0]!.slug, setting = `accountStarredModels.${provider.instanceId}`;
+  const setAt = "2026-12-24T00:00:00.000Z";
+  const config = (id: string, own: string[], everywhere: Record<string, unknown> = { [setting]: { value: [], setAt } }): ServerConfig => ({
+    providers: [provider],
+    environment: { environmentId: id, label: id, serverVersion: "0.1.17-rev.4", capabilities: { everywhereSettings: true } },
+    settings: { ...DEFAULT_SERVER_SETTINGS, providerInstances: { [provider.instanceId]: { driver: provider.driver, config: {} } }, favorites: [], providerModelPreferences: {}, ownMachines: own, everywhere },
+  }) as unknown as ServerConfig;
+  const servers = new Map([["audit", config("audit", ["mine"])], ["mine", config("mine", ["audit"])], ["theirs", config("theirs", [])]]);
+  const writes: Array<{ id: string; patch: ServerSettingsPatch }> = [];
+  // What a rev.4 server does with a write.
+  const update = (id: string, patch: ServerSettingsPatch) => {
+    writes.push({ id, patch });
+    const before = servers.get(id)!;
+    const settings = settleEverywhere(before.settings!, applyServerSettingsPatch(before.settings!, patch), patch.everywhere, { machineId: id, projects: new Map(), now: Date.now() });
+    servers.set(id, { ...before, settings });
+    client.config = servers.get("audit")!;
+    return settings;
+  };
+  client.config = servers.get("audit")!;
+  Object.assign(client, {
+    updateSettings: async (patch: ServerSettingsPatch) => update("audit", patch),
+    configForEnvironment: (id: string) => servers.get(id),
+    environmentCalls: (id: string) => ({ updateSettings: async (patch: ServerSettingsPatch) => update(id, patch) }),
+    remoteStatuses: () => ["mine", "theirs"].map(id => ({ environmentId: id, label: id, httpBaseUrl: `https://${id}.invalid`, enabled: true, state: "connected", expiresAt: null })),
+  });
+  const entries = (id: string) => servers.get(id)!.settings!.everywhere;
+  await host.toggleFavoriteModel(provider.instanceId, model);
+  for (const id of ["audit", "mine"]) {
+    assert.deepEqual(entries(id)[setting]?.value, [model]);
+    assert.deepEqual(Object.keys(entries(id)), [setting], "no exception for the machine");
+    assert.equal(servers.get(id)!.settings!.favorites?.length, 1);
+  }
+  assert.equal(entries("audit")[setting]?.setAt, entries("mine")[setting]?.setAt);
+  assert.deepEqual(writes.find(({ id }) => id === "theirs")?.patch, { setModelFavorites: [{ provider: provider.instanceId, model, favorite: true }] }, "somebody else's machine keeps its shared lists");
+  // This machine has a list of its own, so only it changes.
+  servers.set("audit", config("audit", ["mine"], { [setting]: { value: [model], setAt }, [`${setting}@machine:audit`]: { value: [], setAt } }));
+  client.config = servers.get("audit")!; writes.length = 0;
+  await host.toggleFavoriteModel(provider.instanceId, model);
+  assert.deepEqual(writes.map(({ id }) => id), ["audit"]);
+  assert.deepEqual(entries("audit")[`${setting}@machine:audit`]?.value ?? entries("audit")[setting]?.value, [model]);
 });
