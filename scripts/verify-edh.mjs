@@ -71,20 +71,14 @@ const log = createWriteStream(join(profile, "code.log"));
 const baseEnvironment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("T3") && !["ELECTRON_RUN_AS_NODE", "VITE_HTTP_URL", "VITE_WS_URL"].includes(key)));
 // Never drive the owner's desktop: windows would pop up, their focus breaks the test, and OS-clipboard checks would
 // overwrite their clipboard. Use T3_VSCODE_TEST_DISPLAY, else start an invisible Xvfb display.
-const { startIsolatedDisplay, isolatedDisplayEnvironment } = await import("./isolatedDisplay.mjs");
+const { startIsolatedDisplay, isolatedDisplayEnvironment, startVSCode, vscodeBinary } = await import("./isolatedDisplay.mjs");
 const isolated = await startIsolatedDisplay(process.env.T3_VSCODE_TEST_DISPLAY);
 const environment = isolatedDisplayEnvironment(isolated.display, baseEnvironment);
 process.on("exit", () => isolated.stop());
-const child = spawn(process.env.VSCODE_BIN ?? "/usr/share/code/code", [
-  "--no-sandbox", "--disable-gpu", "--new-window", "--profile=Default", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust",
-  // An invisible display has no keyring daemon, so VS Code blocks on a modal about storing
-  // encrypted data before any webview loads, and this extension keeps its credential in
-  // SecretStorage. Basic storage keeps the isolated profile self-contained; the owner's VS Code
-  // and its keyring are untouched.
-  "--password-store=basic",
+const child = startVSCode(["--new-window", "--profile=Default",
   `--user-data-dir=${profile}`, `--extensions-dir=${profile}/extensions`, `--shared-data-dir=${profile}/shared-data`, `--remote-debugging-port=${port}`,
   `--extensionDevelopmentPath=${fileURLToPath(new URL("..", import.meta.url))}`, ...(moveOnly ? [] : [join(home, "workspace")]),
-], { env: environment, stdio: ["ignore", "pipe", "pipe"] });
+], { environment, stdio: ["ignore", "pipe", "pipe"] });
 child.stdout.pipe(log); child.stderr.pipe(log);
 let launchError;
 child.on("error", (error) => { launchError = error; });
@@ -349,7 +343,7 @@ try {
     console.log('PASS: Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y undo and redo one step in a new chat panel, a session custom-editor tab and the secondary sidebar');
     // Unlocks `pnpm package` for exactly this source (scripts/nativeUndoGate.mjs).
     const { recordNativeUndoPass } = await import('./nativeUndoGate.mjs');
-    await recordNativeUndoPass(fileURLToPath(new URL('..', import.meta.url)), { vscode: process.env.VSCODE_BIN ?? '/usr/share/code/code' });
+    await recordNativeUndoPass(fileURLToPath(new URL('..', import.meta.url)), { vscode: vscodeBinary });
   } else if (moveOnly) {
     const { verifyNativeMove } = await import('./verify-native-move.mjs');
     await verifyNativeMove({ home, workbench, sidebar, findWebview, chooseLiveTestModel, expectHidden: process.argv.includes('--expect-hidden'), typeFirst: process.argv.includes('--type-first') });

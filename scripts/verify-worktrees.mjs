@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFile, mkdir } from "node:fs/promises";
 import { createServer } from "node:http";
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./isolatedDisplay.mjs";
 const now = "2026-10-06T12:00:00.000Z";
 const appearance = { fontSizeInterface: 16, fontSizePrompt: 14, fontSizeCode: 13 };
 const selection = { instanceId: "codex", model: "gpt-6-astra" };
@@ -37,7 +37,7 @@ function mock(){window.__requests=[]; window.__replace=patch=>{window.__state={.
 const js=await readFile(new URL('../dist/webview.js', import.meta.url));
 const server=createServer((req,res)=>{if(req.url==='/webview.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});res.end(js);return}const surface=req.url==='/sidebar'?'sidebar':'panel';res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body data-surface="${surface}" class="vscode-dark"><div id="root"></div><script>window.__state=${JSON.stringify(initial)};(${mock.toString()})()</script><script src="/webview.js"></script></body></html>`)});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH ?? '/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+const browser=await launchBrowser();
 const errors=[]; await mkdir('/tmp/t3-worktree-ui',{recursive:true});
 try{const page=await browser.newPage({viewport:{width:360,height:850}});page.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.name,e.message,e.stack)});const url=`http://127.0.0.1:${server.address().port}`;
 await page.goto(url+'/sidebar');await page.getByRole('tab',{name:'Sessions',exact:true}).waitFor();assert.equal(await page.locator('.dedicated-sessions').count(),1);assert.equal(await page.evaluate(()=>window.__requests.filter(x=>x.method==='refreshWorktrees').length),0);await page.getByRole('tab',{name:'Worktrees',exact:true}).click({timeout:3000});await page.waitForFunction(()=>window.__requests.some(x=>x.method==='refreshWorktrees'));assert.equal(await page.evaluate(()=>window.__requests.find(x=>x.method==='refreshWorktrees').params.cleanupEnvironments),true);await page.getByRole('button',{name:'Refresh worktrees',exact:true}).click();assert.equal(await page.evaluate(()=>window.__requests.filter(x=>x.method==='refreshWorktrees').at(-1).params.cleanupEnvironments),true);await page.getByText('Main checkout · main',{exact:true}).click();await page.locator('#worktrees-manager').getByText('Migrate the T3 chat experience',{exact:true}).waitFor();await page.screenshot({path:'/tmp/t3-worktree-ui/sidebar.png'});

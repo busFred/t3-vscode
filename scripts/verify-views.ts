@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
-import { chromium, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
+import { launchBrowser } from "./isolatedDisplay.mjs";
 import { BridgeHandler, WebviewRegistry } from "../src/host/bridge.js";
 import { SIDEBAR_VIEW_ID } from "../src/host/hostState.js";
 import { FakeWebview } from "../src/host/testing/fakeWebview.js";
@@ -107,7 +108,7 @@ const server = createServer(async (request, response) => {
       </script><script src="/webview.js?view=${id}"></script></body></html>`);
   } catch (cause) { response.writeHead(500); response.end(String(cause)); }
 });
-let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+let browser: Awaited<ReturnType<typeof launchBrowser>> | undefined;
 const errors: string[] = [];
 let debugPages: Page[] = [];
 
@@ -231,7 +232,7 @@ async function checkSessionFind(second: Page, third: Page, selectInView: (page: 
 try {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address(); assert.ok(address && typeof address !== "string");
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true, args: ["--no-sandbox"] });
+  browser = await launchBrowser();
   const pages = await Promise.all(["tab-one", "tab-two", "tab-three"].map(async (id) => {
     const page = await browser!.newPage({ viewport: { width: 1280, height: 850 } });
     page.on("pageerror", (error) => errors.push(error.message));

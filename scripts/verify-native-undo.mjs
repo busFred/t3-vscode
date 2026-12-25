@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
-import { chromium } from 'playwright-core';
+import { launchBrowser } from './isolatedDisplay.mjs';
 
 const message = 'textarea[aria-label="Message"]';
 
@@ -13,7 +13,7 @@ export async function verifyNativeUndo(options) {
   let browser, clipboard, saved = false;
   try {
     assert.ok(options.environment?.DISPLAY, 'Use the same isolated display as VS Code for clipboard verification');
-    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium', headless: false, args: ['--no-sandbox'], env: options.environment });
+    browser = await launchBrowser({ environment: options.environment });
     const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
     clipboard = await context.newPage();
     await clipboard.goto(`http://127.0.0.1:${server.address().port}`);

@@ -629,6 +629,7 @@ Session resources retain the current History selection for restoration. Opening 
 - A question card shows what the agent added to decide by, text, pictures and pages: first the card's own, then
   earlier replies ("You asked: …"), then each question's under its heading. Before, VS Code left all of it out.
 - A page or picture opens only when the question itself names it. Servers that send no context look as before.
+- Opening, enlarging, copying or reloading what the card shows never sends the answer; only **Submit answers** and the send keys do.
 - Validation: `src/webview/questionContext.test.ts`, `src/host/chatAssets.test.ts`.
 
 #### v0.3.17 — number keys answer a waiting question
@@ -1716,6 +1717,8 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - On the owner's own machines, shared model visibility, order and stars change the list T3 Code keeps for all of
   them. A plain write had become each machine's own exception there, which later changes in T3 Code no longer
   reached. A machine that has its own list changes only that one; other people's and older servers are as before.
+- A list travels whole, so what the owner's connected machines have is merged first: a machine that missed a change
+  does not take it away from the others.
 - Validation: `src/host/modelPreferences.test.ts`.
 
 #### v0.3.16 — shared model preferences on the fork
@@ -2348,7 +2351,7 @@ The selected-text context menu fits its labels instead of reserving a 190px mini
   with nobody to stop it. When neither is available it says so, and the manual steps stay below.
 - Local sign-in is bound to this installation's key where the server renews such sessions (T3 Code
   0.1.11), so it no longer ends after 30 days. It is stored apart from older bearer sessions, which
-  keep working until they end.
+  keep working until they end or a new sign-in replaces them.
 - Validation: `src/host/serverStart.test.ts` and `src/host/keyBoundSessions.test.ts`; an isolated real
   server covered Start through a stand-in service command, connecting, renewing an old token and
   pairing again after a revocation. On Linux, Start was also run in a sandbox against the released
@@ -2450,6 +2453,8 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
 - With fork features and **Add Linked Machines** on and a local fork server from 0.1.17-rev.4, the
   Machines button, **Add Environment from Pairing Link** and the **…** menu's environment entries are
   hidden: machines are added and removed under **Settings → Machines** in T3 Code, and VS Code follows.
+  Renaming, ignoring a problem, machine details and the health icon go with the button. Cloning this project
+  onto a machine stays in a new chat's machine menu, **Add to another machine**.
   With upstream's T3 Code, an older fork, or either setting off, nothing changes.
 - **Manage Environments** stays in the Command Palette without its Add entry, to disable, reconnect or
   remove a machine. A linked machine that was removed or signed out here offers **Sign in**. A machine

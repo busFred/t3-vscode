@@ -1,13 +1,12 @@
 /** Native Machines, usage and Sessions checks in disposable VS Code storage, with deterministic T3 fixtures. */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright-core";
-import { startIsolatedDisplay, isolatedDisplayEnvironment } from "./isolatedDisplay.mjs";
+import { startIsolatedDisplay, isolatedDisplayEnvironment, startVSCode } from "./isolatedDisplay.mjs";
 
 const require = createRequire(import.meta.url);
 const { build } = createRequire(require.resolve("vite"))("esbuild");
@@ -35,12 +34,11 @@ await build({
 const display = await startIsolatedDisplay(process.env.T3_VSCODE_TEST_DISPLAY);
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
   !key.startsWith("T3") && !["ELECTRON_RUN_AS_NODE", "VITE_HTTP_URL", "VITE_WS_URL"].includes(key)));
-const child = spawn(process.env.VSCODE_BIN ?? "/usr/share/code/code", [
-  "--no-sandbox", "--disable-gpu", "--password-store=basic", "--skip-welcome", "--skip-release-notes",
-  "--disable-workspace-trust", "--remote-debugging-port=0", `--user-data-dir=${dir("user")}`,
+const child = startVSCode([
+  "--remote-debugging-port=0", `--user-data-dir=${dir("user")}`,
   `--extensions-dir=${dir("extensions")}`, `--shared-data-dir=${dir("shared")}`,
   `--extensionDevelopmentPath=${dir("fixture")}`, `--extensionTestsPath=${dir("fixture/fixture.cjs")}`,
-], { env: isolatedDisplayEnvironment(display.display, {
+], { environment: isolatedDisplayEnvironment(display.display, {
   ...env, HOME: dir("home"), XDG_CONFIG_HOME: dir("home/config"), XDG_CACHE_HOME: dir("home/cache"),
   XDG_DATA_HOME: dir("home/data"), T3CODE_HOME: dir("t3"), T3_PICKER_FIXTURE: scratch,
 }), stdio: ["ignore", "pipe", "pipe"] });

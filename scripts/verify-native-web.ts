@@ -6,7 +6,8 @@ import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { chromium, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
+import { launchBrowser } from "./isolatedDisplay.mjs";
 import { EnvironmentId } from "@t3tools/contracts";
 import { deriveLogicalProjectKeyFromSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { HostState } from "../src/host/hostState.js";
@@ -31,7 +32,7 @@ const waitFor = (predicate: (state: HostStateSnapshot) => boolean) => new Promis
   let off = () => {}; const timer = setTimeout(() => { off(); reject(new Error("Native UI seed state timed out")); }, 20_000);
   off = host.onDidChangeState((state) => { if (predicate(state)) { clearTimeout(timer); queueMicrotask(() => off()); resolve(); } });
 });
-let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+let browser: Awaited<ReturnType<typeof launchBrowser>> | undefined;
 let debugPage: Page | undefined;
 try {
   await host.start(); assert.equal(host.snapshot().phase, "ready");
@@ -54,7 +55,7 @@ try {
   const envId = host.snapshot().environment!.environmentId;
   const project = (await client.snapshotShell()).projects.find((project) => project.id === projectId)!;
   const scopeKey = deriveLogicalProjectKeyFromSettings({ ...project, environmentId: EnvironmentId.make(envId) }, { sidebarProjectGroupingMode: "repository", sidebarProjectGroupingOverrides: {} });
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true, args: ["--no-sandbox"] });
+  browser = await launchBrowser();
   const context = await browser.newContext({ viewport: { width: 1360, height: 950 } });
   await context.addInitScript(({ origin, scopeKey }) => {
     if (location.origin === origin) localStorage.setItem("t3code:ui-state:v1", JSON.stringify({ sidebarProjectScopeKey: scopeKey }));
