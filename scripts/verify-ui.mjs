@@ -1,5 +1,7 @@
 import { verifyMessageOptions } from "./verify-message-options.mjs";
 import { verifyForkSessions } from "./verify-fork-sessions.mjs";
+import { verifyForkComposer } from "./verify-fork-composer.mjs";
+import { verifyForkQuestion } from "./verify-fork-question.mjs";
 /** Browser verification of the actual built webview, using deterministic host snapshots. */
 import assert from "node:assert/strict";
 import { readFile, mkdir } from "node:fs/promises";
@@ -1240,6 +1242,8 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await main.getByRole("button", { name: "Check preview tabs", exact: true }).waitFor();
   await main.screenshot({ path: `${evidence}/side-chat-sessions.png` });
   console.log("PASS: side-chat tab and inherited fold, side-chat slash menu, Add to main chat and @ mention undo/redo, sent reference, and Sessions grouping and approval badge.");
+  await verifyForkComposer(main, evidence);
+  await verifyForkQuestion(main, evidence);
   await verifyForkSessions(main, evidence);
   assert.deepEqual(errors, []);
   console.log("PASS: configurable instant message rail, pagination, virtualized jumps, streaming read position, nested subagents/live hover cards/parent return, native frame bridge, interactive HTML, images, Mermaid, KaTeX and equation copying; markdown, collapsed work groups, tool details, diff, model catalog, modes, send, approvals, questions, narrow navigation, themes, virtualization, projectless first message, draft controls, folder selection, empty model catalog");

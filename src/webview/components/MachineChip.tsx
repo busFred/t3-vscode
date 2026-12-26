@@ -78,7 +78,7 @@ function ClonePopover({ state, target, anchor, onClose }: { readonly state: Host
 }
 
 /** Progress of the clone a new chat waits for, with its actions; failures stay until retried or removed. */
-function CloneBanner({ state }: { readonly state: HostStateSnapshot }) {
+export function CloneBanner({ state }: { readonly state: HostStateSnapshot }) {
   const clone = state.draft.clone; const run = useActions(); const [busy, setBusy] = useState(false);
   if (!clone || !choosingMachine(state)) return null;
   const act = (action: string) => {
@@ -101,7 +101,7 @@ function CloneBanner({ state }: { readonly state: HostStateSnapshot }) {
  * machines with the same repository, or clones it onto one that lacks it; once it has started it stays there,
  * so the chip becomes a plain label.
  */
-export function MachineChip({ state, disabled }: { readonly state: HostStateSnapshot; readonly disabled: boolean }) {
+export function MachineChip({ state, disabled, row = false }: { readonly state: HostStateSnapshot; readonly disabled: boolean; /** In the row below the message box, which always says where. */ readonly row?: boolean }) {
   const thread = state.threads.find((item) => item.id === state.activeThreadId);
   const newChat = choosingMachine(state) && (!!state.draft.machines?.length || !!state.draft.addTargets?.length || !!state.draft.clone);
   const anchor = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
@@ -124,6 +124,10 @@ export function MachineChip({ state, disabled }: { readonly state: HostStateSnap
 
   if (!newChat) {
     // A started conversation keeps its machine; say where only when there is more than one to tell apart.
+    if (row) {
+      const label = state.remoteSession?.label ?? state.environments?.local?.label ?? state.environment?.label ?? "This computer";
+      return <span className="composer-row-item" title={state.remoteSession ? `Runs on ${label}. Checkout, worktree and saved-turn diff actions run on that machine and are unavailable here.` : `Runs on ${label}`}>{icon({ local: !state.remoteSession })}<span>{label}</span></span>;
+    }
     if (!thread || (!state.remoteSession && !state.environments?.rows.length)) return null;
     const label = state.remoteSession?.label ?? state.environment?.label;
     if (!label) return null;
@@ -143,9 +147,9 @@ export function MachineChip({ state, disabled }: { readonly state: HostStateSnap
     void run("chooseMachine", { environmentId: machine.environmentId }).then((ok) => { if (ok !== false) rehomeAttachments(machine.environmentId); });
   };
   const targets = state.draft.addTargets ?? [];
-  return <div className="composer-machine">
-    <CloneBanner state={state} />
-    <button ref={anchor} type="button" className={`composer-chip machine-chip${away || cloneFailed ? " away" : clone?.phase === "running" ? " busy" : ""}`} disabled={disabled} aria-haspopup="menu" aria-expanded={open}
+  return <div className={row ? "composer-row-machine" : "composer-machine"}>
+    {row ? null : <CloneBanner state={state} />}
+    <button ref={anchor} type="button" className={`${row ? "composer-row-item machine-chip" : "composer-chip machine-chip"}${away || cloneFailed ? " away" : clone?.phase === "running" ? " busy" : ""}`} disabled={disabled} aria-haspopup="menu" aria-expanded={open}
       aria-label={`Run on: ${current.label}${status ? `, ${status}` : ""}`} title={away ? `${current.label} is ${STATUS[current.status]} Your draft is kept; send it once it is back.` : `This new chat runs on ${current.label}`}
       onClick={() => setOpen(!open)}>
       {icon(current)}<span>{current.label}</span>{status ? <span className="machine-status">· {status}</span> : null}<ChevronDownIcon size={11} />

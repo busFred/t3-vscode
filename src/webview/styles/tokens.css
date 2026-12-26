@@ -1167,3 +1167,17 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-page-answer .question-custom { min-height: 70px; max-height: none; background: var(--vscode-input-background, var(--card)); color: var(--vscode-input-foreground, var(--foreground)); }
 .question-page-answer .request-actions { margin-top: auto; padding-top: 10px; }
 @container (max-width: 560px) { .question-page-body { display: block; overflow: auto; } .question-page-content { overflow: visible; padding: 12px; } .question-page-answer { overflow: visible; border-left: 0; border-top: 1px solid var(--border); } }
+/* Fork features: machine, checkout and branch below the message box. */
+.composer-area.with-row { padding-bottom: 2px; }
+.composer-row { display: flex; align-items: center; gap: 4px; height: 22px; min-width: 0; padding: 0 2px; font-size: .75rem; color: var(--foreground); }
+.composer-row > i { flex: none; width: 1px; height: 12px; background: var(--border); }
+.composer-row-machine { display: flex; min-width: 0; flex: 0 1 auto; }
+.composer-row-item { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto; height: 20px; max-width: 100%; padding: 0 4px; border: 0; border-radius: 4px; background: none; color: inherit; }
+button.composer-row-item:hover:not(:disabled) { background: var(--muted); }
+.composer-row-item.away { color: var(--warning); }
+.composer-row-item > svg { flex: none; } .composer-row-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-row-item > .machine-status { flex: none; }
+.composer-row-end { display: flex; flex: none; margin-left: auto; }
+/* In a narrow side bar the machine keeps its icon and the branch goes first; both stand in the hints. */
+@container (max-width: 380px) { .composer-row-machine .machine-chip > span:not(.machine-status), .composer-row > .composer-row-item:first-child > span { display: none; } }
+@container (max-width: 280px) { .composer-row-branch { display: none; } }
