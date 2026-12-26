@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Fixed:** saving a new or changed scheduled task works again. In 0.3.22 every save failed with "Expected JSON value".
+- **Changed:** Working, Input, Approval, Done, Failed and Woke use fixed, solid colors and bolder text. They came from the VS Code theme before, whose green is pale on a light sidebar.
 
 ## 0.3.22 — Prerelease
 

@@ -638,6 +638,12 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation status and notifications
 
+#### Unreleased — solid status colors
+
+- Session states use the fixed `--status-*` colors, at full strength, with bolder text and icons, in the session list,
+  tasks and subagent cards. v0.3.10 only removed their transparency; the colors still came from the VS Code theme,
+  whose green has a contrast of 1.4 on a gray sidebar. Now each is at least 4.5 on the usual light and dark sidebars.
+
 #### v0.3.22 — question cards show their context (fork 0.1.17-rev.4)
 
 - A question card shows what the agent added to decide by, text, pictures and pages: first the card's own, then

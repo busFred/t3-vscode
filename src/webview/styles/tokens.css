@@ -42,7 +42,12 @@
   --ring: var(--vscode-focusBorder, #1b4ed8);
   --destructive: var(--vscode-errorForeground, #c10007);
   --warning: var(--vscode-editorWarning-foreground, #bb4d00);
-  --success: var(--vscode-testing-iconPassed, #388a34);
+  /* Owner decision: session states use these fixed, solid colors. Never take them from the VS Code theme, whose
+     green is pale (contrast 1.4 on a gray sidebar), and never draw them see-through. */
+  --status-active: #4d94ff;
+  --status-done: #22c55e;
+  --status-failed: #ff5c5c;
+  --status-woke: #ffa500;
   --sidebar: var(--vscode-sideBar-background, #fafafa);
   --sidebar-foreground: var(--vscode-sideBar-foreground, var(--foreground));
   --sidebar-row-hover: var(--vscode-list-hoverBackground, #f4f4f5);
@@ -53,6 +58,12 @@
   /* Match the existing tab line height, padding and borders at every interface font size. */
   --sidebar-band-height: calc(1.1625rem + 9px);
   --code-background: var(--vscode-textCodeBlock-background, var(--background));
+}
+body.vscode-light, body.vscode-high-contrast-light {
+  --status-active: #0b4fc4;
+  --status-done: #00692a;
+  --status-failed: #b01414;
+  --status-woke: #8a4300;
 }
 
 * { box-sizing: border-box; }
@@ -200,11 +211,11 @@ select, input { color: inherit; background: var(--card); }
 .thread-actions-popup .menu-detail { padding-left: 12px; font-size: .6875rem; white-space: nowrap; }
 .thread-actions-popup .menu-check { display: inline-flex; width: 14px; flex: none; }
 /* Unread and waiting threads: a dot in the status colour beside the title; every title keeps the theme's own colour. */
-.thread-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.thread-dot.input { color: var(--primary); }
-.thread-dot.done, .thread-outcome.done { color: var(--success); }
-.thread-dot.failed { color: var(--destructive); }
-.thread-dot.woke, .thread-outcome.woke { color: var(--warning); }
+.thread-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.thread-dot.input { color: var(--status-active); }
+.thread-dot.done, .thread-outcome.done { color: var(--status-done); }
+.thread-dot.failed { color: var(--status-failed); }
+.thread-dot.woke, .thread-outcome.woke { color: var(--status-woke); }
 .thread-snoozed { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: .625rem; color: var(--primary); }
 .markdown { font-size: 0.875rem; overflow-wrap: anywhere; line-height: 1.65; }
 .markdown:focus { outline: none; }
@@ -250,7 +261,7 @@ select, input { color: inherit; background: var(--card); }
 .diff { overflow: auto; font-size: var(--font-size-code, 13px); line-height: 1.7; }.diff code > span { display: block; min-height: 1.7em; padding: 0 8px; white-space: pre; }
 .diff-add { background: var(--vscode-diffEditor-insertedTextBackground, #22c55e15); color: var(--vscode-gitDecoration-addedResourceForeground, #16a34a); }.diff-remove { background: var(--vscode-diffEditor-removedTextBackground, #ef444415); color: var(--vscode-gitDecoration-deletedResourceForeground, #dc2626); }.diff-hunk { color: var(--primary); }
 .plan-card { border: 1px solid var(--border); background: var(--card); border-radius: 22px; padding: 20px; margin-bottom: 20px; }.plan-card > header { display: flex; align-items: center; gap: 9px; margin-bottom: 16px; font-size: 0.8125rem; }.plan-card .copy-button { margin-left: auto; }.plan-badge { border-radius: 5px; background: var(--muted); padding: 2px 6px; font-size: 0.6875rem; color: var(--muted-foreground); }
-.todo-card { margin: 8px 0 18px; font-size: 0.75rem; }.todo-step { display: flex; gap: 8px; padding: 4px 0; }.todo-step.completed { color: var(--muted-foreground); }.todo-step.running > span:first-child { color: var(--primary); }
+.todo-card { margin: 8px 0 18px; font-size: 0.75rem; }.todo-step { display: flex; gap: 8px; padding: 4px 0; }.todo-step.completed { color: var(--muted-foreground); }.todo-step.running > span:first-child { color: var(--status-active); }
 .turn-error { color: var(--destructive); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 10px 0; font-size: 0.75rem; }
 .checkpoint { padding: 6px 0 16px; font-size: 0.6875rem; color: var(--muted-foreground); }.checkpoint summary { display: flex; align-items: center; gap: 6px; cursor: pointer; }.checkpoint button { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
 .search-result { margin-bottom: 10px; }.search-result pre { white-space: pre-wrap; font-size: var(--font-size-code, 13px); }
@@ -374,11 +385,11 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .queue-editor > div { display: flex; justify-content: flex-end; gap: 5px; }
 .task-segments { display: flex; width: 65px; gap: 2px; flex-shrink: 0; }
 .task-segments i { flex: 1; height: 3px; border-radius: 2px; background: var(--input); }
-.task-segments i.completed { background: var(--vscode-gitDecoration-addedResourceForeground, #16a56c); }.task-segments i.running { background: var(--primary); }
+.task-segments i.completed { background: var(--status-done); }.task-segments i.running { background: var(--status-active); }
 .task-list > li { display: flex; align-items: baseline; gap: 7px; padding: 5px 9px; }
 .task-list > li > span { flex: 1; }.task-list > li > svg { align-self: center; flex-shrink: 0; }
 .task-list > li > small { color: var(--muted-foreground); }
-.task-list > li.completed > svg { color: var(--vscode-gitDecoration-addedResourceForeground, #16a56c); }.task-list > li.running > svg { color: var(--primary); }
+.task-list > li.completed > svg { color: var(--status-done); }.task-list > li.running > svg { color: var(--status-active); }
 @media (max-width: 400px) { .task-segments { display: none; } .queue-steer span { display: none; } }
 .turn-changes { position: relative; border: 1px solid var(--border); border-radius: 6px; background: var(--muted); margin: 3px 0 10px; font-size: 0.75rem; }
 .turn-changes > details > summary { display: flex; align-items: center; gap: 7px; min-height: 35px; padding: 7px 85px 7px 10px; cursor: pointer; }
@@ -431,13 +442,13 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .thread.active .thread-age { color: inherit; opacity: .85; }
 .thread-subagents { display: inline-flex; align-items: center; flex: none; gap: 3px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .thread.active .thread-subagents { color: inherit; opacity: .85; }
-.thread-working, .thread-input { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: .625rem; color: var(--primary); }
+.thread-working, .thread-input { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: .75rem; font-weight: 600; color: var(--status-active); }
+.thread-working svg, .thread-input svg, .thread-outcome svg, .task-run-state svg { stroke-width: 3; }
 .thread.active .thread-working { color: inherit; }
 .thread-waiting { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: .625rem; color: var(--muted-foreground); }
 .thread.active .thread-waiting { color: inherit; opacity: .85; }
 @media (max-width: 200px) { .thread-working > span, .thread-input > span, .thread-waiting > span, .thread-outcome > span { display: none; } }
 .provider-icon { width: 12px; height: 12px; flex-shrink: 0; }
-.thread-input { display: inline-flex; color: var(--primary); }
 .thread.active .thread-input { color: inherit; }
 .history-settings { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); }
 .history-settings > span { font-size: .625rem; color: var(--muted-foreground); }
@@ -680,8 +691,8 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .subagent-title-status { display: grid; gap: 3px; min-width: 0; flex: 1; }
 .subagent-title-status > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subagent-status { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; text-transform: capitalize; }
-.subagent-status.working, .subagent-status.input { color: var(--vscode-textLink-foreground, var(--foreground)); }
-.subagent-status.failed { color: var(--vscode-errorForeground, var(--foreground)); }
+.subagent-status.working, .subagent-status.input { color: var(--status-active); font-weight: 600; }
+.subagent-status.failed { color: var(--status-failed); font-weight: 600; }
 .subagent-open time, .subagent-hover-card time { font-size: .78rem; white-space: nowrap; }
 .subagent-details { padding: 8px 12px; border-left: 1px solid var(--border); max-height: 360px; overflow: auto; }
 .subagent-hover-card { position: fixed; z-index: 60; width: min(280px, calc(100vw - 16px)); display: grid; gap: 8px; padding: 12px; color: var(--foreground); background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-editorHoverWidget-border, var(--border)); border-radius: 6px; box-shadow: 0 3px 14px var(--vscode-widget-shadow, #0003); pointer-events: none; }
@@ -797,7 +808,7 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 
 /* Each run has one author; only its status follows the viewport. */
 .response-header { margin-top: 3px; margin-bottom: 6px; }
-.response-header .working-label, .work-running { color: var(--primary); font-size: .6875rem; }
+.response-header .working-label, .work-running { color: var(--status-active); font-size: .75rem; font-weight: 600; }
 .sticky-working { position: absolute; top: 0; left: 0; right: 0; z-index: 12; padding: 3px 22px; border-bottom: 1px solid var(--border); background: var(--background); }
 .sticky-working .response-header { max-width: 728px; margin: 0 auto; min-height: 25px; }
 .assistant-message { position: relative; }
@@ -880,8 +891,8 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .scheduled-task-meta > svg { flex: none; opacity: .7; }
 .scheduled-task-title strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; }
 .scheduled-task-meta > small:not(.task-run-state) { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-run-state { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--primary); white-space: nowrap; }
-.task-run-state.failed { color: var(--destructive); }
+.task-run-state { display: inline-flex; align-items: center; gap: 3px; flex: none; font-weight: 600; color: var(--status-active); white-space: nowrap; }
+.task-run-state.failed { color: var(--status-failed); }
 .task-run-state > svg { flex: none; }
 .scheduled-task-row > input { margin: 0 2px; flex: none; }
 .task-refresh { display: flex; gap: 5px; align-items: center; flex: none; border-top: 1px solid var(--border); padding: 8px 10px; font-size: .6875rem; }
@@ -891,10 +902,10 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .session-task-group .session-tree-children { margin-left: 0; }
 .session-task-group.nested { margin-left: 6px; }
 .session-task-group.nested > summary { font-size: .625rem; padding: 3px 6px; opacity: .85; }
-.thread-outcome { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: .625rem; }
-.thread-outcome.failed { color: var(--destructive); }
+.thread-outcome { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: .75rem; font-weight: 600; }
+.thread-outcome.failed { color: var(--status-failed); }
 .thread-outcome.stopped { color: var(--muted-foreground); }
-.thread.active .thread-outcome { color: inherit; opacity: .85; }
+.thread.active .thread-outcome { color: inherit; }
 .session-task-group .empty-list { margin: 3px 8px; padding: 2px; font-size: .6875rem; }
 .task-project-select { display: grid; gap: 4px; margin: 8px; font-size: .6875rem; }
 .task-project-select select { min-width: 0; width: 100%; }
