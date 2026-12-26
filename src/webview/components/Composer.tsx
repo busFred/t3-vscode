@@ -727,14 +727,15 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         onClick={(event) => {
           // Opening a reference moves the focus away, so the caret it was opened from is remembered here rather than on blur.
           onSelectionChange({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd });
+          // A click on a label opens it, also while text is still marked from before; a drag that marks text does not.
+          if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && pressedAt.current && Math.hypot(event.clientX - pressedAt.current.x, event.clientY - pressedAt.current.y) < 4) {
+            const start = labelAtPoint(marks.current, event.clientX, event.clientY);
+            if (start !== undefined && openCaption(start)) return;
+          }
           if (event.currentTarget.selectionStart !== event.currentTarget.selectionEnd) return;
-          // A plain click only places the caret, so a path can be retyped by hand — a file the suggestion
+          // Elsewhere a plain click only places the caret, so a path can be retyped by hand — a file the suggestion
           // list will never offer, such as one that is gitignored. Ctrl/Cmd+click opens it instead.
           if (event.ctrlKey || event.metaKey) activateInlineReference(event.currentTarget.selectionStart);
-          else if (!event.shiftKey && !event.altKey && pressedAt.current && Math.hypot(event.clientX - pressedAt.current.x, event.clientY - pressedAt.current.y) < 4) {
-            const start = labelAtPoint(marks.current, event.clientX, event.clientY);
-            if (start !== undefined) openCaption(start);
-          }
         }}
         onCopy={(event) => copySelection(event, false)} onCut={(event) => copySelection(event, true)}
         onPaste={(event) => {
