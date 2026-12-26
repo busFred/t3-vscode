@@ -1,4 +1,5 @@
 import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { keepCursor } from "../keepCursor";
 import { isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import { ImageCaptionEditor } from "./ImageCaptionEditor";
 import { bridge } from "../bridge-client";
@@ -337,12 +338,14 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     else focusCursor(next.cursor);
   };
   useEffect(() => {
+    let endWish: (() => void) | undefined;
     const focus = (event: Event) => {
-      const detail = (event as CustomEvent<{ draftKey?: string; cursor?: number }>).detail;
+      const detail = (event as CustomEvent<{ draftKey?: string; cursor?: number; reveals?: boolean }>).detail;
       if (detail?.draftKey && detail.draftKey !== draftKey) return;
       const pendingCursor = takeEditorReferenceFocus(draftKey);
       const nextCursor = detail?.cursor ?? pendingCursor;
       const input = textarea.current;
+      endWish?.(); endWish = detail?.reveals && input ? keepCursor(input) : undefined;
       requestAnimationFrame(() => {
         if (!input || input !== textarea.current) return;
         input.focus();
@@ -358,7 +361,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     });
     const pending = takeEditorReferenceFocus(draftKey);
     if (pending !== undefined) focus(new CustomEvent("t3-focus-composer", { detail: { draftKey, cursor: pending } }));
-    return () => window.removeEventListener("t3-focus-composer", focus);
+    return () => { endWish?.(); window.removeEventListener("t3-focus-composer", focus); };
   }, [draftKey, onSelectionChange, editable, editText]);
   // A height dragged with the grip holds while the text changes; otherwise the box grows with the text.
   const [liveHeight, setLiveHeight] = useState<number | null | undefined>(undefined);

@@ -9,6 +9,7 @@ Most of this version is behind **Fork Features** (Settings → Connection), whic
 **Fixed**
 
 - Saving a new or changed scheduled task works again. In 0.3.22 every save failed with "Expected JSON value".
+- After **Ctrl+K** the cursor stays in the message box. When VS Code showed the chat a moment later, it was gone, and typing did nothing.
 - A chat that is on two of your machines no longer mixes them up. When the machine it is open on goes away, the other one's own messages load first, and an answer never goes to the wrong machine.
 - A file waiting in a message box is not uploaded by itself to another machine that has the same chat. The message box asks you to attach it again.
 - Removing a worktree is never forced any more. It looks for new edits once more right before the folder goes, and stops if there are some.

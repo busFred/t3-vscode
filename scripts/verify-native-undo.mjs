@@ -323,6 +323,28 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
       await workbench.keyboard.press('Control+k');
       await view.wait(`document.querySelector('${message}').value.includes('undo-reference.ts') && document.activeElement === document.querySelector('${message}')`);
     });
+    // The same with a reveal that hands the focus over only after the box took the cursor, as on a busy computer: VS Code's
+    // own call is held back, nothing else. It takes the focus without a focus event after it, so the box has to ask again.
+    await scenario(view, `${label}: editor reference / late reveal`, async () => {
+      await openReferenceFile();
+      await workbench.keyboard.press('Control+Home'); await workbench.keyboard.press('Shift+End');
+      await workbench.evaluate(() => {
+        window.__late = { calls: 0, frames: [...document.querySelectorAll('iframe.webview')] };
+        const own = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow').get;
+        for (const frame of window.__late.frames) Object.defineProperty(frame, 'contentWindow', { configurable: true, get() {
+          const target = own.call(this);
+          return target && { postMessage: (...args) => target.postMessage(...args), focus: () => { setTimeout(() => { window.__late.calls += 1; target.focus(); }, 250); } };
+        } });
+      });
+      try {
+        await view.evaluate('window.__undoLog.length = 0');
+        await workbench.keyboard.press('Control+k');
+        await workbench.waitForFunction(() => window.__late.calls > 0);
+        await view.wait(`window.__undoLog.includes('window-blur')`, 5_000);
+        await view.wait(`document.querySelector('${message}').value.includes('undo-reference.ts') && document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000);
+        assert.equal(await view.evaluate(`document.querySelector('${message}').value.split('undo-reference.ts').length`), 2, `${label}: a late reveal inserts once`);
+      } finally { await workbench.evaluate(() => { for (const frame of window.__late.frames) delete frame.contentWindow; }); }
+    });
   };
 
   // Open the source editor once while the workbench owns focus; all later switches

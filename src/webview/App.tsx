@@ -95,7 +95,7 @@ export function App() {
       const event = data as InsertReferenceEvent;
       if (document.body.dataset.secondaryChat === "true" && deferSidebarReference(event.draftKey, event.reference)) return;
       const cursor = addEditorReference(event.draftKey, event.reference);
-      window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: event.draftKey, cursor } }));
+      window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: event.draftKey, cursor, reveals: document.body.dataset.secondaryChat !== "true" } }));
     });
     const offSideChat = bridge.on(Events.insertSideChatContext, (data) => {
       const { draftKey, record } = data as { draftKey: string; record: ThreadContextRecord };
