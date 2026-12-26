@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-/** "Needs you" and named sections in Sessions, with the fields the host sends while fork features are on and off. */
+/** The order of the list, named sections, projects, workspaces and worktrees in the sidebar, with the fields the host sends while fork features are on and off. */
 export async function verifyForkSessions(page, evidence) {
   const original = await page.evaluate(() => ({ state: window.__state, surface: document.body.dataset.surface, className: document.body.className }));
   const viewport = page.viewportSize();
@@ -20,7 +20,8 @@ export async function verifyForkSessions(page, evidence) {
     ];
     window.__forkThreads = on => threads.map(({ rawTag, section, request, ...rest }) => on ? { ...rest, ...(section ? { section } : {}), ...(request ? { request } : {}) } : { ...rest, tags: [...rest.tags, ...(rawTag ? [rawTag] : [])] });
     document.body.dataset.surface = 'sidebar'; document.body.className = 'vscode-dark';
-    window.__replace({ activeThreadId: 'search', archiveLoaded: true, threads: window.__forkThreads(false) });
+    window.__replace({ activeThreadId: 'search', archiveLoaded: true, threads: window.__forkThreads(false), fork: undefined });
+    window.__on = { window: 'one', groups: [{ id: 'p', title: 't3-vscode', projectIds: ['project-one'], newChatIn: 'project-one' }] };
   });
   const list = page.locator('.session-list'), row = id => list.locator(`.thread[data-thread-id="${id}"]`);
   const order = () => list.locator('.thread').evaluateAll(rows => rows.filter(entry => entry.checkVisibility()).map(entry => entry.dataset.threadId));
@@ -32,11 +33,13 @@ export async function verifyForkSessions(page, evidence) {
   assert.equal(await list.getByText('section:rel/Testing', { exact: true }).count(), 1);
   assert.equal(await list.locator('.session-task-group').count(), 0);
   // On, without a reload.
-  await page.evaluate(() => window.__replace({ threads: window.__forkThreads(true) }));
-  await list.getByRole('heading', { name: 'Needs you 2', exact: true }).waitFor();
+  await page.evaluate(() => window.__replace({ threads: window.__forkThreads(true), fork: window.__on }));
+  const waiting = list.locator('.session-tree-node.waiting'), waits = count => page.waitForFunction(count => document.querySelectorAll('.session-list .session-tree-node.waiting').length === count, count);
+  await waits(2);
+  assert.equal(await list.getByText('Needs you').count(), 0);
   assert.deepEqual(await order(), ['color', 'approve', 'pin', 'lead', 'installer', 'notes', 'search']);
   assert.equal(await page.getByText(/^section:/).count(), 0);
-  assert.deepEqual(await list.locator('.pin-grip').evaluateAll(grips => grips.map(grip => grip.getAttribute('aria-label'))), ['Reorder pinned thread Pinned work']);
+  assert.equal(await list.locator('.pin-grip').count(), 0);
   assert.deepEqual(await list.locator('.session-expanded-groups > details').evaluateAll(groups => groups.map(group => [group.firstChild.textContent, group.open])), [['Testing1', true], ['Writing1', true], ['Subagents0', false], ['Scheduled tasks0', false]]);
   await inside('Testing', 'installer').waitFor(); await inside('Writing', 'notes').waitFor();
   await list.locator('summary').filter({ hasText: /^Settled/ }).click(); await inside('Testing', 'upgrade').waitFor();
@@ -44,7 +47,7 @@ export async function verifyForkSessions(page, evidence) {
   // A session that is answered keeps the keyboard focus while it moves back to its own place.
   await row('approve').focus();
   await page.evaluate(() => window.__replace({ threads: window.__state.threads.map(({ request, ...thread }) => thread.id === 'approve' ? { ...thread, pendingRuntimeRequest: null } : { ...thread, ...(request ? { request } : {}) }) }));
-  await list.getByRole('heading', { name: 'Needs you 1', exact: true }).waitFor();
+  await waits(1);
   assert.equal(await page.evaluate(() => document.activeElement?.dataset.threadId), 'approve');
   // A member that asks brings its owner up, and the owner's row says why.
   await page.evaluate(() => window.__replace({ threads: window.__state.threads.map(thread => thread.id === 'notes' ? { ...thread, request: { kind: 'input', since: new Date(0).toISOString() }, pendingRuntimeRequest: { id: 'n', kind: 'user_input', createdAt: new Date(0).toISOString() } } : thread) }));
@@ -55,13 +58,13 @@ export async function verifyForkSessions(page, evidence) {
   await toggle.focus(); await page.keyboard.press('Enter');
   await row('installer').waitFor({ state: 'detached' });
   await page.evaluate(() => window.__replace({ threads: window.__forkThreads(true) }));
-  await list.getByRole('heading', { name: 'Needs you 2', exact: true }).waitFor();
+  await waits(2);
   assert.equal(await row('installer').count(), 0);
   // Search keeps the owner and section above a match, and has no "Needs you".
   await page.getByRole('textbox', { name: 'Search threads' }).fill('Check the upgrade');
   await inside('Testing', 'upgrade').waitFor();
   assert.deepEqual(await order(), ['lead', 'upgrade']);
-  assert.equal(await list.getByText('Needs you').count(), 0);
+  assert.equal(await waiting.count(), 0);
   await page.getByRole('button', { name: 'Clear search' }).click();
   await list.getByRole('button', { name: 'Expand session of Plan the release', exact: true }).click();
   // A member stays listed when the tag filter hides its owner; the filter offers no section labels.
@@ -80,10 +83,83 @@ export async function verifyForkSessions(page, evidence) {
   await page.getByRole('menuitem', { name: 'Rename thread', exact: true }).waitFor();
   assert.equal(await page.getByRole('menuitem', { name: 'Remove from section', exact: true }).count(), 0);
   await page.keyboard.press('Escape');
-  await page.evaluate(() => window.__replace({ threads: window.__forkThreads(false) }));
+  await verifyPins(page, list, row);
+  await verifyWindows(page, list, evidence);
+  await page.getByRole('tab', { name: 'Sessions' }).click();
+  await page.evaluate(() => window.__replace({ threads: window.__forkThreads(false), fork: undefined }));
   await list.getByText('section:rel/Testing', { exact: true }).first().waitFor();
-  assert.equal(await list.getByText('Needs you').count(), 0);
+  assert.deepEqual(await page.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.firstChild.textContent.trim())), ['Sessions', 'Worktrees', 'Tasks']);
+  assert.equal(await list.locator('.session-tree-node.waiting, .tree-row').count(), 0);
   await page.setViewportSize(viewport);
   await page.evaluate(({ state, surface, className }) => { document.body.className = className; if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; window.__replace(state); }, original);
-  console.log('PASS: Needs you and named sections, on and off without a reload; order, focus, closing, search, tag filter and Remove from section.');
+  console.log('PASS: waiting, pinned and other sessions with named sections, on and off without a reload; order, focus, closing, search, tag filter, Remove from section, moving pins, tabs per window, projects, workspaces and the tree of worktrees.');
+}
+
+const last = (page, method) => page.evaluate(method => window.__requests.findLast(request => request.method === method)?.params, method);
+/** Pinned rows move by dragging the row itself, by Alt and the arrow keys, and from the menu. */
+async function verifyPins(page, list, row) {
+  await page.evaluate(() => window.__replace({ threads: ['x', 'y', 'z'].map(id => ({ ...window.__forkThreads(true)[6], id, title: `Pin ${id}`, pinOrderKey: id })) }));
+  const pin = id => list.locator('.session-tree-node.pinned > .session-tree-row').filter({ has: page.locator(`[data-thread-id="${id}"]`) });
+  await pin('x').dragTo(pin('z'), { targetPosition: { x: 60, y: 28 } });
+  assert.deepEqual(await last(page, 'reorderPins'), { threadId: 'x', beforeThreadId: null });
+  await pin('z').dragTo(pin('y'), { targetPosition: { x: 60, y: 3 } });
+  assert.deepEqual(await last(page, 'reorderPins'), { threadId: 'z', beforeThreadId: 'y' });
+  await row('y').focus(); await page.keyboard.press('Alt+ArrowUp');
+  assert.deepEqual(await last(page, 'reorderPins'), { threadId: 'y', beforeThreadId: 'x' });
+  await row('x').click({ button: 'right' });
+  assert.equal(await page.getByRole('menuitem', { name: 'Move up', exact: true }).isDisabled(), true);
+  await page.getByRole('menuitem', { name: 'Move down', exact: true }).click();
+  assert.deepEqual(await last(page, 'reorderPins'), { threadId: 'x', beforeThreadId: 'z' });
+}
+/** What each kind of window shows, with rows no higher than VS Code's own. */
+async function verifyWindows(page, list, evidence) {
+  await page.evaluate(() => {
+    const base = window.__forkThreads(true)[7], on = window.__on, group = (id, title, projectIds, more = {}) => ({ id, title, projectIds, newChatIn: projectIds[0], folder: `/code/${title}`, ...more });
+    const item = (projectId, path, branch, more = {}) => ({ id: projectId + path, projectId, repositoryId: projectId, projectRoot: '/code/app', path, branch, root: false, missing: false, threadIds: [], active: false, ...more });
+    window.__several = { workspaceRoots: ['/code/app', '/code/docs'], projects: [{ id: 'app', title: 'app', workspaceRoot: '/code/app' }, { id: 'docs', title: 'docs', workspaceRoot: '/code/docs' }],
+      threads: [{ ...base, id: 'a', projectId: 'app', title: 'Work on the app' }, { ...base, id: 'd', projectId: 'docs', title: 'Write a page', worktreePath: '/wt/page', unseen: 'done' }, { ...base, id: 'old', projectId: 'app', title: 'Old try', worktreePath: '/wt/old', settled: true }, { ...base, id: 'w', projectId: 'docs', title: 'Asks', request: { kind: 'input', since: null }, pendingRuntimeRequest: { id: 'w', kind: 'user_input', createdAt: new Date().toISOString() } }],
+      worktrees: { loading: false, settings: [], branches: [], preparations: [], items: [item('app', '/code/app', 'main', { root: true }), item('app', '/wt/old', 'old-try', { missing: true }), item('docs', '/code/docs', 'main', { root: true }), item('docs', '/wt/page', 'new-page')] },
+      fork: { ...on, window: 'several', groups: [group('g-app', 'app', ['app']), group('g-docs', 'docs', ['docs'])], workspaces: [{ id: 'one', name: 'Release', projects: ['app', 'site'], missing: ['site'] }, { id: 'two', name: 'Writing', projects: ['app', 'docs'], missing: [], here: true }] } };
+    window.__replace(window.__several);
+  });
+  const tabs = () => page.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.firstChild.textContent.trim()));
+  const labels = () => list.locator('.tree-row-label strong, .session-tree-node .thread-title').allTextContents();
+  await list.locator('.project-row').first().waitFor();
+  assert.deepEqual(await tabs(), ['Projects', 'Workspaces', 'Worktrees', 'Tasks']);
+  assert.deepEqual(await labels(), ['Asks', 'app', 'Work on the app', 'docs', 'Write a page']);
+  assert.match(await list.locator('.waiting .thread-meta').innerText(), /docs/);
+  const heights = selector => page.locator(selector).evaluateAll(rows => [...new Set(rows.filter(row => row.checkVisibility()).map(row => Math.round(row.getBoundingClientRect().height)))]);
+  assert.deepEqual(await heights('.tree-row'), [22]); assert.ok(Math.max(...await heights('.session-list .session-tree-row')) <= 34);
+  await list.getByRole('button', { name: 'New chat in docs' }).click(); assert.deepEqual(await last(page, 'newChatTab'), { projectId: 'docs' });
+  assert.equal(await list.getByRole('button', { name: /Open the folder/ }).count(), 0);
+  await list.getByRole('button', { name: 'app, 1 session' }).click(); assert.deepEqual(await labels(), ['Asks', 'app', 'docs', 'Write a page']);
+  await list.getByRole('button', { name: 'app, 1 session' }).click();
+  // Workspaces: one line each, the menu and the remembered filter.
+  await page.getByRole('tab', { name: 'Workspaces' }).click();
+  const workspaces = page.locator('#workspaces-manager');
+  assert.deepEqual((await workspaces.getByRole('listitem').allInnerTexts()).map(text => text.replace(/\s+/g, ' ').trim()), ['Release 1 project missing', 'Writing Open here']);
+  await workspaces.locator('[data-workspace-id="one"]').click(); assert.deepEqual(await last(page, 'workspaceAction'), { action: 'ask', id: 'one' });
+  await workspaces.locator('[data-workspace-id="one"]').click({ button: 'right' });
+  assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Open', 'Open in New Window', 'Edit', 'Delete']);
+  await page.getByRole('menuitem', { name: 'Edit' }).click(); assert.deepEqual(await last(page, 'workspaceAction'), { action: 'edit', id: 'one' });
+  await workspaces.getByRole('button', { name: 'Only those complete on this computer' }).click(); assert.equal(await workspaces.getByRole('listitem').count(), 1);
+  await workspaces.getByRole('button', { name: 'Only those complete on this computer' }).click();
+  // The tree of worktrees.
+  await page.getByRole('tab', { name: 'Worktrees' }).click();
+  const tree = page.locator('#worktrees-manager'), rows = () => tree.locator('.tree-row').evaluateAll(rows => rows.map(row => row.innerText.replace(/\s+/g, ' ').trim()));
+  assert.deepEqual(await rows(), ['app 1', 'main 1 session', 'Folder is gone 1', 'docs 1', 'main Input', 'new-page Done']);
+  await tree.getByRole('button', { name: /^Folder is gone/ }).click({ button: 'right' }); await page.getByRole('menuitem', { name: 'Clean up…' }).click();
+  assert.deepEqual(await last(page, 'cleanUpWorktrees'), { projectId: 'app' });
+  await tree.locator('[data-checkout-path="/wt/page"]').click(); await tree.locator('[data-thread-id="d"]').waitFor();
+  await tree.locator('[data-checkout-path="/wt/page"]').click({ button: 'right' });
+  assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['New chat here', 'Open in New Window', 'Open terminal', 'Manage…', 'Copy path', 'Remove…']);
+  await page.getByRole('menuitem', { name: 'Manage…' }).click(); await page.getByRole('dialog', { name: 'Checkout' }).getByRole('button', { name: 'Terminal' }).waitFor(); await page.keyboard.press('Escape');
+  if (evidence) await page.screenshot({ path: `${evidence}/fork-worktrees.png` });
+  // No folder open: no Worktrees, which was open, and a way into each project's folder.
+  await page.evaluate(() => window.__replace({ workspaceRoots: [], fork: { ...window.__several.fork, window: 'none' } }));
+  await list.getByRole('button', { name: 'Open the folder of app' }).click(); assert.deepEqual(await last(page, 'openProjectFolder'), { groupId: 'g-app' });
+  assert.deepEqual(await tabs(), ['Projects', 'Workspaces', 'Tasks']);
+  await page.evaluate(() => window.__replace({ workspaceRoots: ['/code/app'], fork: { ...window.__several.fork, window: 'one', workspaces: [] } }));
+  await page.getByRole('tab', { name: 'Sessions' }).waitFor(); assert.deepEqual(await tabs(), ['Sessions', 'Worktrees', 'Tasks']);
+  assert.equal(await list.locator('.tree-row').count(), 0);
 }
