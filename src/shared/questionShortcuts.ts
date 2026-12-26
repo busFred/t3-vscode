@@ -1,13 +1,25 @@
 /**
  * T3 Code's digit shortcuts for a waiting question: 1–9 pick that option. A digit typed into a text
- * field stays text, so the composer and answer fields keep their keys; picking only selects.
+ * field stays text, so the composer and answer fields keep their keys, and Alt+digit picks from there; picking only selects.
  */
 
-/** The option index a key picks, or null when the key is not an option shortcut. */
-export function questionOptionIndex(event: { readonly key: string; readonly ctrlKey: boolean; readonly metaKey: boolean; readonly altKey: boolean; readonly defaultPrevented: boolean }, optionCount: number): number | null {
-  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !/^[1-9]$/.test(event.key)) return null;
-  const index = Number(event.key) - 1;
+interface Key { readonly key: string; readonly code?: string; readonly ctrlKey: boolean; readonly metaKey: boolean; readonly altKey: boolean; readonly defaultPrevented: boolean }
+/** The option index a key picks, or null when the key is not an option shortcut. Alt+digit picks from inside a text field too; Alt can change `key`. */
+export function questionOptionIndex(event: Key, optionCount: number): number | null {
+  const digit = event.altKey ? /^(?:Digit|Numpad)([1-9])$/.exec(event.code ?? "")?.[1] : /^[1-9]$/.exec(event.key)?.[0];
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || digit === undefined) return null;
+  const index = Number(digit) - 1;
   return index < Math.min(optionCount, 9) ? index : null;
+}
+/** A key pressed beside the answer field: it picks an option, belongs into the field as text, or neither. Once the field has text a digit is text too. */
+export function keyBesideAnswer(event: Key & { readonly target: unknown; readonly isComposing?: boolean }, optionCount: number, words: string | null): { readonly pick: number } | "type" | null {
+  const pick = questionOptionIndex(event, optionCount);
+  if (pick !== null && event.altKey) return { pick };
+  if (event.defaultPrevented || event.isComposing || keepsTypedKeys(event.target)) return null;
+  if (!words?.trim() && optionCount > 0 && /^[0-9]$/.test(event.key)) return pick === null ? null : { pick };
+  // Space presses the button or option it is on.
+  const pressed = event.key === " " && (!words?.trim() || !!(event.target as Partial<Element> | null)?.closest?.("button, input, label, summary, a"));
+  return words !== null && !event.ctrlKey && !event.metaKey && !event.altKey && !pressed && [...event.key].length === 1 ? "type" : null;
 }
 
 // Option radios and checkboxes are not text fields, so a digit there picks an option of their question.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { digitShortcutQuestion, keepsTypedKeys, questionOptionIndex } from "./questionShortcuts.js";
+import { digitShortcutQuestion, keepsTypedKeys, keyBesideAnswer, questionOptionIndex } from "./questionShortcuts.js";
 
 const key = (value: string, modifiers: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; defaultPrevented: boolean }> = {}) => ({ key: value, ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false, ...modifiers });
 
@@ -29,4 +29,13 @@ test("Digits answer the question that holds focus, else the first question with 
   assert.equal(digitShortcutQuestion(questions, "theme")?.id, "theme");
   assert.equal(digitShortcutQuestion(questions, "free")?.id, "layout");
   assert.equal(digitShortcutQuestion([{ id: "free", options: [] }], null), undefined);
+});
+
+test("Beside the answer field letters belong into it and digits pick, until it has text; Alt+digit picks from anywhere", () => {
+  const box = { closest: () => ({}) }, beside = { closest: () => null }, press = (key: string, more: object = {}) => ({ key, code: `Digit${key}`, ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false, target: beside, ...more });
+  assert.deepEqual(keyBesideAnswer(press("2"), 3, ""), { pick: 1 }); assert.equal(keyBesideAnswer(press("2"), 3, "1) yes"), "type"); assert.equal(keyBesideAnswer(press("7"), 3, ""), null, "past the last option"); assert.equal(keyBesideAnswer(press("7"), 0, ""), "type");
+  assert.equal(keyBesideAnswer(press("2", { target: box }), 3, ""), null, "in the field it is text"); assert.deepEqual(keyBesideAnswer(press("™", { code: "Digit2", altKey: true, target: box }), 3, "1) yes"), { pick: 1 });
+  assert.equal(keyBesideAnswer(press("a"), 0, ""), "type"); assert.equal(keyBesideAnswer(press("a"), 0, null), null, "no field");
+  assert.equal(keyBesideAnswer(press(" "), 3, "x"), "type"); assert.equal(keyBesideAnswer(press(" "), 3, ""), null);
+  for (const key of ["Enter", "ArrowDown", "Tab"]) assert.equal(keyBesideAnswer(press(key), 3, "x"), null); assert.equal(keyBesideAnswer(press("c", { ctrlKey: true }), 3, "x"), null);
 });

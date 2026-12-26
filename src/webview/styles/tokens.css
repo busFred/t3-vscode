@@ -268,7 +268,7 @@ select, input { color: inherit; background: var(--card); }
 .checkpoint { padding: 6px 0 16px; font-size: 0.6875rem; color: var(--muted-foreground); }.checkpoint summary { display: flex; align-items: center; gap: 6px; cursor: pointer; }.checkpoint button { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
 .search-result { margin-bottom: 10px; }.search-result pre { white-space: pre-wrap; font-size: var(--font-size-code, 13px); }
 .attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 0.6875rem; }.attachments span, .attachment-label { display: inline-flex; gap: 6px; align-items: center; }.attachment-label { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
-.question-history { border-left: 2px solid var(--input); padding: 6px 12px; margin-bottom: 16px; font-size: 0.75rem; }.question-history p { margin-top: 4px; }
+.question-history { border-left: 2px solid var(--input); padding: 6px 12px; margin-bottom: 16px; font-size: 0.75rem; }.question-history p { margin-top: 4px; white-space: pre-line; }
 .notification { padding: 8px 0; font-size: 0.75rem; color: var(--muted-foreground); }
 .composer-area { flex-shrink: 0; padding: 8px 22px 10px; }.composer-column { max-width: 728px; margin: 0 auto; }
 .composer-box { border: 1px solid color-mix(in srgb, var(--foreground) 30%, var(--input)); border-radius: 4px; background: var(--card); padding: 8px; }.composer-box:focus-within { border-color: var(--muted-foreground); }

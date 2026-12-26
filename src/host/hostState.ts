@@ -30,7 +30,7 @@ import { isAccountNameEntry } from "@t3tools/shared/everywhereAccounts";
 import { AnswerRefused, HeldAnswers, type AnswerPort, type AnswerRef } from "./heldAnswers.js";
 import { parseAnswerEdit, type Answering } from "../shared/heldAnswers.js";
 import { firstRequestId } from "../shared/reopenedQuestions.js";
-import { resolvePendingUserInputAnswer } from "@t3tools/client-runtime/state/pending-user-input";
+import { answerToSend } from "../shared/questionChoice.js";
 import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-requests";
 import type { ViewDraft } from "../shared/viewDraft.js";
 import type { TextSelection } from "../shared/composerAttachments.js";
@@ -2946,7 +2946,7 @@ export class HostState {
       const asked = questions()!, seeds = seedUserInputDraftAnswers(asked, {}), limit = getProviderAttachmentLimitError(Object.values(files).flat());
       if (limit) throw new AnswerRefused(limit);
       const answers = Object.fromEntries(asked.map((question) => {
-        const answer = resolvePendingUserInputAnswer(question, { ...(held[question.id] ?? seeds[question.id]), ...(files[question.id] ? { attachmentCount: files[question.id]!.length } : {}) });
+        const answer = answerToSend(question, { ...(held[question.id] ?? seeds[question.id]), ...(files[question.id] ? { attachmentCount: files[question.id]!.length } : {}) });
         if (answer === null && question.required !== false) throw new AnswerRefused("Answer every question first.");
         return [question.id, answer ?? ""];
       }));

@@ -16,6 +16,26 @@ export async function verifyForkQuestion(page, evidence) {
   await page.evaluate(() => window.__forkOff()); await first.waitFor(); assert.equal(await first.inputValue(), 'As before'); await first.fill(''); await page.evaluate(() => window.__forkOn());
   await page.waitForFunction(() => window.__held.filled.answers.one?.customAnswer === ''); assert.deepEqual(await page.evaluate(() => Object.keys(window.__held.filled.answers)), ['one']);
   await second.waitFor(); assert.equal(await second.inputValue(), 'Same'); await page.getByRole('tab', { name: 'First' }).click(); assert.equal(await first.inputValue(), '');
+  // An option and own words live together, in the card and its page: click, type, click again, Next, and digits.
+  await page.evaluate(() => {
+    const options = [{ label: 'Tomato', description: '' }, { label: 'Pepper', description: '' }], question = (id, more) => ({ id, header: id, question: `Which ${id}?`, options, ...more });
+    window.__replace({ fork: { window: 'one', groups: [] }, answering: { machine: 'far', files: true, held: {} }, pending: { approvals: [], secrets: [], userInputs: [{ requestId: 'words', createdAt: new Date().toISOString(), responseCapability: 'live', dismissible: true, questions: [question('plant'), question('pot', { multiSelect: true }), question('exact', { allowCustomAnswer: false })] }] } });
+  });
+  const box = name => page.getByRole('textbox', { name: `Answer: ${name}` }), choice = name => page.getByRole(name === 'pot' ? 'checkbox' : 'radio', { name: 'Tomato' }), given = () => page.evaluate(() => window.__held.words.answers);
+  await box('plant').fill('1) yes 2) no'); await choice('plant').click(); assert.equal(await box('plant').inputValue(), '1) yes 2) no'); assert.equal(await choice('plant').isChecked(), true);
+  // After the click letters, digits and spaces go on in the text; Alt+digit picks also from inside it; the picked one goes with a second click.
+  await page.keyboard.type(', 3'); await choice('plant').focus(); await page.keyboard.type('x'); await page.keyboard.press('Backspace'); assert.equal(await box('plant').inputValue(), '1) yes 2) no, 3'); assert.equal(await choice('plant').isChecked(), true);
+  await page.keyboard.press('Alt+2'); assert.equal(await page.getByRole('radio', { name: 'Pepper' }).isChecked(), true); assert.equal(await box('plant').inputValue(), '1) yes 2) no, 3');
+  await page.getByRole('radio', { name: 'Pepper' }).click(); assert.equal(await page.getByRole('radio', { name: 'Pepper' }).isChecked(), false); await page.locator('.question-card .question-option').filter({ hasText: 'Tomato' }).locator('strong').click(); await page.keyboard.type(' x'); assert.equal(await box('plant').inputValue(), '1) yes 2) no, 3 x', 'Also after a click on its words'); assert.equal(await choice('plant').isChecked(), true); await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace');
+  // The page: the field has the cursor when it opens and after Next, and letters typed beside it land in it.
+  await page.getByRole('button', { name: 'Open the question large' }).click(); await page.waitForFunction(() => document.activeElement?.matches('.question-page .question-custom')); await page.keyboard.type('!'); assert.equal(await box('plant').inputValue(), '1) yes 2) no, 3!');
+  if (evidence) await page.screenshot({ path: `${evidence}/fork-question-words.png` });
+  await page.locator('.question-page').getByRole('button', { name: 'Next' }).click(); await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Answer: pot'); await page.keyboard.type('2 of them');
+  assert.equal(await page.getByRole('checkbox', { name: 'Pepper' }).isChecked(), false, 'A digit in the field is text'); await choice('pot').click(); await page.locator('.question-page h2').click(); await page.keyboard.type(' please'); assert.equal(await box('pot').inputValue(), '2 of them please');
+  if (evidence) await page.screenshot({ path: `${evidence}/fork-question-words-next.png` });
+  await page.getByRole('tab', { name: 'exact' }).click(); await page.keyboard.press('1'); assert.equal(await choice('exact').isChecked(), true, 'Without a field a digit picks'); await page.getByRole('tab', { name: 'plant' }).click(); assert.equal(await box('plant').inputValue(), '1) yes 2) no, 3!');
+  await page.waitForFunction(() => window.__held.words.answers.exact); assert.deepEqual(await given(), { plant: { customAnswer: '1) yes 2) no, 3!', selectedOptionValues: ['Tomato'] }, pot: { customAnswer: '2 of them please', selectedOptionValues: ['Tomato'] }, exact: { selectedOptionValues: ['Tomato'] } });
+  await page.getByRole('button', { name: 'Back to the chat' }).click();
   await page.evaluate(() => {
     const option = label => ({ label, description: '' }), text = markdown => [{ type: 'markdown', markdown }];
     const prompt = { requestId: 'ask', createdAt: new Date().toISOString(), responseCapability: 'live', dismissible: true, context: text('Shared: **all of it** is about the new list.'), questions: [

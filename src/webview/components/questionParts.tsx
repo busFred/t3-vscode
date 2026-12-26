@@ -1,8 +1,9 @@
-import { type ComponentProps, type KeyboardEvent, useLayoutEffect, useMemo, useRef } from "react";
+import { type ComponentProps, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { readHtmlRenderReference } from "@t3tools/shared/htmlRender";
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { answerKeySubmits, type SendShortcut } from "../../shared/sendShortcut";
+import { keyBesideAnswer } from "../../shared/questionShortcuts";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { HtmlVisual } from "./HtmlVisual";
 
@@ -20,6 +21,25 @@ export function CustomAnswer({ sendShortcut, ...props }: ComponentProps<"textare
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();
   }} {...props} />;
+}
+
+/** Letters pressed beside the answer field go into it, and digits pick an option. */
+export function useAnswerKeys(active: boolean, optionCount: number, field: () => HTMLTextAreaElement | null, within: () => HTMLElement | null, pick: (index: number) => void): void {
+  useEffect(() => {
+    if (!active) return;
+    const press = (event: globalThis.KeyboardEvent) => {
+      const box = field(), result = keyBesideAnswer(event, optionCount, box && !box.disabled ? box.value : null);
+      if (result === null) return;
+      if (result === "type") {
+        if (!within()?.contains(event.target as Node)) return;
+        // The key itself lands where the focus is once this returns.
+        box!.focus(); box!.setSelectionRange(box!.value.length, box!.value.length); return;
+      }
+      event.preventDefault();
+      if (!event.repeat) pick(result.pick);
+    };
+    document.addEventListener("keydown", press); return () => document.removeEventListener("keydown", press);
+  });
 }
 
 export const clip = (text: string) => text.length > 60 ? `${text.slice(0, 59)}…` : text;

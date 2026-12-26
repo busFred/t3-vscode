@@ -2,9 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEve
 import { createPortal } from "react-dom";
 import { CheckIcon, CopyIcon, FileIcon, Maximize2Icon, QuoteIcon, XIcon } from "lucide-react";
 import { seedUserInputDraftAnswers, type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
-import { isPendingUserInputOptionSelected, resolvePendingUserInputAnswer, setPendingUserInputCustomAnswer, togglePendingUserInputOptionSelection, type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
+import { type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { HostStateSnapshot } from "../../shared/bridge";
-import { keepsTypedKeys, questionOptionIndex } from "../../shared/questionShortcuts";
+import { answerToSend, isOptionPicked, pickOption, typeWords } from "../../shared/questionChoice";
 import { parseSideChatCommand } from "../../shared/sideChats";
 import { useActions } from "../actions";
 import { forgetQuestionAnswers, recalledQuestionAnswers } from "../questionAnswers";
@@ -13,7 +13,7 @@ import { type HeldAnswer } from "../../shared/heldAnswers";
 import { HeldNote, useReconnecting } from "../reconnecting";
 import { selectionMarkdown } from "../selectionMarkdown";
 import { RowMenu, type RowMenuRequest } from "./RowMenu";
-import { collapseOnEscape, CustomAnswer, QuestionContext, questionSummary, RequestHeading } from "./questionParts";
+import { collapseOnEscape, CustomAnswer, QuestionContext, questionSummary, RequestHeading, useAnswerKeys } from "./questionParts";
 
 type Question = ThreadPendingUserInput["questions"][number];
 
@@ -90,8 +90,8 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
   const disabled = busy || !!mine?.sending || prompt.responseCapability === "not_resumable", takesText = question.allowCustomAnswer !== false || !question.options.length;
   const filesOf = (id: string) => answer.files.filter((file) => file.question === id), filesReady = (id: string) => filesOf(id).filter((file) => !file.missing).length;
   const draftOf = ({ id }: Question): PendingUserInputDraftAnswer => { const files = filesReady(id); return { ...(answer.choice(id) ?? seeds[id]), ...(files ? { attachmentCount: files } : {}) }; };
-  const answered = (entry: Question) => entry.required === false || resolvePendingUserInputAnswer(entry, draftOf(entry)) !== null;
-  const touched = (entry: Question) => { const draft = draftOf(entry); return resolvePendingUserInputAnswer(entry, draft) !== null && !!(draft.customAnswer?.trim() || draft.selectedOptionValues?.length || draft.attachmentCount); };
+  const answered = (entry: Question) => entry.required === false || answerToSend(entry, draftOf(entry)) !== null;
+  const touched = (entry: Question) => { const draft = draftOf(entry); return answerToSend(entry, draft) !== null && !!(draft.customAnswer?.trim() || draft.selectedOptionValues?.length || draft.attachmentCount); };
   const thread = state.threads.find((entry) => entry.id === threadId);
   const sideQuestion = thread?.sideChatBlock === undefined ? questions.find((entry) => parseSideChatCommand(draftOf(entry).customAnswer ?? "")) : undefined;
   const valid = !!sideQuestion || questions.every(answered);
@@ -108,7 +108,8 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
 
   const root = useRef<HTMLFormElement>(null), content = useRef<HTMLDivElement>(null), wasOpen = useRef(open);
   const answerField = () => root.current?.querySelector<HTMLTextAreaElement>("textarea.question-custom") ?? null;
-  const focusAnswer = () => root.current?.querySelector<HTMLElement>(".question-option input, .question-custom")?.focus({ preventScroll: true });
+  const focusAnswer = () => { const box = answerField(); if (!box || box.disabled) { if (!root.current?.contains(document.activeElement?.closest(".question-option") ?? null)) root.current?.querySelector<HTMLElement>(".question-option input")?.focus({ preventScroll: true }); return; } box.focus({ preventScroll: true }); box.setSelectionRange(box.value.length, box.value.length); };
+  // A click on an option or a tab goes on in the field: typing is what comes next, and Space on an option would take it back.
   // Only opening the card or its page moves the focus; the first render keeps it where it was.
   useLayoutEffect(() => { if (open && !wasOpen.current) focusAnswer(); wasOpen.current = open; }, [open]);
   useLayoutEffect(() => {
@@ -121,21 +122,9 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
   // Each question starts at its top.
   useLayoutEffect(() => { if (content.current) content.current.scrollTop = 0; const list = root.current?.closest(".pending-requests"); if (list) list.scrollTop = 0; }, [index, large]);
   useEffect(() => () => setAnswerField(null), []);
-  const choose = (value: string) => change(togglePendingUserInputOptionSelection(question, answer.choice(question.id) ?? seeds[question.id], value));
-  // Digits 1–9 pick an option of the question shown; picking only selects.
-  const digits = (open || large) && !disabled && question.options.length > 0;
-  useEffect(() => {
-    if (!digits) return;
-    const pick = (event: globalThis.KeyboardEvent) => {
-      const at = questionOptionIndex(event, question.options.length);
-      if (at === null || keepsTypedKeys(event.target)) return;
-      event.preventDefault();
-      if (event.repeat) return;
-      const option = question.options[at]!;
-      choose(option.value ?? option.label);
-    };
-    document.addEventListener("keydown", pick); return () => document.removeEventListener("keydown", pick);
-  });
+  const choose = (value: string) => change(pickOption(question, answer.choice(question.id) ?? seeds[question.id], value));
+  // Digits 1–9 pick an option of the question shown; picking only selects. In the page every letter goes into the answer.
+  useAnswerKeys((open || large) && !disabled, question.options.length, answerField, () => large ? document.body : root.current, (at) => { const option = question.options[at]!; choose(option.value ?? option.label); });
 
   const enlarge = () => {
     // The narrow side bar has no room for the page, so an editor tab shows it.
@@ -146,7 +135,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault(); const next = (index + (event.key === "ArrowRight" ? 1 : questions.length - 1)) % questions.length;
     show(next); event.currentTarget.querySelectorAll<HTMLElement>("button")[next]?.focus();
-  }}>{questions.map((entry, at) => <button type="button" role="tab" key={entry.id} aria-selected={at === index} tabIndex={at === index ? 0 : -1} aria-label={touched(entry) ? `${entry.header || `Question ${at + 1}`}, answered` : undefined} onClick={() => show(at)}>{touched(entry) ? <CheckIcon size={13} /> : null}{entry.header || `Question ${at + 1}`}</button>)}</div>;
+  }}>{questions.map((entry, at) => <button type="button" role="tab" key={entry.id} aria-selected={at === index} tabIndex={at === index ? 0 : -1} aria-label={touched(entry) ? `${entry.header || `Question ${at + 1}`}, answered` : undefined} onClick={(event) => { show(at); if (event.detail) requestAnimationFrame(focusAnswer); }}>{touched(entry) ? <CheckIcon size={13} /> : null}{entry.header || `Question ${at + 1}`}</button>)}</div>;
   const drop = takesText ? {
     onDragOver: (event: DragEvent) => { if (!event.dataTransfer.types.includes("Files")) return; event.preventDefault(); event.stopPropagation(); if (!dropping) setDropping(true); },
     onDragLeave: (event: DragEvent<HTMLElement>) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDropping(false); },
@@ -154,14 +143,14 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
   } : {};
   const fields = <fieldset key={`answer:${question.id}`} disabled={disabled}><legend>{question.question}</legend>
     <div className="question-options">{question.options.map((option, at) => {
-      const value = option.value ?? option.label, selected = isPendingUserInputOptionSelected(question, draftOf(question), value);
+      const value = option.value ?? option.label, selected = isOptionPicked(question, draftOf(question), value);
       return <label className={selected ? "question-option selected" : "question-option"} key={value}>
-        <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={at < 9 ? String(at + 1) : undefined} onChange={() => choose(value)} />
+        <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={at < 9 ? `${at + 1} Alt+${at + 1}` : undefined} onClick={(event) => { choose(value); if (event.detail) focusAnswer(); }} readOnly />
         <span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>{at < 9 ? <kbd className="question-option-key" aria-hidden="true">{at + 1}</kbd> : null}</label>;
     })}</div>
-    {takesText ? <CustomAnswer sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Or write your own answer…" : "Your answer…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
+    {takesText ? <CustomAnswer sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Add words, or answer in your own…" : "Your answer…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
       onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); addFiles([...event.clipboardData.files]); }}
-      onChange={(event) => change(setPendingUserInputCustomAnswer(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : null}
+      onChange={(event) => change(typeWords(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : null}
     {filesOf(question.id).length ? <div className="answer-files" role="group" aria-label="Files of this answer">{filesOf(question.id).map((file) => <AnswerFile key={file.key} file={file} machine={machine} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={answer.remove} />)}</div> : null}
     {answer.error ? <p className="composer-attachment-error" role="alert">{answer.error}{answer.discard ? <> <button type="button" className="text-button" onClick={answer.discard}>Discard my change</button></> : null}</p> : null}{mine?.unsure && !mine.sending ? <p className="composer-attachment-error" role="status">This may have been sent. Look before you send again.</p> : null}
     {fileError ? <p className="composer-attachment-error" role="alert">{fileError}</p> : null}

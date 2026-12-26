@@ -1,0 +1,35 @@
+/**
+ * An option and own words live together: picking never touches the text, typing never clears the option, and both are sent.
+ * T3's own helpers let one replace the other, so they are only used for what stands alone.
+ */
+import { normalizeSelectedOptionValues, resolvePendingUserInputAnswer, type PendingUserInputAnswer, type PendingUserInputDraftAnswer, type PendingUserInputQuestion } from "@t3tools/client-runtime/state/pending-user-input";
+
+export const isOptionPicked = (question: PendingUserInputQuestion, draft: PendingUserInputDraftAnswer | undefined, value: string): boolean =>
+  normalizeSelectedOptionValues(question, draft?.selectedOptionValues).includes(normalizeSelectedOptionValues(question, [value])[0]!);
+
+/** Picks an option, or takes it back when it was picked, also where only one can be. */
+export function pickOption(question: PendingUserInputQuestion, draft: PendingUserInputDraftAnswer | undefined, value: string): PendingUserInputDraftAnswer {
+  const [option] = normalizeSelectedOptionValues(question, [value]), picked = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
+  if (option === undefined) return draft ?? {};
+  const next = picked.includes(option) ? picked.filter((entry) => entry !== option) : question.multiSelect ? [...picked, option] : [option];
+  return withoutEmpty(draft?.customAnswer, next);
+}
+export const typeWords = (question: PendingUserInputQuestion, draft: PendingUserInputDraftAnswer | undefined, words: string): PendingUserInputDraftAnswer =>
+  question.allowCustomAnswer === false ? draft ?? {} : withoutEmpty(words, draft?.selectedOptionValues ?? []);
+const withoutEmpty = (customAnswer: string | undefined, selectedOptionValues: ReadonlyArray<string>): PendingUserInputDraftAnswer => ({ ...(customAnswer === undefined ? {} : { customAnswer }), ...(selectedOptionValues.length ? { selectedOptionValues } : {}) });
+
+/**
+ * What is sent, or null while the question still needs an answer. The option comes first, then the words, in the shape in which every
+ * server already adds attached files to an answer: one more entry where several can be chosen, one more paragraph where only one can.
+ * The label stands for the option there, since the whole is the user's own text.
+ */
+export function answerToSend(question: PendingUserInputQuestion, draft: PendingUserInputDraftAnswer | undefined): PendingUserInputAnswer | null {
+  const picked = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
+  // A text the agent wrote into the field is no word of the user's until it was changed.
+  const words = question.allowCustomAnswer === false || draft?.customAnswer === question.initialAnswer ? "" : draft?.customAnswer?.trim() ?? "";
+  if (!picked.length) return resolvePendingUserInputAnswer(question, draft);
+  const { customAnswer: _, ...choice } = draft ?? {}, chosen = resolvePendingUserInputAnswer(question, choice);
+  if (!words) return chosen;
+  if (question.multiSelect) return chosen === null && question.required && question.minSelections !== undefined ? null : [...picked, words];
+  return `${question.options.find((option) => option.value === picked[0])?.label ?? picked[0]!}\n\n${words}`;
+}

@@ -1,7 +1,7 @@
 import { secretRequestPrivacyNote } from "@t3tools/client-runtime/secret-request";
 import { registerSecretFill } from "../secretFill";
 import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-requests";
-import { resolvePendingUserInputAnswer, setPendingUserInputCustomAnswer, togglePendingUserInputOptionSelection, isPendingUserInputOptionSelected, type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
+import { type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 /** T3's docked approval/question flow, with responses sent through the host. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ThreadPendingApproval, ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
@@ -11,10 +11,11 @@ import { useActions } from "../actions";
 import { HeldNote, useReconnecting } from "../reconnecting";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { QuestionCard } from "./QuestionCard";
-import { clip, collapseOnEscape, CustomAnswer, QuestionContext, questionSummary, RequestHeading } from "./questionParts";
+import { clip, collapseOnEscape, CustomAnswer, QuestionContext, questionSummary, RequestHeading, useAnswerKeys } from "./questionParts";
 import { ComposerPendingApprovalPanel } from "./t3/ComposerPendingApprovalPanel";
 import type { SendShortcut } from "../../shared/sendShortcut";
-import { digitShortcutQuestion, keepsTypedKeys, questionOptionIndex } from "../../shared/questionShortcuts";
+import { digitShortcutQuestion } from "../../shared/questionShortcuts";
+import { answerToSend, isOptionPicked, pickOption, typeWords } from "../../shared/questionChoice";
 import { firstRequestId } from "../../shared/reopenedQuestions";
 import { carryUnsentAnswersToDraft, forgetQuestionAnswers, noteUnansweredQuestions, pruneQuestionAnswers, recalledQuestionAnswers, rememberQuestionAnswers, restoreUnsentAnswers } from "../questionAnswers";
 
@@ -36,61 +37,55 @@ function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, on
   const disabled = busy || prompt.responseCapability === "not_resumable";
   // The question card has its own input. Unavailable side-chat commands remain literal answers.
   const sideQuestion = sideChatAvailable ? prompt.questions.find(question => parseSideChatCommand(drafts[question.id]?.customAnswer ?? "")) : undefined;
-  const valid = !!sideQuestion || prompt.questions.every(question => question.required === false || resolvePendingUserInputAnswer(question, drafts[question.id]) !== null);
+  const valid = !!sideQuestion || prompt.questions.every(question => question.required === false || answerToSend(question, drafts[question.id]) !== null);
   const submit = () => {
     if (!valid || disabled || held) return;
     setBusy(true);
     if (sideQuestion) {
       void run("sendMessage", { threadId, text: drafts[sideQuestion.id]?.customAnswer, fromQuestion: true }).then(ok => {
-        if (ok) setDrafts(previous => ({ ...previous, [sideQuestion.id]: setPendingUserInputCustomAnswer(sideQuestion, previous[sideQuestion.id], "") }));
+        if (ok) setDrafts(previous => ({ ...previous, [sideQuestion.id]: typeWords(sideQuestion, previous[sideQuestion.id], "") }));
       }).finally(() => setBusy(false));
       return;
     }
     // Forgotten before sending, so a Stop that lands while the answer is in flight cannot also copy it into the composer;
     // remembered again if the send fails, since the answer is then still the person's only copy.
     forgetQuestionAnswers(threadId, prompt.requestId);
-    void run("respondToRequest", { threadId, requestId: prompt.requestId, answers: Object.fromEntries(prompt.questions.map(question => [question.id, resolvePendingUserInputAnswer(question, drafts[question.id]) ?? ""])) }).then((ok) => { if (!ok) restoreUnsentAnswers(threadId, prompt.requestId, drafts); }).finally(() => setBusy(false));
+    void run("respondToRequest", { threadId, requestId: prompt.requestId, answers: Object.fromEntries(prompt.questions.map(question => [question.id, answerToSend(question, drafts[question.id]) ?? ""])) }).then((ok) => { if (!ok) restoreUnsentAnswers(threadId, prompt.requestId, drafts); }).finally(() => setBusy(false));
   };
   useLayoutEffect(() => {
     // Only re-expanding moves focus into the card; the first render keeps focus where it was.
-    if (open && !wasOpen.current) card.current?.querySelector<HTMLElement>(".question-option input, .question-custom")?.focus();
+    if (open && !wasOpen.current) (card.current?.querySelector<HTMLElement>("fieldset .question-custom") ?? card.current?.querySelector<HTMLElement>(".question-option input"))?.focus();
     wasOpen.current = open;
   }, [open]);
   // Digits 1–9 pick an option of the question focus is in (else the first with options), as in T3 Code.
   // Picking only selects; Submit still sends the answers.
   const [focusedQuestion, setFocusedQuestion] = useState<string | null>(null);
   const digitQuestion = open && !disabled ? digitShortcutQuestion(prompt.questions, focusedQuestion) : undefined;
-  useEffect(() => {
-    if (!digitQuestion) return;
-    const pick = (event: globalThis.KeyboardEvent) => {
-      const index = questionOptionIndex(event, digitQuestion.options.length);
-      if (index === null || keepsTypedKeys(event.target)) return;
-      event.preventDefault();
-      if (event.repeat) return;
-      const option = digitQuestion.options[index]!;
-      setDrafts(previous => ({ ...previous, [digitQuestion.id]: togglePendingUserInputOptionSelection(digitQuestion, previous[digitQuestion.id], option.value ?? option.label) }));
-    };
-    document.addEventListener("keydown", pick);
-    return () => document.removeEventListener("keydown", pick);
-  }, [digitQuestion]);
+  // The field of that question; one without options is typed into where it is focused.
+  const keyField = () => { const id = digitQuestion?.id ?? focusedQuestion ?? prompt.questions[0]?.id; return [...card.current?.querySelectorAll<HTMLElement>("fieldset") ?? []].find(({ dataset }) => dataset.question === id)?.querySelector<HTMLTextAreaElement>(".question-custom") ?? null; };
+  useAnswerKeys(open && !disabled, digitQuestion?.options.length ?? 0, keyField, () => card.current, (index) => {
+    const option = digitQuestion!.options[index]!;
+    setDrafts(previous => ({ ...previous, [digitQuestion!.id]: pickOption(digitQuestion!, previous[digitQuestion!.id], option.value ?? option.label) }));
+  });
   return <form ref={card} className={open ? "question-card" : "question-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={(event) => { event.preventDefault(); submit(); }}>
     <RequestHeading open={open} summary={questionSummary(prompt.questions[0])} onToggle={onToggle} />
     {open ? <><QuestionContext parts={prompt.context} threadId={threadId} requestId={prompt.requestId} />
     {prompt.replies?.map((reply) => <div key={reply.runId} className="question-history"><strong>You asked: {reply.question}</strong><QuestionContext parts={reply.answer} threadId={threadId} requestId={prompt.requestId} /></div>)}
-    {prompt.questions.map((question) => <fieldset key={question.id} disabled={disabled} onFocus={() => setFocusedQuestion(question.id)}><legend>{question.question}</legend>
+    {prompt.questions.map((question) => <fieldset key={question.id} data-question={question.id} disabled={disabled} onFocus={() => setFocusedQuestion(question.id)}><legend>{question.question}</legend>
       <QuestionContext parts={question.context} threadId={threadId} requestId={prompt.requestId} />
       <div className="question-options">{question.options.map((option, index) => {
         const value = option.value ?? option.label;
-        const selected = isPendingUserInputOptionSelected(question, drafts[question.id], value);
+        const selected = isOptionPicked(question, drafts[question.id], value);
         return <label className={selected ? "question-option selected" : "question-option"} key={value}>
-          <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={digitQuestion?.id === question.id && index < 9 ? String(index + 1) : undefined} onChange={() => {
-            setDrafts(previous => ({ ...previous, [question.id]: togglePendingUserInputOptionSelection(question, previous[question.id], value) }));
-          }} /><span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>
+          <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={digitQuestion?.id === question.id && index < 9 ? `${index + 1} Alt+${index + 1}` : undefined} onClick={(event) => {
+            if (event.detail) { const box = event.currentTarget.closest("fieldset")?.querySelector<HTMLTextAreaElement>(".question-custom"); box?.focus({ preventScroll: true }); box?.setSelectionRange(box.value.length, box.value.length); }
+            setDrafts(previous => ({ ...previous, [question.id]: pickOption(question, previous[question.id], value) }));
+          }} readOnly /><span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>
           {digitQuestion?.id === question.id && index < 9 ? <kbd className="question-option-key" aria-hidden="true">{index + 1}</kbd> : null}
         </label>;
       })}</div>
-      {question.allowCustomAnswer !== false || !question.options.length ? <CustomAnswer sendShortcut={sendShortcut} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Or write your own answer…" : "Your answer…"} value={drafts[question.id]?.customAnswer ?? ""} onChange={(event) => {
-        setDrafts(previous => ({ ...previous, [question.id]: setPendingUserInputCustomAnswer(question, previous[question.id], event.target.value) }));
+      {question.allowCustomAnswer !== false || !question.options.length ? <CustomAnswer sendShortcut={sendShortcut} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Add words, or answer in your own…" : "Your answer…"} value={drafts[question.id]?.customAnswer ?? ""} onChange={(event) => {
+        setDrafts(previous => ({ ...previous, [question.id]: typeWords(question, previous[question.id], event.target.value) }));
       }} /> : null}
     </fieldset>)}
     {prompt.responseCapability === "not_resumable" ? <p className="subtle">The provider process has ended. Restart the turn to respond.</p> : null}
