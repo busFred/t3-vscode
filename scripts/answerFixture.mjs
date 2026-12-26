@@ -7,7 +7,7 @@ export function answerStore() {
     if (method === 'editAnswer') {
       const { edit } = params;
       if (params.machine !== window.__state.answering.machine) return { error: 'This chat is not open here on that machine any more. Nothing was sent or changed.' };
-      if (edit.type === 'show') { if (answer) change({ index: edit.index }); return { result: answer?.revision ?? 0 }; }
+      if (edit.type === 'show') { change({ index: edit.index, revision: answer?.revision ?? 0 }); return { result: answer?.revision ?? 0 }; }
       if (params.revision !== (answer?.revision ?? 0)) return { error: 'This answer was changed in another place. Look at it again.' };
       revision++;
       if (edit.type === 'answer') change({ revision, answers: { ...answer?.answers, [edit.question]: edit.answer } });

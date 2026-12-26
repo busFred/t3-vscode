@@ -5,6 +5,17 @@ const last = (page, method) => page.evaluate(method => window.__requests.findLas
 export async function verifyForkQuestion(page, evidence) {
   const original = await page.evaluate(() => ({ state: window.__state, className: document.body.className })), viewport = page.viewportSize();
   await page.setViewportSize({ width: 1000, height: 760 });
+  // Paged, then Fork Features off, a prefilled text cleared in the plain card, and on again: what was cleared stays cleared.
+  await page.evaluate(() => {
+    const prompt = { requestId: 'filled', createdAt: new Date().toISOString(), responseCapability: 'live', dismissible: true, questions: [{ id: 'one', header: 'First', question: 'Use this?', options: [], initialAnswer: 'As before' }, { id: 'two', header: 'Second', question: 'And this?', options: [], initialAnswer: 'Same' }] };
+    window.__forkOff = () => { window.__paged = window.__state.answering; window.__replace({ fork: undefined, answering: undefined }); }; window.__forkOn = () => window.__replace({ fork: { window: 'one', groups: [] }, answering: window.__paged });
+    window.__replace({ fork: { window: 'one', groups: [] }, answering: { machine: 'far', files: true, held: {} }, pending: { approvals: [], userInputs: [prompt], secrets: [] } });
+  });
+  const first = page.getByRole('textbox', { name: 'Answer: First' }), second = page.getByRole('textbox', { name: 'Answer: Second' });
+  await first.waitFor(); await page.getByRole('tab', { name: 'Second' }).click(); await second.waitFor(); await page.waitForFunction(() => window.__state.answering.held.filled?.index === 1);
+  await page.evaluate(() => window.__forkOff()); await first.waitFor(); assert.equal(await first.inputValue(), 'As before'); await first.fill(''); await page.evaluate(() => window.__forkOn());
+  await page.waitForFunction(() => window.__held.filled.answers.one?.customAnswer === ''); assert.deepEqual(await page.evaluate(() => Object.keys(window.__held.filled.answers)), ['one']);
+  await second.waitFor(); assert.equal(await second.inputValue(), 'Same'); await page.getByRole('tab', { name: 'First' }).click(); assert.equal(await first.inputValue(), '');
   await page.evaluate(() => {
     const option = label => ({ label, description: '' }), text = markdown => [{ type: 'markdown', markdown }];
     const prompt = { requestId: 'ask', createdAt: new Date().toISOString(), responseCapability: 'live', dismissible: true, context: text('Shared: **all of it** is about the new list.'), questions: [

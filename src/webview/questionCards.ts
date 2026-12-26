@@ -43,7 +43,7 @@ export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadI
       const sent = card.queue.then(() => bridge.request<number>("editAnswer", { machine, threadId, requestId, revision: card.known, edit: ready }, 60_000)).then((revision) => {
         if (!own) return;
         card.known = Math.max(card.known, revision);
-        if (card.edits[keyOf(own.edit)] === own) change({ edits: { ...card.edits, [keyOf(own.edit)]: { ...own, revision } } });
+        if (card.edits[keyOf(own.edit)] === own) change({ edits: { ...card.edits, [keyOf(own.edit)]: { edit: own.edit.type === "add" ? { ...own.edit, base64: "" } : own.edit, revision } } });
         if (!open(card).length) change({ error: null });
       });
       card.queue = sent.catch(() => undefined); return sent;

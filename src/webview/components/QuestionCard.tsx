@@ -78,10 +78,10 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
   const run = useActions(), held = useReconnecting(), { requestId, questions } = prompt;
   const answer = useHeldAnswer(state, machine, threadId, requestId), { held: mine } = answer, [large, setLarge] = useQuestionPage(threadId, requestId);
   const [seeds] = useState(() => seedUserInputDraftAnswers(questions, {})), [shownIndex, setIndex] = useState(mine?.index ?? 0);
-  // Typed while fork features were off, when nothing holds an answer.
+  // Typed while fork features were off, when nothing holds an answer; the page shown last is none.
   useEffect(() => {
     const typed = recalledQuestionAnswers(threadId, requestId), own = questions.filter(({ id }) => typed?.[id] && JSON.stringify(typed[id]) !== JSON.stringify(seeds[id]));
-    if (typed && !mine) void Promise.all(own.map(({ id }) => answer.set(id, typed[id]!))).then(() => forgetQuestionAnswers(threadId, requestId), () => undefined);
+    if (typed && !(mine && (mine.files.length || Object.keys(mine.answers).length))) void Promise.all(own.map(({ id }) => answer.set(id, typed[id]!))).then(() => forgetQuestionAnswers(threadId, requestId), () => undefined);
   }, []);
   const change = (next: PendingUserInputDraftAnswer) => { void answer.set(question.id, next).catch(() => undefined); };
   const [busy, setBusy] = useState(false), [fileError, setFileError] = useState<string | null>(null), [dropping, setDropping] = useState(false);
