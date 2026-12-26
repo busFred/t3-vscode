@@ -1771,8 +1771,9 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 #### Unreleased — tree (fork features)
 
-- Projects, machines, checkouts and sessions as rows of 22 px, with today's actions in their menus. **Clean up…** archives the
-  idle sessions of worktrees whose folder is gone and removes Git's record of them; branches stay.
+- Projects, machines, checkouts and sessions as rows of 22 px, with today's actions in their menus.
+- Worktrees whose folder is gone only stand together in one row. Forgetting them is left out: a drive that is away looks the
+  same as a deleted folder, and a worktree without a branch can hold the only record of its commits.
 - Off, the former list is unchanged.
 
 #### v0.3.10

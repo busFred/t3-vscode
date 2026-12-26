@@ -148,8 +148,6 @@ async function verifyWindows(page, list, evidence) {
   await page.getByRole('tab', { name: 'Worktrees' }).click();
   const tree = page.locator('#worktrees-manager'), rows = () => tree.locator('.tree-row').evaluateAll(rows => rows.map(row => row.innerText.replace(/\s+/g, ' ').trim()));
   assert.deepEqual(await rows(), ['app 1', 'main 1 session', 'Folder is gone 1', 'docs 1', 'main Input', 'new-page Done']);
-  await tree.getByRole('button', { name: /^Folder is gone/ }).click({ button: 'right' }); await page.getByRole('menuitem', { name: 'Clean up…' }).click();
-  assert.deepEqual(await last(page, 'cleanUpWorktrees'), { projectId: 'app' });
   await tree.locator('[data-checkout-path="/wt/page"]').click(); await tree.locator('[data-thread-id="d"]').waitFor();
   await tree.locator('[data-checkout-path="/wt/page"]').click({ button: 'right' });
   assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['New chat here', 'Open in New Window', 'Open terminal', 'Manage…', 'Copy path', 'Remove…']);

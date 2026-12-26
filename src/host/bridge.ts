@@ -509,14 +509,6 @@ export class BridgeHandler {
           await this.viewActions.workspaceAction(stringParam(params, "action"), params.id === undefined ? undefined : stringParam(params, "id"));
           break;
         }
-        case "cleanUpWorktrees": {
-          const projectId = stringParam(params, "projectId"), found = await this.hostState.goneWorktrees(projectId);
-          if (!found.paths.length) throw new Error("Nothing to clean up here. Sessions that still run keep their worktree.");
-          const count = (value: number, word: string) => `${value} ${word}${value === 1 ? "" : "s"}`;
-          const detail = `Git forgets ${found.paths.length === 1 ? "the folder" : "the folders"}${found.sessions ? ` and ${count(found.sessions, "session")} ${found.sessions === 1 ? "goes" : "go"} to the Archive` : ""}. Branches and conversations stay.\n\n${found.paths.join("\n")}`;
-          if (await this.nativeWorktreePort().confirm(`Clean up ${count(found.paths.length, "worktree")} whose folder is gone?`, detail, "Clean up")) await this.hostState.cleanUpGoneWorktrees(projectId, found.paths);
-          break;
-        }
         case "chooseProject": await this.hostState.chooseProject(params.projectId === undefined ? undefined : stringParam(params, "projectId"), viewId); break;
         case "chooseMachine": await this.hostState.chooseMachine(stringParam(params, "environmentId"), viewId); break;
         case "startClone": {

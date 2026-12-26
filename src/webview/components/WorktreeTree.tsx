@@ -147,14 +147,12 @@ export function WorktreeTree({ state, active }: { readonly state: HostStateSnaps
       const path = checkoutPath(item.path); if (claimed.has(path) || !group.runs.some((entry) => checkoutPath(entry.item.path) === path)) return false; claimed.add(path); return true; }) }));
     const preparations = machine.remote ? [] : state.worktrees?.preparations.filter((entry) => ids.has(entry.projectId) && (!entry.path || !repository.checkouts.some(({ item }) => checkoutPath(item.path) === checkoutPath(entry.path!))) && (!needle || entry.title?.toLowerCase().includes(needle))) ?? [];
     const gone = machine.gone.flatMap((checkout) => checkoutRow(machine, checkout, needle) ?? []), goneId = `gone:${project.id}:${machine.id}`;
-    const cleanUp = () => { void run("cleanUpWorktrees", { projectId: repository.projects[0]!.id }); };
     return <>{machine.loading && !machine.checkouts.length ? <p className="empty-list" role="status">Loading worktrees on {machine.title}…</p> : null}{machine.error ? <p className="task-status" role="alert">{machine.title}: {machine.error}</p> : null}
       {machine.checkouts.filter(({ item }) => item.root).map((checkout) => checkoutRow(machine, checkout, needle))}
       {runs.map(({ group, checkouts }) => runRow(machine, group, checkouts, needle))}
       {machine.checkouts.filter(({ item }) => !item.root && !claimed.has(checkoutPath(item.path))).map((checkout) => checkoutRow(machine, checkout, needle))}
       {preparations.map((preparation) => <WorktreePreparation key={preparation.id} preparation={preparation} />)}
-      {gone.length ? <TreeRow key="gone" gray label="Folder is gone" title="Worktrees whose folder was deleted" end={String(machine.gone.length)} open={isOpen(goneId)} onOpen={() => turn(goneId)} onMenu={openMenu}
-        {...(machine.remote ? {} : { menu: () => [{ label: "Clean up…", icon: <Trash2Icon size={ICON} />, disabled: !ready, run: cleanUp }] })}>{gone}</TreeRow> : null}</>;
+      {gone.length ? <TreeRow key="gone" gray label="Folder is gone" title="Worktrees whose folder was deleted" end={String(machine.gone.length)} open={isOpen(goneId)} onOpen={() => turn(goneId)} onMenu={openMenu}>{gone}</TreeRow> : null}</>;
   };
   const projectRows = (project: TreeProject): ReactNode => {
     const needle = `${project.title} ${project.note ?? ""}`.toLowerCase().includes(query) ? "" : query;

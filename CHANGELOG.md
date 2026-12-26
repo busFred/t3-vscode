@@ -10,7 +10,7 @@ With **Fork Features** on:
 - **Sessions that wait for you stand on top**, longest wait first, with a blue band; pinned ones follow. A session also counts when a side chat, a subagent or a session in one of its sections asks. Sending with "open the next session" follows the order you see.
 - **Pinned sessions move by dragging the row**, with Alt+Up and Alt+Down, or with **Move up** and **Move down** in the menu.
 - **Workspaces**: a new tab lists T3 Code's workspaces, and **T3 VSCode: Open Workspace…** opens one from anywhere, in this window or a new one. Projects that are not on this computer can be copied to it first. A workspace that is open follows changes made in T3 Code. Its VS Code settings and folders you added yourself stay, on this computer only.
-- **Worktrees are a tree** of projects, machines, worktrees and their sessions. The actions are in the right-click menu. Worktrees whose folder is gone fold into one row, with **Clean up…**.
+- **Worktrees are a tree** of projects, machines, worktrees and their sessions. The actions are in the right-click menu. Worktrees whose folder is gone fold into one row.
 - **VS Code's Cut, Copy and Paste menu** opens only in text fields and on selected text, and **Select All** in a chat takes the conversation, not the whole view.
 - **Question cards** show one question at a time. **Dismiss** is red and asks first. Answers take pasted and dropped pictures and files, and text you cite. **Open large** shows a question as a page over the chat, or in an editor tab from the side bar.
 - **Machine, checkout and branch** stand in a row below the message box.

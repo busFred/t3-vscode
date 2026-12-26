@@ -2306,27 +2306,6 @@ export class HostState {
     this.shell = await this.client.snapshotShell(); await this.refreshRepositoryIdentities(); await this.worktrees?.refresh(); this.emit();
     if (cleanupEnvironments) { await this.worktrees?.cleanupMissingEnvironments(); this.emit(); }
   }
-  /** Worktrees of a project whose folder is gone and that nothing uses, and how many sessions would leave the lists. */
-  async goneWorktrees(projectId: string): Promise<{ readonly paths: ReadonlyArray<string>; readonly sessions: number }> {
-    if (!this.worktrees || !this.forkOn) throw new Error("Worktree support is unavailable.");
-    await this.worktrees.refresh();
-    const items = this.worktrees.snapshot().items, repository = items.find((item) => item.projectId === projectId)?.repositoryId;
-    const missing = items.filter((item) => item.missing && !item.root && !item.locked && (item.projectId === projectId || repository !== undefined && item.repositoryId === repository));
-    const paths = [...new Set(missing.map((item) => item.path))].filter((path) => this.sessionsAt(path).every((thread) => !thread.activeRunId && !thread.pendingRuntimeRequest));
-    return { paths, sessions: paths.reduce((sum, path) => sum + this.sessionsAt(path).filter((thread) => !thread.archivedAt).length, 0) };
-  }
-  private sessionsAt(path: string) { return this.visibleThreads().filter((thread) => thread.worktreePath === path && !this.remoteThread(thread.id)); }
-  async cleanUpGoneWorktrees(projectId: string, paths: ReadonlyArray<string>): Promise<void> {
-    const now = new Set((await this.goneWorktrees(projectId)).paths), still = paths.filter((path) => now.has(path));
-    for (const thread of still.flatMap((path) => this.sessionsAt(path))) {
-      // Archiving a session takes its side chats along; its subagents follow it anyway.
-      if (thread.archivedAt || thread.lineage.sideChat === true || thread.lineage.relationshipToParent === "subagent" || this.findThread(thread.id)?.archivedAt) continue;
-      await this.threadAction(thread.id, "archive");
-    }
-    const projects = new Set(this.worktrees!.snapshot().items.filter((item) => still.includes(item.path)).map((item) => item.projectId));
-    for (const id of projects) await this.worktrees!.forgetMissing(id, still);
-    await this.refreshWorktrees(true);
-  }
   async saveChatColumns(value: unknown): Promise<void> {
     const choice = parseChatColumns(value);
     if (!choice) throw new Error("Invalid message columns.");

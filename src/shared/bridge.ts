@@ -48,7 +48,7 @@ export const Methods = {
   revertConversation: "revertConversation", dismissRewindMarker: "dismissRewindMarker", restorePreview: "restorePreview", restoreFiles: "restoreFiles", openRestoreDiff: "openRestoreDiff", compareRestoredFile: "compareRestoredFile",
   openWebUi: "openWebUi", threadLink: "threadLink", storePastedSecret: "storePastedSecret", childRequestDetail: "childRequestDetail", configureUsage: "configureUsage", setUsagePanelAccounts: "setUsagePanelAccounts", showUsage: "showUsage",
   watchSessions: "watchSessions",
-  openProjectFolder: "openProjectFolder", workspaceAction: "workspaceAction", cleanUpWorktrees: "cleanUpWorktrees", saveChatColumns: "saveChatColumns",
+  openProjectFolder: "openProjectFolder", workspaceAction: "workspaceAction", saveChatColumns: "saveChatColumns",
 } as const;
 export type RpcMethod = (typeof Methods)[keyof typeof Methods];
 export interface RpcMessage { readonly id: string; readonly method: RpcMethod; readonly params?: unknown }

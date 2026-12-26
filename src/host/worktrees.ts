@@ -634,15 +634,6 @@ export class WorktreeCoordinator {
     } finally { await release(); }
     await this.refresh();
   }
-  /** Makes Git forget worktrees whose folder is gone. Branches stay; a managed environment goes with its usual cleanup. */
-  async forgetMissing(projectId: string, paths: ReadonlyArray<string>): Promise<void> {
-    await this.options.assertTrusted();
-    if (!this.options.client.removeWorktree) throw new Error("This service cannot remove worktrees.");
-    const project = this.project(projectId);
-    for (const tree of await listLocalWorktrees(project.workspaceRoot)) if (tree.missing && !tree.root && !tree.locked && paths.some((path) => resolve(path) === resolve(tree.path)))
-      await this.options.client.removeWorktree(project.workspaceRoot, tree.path, true);
-    await this.refresh();
-  }
   async review(projectId: string, path: string, baseRef?: string): Promise<WorktreeReview> {
     const { project, tree } = await this.requireCheckout(projectId, path);
     return { projectId, path: tree.path, branch: tree.branch, ...await worktreeChanges({ projectRoot: project.workspaceRoot, path: tree.path, ...(baseRef ? { baseRef } : {}) }) };
