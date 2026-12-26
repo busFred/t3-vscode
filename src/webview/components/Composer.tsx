@@ -44,6 +44,7 @@ import { MachineChip, draftMachineAway, draftSendBlock } from "./MachineChip";
 import { activeWorktreePreparations, WorktreePreparation } from "./WorktreePreparation";
 import { composerKeyIntent, composerShortcutHints } from "../../shared/sendShortcut";
 import { nextActiveSession } from "../../shared/sessionTree";
+import { groupsSessions } from "../../shared/projectGroups";
 import { useSessionSort } from "../sessionSortPreference";
 
 // Every mode `RuntimeMode` defines; a provider that reports no modes falls back to all of them,
@@ -460,7 +461,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       setBusy(false); textarea.current?.focus(); return;
     }
     // Read before sending: the send makes this session the most recent, which can move it in the list.
-    const advance = intent === "next" && thread ? nextActiveSession(state.threads, thread.id, sessionSort) : undefined;
+    const advance = intent === "next" && thread ? nextActiveSession(state.threads, thread.id, sessionSort, groupsSessions(state.fork) ? state.fork!.groups : undefined) : undefined;
     const mode = resolveComposerDispatchMode({ running, activeTurnDefault: "queue", alternateModifier: intent === "alternate" && state.queue?.canSteer === true });
     const sent = await run("sendMessage", { text: value, mode, attachmentIds: settled.map((file) => file.attachment!.id), attachmentReferences: settled.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: file.attachment!.id }] : []), responseRecords: responseRecordsForMessage(value, draft.contexts ?? contexts), threadRecords: sideChatRecordsForMessage(value, draft.contexts ?? contexts), ...(state.activeThreadId ? { threadId: state.activeThreadId } : {}) });
     if (sent) clearDraft(draftKey);

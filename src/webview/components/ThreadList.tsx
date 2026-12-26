@@ -5,8 +5,8 @@ import { filterThreadListTags } from "../../shared/threadListTags";
 import { compareSessions } from "../../shared/sessionSort";
 import { UserIcon } from "lucide-react";
 import { useDateTimeFormat } from "../timeFormat";
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArchiveIcon, CheckIcon, PlusIcon, SearchIcon, MessagesSquareIcon, PinIcon, XIcon, MessageCircleQuestionIcon, CircleDashedIcon, HourglassIcon, LoaderCircleIcon, ChevronRightIcon, CircleXIcon, CircleStopIcon, BotIcon, ArrowDownUpIcon, ServerIcon, WandSparklesIcon, AlarmClockIcon, CircleCheckIcon, TagIcon } from "lucide-react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { ArchiveIcon, CheckIcon, PlusIcon, SearchIcon, MessagesSquareIcon, PinIcon, XIcon, MessageCircleQuestionIcon, CircleDashedIcon, HourglassIcon, LoaderCircleIcon, ChevronRightIcon, CircleXIcon, CircleStopIcon, BotIcon, ArrowDownUpIcon, ServerIcon, WandSparklesIcon, AlarmClockIcon, CircleCheckIcon, TagIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import type { HostStateSnapshot, ThreadSearchMatch, ThreadSummary } from "../../shared/bridge";
 import { searchThreads } from "../../shared/composerSuggestions";
@@ -21,14 +21,28 @@ import { SESSION_SORTS } from "../../shared/sessionSort";
 import { ProviderIcon } from "./ProviderIcon";
 import { providerBrand } from "../../shared/usage";
 import { withRemoteSubagents } from "../../shared/remoteSubagents";
-import { askLabel, sessionInbox, sessionShelves, threadIsWorking as working, threadIsWaiting as waiting, waitingSummary, type SessionSection, type SessionTreeNode, type WaitingSession } from "../../shared/sessionTree";
+import { activeOrder, askLabel, groupByProject, sessionInbox, sessionShelves, threadIsWorking as working, threadIsWaiting as waiting, waitingSummary, type ProjectSessions, type SessionSection, type SessionTreeNode, type WaitingSession } from "../../shared/sessionTree";
 import { sessionActivityLabel } from "../../shared/sessionActivity";
+import { groupsSessions, sessionsTabName, type ProjectGroup } from "../../shared/projectGroups";
+import { useSavedSet } from "../savedSet";
 
 function elapsedLabel(start: string | null | undefined, now: number): string {
   if (!start || !Number.isFinite(Date.parse(start))) return "";
   const seconds = Math.max(0, Math.floor((now - Date.parse(start)) / 1000));
   return seconds < 60 ? "<1m" : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m`;
 }
+
+/** A project above its sessions, as low as VS Code's own tree rows. */
+const ProjectRow = memo(function ProjectRow({ group, count, open, buttons, folderButton, onToggle, run }: {
+  readonly group: ProjectGroup; readonly count: number; readonly open: boolean; readonly buttons: boolean; readonly folderButton: boolean; readonly onToggle: () => void; readonly run: ReturnType<typeof useActions>;
+}) {
+  return <div className="tree-row project-row">
+    <button type="button" className="tree-row-label" aria-expanded={open} aria-label={`${group.title}, ${count} ${count === 1 ? "session" : "sessions"}`} title={[group.title, group.note, group.folder].filter(Boolean).join("\n")} onClick={onToggle}>
+      <ChevronRightIcon size={14} className={open ? "rotate-90" : ""} /><FolderIcon size={14} /><strong>{group.title}</strong>{group.note ? <small>{group.note}</small> : null}<small>{count}</small></button>
+    {buttons && folderButton && group.folder ? <button type="button" className="icon-button" aria-label={`Open the folder of ${group.title}`} title="Open folder" onClick={() => { void run("openProjectFolder", { groupId: group.id }); }}><FolderOpenIcon size={14} /></button> : null}
+    {buttons && (group.newChatIn || group.noProject) ? <button type="button" className="icon-button" aria-label={`New chat in ${group.title}`} title="New chat" onClick={() => { void run("newChatTab", group.noProject ? { noProject: true } : { projectId: group.newChatIn }); }}><PlusIcon size={14} /></button> : null}
+  </div>;
+});
 
 export function ThreadList({ state, onSelect, compact = false }: {
   readonly state: HostStateSnapshot;
@@ -48,6 +62,10 @@ export function ThreadList({ state, onSelect, compact = false }: {
   useEffect(() => { if ([...tagFilter].some(tag => !tags.includes(tag))) setTagFilter(new Set([...tagFilter].filter(tag => tags.includes(tag)))); }, [tags.join("\n"), tagFilter]);
   const hiddenEnvironments = [...new Map(state.threads.filter(thread => thread.hiddenThreadTags?.length).map(thread => [thread.environmentId ?? "local", thread])).values()];
   const tagLabel = tagFilter.size ? `Filter by tag: ${[...tagFilter].sort().join(", ")}` : "Filter by tag";
+  /** The grouped, low list of fork features; the history picker keeps its own. */
+  const fork = compact ? undefined : state.fork, groups = groupsSessions(fork) ? fork!.groups : undefined;
+  const [closedProjects, toggleProject] = useSavedSet("closedProjects");
+  const [dropPin, setDropPin] = useState<{ readonly id: string; readonly after: boolean } | null>(null);
   const [draggingPin, setDraggingPin] = useState<string | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
   const [stopping, setStopping] = useState<string | null>(null);
@@ -74,7 +92,7 @@ export function ThreadList({ state, onSelect, compact = false }: {
   const sessionThreads = useMemo(() => filterThreadListTags(withRemoteSubagents(state.threads), tagFilter), [state.threads, tagFilter]);
   const reorderPin = async (threadId: string, beforeThreadId: string | null) => {
     if (pinBusy) return;
-    setPinBusy(true); await run("reorderPins", { threadId, beforeThreadId }); setPinBusy(false); setDraggingPin(null);
+    setPinBusy(true); await run("reorderPins", { threadId, beforeThreadId }); setPinBusy(false); setDraggingPin(null); setDropPin(null);
   };
   const stopAgent = async (thread: ThreadSummary) => {
     if (!thread.stopSubagent || stopping) return;
@@ -83,7 +101,9 @@ export function ThreadList({ state, onSelect, compact = false }: {
   const matching = useMemo(() => searchThreads(sessionThreads, query, new Set(hits.data?.map((hit) => hit.threadId))), [sessionThreads, query, hits.data]);
   // The history picker keeps its flat list; without fork features both give the same shelves.
   const { needsYou, sections, active, snoozed, settled, archived } = useMemo(() => compact ? { ...sessionShelves(sessionThreads, matching, sort), needsYou: NO_WAITING, sections: NO_SECTIONS } : sessionInbox(sessionThreads, matching, sort, !!query), [sessionThreads, matching, sort, compact, !!query]);
-  // Rows that stand in "Needs you" or in a section have no place among the pins.
+  const order = useMemo(() => activeOrder({ needsYou, active }, groups), [needsYou, active, groups]);
+  const projectNames = useMemo(() => new Map(groups?.flatMap(group => group.projectIds.map(id => [id, group.title] as const))), [groups]);
+  // Rows that stand on top because they wait, or in a section have no place among the pins.
   const placedIds = useMemo(() => new Set([...needsYou.map(({ node }) => node), ...[...sections.values()].flatMap(list => list.flatMap(({ open, settled }) => [...open, ...settled]))].map(node => node.thread.id)), [needsYou, sections]);
   const pins = sessionThreads.filter(thread => thread.pinned && !placedIds.has(thread.id) && thread.relationshipToParent !== "side-chat" && !thread.archived && !thread.readOnlyHint).sort((a, b) => compareSessions(a, b, sort));
   if (draggingPin !== null && placedIds.has(draggingPin)) setDraggingPin(null);
@@ -110,7 +130,31 @@ export function ThreadList({ state, onSelect, compact = false }: {
   }, [state.scheduledTasks?.tasks]);
   const selectRef = useRef(onSelect); selectRef.current = onSelect;
   const openThread = useCallback((threadId: string, preview: boolean) => { if (selectRef.current) selectRef.current(threadId); else void run("openSessionTab", { threadId, preview }); }, [run]);
-  const treeRow = (node: SessionTreeNode, section: string, depth = 0, asks?: string): ReactNode => {
+  const movePin = (index: number, step: -1 | 1) => {
+    const node = order.pinned[index], to = step < 0 ? order.pinned[index - 1] : order.pinned[index + 1];
+    if (node && to) void reorderPin(node.thread.id, step < 0 ? to.thread.id : order.pinned[index + 2]?.thread.id ?? null);
+  };
+  /** A pinned row has no grip: press it and drag, or use Alt with the arrow keys. */
+  const pinHandlers = (node: SessionTreeNode) => {
+    const index = order.pinned.indexOf(node), id = node.thread.id;
+    const half = (event: DragEvent<HTMLElement>) => { const box = event.currentTarget.getBoundingClientRect(); return event.clientY > box.top + box.height / 2; };
+    return { draggable: !pinBusy,
+      onDragStart: (event: DragEvent<HTMLElement>) => { event.dataTransfer.setData("application/x-t3-pinned-thread", id); event.dataTransfer.effectAllowed = "move"; setDraggingPin(id); },
+      onDragEnd: () => { setDraggingPin(null); setDropPin(null); },
+      onDragOver: (event: DragEvent<HTMLElement>) => { if (!draggingPin || draggingPin === id) return; event.preventDefault(); const after = half(event); if (dropPin?.id !== id || dropPin.after !== after) setDropPin({ id, after }); },
+      onDragLeave: (event: DragEvent<HTMLElement>) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDropPin(null); },
+      onDrop: (event: DragEvent<HTMLElement>) => {
+        if (!draggingPin || draggingPin === id) return;
+        event.preventDefault();
+        const next = order.pinned.filter(entry => entry.thread.id !== draggingPin), at = next.indexOf(node) + (half(event) ? 1 : 0);
+        void reorderPin(draggingPin, next[at]?.thread.id ?? null);
+      },
+      onKeyDown: (event: React.KeyboardEvent) => {
+        if (!event.altKey || event.ctrlKey || event.metaKey || event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        event.preventDefault(); movePin(index, event.key === "ArrowUp" ? -1 : 1);
+      } };
+  };
+  const treeRow = (node: SessionTreeNode, section: string, depth = 0, asks?: string, place?: "waiting" | "pinned" | "project"): ReactNode => {
     const expansionKey = `${section}:${node.thread.id}`;
     const named = depth === 0 ? sections.get(node.thread.id) : undefined;
     const open = !!query || (named ? !closedOwners.has(expansionKey) : expanded.has(expansionKey));
@@ -136,18 +180,26 @@ export function ThreadList({ state, onSelect, compact = false }: {
       {open.map(member => treeRow(member, section, depth + 1, askLabel(member)))}
       {settled.length ? group("Settled", settled.length, <div className="session-tree-children">{settled.map(member => treeRow(member, section, depth + 1))}</div>, true, false, `section:${name}`) : null}
     </div>;
-    return <div className="session-tree-node" key={node.thread.id} data-session-depth={depth}>
-      <div className="session-tree-row" onDragOver={(event) => { if (draggingPin && pinned && draggingPin !== node.thread.id) event.preventDefault(); }} onDrop={(event) => { if (!draggingPin || !pinned || draggingPin === node.thread.id) return; event.preventDefault(); event.stopPropagation(); void reorderPin(draggingPin, node.thread.id); }}>
-        {!compact && pinned && node.thread.relationshipToParent !== "side-chat" && !node.thread.archived && !node.thread.readOnlyHint ? <button className="icon-button pin-grip" aria-label={`Reorder pinned thread ${node.thread.title}`} title="Drag to reorder; use arrow keys to move" disabled={pinBusy} draggable={!pinBusy} onDragStart={(event) => { event.dataTransfer.setData("application/x-t3-pinned-thread", node.thread.id); event.dataTransfer.effectAllowed = "move"; setDraggingPin(node.thread.id); }} onDragEnd={() => setDraggingPin(null)} onKeyDown={(event) => {
+    const onTop = place === "waiting" || place === "pinned";
+    return <div className={place ? `session-tree-node ${place}` : "session-tree-node"} key={node.thread.id} data-session-depth={depth}>
+      <div className={dropPin?.id === node.thread.id ? `session-tree-row drop-${dropPin.after ? "after" : "before"}` : "session-tree-row"} {...(place === "pinned" ? pinHandlers(node) : fork ? {} : { onDragOver: (event: DragEvent) => { if (draggingPin && pinned && draggingPin !== node.thread.id) event.preventDefault(); }, onDrop: (event: DragEvent) => { if (!draggingPin || !pinned || draggingPin === node.thread.id) return; event.preventDefault(); event.stopPropagation(); void reorderPin(draggingPin, node.thread.id); } })}>
+        {!compact && !fork && pinned && node.thread.relationshipToParent !== "side-chat" && !node.thread.archived && !node.thread.readOnlyHint ? <button className="icon-button pin-grip" aria-label={`Reorder pinned thread ${node.thread.title}`} title="Drag to reorder; use arrow keys to move" disabled={pinBusy} draggable={!pinBusy} onDragStart={(event) => { event.dataTransfer.setData("application/x-t3-pinned-thread", node.thread.id); event.dataTransfer.effectAllowed = "move"; setDraggingPin(node.thread.id); }} onDragEnd={() => setDraggingPin(null)} onKeyDown={(event) => {
           const index = pins.findIndex(thread => thread.id === node.thread.id);
           if (event.key === "ArrowUp" && index > 0) { event.preventDefault(); void reorderPin(node.thread.id, pins[index - 1]!.id); }
           if (event.key === "ArrowDown" && index < pins.length - 1) { event.preventDefault(); void reorderPin(node.thread.id, pins[index + 2]?.id ?? null); }
-        }}><GripVerticalIcon size={12} /></button> : null}{!compact || node.children.length || !state.archiveLoaded ? <button className="session-tree-toggle icon-button" aria-label={`${open ? "Collapse" : "Expand"} ${compact && !sideChats.length ? "subagents" : "session"} of ${node.thread.title || "Untitled"}`} aria-expanded={open} onClick={() => { if (!open && !state.archiveLoaded) void run("loadArchive"); (named ? setClosedOwners : setExpanded)((previous) => { const next = new Set(previous); if (next.has(expansionKey)) next.delete(expansionKey); else next.add(expansionKey); return next; }); }}><ChevronRightIcon size={12} className={open ? "rotate-90" : ""} /></button> : <span className="session-tree-spacer" />}<ThreadRow thread={node.thread} match={matchesById.get(node.thread.id)} brand={brandsById.get(node.thread.modelSelection.instanceId) ?? FALLBACK_BRAND} asks={asks} selected={node.thread.id === state.activeThreadId} compact={compact} now={now} selectionOnly={!!onSelect} openThread={openThread} setMenu={setMenu} />{!compact && node.thread.stopSubagent ? <button className="icon-button subagent-stop" aria-label={`Stop subagent ${node.thread.title}`} title="Stop subagent" disabled={stopping !== null} onClick={() => { void stopAgent(node.thread); }}><CircleStopIcon size={13} /></button> : null}</div>
+        }}><GripVerticalIcon size={12} /></button> : null}{!compact || node.children.length || !state.archiveLoaded ? <button className="session-tree-toggle icon-button" aria-label={`${open ? "Collapse" : "Expand"} ${compact && !sideChats.length ? "subagents" : "session"} of ${node.thread.title || "Untitled"}`} aria-expanded={open} onClick={() => { if (!open && !state.archiveLoaded) void run("loadArchive"); (named ? setClosedOwners : setExpanded)((previous) => { const next = new Set(previous); if (next.has(expansionKey)) next.delete(expansionKey); else next.add(expansionKey); return next; }); }}><ChevronRightIcon size={12} className={open ? "rotate-90" : ""} /></button> : <span className="session-tree-spacer" />}<ThreadRow thread={node.thread} match={matchesById.get(node.thread.id)} brand={brandsById.get(node.thread.modelSelection.instanceId) ?? FALLBACK_BRAND} asks={asks} low={!!fork} movable={place === "pinned"} project={onTop && groups ? projectNames.get(node.thread.projectId) : undefined} selected={node.thread.id === state.activeThreadId} compact={compact} now={now} selectionOnly={!!onSelect} openThread={openThread} setMenu={setMenu} />{!compact && node.thread.stopSubagent ? <button className="icon-button subagent-stop" aria-label={`Stop subagent ${node.thread.title}`} title="Stop subagent" disabled={stopping !== null} onClick={() => { void stopAgent(node.thread); }}><CircleStopIcon size={13} /></button> : null}</div>
       {open ? compact ? node.children.length ? <div className="session-tree-children" aria-label={`${sideChats.length ? "Related chats" : "Subagents"} of ${node.thread.title || "Untitled"}`}>{node.children.map((child) => treeRow(child, section, depth + 1))}</div> : null
         : <div className="session-expanded-groups">{named?.map(entry => <Fragment key={entry.name}>{group(entry.name, entry.open.length, sectionRows(entry), false, true, "section")}</Fragment>)}{sideChats.length ? group("Side chats", sideChats.length, childRows("Side chats", sideChats), false, !named) : null}{group("Subagents", subagents.length, childRows("Subagents", subagents), false, !named)}{group("Scheduled tasks", tasks.length, <ScheduledTaskRows state={state} tasks={tasks} />, false, !named)}</div> : null}
     </div>;
   };
-  return <aside className={compact ? "compact-history" : "projects-sidebar dedicated-sessions"} aria-label={compact ? "Conversation history" : "Sessions"}>
+  const projectSessions = (projects: ReadonlyArray<ProjectSessions>, section: string): ReactNode[] => projects.flatMap(({ group, nodes }) => {
+    const key = `${section}:${group.id}`, open = !!query || !closedProjects.has(key);
+    return [<ProjectRow key={`project:${group.id}`} group={group} count={nodes.length} open={open} buttons={section === "active"} folderButton={fork?.window === "none"} onToggle={() => toggleProject(key)} run={run} />,
+      ...(open ? nodes.map(node => treeRow(node, section, 0, undefined, "project")) : [])];
+  });
+  const shelf = (nodes: SessionTreeNode[], section: string) => groups ? projectSessions(groupByProject(nodes, groups), section) : nodes.map(node => treeRow(node, section));
+  const pinIndex = fork && menu ? order.pinned.findIndex(node => node.thread.id === menu.threadId) : -1;
+  return <aside className={compact ? "compact-history" : `projects-sidebar dedicated-sessions${fork ? " low-rows" : ""}`} aria-label={compact ? "Conversation history" : sessionsTabName(state)}>
     {compact ? <div className="history-heading"><strong>History</strong><span>Current workspace</span></div> : null}
     <div className="sidebar-search-row"><label className="thread-search thread-search-with-clear"><SearchIcon size={14} /><input placeholder="Search conversations…" aria-label="Search threads" value={search} onChange={(event) => setSearch(event.target.value)} /><button className="icon-button thread-search-clear" aria-label="Clear search" disabled={!search} style={{ visibility: search ? "visible" : "hidden" }} onClick={() => setSearch("")}><XIcon size={13} /></button></label>
       {compact ? null : <button ref={tagAnchor} className="icon-button sidebar-search-add" aria-label={tagLabel} title={tagLabel} aria-pressed={tagFilter.size > 0} aria-haspopup="menu" aria-expanded={tagOpen} onClick={() => { setTagOpen(!tagOpen); setSortOpen(false); setMenu(null); }}><TagIcon size={15} /></button>}
@@ -157,21 +209,21 @@ export function ThreadList({ state, onSelect, compact = false }: {
     {hits.pending ? <p className="search-status" role="status">Searching messages…</p> : hits.error ? <p className="search-status turn-error" role="status">{hits.error}</p> : null}
     <div className="thread-sections"><nav className="session-list" aria-label="Active conversations">
       {/* One keyed list, so a session that starts or stops waiting moves without losing the focus. */}
-      {[...(needsYou.length ? [<h3 className="needs-you-heading" key="needs-you:heading"><span>Needs you</span> <span className="needs-you-count">{needsYou.length}</span></h3>, ...needsYou.map(({ node, asks }) => treeRow(node, "active", 0, asks)),
-        ...(active.length ? [<div className="needs-you-end" role="separator" key="needs-you:end" />] : [])] : []), ...active.map((node) => treeRow(node, "active"))]}
-      {draggingPin ? <div className="pin-drop-end" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void reorderPin(draggingPin, null); }}>Move pinned thread to end</div> : null}
+      {fork ? [...order.waiting.map(({ node, asks }) => treeRow(node, "active", 0, asks, "waiting")), ...order.pinned.map(node => treeRow(node, "active", 0, undefined, "pinned")),
+        ...(order.projects ? projectSessions(order.projects, "active") : order.rest.map(node => treeRow(node, "active")))] : active.map((node) => treeRow(node, "active"))}
+      {draggingPin && !fork ? <div className="pin-drop-end" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void reorderPin(draggingPin, null); }}>Move pinned thread to end</div> : null}
       {query && !active.length && !settled.length && !archived.length && !hits.pending && !hits.error ? <p className="empty-list">No matching threads.</p> : null}
       {!query && !active.length && !needsYou.length ? <p className="empty-list">No active conversations in this workspace.</p> : null}
     </nav>
     <div className="history-shelves">
-      {snoozed.length ? <details className="history-shelf" key={`snoozed:${!!query}`} open={query ? true : undefined}><summary><AlarmClockIcon size={13} /><span>Snoozed</span><span className="shelf-count">{snoozed.length}</span></summary><div>{snoozed.map((node) => treeRow(node, "snoozed"))}</div></details> : null}
-      <details className="history-shelf" key={`settled:${!!query}`} open={query ? settled.length > 0 : undefined}><summary><CheckIcon size={13} /><span>Settled</span><span className="shelf-count">{settled.length}</span></summary><div>{settled.map((node) => treeRow(node, "settled"))}{!settled.length ? <p className="empty-list">No settled threads.</p> : null}</div></details>
-      <details className="history-shelf" open={archiveOpen} onToggle={(event) => { const open = event.currentTarget.open; setArchiveOpen(open); if (open && !state.archiveLoaded) void run("loadArchive"); }}><summary><ArchiveIcon size={13} /><span>Archive</span><span className="shelf-count">{state.archiveLoading ? <LoaderCircleIcon size={12} className="animate-spin" aria-label="Loading archive" /> : state.archiveLoaded ? archived.length : null}</span></summary><div>{state.archiveError ? <p className="empty-list" role="status">Could not load archive. <button className="text-button" onClick={() => { void run("loadArchive"); }}>Retry</button></p> : null}{archived.map((node) => treeRow(node, "archive"))}{state.archiveLoaded && !state.archiveLoading && !state.archiveError && !archived.length ? <p className="empty-list">No archived threads.</p> : null}</div></details>
+      {snoozed.length ? <details className="history-shelf" key={`snoozed:${!!query}`} open={query ? true : undefined}><summary><AlarmClockIcon size={13} /><span>Snoozed</span><span className="shelf-count">{snoozed.length}</span></summary><div>{shelf(snoozed, "snoozed")}</div></details> : null}
+      <details className="history-shelf" key={`settled:${!!query}`} open={query ? settled.length > 0 : undefined}><summary><CheckIcon size={13} /><span>Settled</span><span className="shelf-count">{settled.length}</span></summary><div>{shelf(settled, "settled")}{!settled.length ? <p className="empty-list">No settled threads.</p> : null}</div></details>
+      <details className="history-shelf" open={archiveOpen} onToggle={(event) => { const open = event.currentTarget.open; setArchiveOpen(open); if (open && !state.archiveLoaded) void run("loadArchive"); }}><summary><ArchiveIcon size={13} /><span>Archive</span><span className="shelf-count">{state.archiveLoading ? <LoaderCircleIcon size={12} className="animate-spin" aria-label="Loading archive" /> : state.archiveLoaded ? archived.length : null}</span></summary><div>{state.archiveError ? <p className="empty-list" role="status">Could not load archive. <button className="text-button" onClick={() => { void run("loadArchive"); }}>Retry</button></p> : null}{shelf(archived, "archive")}{state.archiveLoaded && !state.archiveLoading && !state.archiveError && !archived.length ? <p className="empty-list">No archived threads.</p> : null}</div></details>
     </div></div>
     {compact ? <div className="history-picker-hint">Switch this tab · drafts stay with each conversation</div> : null}
     {tagOpen && tagAnchor.current ? <SessionTagMenu anchor={tagAnchor.current} tags={tags} selected={tagFilter} onChange={setTagFilter} environments={hiddenEnvironments} onToggle={threadId => { void run("threadAction", { threadId, action: "toggle-tag-hiding" }); }} onClose={closeTags} /> : null}
     {sortOpen && sortAnchor.current ? <SessionSortMenu anchor={sortAnchor.current} value={sort} onChange={setSort} onClose={closeSort} /> : null}
-    {menu && menuThread ? <ThreadActionsMenu thread={menuThread} workspaceRoot={state.projects.find((project) => project.id === menuThread.projectId)?.workspaceRoot} position={menu} onClose={closeMenu} /> : null}
+    {menu && menuThread ? <ThreadActionsMenu thread={menuThread} workspaceRoot={state.projects.find((project) => project.id === menuThread.projectId)?.workspaceRoot} position={menu} onClose={closeMenu} {...(pinIndex >= 0 ? { pinMoves: { up: pinIndex > 0, down: pinIndex < order.pinned.length - 1 }, onMovePin: (step: -1 | 1) => movePin(pinIndex, step) } : {})} /> : null}
   </aside>;
 }
 
@@ -179,8 +231,12 @@ const FALLBACK_BRAND = providerBrand("");
 const NO_WAITING: WaitingSession[] = [];
 const NO_SECTIONS: ReadonlyMap<string, ReadonlyArray<SessionSection>> = new Map();
 const EMPTY_TASKS: NonNullable<HostStateSnapshot["scheduledTasks"]>["tasks"] = [];
-const ThreadRow = memo(function ThreadRow({ thread, asks, match, brand, selected, compact, now, selectionOnly, openThread, setMenu }: {
-  thread: ThreadSummary; asks: string | undefined; match: ThreadSearchMatch | undefined; brand: ReturnType<typeof providerBrand>; selected: boolean; compact: boolean; now: number; selectionOnly: boolean;
+const ThreadRow = memo(function ThreadRow({ thread, asks, low, movable, project, match, brand, selected, compact, now, selectionOnly, openThread, setMenu }: {
+  thread: ThreadSummary; asks: string | undefined;
+  /** Two lines at most, with the tags in the second. */
+  low: boolean; movable: boolean;
+  /** Named in the second line where the row stands outside its project. */
+  project: string | undefined; match: ThreadSearchMatch | undefined; brand: ReturnType<typeof providerBrand>; selected: boolean; compact: boolean; now: number; selectionOnly: boolean;
   openThread: (threadId: string, preview: boolean) => void;
   setMenu: (menu: { threadId: string; x: number; y: number }) => void;
 }) {
@@ -200,16 +256,16 @@ const ThreadRow = memo(function ThreadRow({ thread, asks, match, brand, selected
   const statusDescription = ownAttention ?? sideChatAttention ?? (isWorking ? "Working" : isWaiting ? waitingSummary(thread)
     : thread.subagentOutcome === "failed" ? "Subagent failed" : thread.subagentOutcome === "stopped" ? "Subagent stopped"
     : attention ? attentionLabel[attention] : undefined);
-  const description = [statusDescription, subagentsLabel].filter(Boolean).join(" · ") || undefined;
+  const description = [project, statusDescription, subagentsLabel].filter(Boolean).join(" · ") || undefined;
   return <button key={thread.id} data-thread-id={thread.id} disabled={!!thread.readOnlyHint} title={thread.readOnlyHint} className={`thread${selected ? " active" : ""}`} onClick={(event) => { openThread(thread.id, event.detail < 2); }} onDoubleClick={selectionOnly ? undefined : () => openThread(thread.id, false)} onContextMenu={compact || thread.readOnlyHint ? undefined : (event) => { event.preventDefault(); setMenu({ threadId: thread.id, x: event.clientX, y: event.clientY }); }} onKeyDown={(event) => {
     if (!compact && !thread.readOnlyHint && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); setMenu({ threadId: thread.id, x: box.left + 16, y: box.bottom }); }
-  }} aria-label={thread.title || "Untitled"} aria-description={description} aria-current={selected ? "page" : undefined}>
-    <span className="thread-title-line">{thread.guestShare ? <span title="Shared with guest" aria-label="Shared with guest"><UserIcon size={12} /></span> : null}{thread.pendingGuestMessageCount ? <span className="guest-message-badge" title="Guest messages waiting" aria-label={`${thread.pendingGuestMessageCount} guest messages waiting`}>{thread.pendingGuestMessageCount}</span> : null}{attention ? <span className={`thread-dot ${attention}`} aria-hidden="true" /> : null}<span className="thread-title" title={thread.title || "Untitled"}>{thread.title || "Untitled"}</span>{thread.titleRegenerating ? <span className="thread-retitling" title="Generating a new title…" aria-label="Generating a new title"><WandSparklesIcon size={12} /></span> : null}</span>{thread.tags?.length ? <span className="thread-tags">{thread.tags.map(tag => <small className="thread-tag" key={tag}>{tag}</small>)}</span> : null}
-    {thread.readOnlyHint ? <small className="subtle">Machine not paired · read-only · {thread.status}</small> : null}<span className="thread-meta">{thread.pendingRuntimeRequest ? <span className="thread-input" title={thread.pendingRuntimeRequest.kind === "user_input" ? "Input needed" : "Approval needed"} aria-label={ownAttention}><MessageCircleQuestionIcon size={13} /><span>{thread.pendingRuntimeRequest.kind === "user_input" ? "Input" : "Approval"}</span></span> : sideChatAttention ? <span className="thread-input" title={sideChatAttention}><MessagesSquareIcon size={13} /><span>{sideChatAttention}</span></span> : isWorking ? <span className="thread-working" aria-label="Working"><CircleDashedIcon size={13} /><span>Working</span><time title={thread.workingStartedAt ?? undefined}>{elapsedLabel(thread.workingStartedAt, now)}</time></span> : isWaiting ? <span className="thread-waiting" title={waitingSummary(thread)} aria-label={waitingSummary(thread)}><HourglassIcon size={13} /><span>Waiting</span><time title={elapsedStart ?? undefined}>{elapsedLabel(elapsedStart, now)}</time></span> : thread.subagentOutcome === "failed" ? <span className="thread-outcome failed" title="Subagent failed" aria-label="Subagent failed"><CircleXIcon size={13} /><span>Failed</span></span> : thread.subagentOutcome === "stopped" ? <span className="thread-outcome stopped" title="Subagent stopped" aria-label="Subagent stopped"><CircleStopIcon size={13} /><span>Stopped</span></span>
+  }} aria-label={thread.title || "Untitled"} aria-description={description} aria-current={selected ? "page" : undefined} aria-keyshortcuts={movable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>
+    <span className="thread-title-line">{thread.guestShare ? <span title="Shared with guest" aria-label="Shared with guest"><UserIcon size={12} /></span> : null}{thread.pendingGuestMessageCount ? <span className="guest-message-badge" title="Guest messages waiting" aria-label={`${thread.pendingGuestMessageCount} guest messages waiting`}>{thread.pendingGuestMessageCount}</span> : null}{attention ? <span className={`thread-dot ${attention}`} aria-hidden="true" /> : null}<span className="thread-title" title={thread.title || "Untitled"}>{thread.title || "Untitled"}</span>{thread.titleRegenerating ? <span className="thread-retitling" title="Generating a new title…" aria-label="Generating a new title"><WandSparklesIcon size={12} /></span> : null}</span>{!low && thread.tags?.length ? <span className="thread-tags">{thread.tags.map(tag => <small className="thread-tag" key={tag}>{tag}</small>)}</span> : null}
+    {!low && thread.readOnlyHint ? <small className="subtle">Machine not paired · read-only · {thread.status}</small> : null}<span className="thread-meta">{thread.pendingRuntimeRequest ? <span className="thread-input" title={thread.pendingRuntimeRequest.kind === "user_input" ? "Input needed" : "Approval needed"} aria-label={ownAttention}><MessageCircleQuestionIcon size={13} /><span>{thread.pendingRuntimeRequest.kind === "user_input" ? "Input" : "Approval"}</span></span> : sideChatAttention ? <span className="thread-input" title={sideChatAttention}><MessagesSquareIcon size={13} /><span>{sideChatAttention}</span></span> : isWorking ? <span className="thread-working" aria-label="Working"><CircleDashedIcon size={13} /><span>Working</span><time title={thread.workingStartedAt ?? undefined}>{elapsedLabel(thread.workingStartedAt, now)}</time></span> : isWaiting ? <span className="thread-waiting" title={waitingSummary(thread)} aria-label={waitingSummary(thread)}><HourglassIcon size={13} /><span>Waiting</span><time title={elapsedStart ?? undefined}>{elapsedLabel(elapsedStart, now)}</time></span> : thread.subagentOutcome === "failed" ? <span className="thread-outcome failed" title="Subagent failed" aria-label="Subagent failed"><CircleXIcon size={13} /><span>Failed</span></span> : thread.subagentOutcome === "stopped" ? <span className="thread-outcome stopped" title="Subagent stopped" aria-label="Subagent stopped"><CircleStopIcon size={13} /><span>Stopped</span></span>
       : attention === "failed" ? <span className="thread-outcome failed" title="Failed since you last looked"><CircleXIcon size={13} /><span>Failed</span></span>
       : attention === "woke" ? <span className="thread-outcome woke" title="Woke from snooze"><AlarmClockIcon size={13} /><span>Woke</span></span>
       : attention === "done" ? <span className="thread-outcome done" title="Finished since you last looked"><CircleCheckIcon size={13} /><span>Done</span></span>
-      : thread.snoozedUntil ? <span className="thread-snoozed" title={`Snoozed until ${dateTime(new Date(thread.snoozedUntil))}`}><AlarmClockIcon size={13} /><span>wakes in {snoozeWakeLabel(thread.snoozedUntil, { now: new Date(Math.max(now, Date.now())).toISOString() })}</span></span> : null}{pullRequestLabel(thread) ? <span className="thread-pr" title={pullRequestLabel(thread) ?? undefined}>{pullRequestLabel(thread)}</span> : null}{thread.environmentLabel ? <span className="thread-machine" title={`Runs on ${thread.environmentLabel}`}><ServerIcon size={12} /><span>{thread.environmentLabel}</span></span> : null}{match ? <small className="thread-match">{match.source === "user" ? "You" : "Assistant"}: {match.snippet}</small> : <small className="thread-branch">{thread.branch}</small>}{activity ? <time className="thread-age" dateTime={thread.lastActiveAt!} title={`Last active: ${exactActivity}`} aria-label={`Last active: ${exactActivity}`}>{activity}</time> : null}{thread.pinned ? <PinIcon size={12} /> : thread.relationshipToParent === "subagent" ? <BotIcon size={12} /> : thread.relationshipToParent === "side-chat" ? <MessagesSquareIcon size={12} /> : null}
+      : thread.snoozedUntil ? <span className="thread-snoozed" title={`Snoozed until ${dateTime(new Date(thread.snoozedUntil))}`}><AlarmClockIcon size={13} /><span>wakes in {snoozeWakeLabel(thread.snoozedUntil, { now: new Date(Math.max(now, Date.now())).toISOString() })}</span></span> : null}{pullRequestLabel(thread) ? <span className="thread-pr" title={pullRequestLabel(thread) ?? undefined}>{pullRequestLabel(thread)}</span> : null}{thread.environmentLabel ? <span className="thread-machine" title={`Runs on ${thread.environmentLabel}`}><ServerIcon size={12} /><span>{thread.environmentLabel}</span></span> : null}{match ? <small className="thread-match">{match.source === "user" ? "You" : "Assistant"}: {match.snippet}</small> : project ? <small className="thread-branch" title={thread.branch ? `Branch: ${thread.branch}` : undefined}>{project}</small> : <small className="thread-branch">{low && thread.readOnlyHint ? `Machine not paired · read-only · ${thread.status}` : thread.branch}</small>}{low ? thread.tags?.map(tag => <small className="thread-tag" key={tag}>{tag}</small>) : null}{activity ? <time className="thread-age" dateTime={thread.lastActiveAt!} title={`Last active: ${exactActivity}`} aria-label={`Last active: ${exactActivity}`}>{activity}</time> : null}{thread.pinned ? <PinIcon size={12} /> : thread.relationshipToParent === "subagent" ? <BotIcon size={12} /> : thread.relationshipToParent === "side-chat" ? <MessagesSquareIcon size={12} /> : null}
       {subagentsLabel ? <span className="thread-subagents" title={subagentsLabel} aria-hidden="true"><BotIcon size={13} />{subagents}</span> : null}
       <ProviderIcon brand={brand} /></span>
   </button>;

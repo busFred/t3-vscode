@@ -2,6 +2,7 @@ import { withRemoteSubagents } from "./remoteSubagents.js";
 import type { ThreadSummary, WireTurnItem } from "./bridge.js";
 import { compareSessions, type SessionSort } from "./sessionSort.js";
 import { filterThreadListTags } from "./threadListTags.js";
+import type { ProjectGroup } from "./projectGroups.js";
 
 export interface SessionTreeNode { readonly thread: ThreadSummary; readonly children: SessionTreeNode[] }
 
@@ -105,7 +106,7 @@ export function askLabel({ thread }: SessionTreeNode, section?: string): string 
 }
 
 /**
- * The shelves with fork features: sessions that wait for the user come first, and members of a section
+ * The shelves with fork features: sessions that wait for the user are apart, and members of a section
  * stand under its owner instead of in the list. Without either field it is `sessionShelves`.
  */
 export function sessionInbox(threads: ReadonlyArray<ThreadSummary>, matches: ReadonlyArray<ThreadSummary> = threads, sort: SessionSort = "date-desc", searching = false) {
@@ -146,14 +147,33 @@ function longestWaitFirst(a: ThreadSummary, b: ThreadSummary): number {
     || (left.since ?? "").localeCompare(right.since ?? "") || a.id.localeCompare(b.id);
 }
 
+/** Sessions of one project in a list, in the order of `projectGroups`; "No project" and unknown ones come last. */
+export interface ProjectSessions { readonly group: ProjectGroup; readonly nodes: ReadonlyArray<SessionTreeNode> }
+const UNKNOWN_PROJECT: ProjectGroup = { id: "unknown", title: "Other", projectIds: [] };
+export function groupByProject(nodes: ReadonlyArray<SessionTreeNode>, groups: ReadonlyArray<ProjectGroup>): ReadonlyArray<ProjectSessions> {
+  const groupOf = new Map(groups.flatMap(group => group.projectIds.map(id => [id, group] as const)));
+  const placed = new Map<ProjectGroup, SessionTreeNode[]>();
+  for (const node of nodes) {
+    const group = groupOf.get(node.thread.projectId) ?? UNKNOWN_PROJECT, list = placed.get(group);
+    if (list) list.push(node); else placed.set(group, [node]);
+  }
+  return [...groups, UNKNOWN_PROJECT].flatMap(group => { const nodes = placed.get(group); return nodes ? [{ group, nodes }] : []; });
+}
+/** The active list from top to bottom: what waits, the pins, then the rest, by project where the window has several. */
+export function activeOrder({ needsYou, active }: Pick<ReturnType<typeof sessionInbox>, "needsYou" | "active">, groups?: ReadonlyArray<ProjectGroup>) {
+  const pinned = active.filter(node => node.thread.pinned), rest = active.filter(node => !node.thread.pinned);
+  return { waiting: needsYou, pinned, rest, projects: groups && groupByProject(rest, groups) };
+}
+
 /**
  * The active session after `threadId` in list order, for T3 Code's send-and-next: null past the last
  * one (T3 Code then opens a new conversation instead of wrapping), undefined when it is not an active row.
  */
-export function nextActiveSession(threads: ReadonlyArray<ThreadSummary>, threadId: string, sort: SessionSort = "date-desc"): string | null | undefined {
-  const { needsYou, active, sections } = sessionInbox(filterThreadListTags(withRemoteSubagents(threads)), undefined, sort);
+export function nextActiveSession(threads: ReadonlyArray<ThreadSummary>, threadId: string, sort: SessionSort = "date-desc", groups?: ReadonlyArray<ProjectGroup>): string | null | undefined {
+  const inbox = sessionInbox(filterThreadListTags(withRemoteSubagents(threads)), undefined, sort), { sections } = inbox;
+  const { waiting, pinned, rest, projects } = activeOrder(inbox, groups);
   // A session's awake section members follow it, as they stand beneath it.
-  const order = [...needsYou.map(({ node }) => node), ...active].flatMap((node) => [node.thread,
+  const order = [...waiting.map(({ node }) => node), ...pinned, ...projects?.flatMap(({ nodes }) => nodes) ?? rest].flatMap((node) => [node.thread,
     ...(sections.get(node.thread.id) ?? []).flatMap(({ open }) => open.flatMap(member => isAwake(member.thread) ? [member.thread] : []))]).map(thread => thread.id);
   const index = order.indexOf(threadId);
   return index < 0 ? undefined : order[index + 1] ?? null;

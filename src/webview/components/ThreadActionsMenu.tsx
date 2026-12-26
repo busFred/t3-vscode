@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { GuestShareDialog } from "./GuestShareControls";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlarmClockIcon, ArchiveIcon, ArrowRightLeftIcon, CheckIcon, ChevronRightIcon, CopyIcon, CopyPlusIcon, FolderGit2Icon, FolderMinusIcon, GitForkIcon, LinkIcon, MessagesSquareIcon, MailIcon, PencilIcon, PinIcon, RotateCcwIcon, TimerIcon, Trash2Icon, WandSparklesIcon } from "lucide-react";
+import { AlarmClockIcon, ArchiveIcon, ArrowDownIcon, ArrowRightLeftIcon, ArrowUpIcon, CheckIcon, ChevronRightIcon, CopyIcon, CopyPlusIcon, FolderGit2Icon, FolderMinusIcon, GitForkIcon, LinkIcon, MessagesSquareIcon, MailIcon, PencilIcon, PinIcon, RotateCcwIcon, TimerIcon, Trash2Icon, WandSparklesIcon } from "lucide-react";
 import { resolveSnoozePresets } from "@t3tools/client-runtime/state/thread-settled";
 import type { ThreadSummary } from "../../shared/bridge";
 import { useActions } from "../actions";
@@ -23,7 +23,7 @@ const SUBMENU_ROOM = 160;
 const levelButtons = (menu: HTMLElement | null) => [...(menu?.querySelectorAll<HTMLButtonElement>(":scope > .menu-entry > button:not(:disabled)") ?? [])];
 
 /** The same actions are available from a history row and an editor header. */
-export function ThreadActionsMenu({ thread, workspaceRoot, position, onClose }: { readonly thread: ThreadSummary; readonly workspaceRoot?: string | undefined; readonly position: { x: number; y: number; readonly alignRight?: boolean }; readonly onClose: () => void }) {
+export function ThreadActionsMenu({ thread, workspaceRoot, position, onClose, pinMoves, onMovePin }: { readonly pinMoves?: { readonly up: boolean; readonly down: boolean }; readonly onMovePin?: (step: -1 | 1) => void; readonly thread: ThreadSummary; readonly workspaceRoot?: string | undefined; readonly position: { x: number; y: number; readonly alignRight?: boolean }; readonly onClose: () => void }) {
   const [tagEditing, setTagEditing] = useState(false);
   const [tagText, setTagText] = useState("");
   const [tagError, setTagError] = useState("");
@@ -90,6 +90,10 @@ export function ThreadActionsMenu({ thread, workspaceRoot, position, onClose }: 
   ];
   const items: MenuItem[] = [
     { kind: "action", key: "pin", label: `${thread.pinned ? "Unpin" : "Pin"} thread`, icon: <PinIcon size={ICON} />, run: () => choose(thread.pinned ? "unpin" : "pin") },
+    ...(pinMoves && onMovePin ? [
+      { kind: "action" as const, key: "pin-up", label: "Move up", icon: <ArrowUpIcon size={ICON} />, disabled: !pinMoves.up, run: () => { onClose(); onMovePin(-1); } },
+      { kind: "action" as const, key: "pin-down", label: "Move down", icon: <ArrowDownIcon size={ICON} />, disabled: !pinMoves.down, run: () => { onClose(); onMovePin(1); } },
+    ] : []),
     ...(!thread.archived ? [{ kind: "action" as const, key: "settle", label: `${thread.settled ? "Un-settle" : "Settle"} thread`, icon: thread.settled ? <RotateCcwIcon size={ICON} /> : <CheckIcon size={ICON} />, disabled: !thread.settled && Boolean(thread.activeRunId), run: () => choose(thread.settled ? "unsettle" : "settle") }] : []),
     ...(thread.canSnooze === undefined || thread.archived || thread.settled ? []
       : thread.snoozedUntil ? [{ kind: "action" as const, key: "wake", label: "Wake thread", icon: <AlarmClockIcon size={ICON} />, run: () => choose("unsnooze") }]
