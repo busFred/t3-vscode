@@ -1139,10 +1139,9 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-head > .icon-button { width: 24px; height: 24px; }
 .question-dismiss { position: relative; flex: none; }
 .question-dismiss > .btn { padding: 2px 10px; }
-.question-dismiss-ask { position: absolute; right: 0; top: calc(100% + 5px); z-index: 45; width: max-content; max-width: min(260px, 80vw); padding: 10px 12px; border: 1px solid var(--vscode-widget-border, var(--input)); border-radius: 6px; background: var(--vscode-editorWidget-background, var(--card)); color: var(--foreground); box-shadow: 0 4px 18px #0004; font-size: .8125rem; }
+.question-dismiss-ask { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(260px, 80vw); padding: 10px 12px; border: 1px solid var(--vscode-widget-border, var(--input)); border-radius: 6px; background: var(--vscode-editorWidget-background, var(--card)); color: var(--foreground); box-shadow: 0 4px 18px #0004; font-size: .8125rem; }
 .question-dismiss-ask p { margin: 0 0 9px; } .question-dismiss-ask strong { display: block; }
 .question-dismiss-ask div { display: flex; justify-content: flex-end; gap: 6px; }
-.pending-requests:has(.question-dismiss-ask) { overflow: visible; }
 .question-tabs { display: flex; min-width: 0; overflow-x: auto; border-bottom: 1px solid var(--border); }
 .question-tabs > button { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted-foreground); font-size: .8125rem; }
 .question-tabs > button[aria-selected="true"] { border-bottom-color: var(--primary); color: var(--foreground); font-weight: 600; }

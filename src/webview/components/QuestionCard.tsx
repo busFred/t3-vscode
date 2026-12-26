@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CheckIcon, CopyIcon, FileIcon, Maximize2Icon, QuoteIcon, XIcon } from "lucide-react";
 import { seedUserInputDraftAnswers, type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
@@ -24,10 +24,18 @@ function DismissQuestion({ disabled, onDismiss }: { readonly disabled: boolean; 
     const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setAsking(false); };
     document.addEventListener("pointerdown", outside); return () => document.removeEventListener("pointerdown", outside);
   }, [asking]);
+  // Above everything: the card scrolls, and would cut it off.
+  const showAsk = useCallback((element: HTMLDivElement | null) => {
+    const box = button.current?.getBoundingClientRect(); if (!element || !box) return;
+    element.showPopover();
+    const { width, height } = element.getBoundingClientRect(), below = box.bottom + 5;
+    element.style.left = `${Math.max(8, box.right - width)}px`; element.style.top = `${below + height > innerHeight - 8 ? Math.max(8, box.top - 5 - height) : below}px`;
+    element.querySelector("button")?.focus();
+  }, []);
   return <div ref={root} className="question-dismiss" onKeyDown={(event) => { if (event.key !== "Escape" || !asking) return; event.stopPropagation(); setAsking(false); button.current?.focus(); }}>
     <button ref={button} type="button" className="btn danger" disabled={disabled} aria-expanded={asking} onClick={() => setAsking(!asking)}>Dismiss</button>
-    {asking ? <div className="question-dismiss-ask" role="alertdialog" aria-label="Dismiss this question?"><p><strong>Dismiss this question?</strong>The agent gets no answer.</p>
-      <div><button type="button" className="btn" autoFocus onClick={() => { setAsking(false); button.current?.focus(); }}>Keep</button><button type="button" className="btn danger" onClick={() => { setAsking(false); onDismiss(); }}>Dismiss</button></div></div> : null}
+    {asking ? <div ref={showAsk} popover="manual" className="question-dismiss-ask" role="alertdialog" aria-label="Dismiss this question?"><p><strong>Dismiss this question?</strong>The agent gets no answer.</p>
+      <div><button type="button" className="btn" onClick={() => { setAsking(false); button.current?.focus(); }}>Keep</button><button type="button" className="btn danger" onClick={() => { setAsking(false); onDismiss(); }}>Dismiss</button></div></div> : null}
   </div>;
 }
 

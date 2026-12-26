@@ -27,6 +27,8 @@ export async function verifyForkQuestion(page, evidence) {
   // Dismissing asks; Escape and Keep leave the question.
   await card.getByRole('button', { name: 'Dismiss' }).click();
   const ask = page.getByRole('alertdialog', { name: 'Dismiss this question?' }); await ask.waitFor();
+  assert.ok(await ask.getByRole('button', { name: 'Keep' }).evaluate(element => element === document.activeElement));
+  assert.ok(await page.locator('.pending-requests').evaluate(element => getComputedStyle(element).overflowY === 'auto' && element.getBoundingClientRect().bottom <= document.querySelector('.composer-box').getBoundingClientRect().top + 1), 'The card stays above the message box while it asks');
   if (evidence) await page.screenshot({ path: `${evidence}/fork-question-dismiss.png` });
   await page.keyboard.press('Escape'); await ask.waitFor({ state: 'detached' });
   await card.getByRole('button', { name: 'Dismiss' }).click(); await ask.getByRole('button', { name: 'Keep' }).click();
