@@ -973,7 +973,7 @@ Session resources retain the current History selection for restoration. Opening 
 
 - The reference is sent before its tab is revealed. VS Code then takes the focus to its own frame, and when the box already
   had it, does not pass it on: the page hears of the loss and of nothing after it. `keepCursor.ts` answers that one loss
-  within a second. A key, a click, another tab or chat ends it first, so it never takes the focus from the user.
+  within a second. A key, a click in the chat, another tab or chat ends it first. Only a click elsewhere in VS Code within that second can be undone, once.
 - Validation: `keepCursor.test.ts`, and a late reveal in `verify-native-undo.mjs`, which failed every time before.
 
 #### v0.3.23 — row below the message box (fork features)
