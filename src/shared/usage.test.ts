@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { usageHoverKey, usageHoverMarkdown } from "./usageHover.js";
+import { setAccountName } from "@t3tools/shared/accountNames";
+import { collectLimitAccounts } from "@t3tools/shared/usageLimits";
 import { maskSensitiveText } from "./broadcastText.js";
 import { harness, provider } from "../host/testing/fakeTransport.js";
-import { accountPinMatches, updatedAccountPins, usageAccountName, accountWindows, groupOf, groupTitle, meterText, perAccountRows, pooledAccount, resolveMeterWindows, selectedUsageAccounts, soonestReset, statusMeters, usageAccounts, usageGroups, usageNotices, usageRefreshTarget } from "./usage.js";
+import { limitPresentations, accountPinMatches, updatedAccountPins, usageAccountName, accountWindows, groupOf, groupTitle, meterText, perAccountRows, pooledAccount, resolveMeterWindows, selectedUsageAccounts, soonestReset, statusMeters, usageAccounts, usageGroups, usageNotices, usageRefreshTarget } from "./usage.js";
 
 test("Meters keep subscriptions separate, deduplicate shared accounts and preserve missing quota windows", async (t) => {
   const { host } = await harness(); t.after(() => host.dispose());
@@ -339,4 +341,15 @@ test("a provider chosen from the hover keeps per-account display and pinned acco
   // Following configured meters again restores every pinned provider and account.
   assert.deepEqual(keys(statusMeters(groups, perAccount, "codex-a", undefined)), [a!.key, c!.key, other.key]);
   assert.deepEqual(statusMeters(groups, { ...perAccount, display: "pooled" }, "codex-a", undefined).map((meter) => meter.group?.driver), ["codex", "claudeAgent"]);
+});
+
+test("A name given to an account in T3 Code stands for it everywhere, only with fork features", async (t) => {
+  const { host } = await harness(); t.after(() => host.dispose());
+  const account = { ...provider, instanceId: ProviderInstanceId.make("codex"), driver: ProviderDriverKind.make("codex"), displayName: "Codex", auth: { status: "authenticated" as const, email: "work@example.test" },
+    usageLimits: { checkedAt: "2026-10-06T00:00:00Z", windows: [{ id: "weekly", kind: "weekly" as const, label: "Weekly", usedPercent: 45 }] } };
+  const state = { ...host.snapshot(), providers: [account] }, [listed] = collectLimitAccounts(limitPresentations(state));
+  const accountNames = setAccountName({}, listed!.naming!, "Lab", 1), named = { ...state, fork: { window: "one" as const, groups: [], accountNames } };
+  const [before, after] = [state, named].map((entry) => usageAccounts(entry)[0]!);
+  assert.deepEqual([usageAccountName(before!), usageAccountName(after!)], ["work@example.test", "Lab"]); assert.equal(after!.key, before!.key, "pins stay");
+  assert.match(groupTitle(usageGroups(named)[0]!), /Lab/); assert.doesNotMatch(JSON.stringify(accountNames), /example/);
 });

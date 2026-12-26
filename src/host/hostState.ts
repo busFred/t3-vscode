@@ -26,6 +26,7 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { OrchestrationMessageContext, ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { resolveDateFormat, resolveTimeFormat, type DateFormat, type TimeFormat } from "../shared/timeFormat.js";
 import { ComposerDraftStore, type StoredComposerDraft } from "./composerDraftStore.js";
+import { isAccountNameEntry } from "@t3tools/shared/everywhereAccounts";
 import { QuestionAnswerStore } from "./questionAnswerStore.js";
 import { firstRequestId } from "../shared/reopenedQuestions.js";
 import { parseKeptAnswer, type AnswerDrafts, type KeptAnswerFile, type LoadedAnswer } from "../shared/questionAnswers.js";
@@ -4009,9 +4010,11 @@ export class HostState {
     });
     const workspaces = viewId === SIDEBAR_VIEW_ID ? this.workspaces.summaries(this.options.openWorkspaceId?.()) : undefined;
     const columns = parseChatColumns(this.options.chatColumns?.());
+    const everywhere = this.client.config?.settings?.everywhere;
+    const accountNames = this.memo("accountNames", [everywhere], () => Object.fromEntries(Object.entries(everywhere ?? {}).filter(([key]) => isAccountNameEntry(key))));
     const capabilities = this.configForThread(this.views.get(viewId)?.activeThreadId)?.environment?.capabilities;
     return { fork: { window, groups, ...(workspaces ? { workspaces } : {}), ...(capabilities?.questionAttachments && capabilities.attachmentUploads ? { answerFiles: true } : {}),
-      ...(capabilities?.questionReopen ? { questionReopen: true } : {}), ...(columns ? { columns } : {}) } satisfies ForkState };
+      ...(capabilities?.questionReopen ? { questionReopen: true } : {}), ...(columns ? { columns } : {}), ...(Object.keys(accountNames).length ? { accountNames } : {}) } satisfies ForkState };
   }
   private threadList(threads: readonly OrchestrationV2ThreadShell[], now: number) {
     return this.memo("threadList", [threads, this.client.config, this.options.forkFeaturesEnabled?.() === true, this.nextSnooze(threads, now),

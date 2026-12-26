@@ -15,6 +15,8 @@ export interface UsageAccount extends LimitAccount {
   readonly workspaceId?: string | undefined;
   readonly label: string;
   readonly brand: ProviderBrand;
+  /** The name the user gave it in T3 Code (fork features). */
+  readonly ownName?: string | undefined;
 }
 export function limitPresentations(state: HostStateSnapshot): LimitPresentations {
   return state.environment ? new Map([[state.environment.environmentId as EnvironmentId, {
@@ -28,7 +30,7 @@ const providerKey = (provider: ServerProvider, environmentId: string) => {
   const base = identity(provider.driver, provider.auth?.email, provider.usageLimits?.credentialFingerprint, `${environmentId}:${provider.instanceId}`);
   return provider.auth?.workspaceId ? `${base}:${provider.auth.workspaceId}` : base;
 };
-export const usageAccountName = (account: Pick<UsageAccount, "workspaceId" | "email" | "label">) => account.workspaceId && account.email ? `${account.email} · ${account.workspaceId}` : account.email || account.label;
+export const usageAccountName = (account: Pick<UsageAccount, "workspaceId" | "email" | "label" | "ownName">) => account.ownName ?? (account.workspaceId && account.email ? `${account.email} · ${account.workspaceId}` : account.email || account.label);
 /** A legacy pin intentionally matches every workspace for the same account. */
 export const accountPinMatches = (account: UsageAccount, pin: string) => account.key === pin || account.legacyKey === pin;
 /** Keep unseen pins; replace visible legacy pins with the selected workspace keys. */
@@ -42,7 +44,7 @@ export function updatedAccountPins(pins: ReadonlyArray<string>, accounts: Readon
 /** Keep accounts separate, deduplicate shared credentials, and retain unavailable providers as “—”. */
 export function usageAccounts(state: HostStateSnapshot): ReadonlyArray<UsageAccount> {
   if (!state.environment) return [];
-  const environmentId = state.environment.environmentId;
+  const environmentId = state.environment.environmentId, names = state.fork?.accountNames;
   const accounts = new Map<string, UsageAccount>();
   const reports = [...state.providers.filter((provider) => provider.enabled).map((provider) => ({ driver: provider.driver, email: provider.auth?.email, workspaceId: provider.auth?.workspaceId, fingerprint: provider.usageLimits?.credentialFingerprint })),
     ...(state.usageLimitSources ?? []).flatMap((source) => source.accounts.map((account) => ({ driver: account.driver, email: account.email, workspaceId: account.workspaceId, fingerprint: account.usageLimits.credentialFingerprint })))];
@@ -52,7 +54,7 @@ export function usageAccounts(state: HostStateSnapshot): ReadonlyArray<UsageAcco
     const known = new Set(reports.filter((report) => identity(report.driver, report.email, report.fingerprint, "") === key && report.workspaceId).map((report) => report.workspaceId!));
     return known.size === 1 ? `${key}:${[...known][0]}` : key;
   };
-  for (const account of collectLimitAccounts(limitPresentations(state))) {
+  for (const account of collectLimitAccounts(limitPresentations(state), names)) {
     const base = identity(account.driver, account.email, account.limits.credentialFingerprint, account.key);
     const native = state.providers.find((provider) => `${environmentId}:${provider.instanceId}` === account.key);
     const source = (state.usageLimitSources ?? []).flatMap((source) => source.accounts.map((entry) => ({ key: `${source.id}:${entry.id}${entry.workspaceId ? `:${entry.workspaceId}` : ""}`, entry }))).find((entry) => entry.key === account.key)?.entry;
@@ -63,7 +65,7 @@ export function usageAccounts(state: HostStateSnapshot): ReadonlyArray<UsageAcco
     const providers = state.providers.filter((provider) => resolvedProviderKey(provider) === key);
     accounts.set(key, { ...account, key, workspaceId, legacyKey: workspaceId ? base : undefined, instanceIds: providers.map((provider) => provider.instanceId),
       label: `${account.displayName || account.email || account.sourceLabel || account.driver}${workspaceId ? ` · ${workspaceId}` : ""}`,
-      brand: providerBrand(account.driver, account.displayName ?? "") });
+      brand: providerBrand(account.driver, account.displayName ?? ""), ...(names && account.isNamed && account.displayName ? { ownName: account.displayName } : {}) });
   }
   for (const provider of state.providers.filter((provider) => provider.enabled && provider.installed)) {
     const key = resolvedProviderKey(provider);
@@ -225,7 +227,7 @@ export const groupOf = (groups: ReadonlyArray<UsageGroup>, key: string | undefin
 export function groupTitle(group: UsageGroup): string {
   if (group.reporting.length > 1) return `${group.label} · (${group.reporting.length})`;
   const only = group.reporting[0];
-  return only ? `${group.label} · ${only.email || only.label}` : group.label;
+  return only ? `${group.label} · ${only.ownName ?? (only.email || only.label)}` : group.label;
 }
 
 /** The general 7-day window is used up: the account is locked out until it resets, whatever its other windows say. */

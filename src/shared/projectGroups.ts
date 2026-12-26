@@ -37,6 +37,8 @@ export interface ForkState {
   readonly answerFiles?: boolean;
   /** The conversation's server opens closed questions again. */
   readonly questionReopen?: boolean;
+  /** Names the user gave accounts in T3 Code, by a hash of the account. */
+  readonly accountNames?: import("@t3tools/contracts/everywhereSettings").EverywhereSettings;
   /** Message columns of chats that have no choice of their own. */
   readonly columns?: import("./chatColumns.js").ChatColumnsChoice;
 }

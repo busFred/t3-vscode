@@ -1998,6 +1998,12 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Account usage
 
+#### Unreleased — names of accounts (fork features)
+
+- An account named in T3 Code shows that name in the usage box, the status meters and their list. Renaming stays in T3 Code: it
+  writes to every machine that has the account, each with its own permission.
+- Validation: `usage.test.ts`.
+
 #### Unreleased — model filter removed; header dropdowns match
 
 - Remove the per-model usage filter added earlier in this cycle. The header had no room for a third
