@@ -1107,9 +1107,10 @@ export class HostState {
     for (const file of record.draft.attachments ?? []) {
       let restored = file;
       const bytes = this.composerDrafts.file(record, file.key);
-      // A draft moved to another machine re-uploads its kept copy there.
-      const elsewhere = !!file.attachment && file.environmentId !== undefined && file.environmentId !== this.attachmentEnvironment(threadId, viewId);
-      if ((!file.attachment || !this.uploads.has(file.attachment.id) || elsewhere) && bytes && !this.draftUploads.has(`${record.id}:${file.key}`)) {
+      const elsewhere = file.environmentId !== undefined && file.environmentId !== this.attachmentEnvironment(threadId, viewId);
+      // A new conversation's machine was chosen, so its files follow. Another machine's copy of this chat was not.
+      if (elsewhere && threadId !== "new") { const { attachment: _, ...kept } = file; restored = { ...kept, pending: false, error: "This file was added on another machine. Attach it again to send it here." }; }
+      else if ((!file.attachment || !this.uploads.has(file.attachment.id) || elsewhere) && bytes && !this.draftUploads.has(`${record.id}:${file.key}`)) {
         try { restored = await this.completeDraftUpload(record, file, bytes, viewId, threadId); }
         catch (cause) { if (!this.client.connected) throw cause; restored = { ...file, pending: true, error: describeError(cause) }; }
       } else if (file.pending && !this.draftUploads.has(`${record.id}:${file.key}`)) restored = { ...file, pending: false, error: "Upload was interrupted before its file reached the extension. Attach it again." };
@@ -1145,7 +1146,7 @@ export class HostState {
       const previous = record.draft.attachments?.find(old => old.key === file.key);
       // A final upload reply may beat a renderer save containing the earlier pending slot.
       if (file.pending && previous?.attachment) return { ...previous, ...(file.contextId ? { contextId: file.contextId } : {}) };
-      if (!file.attachment) return file;
+      if (!file.attachment) return threadId === "new" ? file : { ...file, environmentId: file.environmentId ?? this.attachmentEnvironment(threadId, viewId)! };
       const upload = this.uploads.get(file.attachment.id);
       if (!upload || !upload.owners.has(viewId) || upload.environmentId !== this.attachmentEnvironment(threadId, viewId)) throw new Error("Cannot save an attachment owned by another chat.");
       this.composerDrafts.copyAttachmentFile(record, file.key, file.attachment.id);
@@ -1204,7 +1205,7 @@ export class HostState {
     const record = this.composerDrafts.owned(this.draftScope(), draftThreadId, viewId);
     if (record) {
       const key = slotKey ?? randomUUID();
-      const file: DraftAttachment = record.draft.attachments?.find(file => file.key === key) ?? { key, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true, contextId: `${input.type === "image" ? "image" : "file"}_${randomUUID()}` };
+      const file: DraftAttachment = record.draft.attachments?.find(file => file.key === key) ?? { key, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true, ...(draftThreadId === "new" ? {} : { environmentId }), contextId: `${input.type === "image" ? "image" : "file"}_${randomUUID()}` };
       if (!record.draft.attachments?.some(file => file.key === key)) this.composerDrafts.save(record, { ...record.draft, attachments: [...(record.draft.attachments ?? []), file] }, record.selection);
       this.composerDrafts.keepFile(record, key, bytes); this.composerDrafts.flush();
       // The file is already kept here; while the chosen machine is away it waits and is uploaded once it reconnects.

@@ -127,3 +127,15 @@ test("Offline edits and cursor changes survive closing before reconnection", asy
   assert.equal(saved.draft.attachments?.[0]?.attachment?.id, image.attachment!.id);
   assert.deepEqual(client.deletedAttachments, []);
 });
+
+test("A chat's unsent file is not uploaded to another machine that has a copy of the chat", async (t) => {
+  const { host, client } = await viewsHarness(); t.after(() => host.dispose()); let machine = "far"; const targets: Array<string | undefined> = [], upload = client.uploadAttachment.bind(client);
+  client.threadEnvironment = () => ({ environmentId: machine, label: machine }); client.remoteStatuses = () => [{ environmentId: "far", state: "connected" }, { environmentId: "copy", state: "connected" }] as never; client.uploadAttachment = (input, _bytes?: Uint8Array, target?: string) => { targets.push(target); return upload(input); };
+  host.registerView("one"); await host.selectThread("first", "one"); await host.restoreComposerDraft("first", "one");
+  const { attachment } = await host.uploadAttachment("plan.txt", "text/plain", new Uint8Array([120]), "one", "first", "key"), file = { key: "key", name: "plan.txt", mimeType: "text/plain", sizeBytes: 1 };
+  host.saveComposerDraft("first", { text: "Look", contexts: [], attachments: [{ ...file, attachment: attachment! }] }, undefined, "one"); await host.removeView("one");
+  machine = "copy"; host.registerView("two"); await host.selectThread("first", "two"); const { draft } = await host.restoreComposerDraft("first", "two");
+  assert.deepEqual([draft.text, draft.attachments?.map(({ attachment, error }) => [attachment, error]), targets], ["Look", [[undefined, "This file was added on another machine. Attach it again to send it here."]], ["far"]]);
+  host.saveComposerDraft("first", draft, undefined, "two"); await host.removeView("two");
+  machine = "far"; host.registerView("three"); await host.selectThread("first", "three"); await host.restoreComposerDraft("first", "three"); assert.deepEqual(targets, ["far", "far"], "back on its own machine it goes on");
+});
