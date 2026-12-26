@@ -2,7 +2,17 @@
 
 ## Unreleased
 
-- **Fixed:** saving a new or changed scheduled task works again. In 0.3.22 every save failed with "Expected JSON value".
+**New**
+
+With **Fork Features** on, the thread menu and **Thread Actions** offer what the machine's T3 Code can do. With it off, both stay as they were.
+
+- **Turn into a session**: a side chat becomes an ordinary session. Its open tab and its draft stay.
+- **Continue on another machine…** now also for chats in a project, not only No project chats. If the other machine cannot tell which project the chat belongs to, you choose it.
+- **Move to a new worktree…** and **Move back to the project folder** for a chat that has already started. You are told first when uncommitted edits stay behind.
+
+**Fixed**
+
+- Saving a new or changed scheduled task works again. In 0.3.22 every save failed with "Expected JSON value".
 
 ## 0.3.22 — Prerelease
 

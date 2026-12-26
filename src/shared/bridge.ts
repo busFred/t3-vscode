@@ -164,6 +164,12 @@ export interface ThreadSummary {
   readonly canChooseWorkspace?: boolean;
   /** A No project thread its T3 0.1.17+ server can move, with its folder, to a linked machine. */
   readonly canMoveToMachine?: boolean;
+  /** Why a chat in a project, which Fork Features lets move too, cannot move right now. */
+  readonly moveToMachineBlock?: string;
+  /** Fork Features: this side chat's server can make it a session of its own. */
+  readonly canTurnIntoSession?: boolean;
+  /** Fork Features: the move between the project folder and a worktree this thread's server offers. */
+  readonly folderMove?: import("./forkThreadActions").ThreadFolderMove;
   readonly worktreePath?: string | null;
   readonly id: string; readonly projectId: string; readonly title: string; readonly status: string;
   readonly modelSelection: ModelSelection;

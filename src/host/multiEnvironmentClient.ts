@@ -26,7 +26,7 @@ export interface RemoteEnvironmentStatus {
   readonly expiresAt: number | null; readonly ignoredStatus?: IgnorableEnvironmentStatus;
 }
 export interface ThreadEnvironment { readonly environmentId: string; readonly label: string }
-type RemoteClient = Partial<Pick<T3Client, "mintPeerPairingCode" | "forceStopThread" | "listPeerLinks" | "updateSettings" | "threadHandoffOptions" | "threadHandoffStart" | "threadHandoffAdopt" | "storePastedSecret">> & Pick<T3Client, "pullRequestRequest" | "createGuestShare" | "connect" | "disconnect" | "connected" | "onClose" | "onConfig" | "config" | "snapshotShell" | "subscribeShell" | "subscribeThread"
+type RemoteClient = Partial<Pick<T3Client, "mintPeerPairingCode" | "forceStopThread" | "listPeerLinks" | "updateSettings" | "threadHandoffOptions" | "threadHandoffStart" | "threadHandoffAdopt" | "storePastedSecret" | "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & Pick<T3Client, "pullRequestRequest" | "createGuestShare" | "connect" | "disconnect" | "connected" | "onClose" | "onConfig" | "config" | "snapshotShell" | "subscribeShell" | "subscribeThread"
   | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "answerLinkRequest" | "getHistory" | "getTurnItem" | "searchThreads" | "searchThreadStream" | "createAssetUrl" | "uploadAttachment"
   | "deleteAttachment" | "getTurnDiff" | "subscribeWorktreeSetup" | "cancelWorktreeSetup" | "launchThread" | "listRefs" | "searchPaths" | "refreshProviders"
   | "startProjectClone" | "cancelProjectClone" | "retryProjectClone" | "subscribeProjectClones" | "writeProjectFile" | "deleteProject">;
@@ -534,10 +534,22 @@ export class MultiEnvironmentClient {
     if (!client.threadHandoffOptions) throw new Error("Moving threads is unavailable for this environment.");
     return client.threadHandoffOptions(id);
   }
-  threadHandoffStart(id: string, environmentId: string) {
+  threadHandoffStart(id: string, environmentId: string, projectId?: string) {
     const client = this.forThread(id);
     if (!client.threadHandoffStart) throw new Error("Moving threads is unavailable for this environment.");
-    return client.threadHandoffStart(id, environmentId);
+    return client.threadHandoffStart(id, environmentId, projectId);
+  }
+  /** `cwd` is a folder on the machine that holds the thread. */
+  async readFolderStatus(id: string, cwd: string) { return await this.forThread(id).readFolderStatus?.(cwd) ?? null; }
+  async moveThreadToNewWorktree(id: string) {
+    const client = this.forThread(id);
+    if (!client.moveThreadToNewWorktree) throw new Error("Moving to a worktree is unavailable for this environment.");
+    return client.moveThreadToNewWorktree(id);
+  }
+  async moveThreadToProject(id: string, projectId: string) {
+    const client = this.forThread(id);
+    if (!client.moveThreadToProject) throw new Error("Moving to the project folder is unavailable for this environment.");
+    return client.moveThreadToProject(id, projectId);
   }
   /** A thread's own machine stores its keys; a new chat's comes from its chosen machine (`environmentId`). */
   storePastedSecret(id: string, value: string, environmentId?: string) {

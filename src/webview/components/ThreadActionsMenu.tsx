@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { GuestShareDialog } from "./GuestShareControls";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlarmClockIcon, ArchiveIcon, ArrowRightLeftIcon, CheckIcon, ChevronRightIcon, CopyIcon, CopyPlusIcon, LinkIcon, MessagesSquareIcon, MailIcon, PencilIcon, PinIcon, RotateCcwIcon, TimerIcon, Trash2Icon, WandSparklesIcon } from "lucide-react";
+import { AlarmClockIcon, ArchiveIcon, ArrowRightLeftIcon, CheckIcon, ChevronRightIcon, CopyIcon, CopyPlusIcon, FolderGit2Icon, GitForkIcon, LinkIcon, MessagesSquareIcon, MailIcon, PencilIcon, PinIcon, RotateCcwIcon, TimerIcon, Trash2Icon, WandSparklesIcon } from "lucide-react";
 import { resolveSnoozePresets } from "@t3tools/client-runtime/state/thread-settled";
 import type { ThreadSummary } from "../../shared/bridge";
 import { useActions } from "../actions";
@@ -108,13 +108,16 @@ export function ThreadActionsMenu({ thread, workspaceRoot, position, onClose }: 
     ...(!thread.archived ? [{ kind: "action" as const, key: "start-side-chat",
       label: "Start side chat", icon: <MessagesSquareIcon size={ICON} />, disabled: !!thread.sideChatBlock,
       title: sideChatBlockMessage(thread.sideChatBlock) ?? "Ask a side question while this thread keeps working.", run: () => choose("start-side-chat") }] : []),
+    ...(thread.canTurnIntoSession ? [{ kind: "action" as const, key: "turn-into-session", label: "Turn into a session", icon: <GitForkIcon size={ICON} />, run: () => choose("turn-into-session") }] : []),
     ...(thread.canMarkUnread ? [{ kind: "action" as const, key: "unread", label: "Mark unread", icon: <MailIcon size={ICON} />, run: () => choose("mark-unread") }] : []),
     ...(thread.autoSettle !== undefined ? [{ kind: "submenu" as const, key: "auto-settle", label: "Auto-settle", icon: <TimerIcon size={ICON} />, items: [
       { kind: "action" as const, key: "on", label: "Enabled", checked: thread.autoSettle, run: () => choose("auto-settle-on") },
       { kind: "action" as const, key: "off", label: "Disabled", checked: !thread.autoSettle, run: () => choose("auto-settle-off") },
     ] }] : []),
     // T3 0.1.17: a No project chat moves with its folder to a linked machine.
-    ...(thread.canMoveToMachine ? [{ kind: "action" as const, key: "move-to-machine", label: "Continue on another machine…", icon: <ArrowRightLeftIcon size={ICON} />, disabled: Boolean(thread.activeRunId), title: thread.activeRunId ? "Wait for the current response to finish" : undefined, run: () => choose("move-to-machine") }] : []),
+    ...(thread.canMoveToMachine ? [{ kind: "action" as const, key: "move-to-machine", label: "Continue on another machine…", icon: <ArrowRightLeftIcon size={ICON} />, disabled: Boolean(thread.activeRunId || thread.moveToMachineBlock), title: thread.moveToMachineBlock ?? (thread.activeRunId ? "Wait for the current response to finish" : undefined), run: () => choose("move-to-machine") }] : []),
+    ...(thread.folderMove ? [{ kind: "action" as const, key: "move-folder", label: thread.folderMove.to === "worktree" ? "Move to a new worktree…" : "Move back to the project folder", icon: <FolderGit2Icon size={ICON} />,
+      disabled: thread.folderMove.blocked !== undefined, title: thread.folderMove.blocked, run: () => choose(thread.folderMove!.to === "worktree" ? "move-to-worktree" : "move-to-project") }] : []),
     { kind: "action", key: "guest-share", label: "Share with guest", disabled: !!thread.guestSharingDisabledReason, title: thread.guestSharingDisabledReason, run: () => setSharing(true) },
     ...(thread.guestShare ? [{ kind: "action" as const, key: "stop-sharing", label: "Stop sharing", run: () => choose("stop-sharing") }] : []),
     { kind: "separator", key: "copy-separator" },

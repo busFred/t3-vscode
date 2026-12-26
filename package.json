@@ -619,7 +619,7 @@
             "type": "boolean",
             "default": false,
             "scope": "application",
-            "description": "Enable features that only work with the busFred/myt3code fork of T3 Code. Each connected server must support the feature.",
+            "description": "Enable features made for the busFred/myt3code fork of T3 Code: shared model preferences and machines, turning a side chat into a session, continuing a project chat on another machine, and moving a chat to a new worktree and back. Each connected server must support the feature.",
             "order": 2
           },
           "t3-vscode.forkFeatures.addLinkedMachines": {

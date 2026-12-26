@@ -623,3 +623,20 @@ test("A status listener that throws does not stop a closed remote from reconnect
   assert.equal(threw, true);
   await r.multi.disconnect();
 });
+
+test("Thread moves and folder status go to the machine that holds the thread", async (t) => {
+  const r = await rig(); t.after(() => r.multi.dispose());
+  const studio = await pair(r, "studio", shell([project("studio-project")], [thread("studio-thread", "studio-project")]));
+  const calls: unknown[][] = [];
+  for (const [name, client] of [["primary", r.primary], ["studio", studio]] as const) Object.assign(client, {
+    readFolderStatus: async (...args: unknown[]) => { calls.push([name, "status", ...args]); return null; },
+    moveThreadToNewWorktree: async (...args: unknown[]) => { calls.push([name, "worktree", ...args]); },
+    moveThreadToProject: async (...args: unknown[]) => { calls.push([name, "project", ...args]); },
+    threadHandoffStart: async (...args: unknown[]) => { calls.push([name, "handoff", ...args]); },
+  });
+  await r.multi.readFolderStatus("studio-thread", "/there"); await r.multi.moveThreadToNewWorktree("studio-thread");
+  await r.multi.moveThreadToProject("studio-thread", "studio-project"); await r.multi.threadHandoffStart("studio-thread", "laptop", "laptop-project");
+  await r.multi.moveThreadToNewWorktree("local-thread");
+  assert.deepEqual(calls, [["studio", "status", "/there"], ["studio", "worktree", "studio-thread"], ["studio", "project", "studio-thread", "studio-project"],
+    ["studio", "handoff", "studio-thread", "laptop", "laptop-project"], ["primary", "worktree", "local-thread"]]);
+});

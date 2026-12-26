@@ -12,7 +12,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.22 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | v0.3.21 |
-| [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore and delete conversations. | v0.0.1 | v0.3.21 |
+| [Conversation management](#conversation-management) | Rename or regenerate titles, pin, snooze, duplicate, copy details, mark unread, set auto-settle, archive, restore, move and delete conversations. | v0.0.1 | Unreleased |
 | [Pull requests on conversations](#pull-requests-on-conversations) | Linked change requests, checks, review guides and sign-in. | v0.3.7 | v0.3.7 |
 | [Guest sharing](#guest-sharing) | Guest links and owner review of guest messages. | v0.3.7 | v0.3.7 |
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
@@ -21,7 +21,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications and number-key answers. | v0.0.1 | v0.3.22 |
 | [Link requests](#link-requests) | Review or decline requests to link environments. | v0.3.7 | v0.3.7 |
 | [Message navigation rail](#message-navigation-rail) | Previews (with send time) and jumps between exchanges in the current conversation, centred in the whole conversation; earlier pages load at the top. | v0.0.8 | v0.3.15 |
-| [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.15 |
+| [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | Unreleased |
 | [Subagent conversations](#subagent-conversations) | Nested local and remote child conversations in Sessions and Worktrees with a route back to the parent. | v0.0.1 | v0.3.11 |
 | [Untouched chat cleanup](#untouched-chat-cleanup) | Removes untouched root/worktree chats while retaining drafts and setup attempts for retry. | v0.0.8 | v0.2.0 |
 | [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; native undo/redo in every chat tab. | v0.0.1 | v0.3.14 |
@@ -450,6 +450,18 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation management
 
+#### Unreleased — move a chat's folder or machine (Fork Features)
+
+- With Fork Features on, a project chat that has started offers **Move to a new worktree…** or **Move back to the
+  project folder**, and **Continue on another machine…**, which was for No project chats only. The setting plus the
+  capabilities of the thread's own server decide, not its version (`src/shared/forkThreadActions.ts`), and the host
+  refuses the calls as well. No project chats keep their move without the setting.
+- Rules, questions and result messages follow T3 Code. A folder status that cannot be read counts as uncommitted edits.
+  A machine that needs a project gets a second pick: its own choices, then the projects this window knows there.
+- Differences from T3 Code: a chat with no message yet keeps the checkout choice instead of the folder move, and a
+  machine without the repository is refused with its reason instead of offering to clone it there.
+- Validation: `src/shared/forkThreadActions.test.ts`, `src/host/forkThreadActions.test.ts`.
+
 #### v0.3.21 — Copy link in the thread menu (T3 0.1.17)
 
 - **Copy link** moves out of the Copy submenu into the thread menu itself, as in T3 Code 0.1.17
@@ -769,6 +781,12 @@ Session resources retain the current History selection for restoration. Opening 
 
 - v0.3.15 · Ported T3 Code 0.1.11 side chats for servers that advertise them. Start with `/side`, `/btw` or the thread menu. Side chats open beside the main conversation and fold its inherited history. Add a used side chat to the main composer from its tab or the `@` menu. Sessions nests side chats under their parent and shows when one needs input or approval.
 - v0.3.15 · Closing an unused side chat keeps it while its draft holds anything (T3 Code deletes it with the draft), as the extension does for other untouched chats. Archiving the main chat clears drafts only of side chats the server archived with it; one still running work stays visible and keeps its draft. In a side chat the message rail skips the folded main-chat history. `/side` after a **Replying to** chip starts a side chat that carries the reply, as in T3 Code.
+
+#### Unreleased — turn a side chat into a session (Fork Features)
+
+- **Turn into a session** makes a side chat an ordinary session where Fork Features is on and the thread's server
+  advertises `sideChatPromotion`. Its open tab and draft stay, and closing the tab no longer deletes it when unused.
+- Validation: `src/host/forkThreadActions.test.ts`.
 
 ### Subagent conversations
 

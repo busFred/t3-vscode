@@ -108,17 +108,24 @@ import { SessionSearchJob, supportsThreadFindStream, type SearchRow } from "./se
 import type { SessionSearchOptions } from "../shared/sessionSearch.js";
 import { resolveSearchPreferences, type SearchPreferences, type SessionSearchPreview } from "../shared/sessionSearchPresentation.js";
 import { forkFeatureEnabled } from "../shared/forkFeatures.js";
+import { forkThreadActionEnabled, projectChatMoveRefusal, projectChatMoveWait, threadFolderMove, threadFolderMoveQuestion, type ForkThreadAction, type ThreadFolderMove } from "../shared/forkThreadActions.js";
 import { filterModelPreferencesPatch, mergeModelOrder } from "@t3tools/client-runtime/state/shared-settings";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import { ProviderInstanceId, type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts";
 import { defaultProviderModelPreference, getProviderModelPreference, orderedProviderModels, type ModelPickerPreferences } from "../shared/modelPreferences.js";
 
-export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduledTasks" | "subscribeScheduledTasks" | "upsertScheduledTask" | "setScheduledTaskEnabled" | "runScheduledTask" | "rotateWebhookToken" | "listWebhookDeliveries" | "getWebhookDelivery" | "connected" | "onClose" | "onConfig" | "connect" | "disconnect" | "snapshotShell" | "subscribeShell" | "subscribeThread" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "createProject" | "ensureScratchProject" | "getHistory" | "getTurnItem" | "snapshotArchive" | "searchThreads" | "searchPaths" | "refreshProviders" | "captureTurnBaseline" | "findTurnBaseline" | "getSavedTurnDiff" | "getDiffFileContents" | "forceStopThread" | "answerLinkRequest" | "createGuestShare" | "searchThreadStream" | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext"> & Partial<Pick<T3Client, "subscribePromptSuggestion" | "updateSettings">> & Partial<Pick<T3Client, "linkPeer" | "unlinkPeer" | "threadHandoffOptions" | "threadHandoffStart">> & { adoptThreadHandoff?: (environmentId: string, threadId: string) => Promise<void> } & { storePastedSecret?: (threadId: string, value: string, environmentId?: string) => Promise<string> } & Partial<Pick<T3Client, "launchThread">> & { mintPeerPairingCodeOn?: (environmentId: string, access: import("@t3tools/contracts").AuthMcpClientAccess) => Promise<string> } & { listPeerLinks?: (threadId?: string) => ReturnType<T3Client["listPeerLinks"]> } & Partial<WorktreeTransport> & { readonly config: Pick<ServerConfig, "providers" | "scratchWorkspaceRoot" | "usageLimitSources"> & Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy" | "directEndpoints" | "pastedSecretFiles">> | null }
+export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduledTasks" | "subscribeScheduledTasks" | "upsertScheduledTask" | "setScheduledTaskEnabled" | "runScheduledTask" | "rotateWebhookToken" | "listWebhookDeliveries" | "getWebhookDelivery" | "connected" | "onClose" | "onConfig" | "connect" | "disconnect" | "snapshotShell" | "subscribeShell" | "subscribeThread" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "createProject" | "ensureScratchProject" | "getHistory" | "getTurnItem" | "snapshotArchive" | "searchThreads" | "searchPaths" | "refreshProviders" | "captureTurnBaseline" | "findTurnBaseline" | "getSavedTurnDiff" | "getDiffFileContents" | "forceStopThread" | "answerLinkRequest" | "createGuestShare" | "searchThreadStream" | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext"> & Partial<Pick<T3Client, "subscribePromptSuggestion" | "updateSettings">> & Partial<Pick<T3Client, "linkPeer" | "unlinkPeer" | "threadHandoffOptions" | "threadHandoffStart">> & Partial<Pick<MultiEnvironmentClient, "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & { adoptThreadHandoff?: (environmentId: string, threadId: string) => Promise<void> } & { storePastedSecret?: (threadId: string, value: string, environmentId?: string) => Promise<string> } & Partial<Pick<T3Client, "launchThread">> & { mintPeerPairingCodeOn?: (environmentId: string, access: import("@t3tools/contracts").AuthMcpClientAccess) => Promise<string> } & { listPeerLinks?: (threadId?: string) => ReturnType<T3Client["listPeerLinks"]> } & Partial<WorktreeTransport> & { readonly config: Pick<ServerConfig, "providers" | "scratchWorkspaceRoot" | "usageLimitSources"> & Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy" | "directEndpoints" | "pastedSecretFiles">> | null }
   // Remote environments: assets and attachments live on the server that owns the conversation.
   & { createAssetUrl(resource: AssetResource, threadId?: string): ReturnType<T3Client["createAssetUrl"]>;
     uploadAttachment(input: AttachmentCreateUploadUrlInput, bytes: Uint8Array, environmentId?: string): ReturnType<T3Client["uploadAttachment"]>;
     deleteAttachment(attachmentId: string, environmentId?: string): Promise<void> }
   & Partial<Pick<MultiEnvironmentClient, "threadEnvironment" | "projectEnvironment" | "configForThread" | "remoteStatuses" | "configForEnvironment" | "environmentCalls" | "cloneAccess" | "settingsWritable">>;
+/** A linked machine in the "Continue on another machine" list. */
+export interface HandoffChoice {
+  readonly environmentId: string; readonly label: string; readonly reason: string | null;
+  /** Set when that machine needs to be told the project: those to choose from, likeliest first. */
+  readonly projects?: ReadonlyArray<{ readonly id: string; readonly title: string; readonly workspaceRoot: string }>;
+}
 export interface HostStateOptions {
   readonly log?: ConnectionLog;
   readonly worktreeStorageRoot?: string;
@@ -2949,6 +2956,68 @@ export class HostState {
     if (thread.handoff && thread.handoff.state !== "failed") return "This chat is already moving.";
     return null;
   }
+  private canTurnIntoSession(thread: OrchestrationV2ThreadShell): boolean {
+    return thread.lineage.sideChat === true && !thread.archivedAt && this.forkActionEnabled("turnIntoSession", thread.id);
+  }
+  /** Nothing was sent yet, so the message box still offers the checkout choice. */
+  private checkoutStillChosen(thread: OrchestrationV2ThreadShell): boolean {
+    return thread.lineage.sideChat !== true && !thread.activeRunId && (this.emptyThreads.has(thread.id) || thread.itemCount === 0) && !thread.archivedAt;
+  }
+  private forkActionEnabled(action: ForkThreadAction, id: string): boolean {
+    return forkThreadActionEnabled(action, this.options.forkFeaturesEnabled?.() === true, this.configForThread(id)?.environment?.capabilities);
+  }
+  private threadProject(thread: OrchestrationV2ThreadShell) {
+    const project = this.shell?.projects.find((item) => item.id === thread.projectId);
+    return project && { project, scratch: isScratchProject(project, this.configForThread(thread.id)?.scratchWorkspaceRoot) };
+  }
+  /** Whether a thread is offered a move to a linked machine (`refusal` null) and what it waits for (`wait`). No project chats need no setting. */
+  private machineMove(thread: OrchestrationV2ThreadShell): { readonly inProject: boolean; readonly refusal: string | null; readonly wait: string | null } {
+    const config = this.configForThread(thread.id);
+    if (this.threadProject(thread)?.scratch === false && this.forkActionEnabled("moveProjectChat", thread.id)
+      && config?.environment && offersLinkedEnvironments({ environment: config.environment, ...(config.managedPolicy ? { managedPolicy: config.managedPolicy } : {}) }))
+      return { inProject: true, refusal: projectChatMoveRefusal(thread), wait: projectChatMoveWait(thread) };
+    return { inProject: false, refusal: this.noProjectMoveBlock(thread), wait: thread.activeRunId ? "Wait for the current response to finish, then move the chat." : null };
+  }
+  /** T3's own choices for a machine, then the projects this window knows there; one with the same repository comes first. */
+  private handoffProjects(thread: OrchestrationV2ThreadShell, environmentId: string, choices: NonNullable<HandoffChoice["projects"]> | undefined): NonNullable<HandoffChoice["projects"]> {
+    const here = this.server?.descriptor.environmentId;
+    const scratchRoot = this.client.configForEnvironment?.(this.remoteTarget(environmentId))?.scratchWorkspaceRoot;
+    const known = (this.shell?.projects ?? []).filter((project) => (this.remoteProject(project.id)?.environmentId ?? here) === environmentId && project.archivedAt == null && !isScratchProject(project, scratchRoot));
+    const key = this.threadProject(thread)?.project.repositoryIdentity?.canonicalKey;
+    const matches = key ? known.filter((project) => project.repositoryIdentity?.canonicalKey === key) : [];
+    return [...new Map([...choices ?? [], ...matches, ...known].map(({ id, title, workspaceRoot }) => [id as string, { id, title, workspaceRoot }])).values()];
+  }
+  private folderMove(thread: OrchestrationV2ThreadShell): ThreadFolderMove | null {
+    if (this.threadProject(thread)?.scratch !== false || this.checkoutStillChosen(thread)) return null;
+    return threadFolderMove(thread, this.options.forkFeaturesEnabled?.() === true, this.configForThread(thread.id)?.environment?.capabilities);
+  }
+  private requireFolderMove(id: string, to: ThreadFolderMove["to"]): OrchestrationV2ThreadShell {
+    const thread = this.requireThread(id), move = this.folderMove(thread);
+    if (move?.to !== to) throw new Error("This chat cannot move to another folder.");
+    if (move.blocked) throw new Error(move.blocked);
+    return thread;
+  }
+  /** What to ask before the move, read from the folder the thread leaves, on its own machine; null needs no question. */
+  async threadFolderMoveQuestion(id: string, to: ThreadFolderMove["to"]) {
+    const thread = this.requireFolderMove(id, to);
+    const status = await Promise.resolve(this.client.readFolderStatus?.(id, thread.worktreePath ?? this.threadProject(thread)!.project.workspaceRoot)).catch(() => null);
+    return threadFolderMoveQuestion(to, status ?? null);
+  }
+  /** Not queued with other host work: making a worktree and starting its setup can take a while. Resolves to T3's own result message. */
+  async moveThreadFolder(id: string, to: ThreadFolderMove["to"]): Promise<{ readonly message: string; readonly warning: boolean }> {
+    const thread = this.requireFolderMove(id, to);
+    if (!this.client.moveThreadToNewWorktree || !this.client.moveThreadToProject) throw new Error("Moving to another folder is unavailable for this environment.");
+    let result = { message: "Moved back to the project folder.", warning: false };
+    if (to === "project") await this.client.moveThreadToProject(id, thread.projectId);
+    else {
+      const { branch, setupScript, leftOutDetail } = await this.client.moveThreadToNewWorktree(id);
+      const problems = [...(setupScript.status === "failed" ? [`The setup script failed: ${setupScript.detail}`] : []), ...(leftOutDetail ? [leftOutDetail] : [])];
+      result = { message: [`Moved to a new worktree on ${branch}.`, "The next message runs there.", ...problems].join(" "), warning: problems.length > 0 };
+    }
+    await this.enqueue(async () => { this.shell = await this.client.snapshotShell().catch(() => this.shell); await this.reconcileViews(); });
+    void (this.isRemoteProject(thread.projectId) ? this.refreshRemoteCheckouts(thread.projectId) : this.refreshWorktrees()).catch(() => undefined);
+    return result;
+  }
   /** A new chat has no thread yet; its keys are filed under one stable id per tab and new chat, which only salts the file name. */
   private readonly pastedSecretThreads = new Map<string, string>();
   /**
@@ -2966,23 +3035,28 @@ export class HostState {
     return { file: await this.client.storePastedSecret(threadId, value, machine) };
   }
   /** Linked machines for "Continue on another machine…", with the server's reason for each one that cannot take it. */
-  async threadHandoffOptions(id: string) {
-    const block = this.noProjectMoveBlock(this.requireThread(id));
+  async threadHandoffOptions(id: string): Promise<{ readonly inProject: boolean; readonly options: ReadonlyArray<HandoffChoice> }> {
+    const thread = this.requireThread(id), { inProject, refusal, wait } = this.machineMove(thread);
+    const block = refusal ?? (inProject ? wait : null);
     if (block) throw new Error(block);
     if (!this.client.threadHandoffOptions) throw new Error("Moving threads is unavailable for this environment.");
-    return this.client.threadHandoffOptions(id);
+    const answer = await this.client.threadHandoffOptions(id);
+    // Servers before T3 0.1.17 answer without `scratch` and refuse a No project folder. A 0.1.17 answer
+    // always carries it; when it is false, each machine's reason says why the chat cannot move.
+    if (!inProject && !("scratch" in answer)) throw new Error(`Moving a No project chat needs T3 Code ${NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION} or later on this machine.`);
+    return { inProject, options: answer.options.map(({ environmentId, label, reason, projectSelectionRequired, projectChoices }) => ({ environmentId, label, reason,
+      ...(inProject && projectSelectionRequired ? { projects: this.handoffProjects(thread, environmentId, projectChoices) } : {}) })) };
   }
   /**
    * Not queued with other host work: the server packs and sends the folder, which can take a while.
    * Where this client is connected to the destination too, the moved thread becomes the user's there.
    */
-  async startThreadHandoff(id: string, environmentId: string) {
-    const thread = this.requireThread(id);
-    const block = this.noProjectMoveBlock(thread);
-    if (block) throw new Error(block);
-    if (thread.activeRunId) throw new Error("Wait for the current response to finish, then move the chat.");
+  async startThreadHandoff(id: string, environmentId: string, projectId?: string) {
+    const { inProject, refusal, wait } = this.machineMove(this.requireThread(id));
+    if (refusal ?? wait) throw new Error((refusal ?? wait)!);
     if (!this.client.threadHandoffStart) throw new Error("Moving threads is unavailable for this environment.");
-    const moved = await this.client.threadHandoffStart(id, environmentId);
+    const moved = inProject && projectId !== undefined
+      ? await this.client.threadHandoffStart(id, environmentId, projectId) : await this.client.threadHandoffStart(id, environmentId);
     if (moved.state === "departed") await this.client.adoptThreadHandoff?.(moved.environmentId, moved.threadId).catch(() => undefined);
     await this.enqueue(async () => { this.shell = await this.client.snapshotShell().catch(() => this.shell); await this.reconcileViews(); });
     return moved;
@@ -3036,6 +3110,9 @@ export class HostState {
           this.shell = await this.client.snapshotShell().catch(() => this.shell);
           for (const childId of sideChatIds) if (this.sideChatClosed(childId)) await this.clearSideChatDraft(childId);
         }
+      } else if (action === "turn-into-session") {
+        if (!this.canTurnIntoSession(this.requireThread(id))) throw new Error("This chat cannot be turned into a session.");
+        await this.client.dispatch({ type: "thread.side-chat.promote", commandId: randomUUID(), threadId: id });
       } else if (action === "snooze" || action === "unsnooze") {
         if (!this.supports(id, "threadSnooze")) throw new Error("This T3 server cannot snooze threads. Update T3 Code, then retry.");
         if (action === "unsnooze") await this.client.dispatch({ type: "thread.unsnooze", commandId: randomUUID(), threadId: id, reason: "user" });
@@ -3724,7 +3801,7 @@ export class HostState {
     this.emitting?.set(viewId, state); return state;
   }
   private threadList(threads: readonly OrchestrationV2ThreadShell[], now: number) {
-    return this.memo("threadList", [threads, this.client.config, this.nextSnooze(threads, now),
+    return this.memo("threadList", [threads, this.client.config, this.options.forkFeaturesEnabled?.() === true, this.nextSnooze(threads, now),
       this.acceptedMessages.size, ...this.acceptedMessages.keys(), ...this.emptyThreads],
       () => this.buildThreadList(threads, now));
   }
@@ -3770,6 +3847,7 @@ export class HostState {
         const remote = this.remoteThread(thread.id);
         const forceStop = this.forceStopRun(thread.id);
         const sideChatBlock = this.sideChatBlock(thread);
+        const machineMove = this.machineMove(thread), folderMove = this.folderMove(thread);
         // Provider subagents have no runs of their own; their parent records whether they are still working.
         // App-owned subagents run their own threads, whose status already wins over a lagging parent record.
         const subagent = thread.lineage.relationshipToParent === "subagent" && thread.creationSource === "provider" ? subagentActivity.get(thread.id) : undefined;
@@ -3829,8 +3907,10 @@ export class HostState {
           settled: thread.settledOverride === "settled", searchTerms: threadPullRequestSearchTerms(thread),
           ...this.attention(thread, now),
           branch: thread.branch, worktreePath: thread.worktreePath,
-          canChooseWorkspace: thread.lineage.sideChat !== true && !thread.activeRunId && (this.emptyThreads.has(thread.id) || thread.itemCount === 0) && !thread.archivedAt,
-          ...(this.noProjectMoveBlock(thread) === null ? { canMoveToMachine: true } : {}),
+          canChooseWorkspace: this.checkoutStillChosen(thread),
+          ...(machineMove.refusal === null ? { canMoveToMachine: true, ...(machineMove.inProject && machineMove.wait ? { moveToMachineBlock: machineMove.wait } : {}) } : {}),
+          ...(folderMove ? { folderMove } : {}),
+          ...(this.canTurnIntoSession(thread) ? { canTurnIntoSession: true } : {}),
           parentThreadId: thread.lineage.parentThreadId && threadById.has(thread.lineage.parentThreadId) ? thread.lineage.parentThreadId : null,
           relationshipToParent: thread.lineage.sideChat === true ? "side-chat" : thread.lineage.relationshipToParent,
           hasUserMessage: this.hasUserMessage(thread),

@@ -202,8 +202,20 @@ export class T3Client {
   threadHandoffOptions(id: string) {
     return this.run(this.requireSession().client[WS_METHODS.threadHandoffOptions]({ threadId: threadId(id) }));
   }
-  threadHandoffStart(id: string, environmentId: string) {
-    return this.run(this.requireSession().client[WS_METHODS.threadHandoffStart]({ threadId: threadId(id), environmentId: EnvironmentId.make(environmentId) }));
+  threadHandoffStart(id: string, environmentId: string, projectId?: string) {
+    return this.run(this.requireSession().client[WS_METHODS.threadHandoffStart]({ threadId: threadId(id), environmentId: EnvironmentId.make(environmentId),
+      ...(projectId === undefined ? {} : { projectId: ProjectId.make(projectId) }) }));
+  }
+  /** The checkout's own state only; no remote is asked. Null when the server leaves the status out. */
+  async readFolderStatus(cwd: string) {
+    const status = await this.run(this.requireSession().client[WS_METHODS.vcsRefreshStatus]({ cwd, localOnly: true, omitResult: false }));
+    return "isRepo" in status ? status : null;
+  }
+  moveThreadToNewWorktree(id: string) {
+    return this.run(this.requireSession().client[WS_METHODS.threadsMoveToNewWorktree]({ threadId: threadId(id) }));
+  }
+  moveThreadToProject(id: string, projectId: string) {
+    return this.run(this.requireSession().client[WS_METHODS.threadsMoveWorkspace]({ threadId: threadId(id), target: { type: "project", projectId: ProjectId.make(projectId) } }));
   }
   /** T3 0.1.17 keeps a key pasted into the composer in an owner-only file and returns its path. */
   async storePastedSecret(id: string, value: string): Promise<string> {

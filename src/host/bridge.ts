@@ -7,8 +7,7 @@ import { parseSearchFilters } from "../shared/sessionSearch.js";
 /** VS Code adapter for typed UI intents. Never exposes a generic T3 RPC tunnel. */
 import type * as vscode from "vscode";
 import { Events, isObject, paramsObject, stringParam, validateRpcMessage, type BridgeEvent, type ChatPosition, type ChatPresentation, type HostStateSnapshot, type RpcResult } from "../shared/bridge.js";
-import { SIDEBAR_VIEW_ID, type HostState } from "./hostState.js";
-import { NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION } from "../shared/serverVersion.js";
+import { SIDEBAR_VIEW_ID, type HandoffChoice, type HostState } from "./hostState.js";
 import { resolveChatFileLink } from "./fileLinks.js";
 import type { TurnDiff, TurnDiffFile } from "./turnDiff.js";
 import type { ReviewDiffFileContentsResult } from "@t3tools/contracts";
@@ -133,20 +132,26 @@ export class WebviewRegistry {
     return encoder.encode({ ...state, presentation: presentation.current });
   }
 }
-/** Custom snooze: a duration or a local time, resolved with T3's own snooze rules. */
-export interface HandoffChoice { readonly environmentId: string; readonly label: string; readonly reason: string | null }
 /** T3 0.1.17's "Continue on another machine" dialog as a native pick; a machine with a reason cannot take the chat. */
-async function promptHandoffMachine(title: string, options: ReadonlyArray<HandoffChoice>): Promise<string | undefined> {
+async function promptHandoffMachine(title: string, options: ReadonlyArray<HandoffChoice>, inProject = false): Promise<string | undefined> {
   const nativeUi = await import("./nativeUi.js");
   if (!options.length) { await nativeUi.showInformationMessage("This machine has no linked machines. Link one in T3 Code Settings."); return undefined; }
   const choice = await nativeUi.showQuickPick(options.map((option) => ({ label: option.label, ...(option.reason ? { detail: option.reason } : {}), option })), {
     title: `Continue "${title}" on another machine`,
-    placeHolder: "The chat moves with its conversation and its folder. This copy becomes read-only.",
+    placeHolder: inProject ? "The chat moves with its conversation and its code, including commits you have not pushed and uncommitted changes. This copy becomes read-only."
+      : "The chat moves with its conversation and its folder. This copy becomes read-only.",
   });
   if (!choice) return undefined;
-  if (choice.option.reason !== null) { await nativeUi.showWarningMessage(choice.option.reason); return undefined; }
+  if (choice.option.reason !== null && !choice.option.projects?.length) { await nativeUi.showWarningMessage(choice.option.reason); return undefined; }
   return choice.option.environmentId;
 }
+/** Asked when the machine cannot tell by itself which project the chat belongs to there. */
+async function promptHandoffProject(machine: string, projects: NonNullable<HandoffChoice["projects"]>): Promise<string | undefined> {
+  const choice = await (await import("./nativeUi.js")).showQuickPick(projects.map((project) => ({ label: project.title, description: project.workspaceRoot, id: project.id })), {
+    title: `Choose a project on ${machine}`, placeHolder: "The chat continues in this project there." });
+  return choice?.id;
+}
+/** Custom snooze: a duration or a local time, resolved with T3's own snooze rules. */
 async function promptSnoozeUntil(): Promise<string | undefined> {
   const nativeUi = await import("./nativeUi.js");
   const text = await nativeUi.showInputBox({ title: "Snooze until", prompt: "A duration (90m, 2h, 3d), a time (14:00) or a date and time (2026-10-25 14:00)",
@@ -162,7 +167,8 @@ export class BridgeHandler {
   private readonly registry: WebviewRegistry;
   private readonly showSettings: () => PromiseLike<unknown>;
   private readonly prompts: { rename: (title: string) => PromiseLike<string | undefined>; confirmDelete: (title: string) => PromiseLike<boolean>; snoozeUntil?: () => PromiseLike<string | undefined>;
-    pickMachine?: (title: string, options: ReadonlyArray<HandoffChoice>) => PromiseLike<string | undefined>; notify?: (message: string) => PromiseLike<unknown>;
+    pickMachine?: (title: string, options: ReadonlyArray<HandoffChoice>, inProject?: boolean) => PromiseLike<string | undefined>; notify?: (message: string, warning?: boolean) => PromiseLike<unknown>;
+    pickProject?: typeof promptHandoffProject; confirmMove?: (question: { readonly title: string; readonly detail?: string }) => PromiseLike<boolean>;
     offer?: (message: string, action: string) => PromiseLike<boolean> };
   private readonly openDiff: (diff: TurnDiff, load: (file: TurnDiffFile) => Promise<ReviewDiffFileContentsResult>, path?: string) => Promise<void>;
   private readonly viewActions: {
@@ -182,7 +188,9 @@ export class BridgeHandler {
       confirmDelete: async (title: string): Promise<boolean> => (await (await import("./nativeUi.js")).showWarningMessage(`Delete "${title}"?`, { modal: true }, "Delete thread")) === "Delete thread",
       snoozeUntil: promptSnoozeUntil,
       pickMachine: promptHandoffMachine,
-      notify: async (message: string) => (await import("./nativeUi.js")).showInformationMessage(message),
+      pickProject: promptHandoffProject,
+      confirmMove: async ({ title, detail }) => (await (await import("./nativeUi.js")).showWarningMessage(title, { modal: true, ...(detail ? { detail } : {}) }, "Move")) === "Move",
+      notify: async (message: string, warning = false) => { const nativeUi = await import("./nativeUi.js"); return warning ? nativeUi.showWarningMessage(message) : nativeUi.showInformationMessage(message); },
       offer: async (message: string, action: string) => (await (await import("./nativeUi.js")).showInformationMessage(message, action)) === action,
     }, openDiff: BridgeHandler["openDiff"] = async () => { throw new Error("Native diff editor is unavailable."); },
     viewActions: BridgeHandler["viewActions"] = {}) { this.hostState = hostState; this.registry = registry; this.showSettings = showSettings; this.prompts = prompts; this.openDiff = openDiff; this.viewActions = viewActions; }
@@ -195,19 +203,31 @@ export class BridgeHandler {
     }
     if (action === "delete" && !await this.prompts.confirmDelete(thread.title)) return;
     if (action === "move-to-machine") {
-      const answer = await this.hostState.threadHandoffOptions(id);
-      // Servers before T3 0.1.17 answer without `scratch` and refuse a No project folder. A 0.1.17 answer
-      // always carries it; when it is false, each machine's reason says why the chat cannot move.
-      if (!("scratch" in answer)) throw new Error(`Moving a No project chat needs T3 Code ${NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION} or later on this machine.`);
-      const { options } = answer;
-      const environmentId = await (this.prompts.pickMachine ?? promptHandoffMachine)(thread.title, options);
+      const { options, inProject } = await this.hostState.threadHandoffOptions(id);
+      const environmentId = await (this.prompts.pickMachine ?? promptHandoffMachine)(thread.title, options, inProject);
       if (!environmentId) return;
+      const option = options.find((entry) => entry.environmentId === environmentId), label = option?.label ?? environmentId;
+      let projectId: string | undefined;
+      if (option?.projects) {
+        if (!option.projects.length) throw new Error(option.reason ?? `No project on ${label} can take this chat.`);
+        projectId = await (this.prompts.pickProject ?? promptHandoffProject)(label, option.projects);
+        if (!projectId) return;
+      }
       this.hostState.assertView(viewId);
-      const label = options.find((option) => option.environmentId === environmentId)?.label ?? environmentId;
-      const moved = await this.hostState.startThreadHandoff(id, environmentId)
+      const moved = await this.hostState.startThreadHandoff(id, environmentId, projectId)
         .catch((cause: unknown) => { throw new Error(`Could not move the thread to ${label}: ${cause instanceof Error ? cause.message : String(cause)}`); });
       if (moved.state === "failed") throw new Error(`Could not move the thread to ${label}: ${moved.lastError}`);
       await this.prompts.notify?.(moved.state === "departed" ? `"${thread.title}" now continues on ${moved.label}.` : `Moving "${thread.title}" to ${moved.label}…`);
+      return;
+    }
+    if (action === "move-to-worktree" || action === "move-to-project") {
+      const to = action === "move-to-worktree" ? "worktree" : "project";
+      const question = await this.hostState.threadFolderMoveQuestion(id, to);
+      if (question && !await this.prompts.confirmMove?.(question)) return;
+      this.hostState.assertView(viewId);
+      const { message, warning } = await this.hostState.moveThreadFolder(id, to)
+        .catch((cause: unknown) => { throw new Error(`Could not move the thread: ${cause instanceof Error ? cause.message : String(cause)}`); });
+      void this.prompts.notify?.(message, warning);
       return;
     }
     if (action === "snooze" && title === undefined) {
@@ -218,7 +238,9 @@ export class BridgeHandler {
     this.hostState.assertView(viewId);
     const discarded = action === "archive" || action === "delete" ? this.hostState.snapshot(viewId).threads
       .filter(entry => entry.relationshipToParent === "side-chat" && (entry.id === id || entry.parentThreadId === id)).map(entry => entry.id) : [];
-    const created = action === "start-side-chat" ? await this.hostState.startSideChat(id, viewId) : await this.hostState.threadAction(id, action, title);
+    const created = action === "start-side-chat" ? await this.hostState.startSideChat(id, viewId) : await this.hostState.threadAction(id, action, title)
+      .catch((cause: unknown) => { throw action === "turn-into-session" ? new Error(`Could not turn the side chat into a session: ${cause instanceof Error ? cause.message : String(cause)}`) : cause; });
+    if (action === "turn-into-session") void this.prompts.notify?.(`Side chat is now a session: ${thread.title}`);
     if (action === "settle") void this.offerPausedTasks(id).catch((cause: unknown) => this.prompts.notify?.(`Could not keep the tasks running: ${cause instanceof Error ? cause.message : String(cause)}`));
     this.registry.discardSideChatDrafts(discarded.filter(entry => this.hostState.sideChatClosed(entry)));
     if ((action === "duplicate" || action === "start-side-chat") && created) {

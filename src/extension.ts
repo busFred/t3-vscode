@@ -251,15 +251,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         ...(thread.canRegenerateTitle ? [{ label: thread.titleRegenerating ? "$(sparkle) Stop regenerating title" : "$(sparkle) Regenerate title", action: thread.titleRegenerating ? "stop-title-regeneration" : "regenerate-title" }] : []),
         ...(!thread.providerNativeSubagent && !thread.activeRunId ? [{ label: "$(copy) Duplicate thread", action: "duplicate" }] : []),
         ...(!thread.archived && !thread.sideChatBlock ? [{ label: "$(comment-discussion) Start side chat", action: "start-side-chat" }] : []),
+        ...(thread.canTurnIntoSession ? [{ label: "$(git-branch) Turn into a session", action: "turn-into-session" }] : []),
         ...(thread.canMarkUnread ? [{ label: "$(mail) Mark unread", action: "mark-unread" }] : []),
         ...(thread.autoSettle !== undefined ? [{ label: thread.autoSettle ? "$(watch) Turn auto-settle off" : "$(watch) Turn auto-settle on", action: thread.autoSettle ? "auto-settle-off" : "auto-settle-on" }] : []),
-        ...(thread.canMoveToMachine && !thread.activeRunId ? [{ label: "$(arrow-swap) Continue on another machine…", action: "move-to-machine" }] : []),
+        // A Quick Pick cannot disable an item: a blocked one says why and only repeats that when picked.
+        ...(thread.canMoveToMachine && (thread.moveToMachineBlock || !thread.activeRunId) ? [{ label: "$(arrow-swap) Continue on another machine…", action: "move-to-machine", ...(thread.moveToMachineBlock ? { description: thread.moveToMachineBlock, blocked: thread.moveToMachineBlock } : {}) }] : []),
+        ...(thread.folderMove ? [{ label: thread.folderMove.to === "worktree" ? "$(repo-forked) Move to a new worktree…" : "$(folder) Move back to the project folder", action: thread.folderMove.to === "worktree" ? "move-to-worktree" : "move-to-project", ...(thread.folderMove.blocked ? { description: thread.folderMove.blocked, blocked: thread.folderMove.blocked } : {}) }] : []),
         { label: "$(link) Copy link", action: "copy-link" },
         { label: "$(clippy) Copy other…", action: "copy-menu" },
         { label: thread.archived ? "$(archive) Restore thread" : "$(archive) Archive thread", action: thread.archived ? "unarchive" : "archive" },
         { label: "$(trash) Delete thread", action: "delete" },
       ], { title: thread.title, placeHolder: "Thread actions" });
       if (!choice) return;
+      if ("blocked" in choice && choice.blocked) { await nativeUi.showInformationMessage(choice.blocked); return; }
       if (choice.action === "snooze-menu") {
         const clock = timeFormatOptions(resolveTimeFormat(vscode.workspace.getConfiguration("t3-vscode").get("timeFormat")));
         const time = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", ...clock });
