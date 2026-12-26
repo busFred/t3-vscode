@@ -127,7 +127,7 @@ export async function verifyForkQuestion(page, evidence) {
   await card.getByRole('button', { name: 'Submit answer' }).click(); await page.waitForFunction(() => window.__requests.some(request => request.method === 'submitAnswer' && request.params.side));
   const { side, revision } = await last(page, 'submitAnswer'); assert.deepEqual([side, revision], ['three', await page.evaluate(() => window.__held.later.revision)]);
   // Its machine is gone: the same, and nothing goes to another one.
-  await page.evaluate(() => { window.__far = window.__state.answering; window.__replace({ answering: undefined }); window.__state.answering = { machine: 'here', held: {} }; });
+  await page.waitForTimeout(150); await page.evaluate(() => { window.__far = window.__state.answering; window.__replace({ answering: undefined }); window.__state.answering = { machine: 'here', held: {} }; });
   await usage.fill('For far only'); await card.getByText('not open here on that machine any more').waitFor(); assert.equal(await usage.inputValue(), 'For far only'); await ready(1); assert.equal((await last(page, 'editAnswer')).machine, 'far');
   await page.evaluate(() => window.__replace({ answering: window.__far })); await usage.fill('Also this'); await page.waitForFunction(() => window.__held.later.answers.three.customAnswer === 'Also this');
   // A reload lost the file, and the reply to an earlier send.
