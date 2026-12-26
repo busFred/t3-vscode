@@ -111,6 +111,7 @@ import { forkFeatureEnabled } from "../shared/forkFeatures.js";
 import { forkThreadActionEnabled, projectChatMoveRefusal, projectChatMoveWait, threadFolderMove, threadFolderMoveQuestion, type ForkThreadAction, type ThreadFolderMove } from "../shared/forkThreadActions.js";
 import { forkSessionFields } from "./forkSessionList.js";
 import { projectGroups, type ForkState, type WindowProjects } from "../shared/projectGroups.js";
+import { parseChatColumns, type ChatColumnsChoice } from "../shared/chatColumns.js";
 import type { MachineProject } from "../shared/workspaceProjects.js";
 import { WorkspaceStore } from "./workspaceStore.js";
 import { followClone, type LocalCloneProgress } from "./localClone.js";
@@ -164,6 +165,8 @@ export interface HostStateOptions {
   readonly favoriteModels?: () => ReadonlyArray<FavoriteModel>;
   readonly saveFavoriteModels?: (favorites: ReadonlyArray<FavoriteModel>) => PromiseLike<void>;
   readonly forkFeaturesEnabled?: () => boolean;
+  readonly chatColumns?: () => unknown;
+  readonly saveChatColumns?: (choice: ChatColumnsChoice) => PromiseLike<void>;
   /** The T3 Code workspace whose file this window shows. */
   readonly openWorkspaceId?: () => string | undefined;
   readonly modelPreferences?: () => ModelPickerPreferences;
@@ -2321,6 +2324,11 @@ export class HostState {
     for (const id of projects) await this.worktrees!.forgetMissing(id, still);
     await this.refreshWorktrees(true);
   }
+  async saveChatColumns(value: unknown): Promise<void> {
+    const choice = parseChatColumns(value);
+    if (!choice) throw new Error("Invalid message columns.");
+    await this.options.saveChatColumns?.(choice); this.emit();
+  }
   /** The folder of a project row, on this computer. */
   projectFolder(groupId: string): string {
     const folder = this.snapshot().fork?.groups.find((group) => group.id === groupId)?.folder;
@@ -3940,8 +3948,9 @@ export class HostState {
       return projectGroups(all.filter((project) => listed.has(project.id)), this.server?.descriptor.environmentId);
     });
     const workspaces = viewId === SIDEBAR_VIEW_ID ? this.workspaces.summaries(this.options.openWorkspaceId?.()) : undefined;
+    const columns = parseChatColumns(this.options.chatColumns?.());
     const capabilities = this.configForThread(this.views.get(viewId)?.activeThreadId)?.environment?.capabilities;
-    return { fork: { window, groups, ...(workspaces ? { workspaces } : {}), ...(capabilities?.questionAttachments && capabilities.attachmentUploads ? { answerFiles: true } : {}) } satisfies ForkState };
+    return { fork: { window, groups, ...(workspaces ? { workspaces } : {}), ...(capabilities?.questionAttachments && capabilities.attachmentUploads ? { answerFiles: true } : {}), ...(columns ? { columns } : {}) } satisfies ForkState };
   }
   private threadList(threads: readonly OrchestrationV2ThreadShell[], now: number) {
     return this.memo("threadList", [threads, this.client.config, this.options.forkFeaturesEnabled?.() === true, this.nextSnooze(threads, now),

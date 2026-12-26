@@ -1,7 +1,7 @@
 import { ConversationPullRequest } from "./ConversationPullRequest";
 import { GuestShareIndicator, GuestPendingMessages } from "./GuestShareControls";
 import type { SessionSearchOptions } from "../../shared/sessionSearch";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronDownIcon, GlobeIcon, BotIcon, ArrowLeftIcon, MessagesSquareIcon, CornerDownLeftIcon, SearchIcon, HistoryIcon, PlusIcon, CalendarClockIcon, WandSparklesIcon } from "lucide-react";
 import type { HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
@@ -13,6 +13,7 @@ import { withAssistantCitationComment } from "../../shared/messageCitations.js";
 import { readDraft, updateDraft } from "../composerDrafts";
 import { insertAssistantQuote, syncAssistantQuoteLabels, type ComposerContext } from "../../shared/composerContext";
 import type { TextSelection } from "../../shared/composerAttachments";
+import { ChatColumnsContext, useChatColumns, type ChatColumns } from "../chatColumns";
 import { citeInAnswer, setAnswerField } from "../questionCards";
 import { quoteDisplayText } from "../../shared/assistantQuoteText";
 import { AssistantSelectionMenu } from "./AssistantSelectionMenu";
@@ -37,6 +38,8 @@ function quoteContextId(contexts: ReadonlyArray<ComposerContext>): string {
   // A short id that keeps colliding would drop a quote's payload at send; length beats readability there.
   return `quote_${crypto.randomUUID().replaceAll("-", "")}`;
 }
+const columnStyle = (columns: ChatColumns | null) => !columns || (columns.layout.count === 1 && columns.choice.lineWidth === null) ? undefined
+  : { "--column-width": `${columns.layout.width}px`, "--columns-before": `${(columns.layout.count - 1) * columns.layout.stride}px`, ...(columns.choice.lineWidth === null ? {} : { "--line-width": `${columns.layout.line}px` }) } as CSSProperties;
 export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   const secondary = document.body.dataset.secondaryChat === "true";
   const move = useMoveChatMenu();
@@ -55,6 +58,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   const [threadMenu, setThreadMenu] = useState<{ x: number; y: number; alignRight?: boolean } | null>(null);
   const closeThreadMenu = useCallback(() => setThreadMenu(null), []);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
+  const [conversation, setConversation] = useState<HTMLElement | null>(null), columns = useChatColumns(conversation, state.fork?.columns, !!state.fork);
   const composerSelection = useRef<TextSelection | undefined>(undefined);
   const rememberSelection = useCallback((selection: TextSelection) => { composerSelection.current = selection; }, []);
   const [commentTarget, setCommentTarget] = useState<{ citation: AssistantCitation; draftKey: string; index?: number; selection?: TextSelection; anchor?: AssistantCitationSourceAnchor } | null>(null);
@@ -120,7 +124,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
       {threadMenu && thread ? <ThreadActionsMenu thread={thread} workspaceRoot={project?.workspaceRoot} position={threadMenu} onClose={closeThreadMenu} /> : null}
       <div className="chat-reading" data-find-layout={findOpen && thread ? searchPreferences.layout : undefined}>
       {findOpen && thread ? <SessionFind key={`find:${thread.id}`} state={state} preferences={searchPreferences} onPreferences={setSearchPreferences} onClose={closeFind} onSearch={setSearchOptions} onSelect={(target) => { setSearchTarget(target); if (target) setCitationTarget(null); }} /> : null}
-      <div className="chat-conversation" key="conversation">
+      <ChatColumnsContext.Provider value={columns}><div ref={setConversation} className={`chat-conversation${columns && columns.layout.count > 1 ? " columns" : ""}${columns && columns.choice.lineWidth !== null ? " own-width" : ""}`} style={columnStyle(columns)} key="conversation">
       <TurnAnnouncer state={state} />
       {thread?.relationshipToParent === "subagent" ? <div className="subagent-parent-bar">{parent ? <button className="subagent-parent-link" onClick={() => { void run("selectThread", { threadId: parent.id }); }}><ArrowLeftIcon size={12} /><BotIcon size={12} /><span>Subagent of · {parent.title || "Untitled"}</span></button> : <span>Subagent conversation · parent unavailable in this workspace</span>}</div> : null}
       {thread?.relationshipToParent === "side-chat" ? <div className="subagent-parent-bar">
@@ -129,8 +133,8 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
       </div> : null}
       <TranscriptView state={state} onViewport={setViewport} citationTarget={citationTarget} searchTarget={findOpen ? searchTarget : null} searchOptions={findOpen ? searchOptions : null} onNavigate={() => { setCitationTarget(null); setSearchTarget(null); }} />
       <AssistantSelectionMenu key={`${state.environment?.environmentId}:${state.activeThreadId}`} viewport={viewport} onQuote={openComment} />
-      {thread ? <GuestPendingMessages key={thread.id} thread={thread} /> : null}
-      <Composer key={state.activeThreadId ?? "draft"} state={state} onSelectionChange={rememberSelection} onUsage={() => { void run("showUsage"); }} onEditCitation={(citation, index) => setCommentTarget({ citation, index, draftKey: state.activeThreadId ?? "new" })} />
+      <div className="composer-dock">{thread ? <GuestPendingMessages key={thread.id} thread={thread} /> : null}
+      <Composer key={state.activeThreadId ?? "draft"} state={state} onSelectionChange={rememberSelection} onUsage={() => { void run("showUsage"); }} onEditCitation={(citation, index) => setCommentTarget({ citation, index, draftKey: state.activeThreadId ?? "new" })} /></div>
       {commentTarget ? <CitationCommentEditor key={`${commentTarget.citation.messageId}:${commentTarget.citation.start}:${commentTarget.index ?? "new"}`} citation={commentTarget.citation} anchor={commentTarget.anchor} onClose={() => setCommentTarget(null)} onSave={(comment) => {
         const context = { type: "assistant" as const, citation: withAssistantCitationComment(commentTarget.citation, comment) };
         let cursor: number | undefined;
@@ -146,7 +150,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
         }, "take-focus");
         setCommentTarget(null); window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: commentTarget.draftKey, cursor } }));
       }} /> : null}
-      </div></div>
+      </div></ChatColumnsContext.Provider></div>
     </main>
   </div>;
 }

@@ -38,7 +38,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
 | [Interactive HTML graphics](#interactive-html-graphics) | Displays T3's inline HTML visualizations and mockups. | v0.0.8 | v0.0.8 |
 | [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors and an expanded preview. | v0.0.8 | v0.0.8 |
-| [Two-column reading](#two-column-reading) | Removed in v0.1.10 after performance feedback; tried again and left out for the same reason. | v0.0.9 | v0.1.10 |
+| [Two-column reading](#two-column-reading) | Optional message columns over one scroll position (fork features); an earlier version was removed in v0.1.10. | v0.0.9 | Unreleased |
 | [Workspaces](#workspaces) | T3 Code's workspaces as VS Code windows (fork features). | Unreleased | Unreleased |
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions. | v0.0.8 | v0.0.9 |
 | [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | v0.3.22 |
@@ -957,8 +957,8 @@ Session resources retain the current History selection for restoration. Opening 
 
 #### Unreleased — row below the message box (fork features)
 
-- Machine, checkout and branch moved out of the box into a 22 px row below it. The controls are the same components. In a narrow
-  side bar the machine shows its icon and the branch goes first.
+- Machine, checkout and branch moved out of the box into a 22 px row below it, with the columns button at its end. The
+  controls are the same components. In a narrow side bar the machine shows its icon and the branch goes first.
 
 #### v0.3.14 — unsent question answers are kept
 
@@ -1735,12 +1735,22 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Two-column reading
 
-#### Unreleased — message columns tried again, not included
+#### Unreleased — message columns (fork features)
 
-- T3 Code's way was ported: one list with one scroll position in the last column, the rows above it drawn in the columns
-  before. In a chat of 4,000 rows one column cost the same as before, but two took about twice the work of the main thread
-  (scrolling 2.7 s of work became 5.4 s), and 12–39% of the frames came late, on a busy computer without graphics
-  acceleration. The feature stays out until two columns scroll smoothly.
+- T3 Code's way, ported: one virtual list with one scroll position in the last column; the columns before it draw the rows
+  above its viewport. They live in the list's scroll node, so the browser scrolls all of them.
+- A line or a block that cannot be split stands whole in one column, at most half a column high. Where a seam would have cut
+  a block, a line in the other column says where it is and brings it over. A page exists once and moves between the copies
+  of its row with `moveBefore`, so it does not load again.
+- Scrolling back stops with the first message atop the first column, and columns that a newly opened chat leaves empty load
+  older messages by themselves, at most four times.
+- One column is the default, and nothing of this runs with it. A column has at least 40 characters; below that one column
+  less is shown until there is room again. The chosen number is kept.
+- Speed: each step of scrolling must style and draw only what moved. Three things broke that and must stay out: a selector
+  on `[style]`, a size property set on the list again and again (a `ref` that changed with each render did), and the message
+  rail in the same layer as the text.
+- Validation: `columnLayout.test.ts`, `chatColumns.test.ts`, `verify-fork-columns.mjs`; measured next to T3 Code's web app
+  with a graphics card and a chat of 4,000 rows.
 
 #### v0.0.9
 

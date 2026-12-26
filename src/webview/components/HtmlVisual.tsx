@@ -1,4 +1,6 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { attachPage, pageIn } from "../columnPages";
+import { RowStates } from "../rowState";
 import { ForkFeatures } from "../forkFeatures";
 import { ExternalLinkIcon, Maximize2Icon, Minimize2Icon, RefreshCwIcon } from "lucide-react";
 import { htmlVisualHeight, type HtmlVisual as HtmlVisualData, type ChatAssetSource } from "../../shared/chatVisuals";
@@ -10,6 +12,8 @@ import { useActions } from "../actions";
 export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { visual: HtmlVisualData; threadId: string; source: ChatAssetSource; ofQuestion?: boolean }) {
   const run = useActions(); const frame = useRef<HTMLIFrameElement>(null); const wrapper = useRef<HTMLDivElement>(null);
   const { asset, error, retry } = useChatAsset(threadId, source, { kind: "html", ...(ofQuestion ? { attachmentId: visual.attachmentId } : {}) });
+  // With several columns two copies of this row can be mounted; they share the one page.
+  const shared = useContext(RowStates) !== null, slot = useRef<HTMLDivElement>(null);
   const theme = useVisualTheme(); const [width, setWidth] = useState(728); const [loaded, setLoaded] = useState(false);
   const initialTheme = useRef(theme);
   useEffect(() => {
@@ -17,11 +21,12 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
     const observer = new ResizeObserver(([entry]) => { if (entry) setWidth(entry.contentRect.width); });
     observer.observe(element); return () => observer.disconnect();
   }, []);
-  const updateTheme = () => frame.current?.contentWindow?.postMessage({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: { theme: theme.appearance, styles: { variables: theme.variables } } }, "*");
+  const updateTheme = () => (shared ? pageIn(slot.current) : frame.current)?.contentWindow?.postMessage({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: { theme: theme.appearance, styles: { variables: theme.variables } } }, "*");
   useEffect(() => { if (loaded) updateTheme(); }, [theme, loaded]);
   useEffect(() => {
     const open = (event: MessageEvent) => {
-      if (event.source !== frame.current?.contentWindow || !event.data || typeof event.data !== "object") return;
+      if (shared) frame.current = pageIn(slot.current);
+      if (!frame.current || event.source !== frame.current.contentWindow || !event.data || typeof event.data !== "object") return;
       const request = event.data as { jsonrpc?: unknown; method?: unknown; id?: unknown; params?: { url?: unknown } };
       if (request.jsonrpc !== "2.0" || request.method !== "ui/open-link" || (typeof request.id !== "string" && typeof request.id !== "number") || typeof request.params?.url !== "string" || !/^https?:\/\//i.test(request.params.url)) return;
       // A link must follow a click in the graphic, as MCP apps already require. Without this an
@@ -36,9 +41,19 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
       });
     };
     window.addEventListener("message", open); return () => window.removeEventListener("message", open);
-  }, [run, threadId]);
+  }, [run, threadId, shared]);
   useEffect(() => { initialTheme.current = theme; setLoaded(false); }, [asset?.url]);
   const themeHash = `#t3-theme=${encodeURIComponent(JSON.stringify({ appearance: initialTheme.current.appearance, variables: initialTheme.current.variables }))}`;
+  const src = asset ? `${asset.url}${themeHash}` : undefined, latest = useRef({ src, updateTheme }); latest.current = { src, updateTheme };
+  useLayoutEffect(() => {
+    const element = slot.current;
+    if (!shared || !element || !asset) return;
+    return attachPage(`${threadId}:${visual.attachmentId}`, element, asset.url, () => {
+      const page = document.createElement("iframe");
+      page.src = latest.current.src!; page.title = visual.title; page.className = "html-visual-frame"; page.referrerPolicy = "no-referrer";
+      page.setAttribute("sandbox", "allow-scripts allow-forms allow-popups allow-modals"); return page;
+    }, () => { setLoaded(true); latest.current.updateTheme(); });
+  }, [shared, asset?.url, threadId, visual.attachmentId, visual.title]);
   // The page fills the view from where it is: as a popover it leaves its row without being moved, so it keeps running.
   const canEnlarge = useContext(ForkFeatures), [large, setLarge] = useState(0);
   const enlarge = (open: boolean) => {
@@ -52,7 +67,7 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
   }, [large]);
   const page = <div ref={wrapper} className="html-visual" data-chat-visual="html">
     {error ? <div className="visual-failure" role="status">{error}<button type="button" className="text-button" onClick={retry}>Retry</button></div> : asset ? <>
-      <iframe ref={frame} src={`${asset.url}${themeHash}`} title={visual.title} className="html-visual-frame" style={{ height: htmlVisualHeight(visual, width) }} sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerPolicy="no-referrer" onLoad={() => { setLoaded(true); updateTheme(); }} />
+      {shared ? <div ref={slot} className="html-visual-slot" style={{ height: htmlVisualHeight(visual, width) }} /> : <iframe ref={frame} src={`${asset.url}${themeHash}`} title={visual.title} className="html-visual-frame" style={{ height: htmlVisualHeight(visual, width) }} sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerPolicy="no-referrer" onLoad={() => { setLoaded(true); updateTheme(); }} />}
       <div className="visual-actions"><span>{visual.title}</span>{canEnlarge ? <button type="button" className="icon-button" title={large ? "Back to the chat" : "Open large"} aria-label={large ? "Back to the chat" : "Open visualization large"} onClick={() => enlarge(!large)}>{large ? <Minimize2Icon size={13} /> : <Maximize2Icon size={13} />}</button> : null}<button type="button" className="icon-button" title="Reload visualization" aria-label="Reload visualization" onClick={retry}><RefreshCwIcon size={13} /></button><button type="button" className="icon-button" title="Open visualization in browser" aria-label="Open visualization in browser" onClick={() => { void run("openLink", { href: `${asset.url}${themeHash}`, threadId }); }}><ExternalLinkIcon size={13} /></button></div>
     </> : <div className="visual-loading" role="status">Loading {visual.title}…</div>}
   </div>;

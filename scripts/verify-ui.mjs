@@ -1,5 +1,6 @@
 import { verifyMessageOptions } from "./verify-message-options.mjs";
 import { verifyForkSessions } from "./verify-fork-sessions.mjs";
+import { verifyForkColumns } from "./verify-fork-columns.mjs";
 import { verifyForkMedia } from "./verify-fork-media.mjs";
 import { verifyForkComposer } from "./verify-fork-composer.mjs";
 import { verifyForkQuestion } from "./verify-fork-question.mjs";
@@ -1247,6 +1248,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await verifyForkComposer(main, evidence);
   await verifyForkQuestion(main, evidence);
   await verifyForkMedia(main, evidence);
+  await verifyForkColumns(main, evidence);
   await main.evaluate((surface) => { if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; window.__replace({}); }, surface);
   await verifyForkSessions(main, evidence);
   assert.deepEqual(errors, []);

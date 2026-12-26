@@ -14,6 +14,7 @@ With **Fork Features** on:
 - **VS Code's Cut, Copy and Paste menu** opens only in text fields and on selected text, and **Select All** in a chat takes the conversation, not the whole view.
 - **Question cards** show one question at a time. **Dismiss** is red and asks first. Answers take pasted and dropped pictures and files, and text you cite. **Open large** shows a question as a page over the chat, or in an editor tab from the side bar.
 - **Machine, checkout and branch** stand in a row below the message box.
+- **Message columns**: read a chat in two or more columns in a wide tab, with your own line width. One column stays the default; the choice is per tab, and **Use for all chats** makes it the default.
 - **Larger pictures**: rest the pointer on a picture or diagram to see it larger. Pages have an **Open large** button.
 - **Named sections under a session**: sessions that an agent put in a section, such as "Testing", are listed under the session that owns it instead of loose in the list. **Remove from section** in the session's menu takes one out. The `section:` labels no longer show as tags.
 

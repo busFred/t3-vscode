@@ -20,7 +20,7 @@ export async function verifyForkComposer(page, evidence) {
     if (evidence) await page.screenshot({ path: `${evidence}/fork-composer-${width}.png` });
   }
   await page.setViewportSize({ width: 1000, height: 700 });
-  assert.equal((await row.innerText()).replace(/\s+/g, ' ').trim(), 'Studio faster-search-in-long-chats feature/faster-search');
+  assert.match((await row.innerText()).replace(/\s+/g, ' ').trim(), /^Studio faster-search-in-long-chats feature\/faster-search 1 × \d+$/);
   await row.getByRole('button', { name: /^Worktree:/ }).click(); await page.getByRole('dialog', { name: 'Session checkout' }).waitFor(); await page.keyboard.press('Escape');
   // A new chat chooses its machine here.
   await page.evaluate(() => { const { activeThreadId: _, ...state } = window.__state; window.__state = state; window.__replace({ draft: { ...state.draft, projectId: state.projects[0].id, workspace: { type: 'root' }, machines: [{ environmentId: 'fixture', label: 'Studio', local: true, status: 'connected' }, { environmentId: 'gpu', label: 'GPU box', local: false, status: 'connected' }] } }); });

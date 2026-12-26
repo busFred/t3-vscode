@@ -40,6 +40,7 @@ import { useComposerPreferences } from "../composerPreferences";
 import { ComposerFormatting } from "./ComposerFormatting";
 import { relabelWorktreeReferences } from "../../shared/worktreeReferences";
 import { WorktreeSelector, composerWorktreeLabel } from "./WorktreeSelector";
+import { ColumnsControl } from "./ColumnsControl";
 import { ComposerRow } from "./ComposerRow";
 import { CloneBanner, MachineChip, draftMachineAway, draftSendBlock } from "./MachineChip";
 import { activeWorktreePreparations, WorktreePreparation } from "./WorktreePreparation";
@@ -763,7 +764,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         </div>
       </div>
     </div>
-    {state.fork ? <ComposerRow state={state} disabled={busy || state.sending} locked={thread?.providerNativeSubagent === true} /> : null}
+    {state.fork ? <ComposerRow state={state} disabled={busy || state.sending} locked={thread?.providerNativeSubagent === true}><ColumnsControl /></ComposerRow> : null}
     {captionReference ? <ImageCaptionEditor label={captionReference.reference.label} src={captionReference.src} onClose={() => { setCaptionReference(null); textarea.current?.focus(); }} onSave={label => {
       const old = captionReference.reference;
       const current = collectComposerContextReferences(text).find(ref => ref.start === old.start && ref.contextId === old.contextId && ref.kind === "image");

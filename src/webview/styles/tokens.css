@@ -1180,10 +1180,45 @@ button.composer-row-item:hover:not(:disabled) { background: var(--muted); }
 /* In a narrow side bar the machine keeps its icon and the branch goes first; both stand in the hints. */
 @container (max-width: 380px) { .composer-row-machine .machine-chip > span:not(.machine-status), .composer-row > .composer-row-item:first-child > span { display: none; } }
 @container (max-width: 280px) { .composer-row-branch { display: none; } }
+/* Fork features: message columns. The composer stands under the last one, over the end of the list.
+   Never select by [style]: each placement while scrolling would then style every row anew. */
+.composer-dock { display: contents; }
+.chat-conversation.own-width .timeline-row { width: min(100%, var(--line-width)); max-width: none; }
+.chat-conversation.own-width .composer-column { max-width: var(--line-width); }
+.chat-conversation.columns .composer-dock { display: block; position: absolute; right: 8px; bottom: 0; width: var(--column-width); z-index: 5; background: var(--background); }
+.chat-conversation.columns .composer-area { padding-inline: 10px; }
+.chat-conversation.columns .transcript-list { padding-left: var(--columns-before); }
+.chat-conversation.columns .timeline-row { width: min(var(--column-width), var(--line-width, 780px)); }
+.chat-conversation.columns .timeline-footer { height: calc(22px + var(--dock-height, 180px)); }
+.chat-conversation.columns .sticky-working { left: auto; right: 8px; width: var(--column-width); }
+.transcript-columns { position: sticky; bottom: 0; height: 0; z-index: 1; }
+.transcript-column { position: absolute; bottom: 0; height: var(--column-height, 100%); padding-bottom: 8px; }
+.transcript-column::after { content: ""; position: absolute; inset-block: 0; right: -12px; border-right: 1px solid var(--border); }
+/* Its own layout and layer: placing it while scrolling neither lays out nor draws the list again. */
+.transcript-column > [data-column] { position: relative; height: 100%; overflow: clip; contain: layout paint style; }
+.transcript-column > [data-column] > div { position: absolute; inset-inline: 0; bottom: 0; will-change: transform; }
+.column-row { display: flow-root; contain: layout style; }
+.chat-conversation.columns .message-nav-latest { bottom: calc(var(--dock-height, 180px) + 8px); }
+/* A layer of its own, or its marks, one per question, are drawn again with every step of the columns. Not `transform`: that would move its card. */
+.chat-conversation.columns .message-navigator { will-change: opacity; }
+/* What cannot be split fits into a column and has one height in all of them. */
+.chat-conversation.columns .chat-media { max-height: var(--column-block-height, 40vh); }
+.chat-conversation.columns .html-visual-slot { max-height: calc(var(--column-block-height, 40vh) - 34px); }
+.chat-conversation.columns .mermaid-svg svg { max-height: calc(var(--column-block-height, 40vh) - 60px); }
+.column-notes { position: absolute; inset: 0; pointer-events: none; } .column-notes.of-list { inset: auto auto 0 0; height: var(--column-height, 100%); }
+.moved-block { position: absolute; inset-inline: 26px; display: flex; align-items: center; height: 28px; overflow: hidden; }
+.moved-block.top { top: calc(var(--gap-top) - 28px); clip-path: inset(max(0px, calc(28px - var(--gap-top))) 0 0 0); } .moved-block.foot { bottom: calc(var(--gap-foot) + 20px); }
+.moved-block > button { pointer-events: auto; display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; padding-inline: 0; color: var(--muted-foreground); font-size: .75rem; } .moved-block > button:hover { color: var(--foreground); } .moved-block span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.html-visual-slot > iframe { height: 100%; }
+.columns-control { position: relative; }
+.columns-popup { position: absolute; right: 0; bottom: calc(100% + 5px); z-index: 50; width: 250px; padding: 9px 11px; border: 1px solid var(--vscode-widget-border, var(--input)); border-radius: 6px; background: var(--vscode-editorWidget-background, var(--card)); box-shadow: 0 4px 18px #0004; }
+.columns-popup > div { display: flex; align-items: center; gap: 3px; height: 28px; } .columns-popup > div > span { flex: 1; } .columns-popup output { width: 30px; text-align: center; font-variant-numeric: tabular-nums; }
+.columns-popup p { margin: 2px 0 6px; color: var(--muted-foreground); font-size: .6875rem; }
+.columns-popup footer { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
 /* Fork features: a picture under the resting pointer, larger. */
 .hover-preview { position: fixed; z-index: 90; overflow: hidden; border-radius: 5px; background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 8px 34px #0007; cursor: zoom-in; }
 .hover-preview > img, .hover-preview > div, .hover-preview svg { display: block; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; }
 .html-visual[popover] { position: fixed; inset: 10px; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--foreground); }
 .html-visual[popover]:popover-open { display: flex; flex-direction: column; }
 .html-visual[popover]::backdrop { background: #0006; }
-.html-visual[popover] > .html-visual-frame { flex: 1; min-height: 0; max-height: none; height: auto !important; }
+.html-visual[popover] > .html-visual-slot, .html-visual[popover] > .html-visual-frame { flex: 1; min-height: 0; max-height: none; height: auto !important; }

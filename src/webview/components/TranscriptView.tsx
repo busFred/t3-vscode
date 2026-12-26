@@ -2,7 +2,11 @@ import { savedAnchor } from "../chatPresentation";
 import { LinkRequestCard } from "./LinkRequestCard";
 import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import { McpAppFrame } from "./McpAppFrame";
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { ChatColumnsContext } from "../chatColumns";
+import { createRowState, RowStates, useRowState } from "../rowState";
+import { createTranscriptColumns } from "../transcriptColumns";
+import { TranscriptColumns } from "./TranscriptColumns";
 import { LegendList, type LegendListRef, type OnViewableItemsChangedInfo } from "@legendapp/list/react";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { BrainIcon, CheckIcon, ChevronRightIcon, CopyIcon, FileIcon, PencilIcon, GitForkIcon, GlobeIcon, SearchIcon, TerminalIcon, Undo2Icon, WrenchIcon, ArrowRightLeftIcon, KeyRoundIcon, MinusIcon, XIcon, ReplyIcon } from "lucide-react";
@@ -66,8 +70,8 @@ function ReplyButton({ row }: { row: TranscriptItem }) {
 function RevertActions({ row, threadId, timestamp, copyText }: { row: TranscriptItem; threadId: string; timestamp: string | null; copyText: string }) {
   const run = useActions();
   const remote = useRemoteSession();
-  const [confirming, setConfirming] = useState(false);
-  const [restoring, setRestoring] = useState(false);
+  const [confirming, setConfirming] = useRowState(`edit:${row.key}`, false);
+  const [restoring, setRestoring] = useRowState(`restore:${row.key}`, false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The footer always carries the timestamp and copy; the pencil and return icons only join it when a checkpoint exists.
@@ -95,7 +99,7 @@ function RevertActions({ row, threadId, timestamp, copyText }: { row: Transcript
   </>;
 }
 function Disclosure({ label, icon, children, row, threadId }: { label: string; icon: ReactNode; children: ReactNode; row: TranscriptItem; threadId: string }) {
-  const [open, setOpen] = useState(false); const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useRowState(`open:${row.key}`, false); const [loading, setLoading] = useState(false);
   const target = useContext(SearchTargetContext);
   useEffect(() => { if (target?.rowKey === row.key) setOpen(true); }, [target, row.key]);
   const run = useActions();
@@ -156,7 +160,7 @@ function DynamicTool({ row, threadId }: { row: TranscriptItem; threadId: string 
   return app ? <McpAppFrame key={app.attachmentId} app={app} threadId={threadId} source={{ sourceThreadId: row.sourceThreadId, itemId: row.sourceItemId ?? row.item.id }} revision={row.item.updatedAt} fallback={fallback} /> : fallback;
 }
 const WorkGroup = memo(function WorkGroup({ rows, threadId, environmentId }: { rows: ReadonlyArray<TranscriptItem>; threadId: string; environmentId: string }) {
-  const [open, setOpen] = useState(false), [now, setNow] = useState(Date.now);
+  const [open, setOpen] = useRowState(`work:${rows[0]!.key}`, false), [now, setNow] = useState(Date.now);
   const running = rows.filter(row => row.item.status === "running" || row.item.status === "pending").length;
   useEffect(() => { if (!running) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [running]);
   const label = workElapsed(rows, now), description = workSummary(rows);
@@ -175,7 +179,7 @@ const RevealContext = createContext<(rows: ReadonlyArray<TranscriptItem>) => boo
  * lost: text inside can be selected and quoted once it is open.
  */
 const RoundFold = memo(function RoundFold({ steps, rows, threadId, environmentId }: { steps: ReadonlyArray<DisplayRow>; rows: ReadonlyArray<TranscriptItem>; threadId: string; environmentId: string }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useRowState(`fold:${rows[0]!.key}`, false);
   const reveal = useContext(RevealContext);
   useEffect(() => { if (reveal(rows)) setOpen(true); }, [reveal, rows]);
   const label = workElapsed(rows), count = `${steps.length} steps`;
@@ -276,6 +280,17 @@ function RestoreResultRow({ threadId, result }: { threadId: string; result: NonN
   </div>;
 }
 
+/** A native `<details>` opened in one copy of a row opens in the other, or their heights differ at the seam. */
+function mirrorDetails(event: SyntheticEvent<HTMLElement>): void {
+  const source = event.target;
+  if (!(source instanceof HTMLDetailsElement)) return;
+  const row = source.closest<HTMLElement>("[data-message-key]"), at = row ? [...row.querySelectorAll("details")].indexOf(source) : -1;
+  for (const copy of row ? event.currentTarget.querySelectorAll(`[data-message-key="${CSS.escape(row.dataset.messageKey!)}"]`) : []) {
+    const other = copy === row ? undefined : copy.querySelectorAll("details")[at];
+    if (other && other.open !== source.open) other.open = source.open;
+  }
+}
+
 export function TranscriptView({ state, onViewport, citationTarget, searchTarget, searchOptions, onNavigate }: { readonly state: HostStateSnapshot; readonly onViewport?: (element: HTMLDivElement | null) => void; readonly citationTarget?: AssistantCitation | null; readonly searchTarget?: SearchTarget | null; readonly searchOptions?: SessionSearchOptions | null; readonly onNavigate?: () => void }) {
   const run = useActions();
   const id = state.activeThreadId;
@@ -349,7 +364,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
     const viewport = container.current;
     if (!working || !activeHeader || !viewport) { setSticky(false); return; }
     const heading = viewport.querySelector<HTMLElement>(`[data-run-header="${CSS.escape(activeHeader)}"]`);
-    setSticky(heading ? heading.getBoundingClientRect().bottom <= viewport.getBoundingClientRect().top : rows.findIndex(row => row.rows.some(item => item.key === activeHeader)) < firstVisible.current);
+    setSticky(heading ? heading.getBoundingClientRect().bottom <= viewport.getBoundingClientRect().top : rows.findLastIndex(row => row.rows.some(item => item.key === activeHeader)) < firstVisible.current);
   }, [working, activeHeader, rows]);
   useEffect(() => { const frame = requestAnimationFrame(updateSticky); return () => cancelAnimationFrame(frame); }, [updateSticky]);
   const exchanges = useMemo(() => messageExchanges(transcript, { skipInherited: isSideChat }), [transcript, isSideChat]);
@@ -438,10 +453,11 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   // Earlier pages load on their own once the reader reaches the top; the header button remains for retries.
   // Only the reader's own input arms this, so opening a conversation (scrolled to the top until it lands at the end) loads nothing.
   const reading = useRef(false), requested = useRef(false);
+  const shownAbove = useRef<() => number>(() => 0);
   const loadEarlierAtTop = useCallback(() => {
     const node: unknown = list.current?.getScrollableNode();
     if (!id || !reading.current || requested.current || !(node instanceof HTMLElement) || !state.history.hasMore || state.history.loading || state.history.error) return;
-    if (node.scrollTop > Math.max(120, node.clientHeight / 2)) return;
+    if (node.scrollTop - shownAbove.current() > Math.max(120, node.clientHeight / 2)) return;
     requested.current = true;
     void run("loadHistory", { threadId: id }).finally(() => { requested.current = false; });
   }, [id, run, state.history.hasMore, state.history.loading, state.history.error]);
@@ -449,6 +465,33 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   // A short page can leave the reader near the top after it arrives, so keep loading until the view can scroll.
   useEffect(() => { const frame = requestAnimationFrame(loadEarlierAtTop); return () => cancelAnimationFrame(frame); }, [loadEarlierAtTop, state.transcript.length]);
   const startReading = () => { if (restoring.current) navigation.current++; reading.current = true; };
+  // Several columns: the ones before the list show the rows above its viewport.
+  const chatColumns = useContext(ChatColumnsContext), leading = (chatColumns?.layout.count ?? 1) - 1;
+  const [columns] = useState(() => createTranscriptColumns(() => { navigation.current += 1; setFollowEnd(false); })), [rowStates] = useState(createRowState);
+  const [listNode, setListNode] = useState<HTMLElement | null>(null), [composerInset, setComposerInset] = useState(0), filled = useRef({ id, rounds: 0 });
+  shownAbove.current = leading > 0 ? columns.shownAbove : () => 0;
+  const hasList = !!id && (!!state.transcript.length || !!working);
+  useLayoutEffect(() => {
+    const current = list.current, node: unknown = leading > 0 && hasList ? current?.getScrollableNode() : null;
+    if (!current || !(node instanceof HTMLElement)) { setListNode(null); return; }
+    setListNode(node); return columns.attachList(current, node);
+  }, [leading > 0, hasList, id, columns]);
+  useEffect(() => {
+    const dock = leading > 0 ? listNode?.closest(".chat-conversation")?.querySelector<HTMLElement>(".composer-dock") : null;
+    if (!dock) return;
+    const observer = new ResizeObserver(() => setComposerInset(dock.offsetHeight)); observer.observe(dock); return () => observer.disconnect();
+  }, [leading > 0, listNode]);
+  // Nothing scrolls while a chat opens, so columns it leaves empty ask for older messages by themselves, a few times.
+  useEffect(() => {
+    if (filled.current.id !== id) filled.current = { id, rounds: 0 };
+    if (!leading || !listNode || !id || !state.history.hasMore || state.history.loading || state.history.error || requested.current || filled.current.rounds >= 4) return;
+    const timer = setTimeout(() => {
+      if (listNode.scrollTop >= columns.shownAbove() || requested.current) return;
+      filled.current.rounds += 1; requested.current = true;
+      void run("loadHistory", { threadId: id }).finally(() => { requested.current = false; });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [leading, listNode, id, columns, run, state.history.hasMore, state.history.loading, state.history.error, state.transcript.length]);
   const attempts = useRef<{ target: AssistantCitation | null; pages: number }>({ target: null, pages: 0 });
   const [citationNotice, setCitationNotice] = useState<string | null>(null);
   const sourceIndex = citationTarget ? rows.findIndex((group) => group.rows.some((row) => row.sourceThreadId === citationTarget.threadId && (row.item.type === "assistant_message" || row.item.type === "user_message") && row.item.messageId === citationTarget.messageId)) : -1;
@@ -560,7 +603,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   if (!state.transcript.length && citationTarget && citationTarget.threadId === id) return <div className="chat-empty"><p role="status">{citationNotice ?? "Opening the source message…"}</p></div>;
   if (!id || (!state.transcript.length && !state.threadLoading && !working)) return <div className="chat-empty"><T3VSCodeIcon className="empty-wordmark" /><h1>What would you like to build?</h1><p>Start a conversation with an agent, or open a thread from your projects.</p></div>;
   if (state.threadLoading && !state.transcript.length && !working) return <div className="chat-empty"><p>Loading conversation…</p></div>;
-  return <ModelNamesContext.Provider value={modelNames}><SearchTargetContext.Provider value={searchTarget ?? null}><RevealContext.Provider value={reveal}><RemoteSessionContext.Provider value={state.remoteSession?.label ?? null}><ReplyContext.Provider value={reply}><SubagentState value={subagentState}><div ref={viewportRef} className="transcript-container" data-message-navigation={exchanges.length >= 2 ? state.messageNavigation ?? "left" : "off"} data-assistant-citation-viewport="" aria-label="Conversation"
+  return <ModelNamesContext.Provider value={modelNames}><SearchTargetContext.Provider value={searchTarget ?? null}><RevealContext.Provider value={reveal}><RemoteSessionContext.Provider value={state.remoteSession?.label ?? null}><ReplyContext.Provider value={reply}><SubagentState value={subagentState}><RowStates.Provider value={leading > 0 ? rowStates : null}><div ref={viewportRef} className="transcript-container" {...(leading > 0 ? { onToggleCapture: mirrorDetails } : {})} data-message-navigation={exchanges.length >= 2 ? state.messageNavigation ?? "left" : "off"} data-assistant-citation-viewport="" aria-label="Conversation"
     onPointerDown={startReading} onKeyDown={startReading} onTouchStart={(event) => { if (!onRail(event.target)) navigation.current += 1; startReading(); }} onWheel={(event) => { if (!onRail(event.target)) navigation.current += 1; startReading(); if (event.deltaY < 0) loadEarlierAtTop(); }}>
     {citationTarget && citationTarget.threadId === id && citationNotice ? <div className="citation-source-notice" role="status">{citationNotice}</div> : null}
     {navigationNotice ? <div className="citation-source-notice" role="status">{navigationNotice}</div> : null}
@@ -579,5 +622,6 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
         {id && state.restoreResult ? <RestoreResultRow threadId={id} result={state.restoreResult} /> : null}
       </div>}
     />
-  </div></SubagentState></ReplyContext.Provider></RemoteSessionContext.Provider></RevealContext.Provider></SearchTargetContext.Provider></ModelNamesContext.Provider>;
+    {leading > 0 && listNode && chatColumns ? <TranscriptColumns controller={columns} scrollNode={listNode} rows={rows} count={leading} width={chatColumns.layout.width} stride={chatColumns.layout.stride} composerInset={composerInset} header={header} renderRow={renderItem} /> : null}
+  </div></RowStates.Provider></SubagentState></ReplyContext.Provider></RemoteSessionContext.Provider></RevealContext.Provider></SearchTargetContext.Provider></ModelNamesContext.Provider>;
 }

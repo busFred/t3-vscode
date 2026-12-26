@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { memo, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDownIcon, ChevronUpIcon } from "lucide-react";
 import { exchangeAtPointer, exchangeAtRow, exchangeTimeLabel, type MessageExchange, type MessageNavigationPlacement } from "../../shared/messageNavigation";
@@ -6,6 +6,13 @@ import { useDateTimeFormat, useTimeFormat } from "../timeFormat";
 
 /** Where the rail is drawn: inside `host`, inset from its top and bottom edges. */
 export interface RailFrame { readonly host: HTMLElement; readonly top: number; readonly bottom: number }
+
+const compact = (text: string) => text.replace(/\s+/g, " ").trim();
+/** Of its own, as a long chat has a thousand and scrolling changes two. */
+const Tick = memo(function Tick({ id, index, exchange, top, current, previewed, selected }: { readonly id: string; readonly index: number; readonly exchange: MessageExchange; readonly top: number; readonly current: boolean; readonly previewed: boolean; readonly selected: boolean }) {
+  return <span id={id} className={`message-nav-tick${current ? " current" : ""}${previewed ? " previewed" : ""}`}
+    role="option" aria-selected={selected} aria-label={`Message ${index + 1}: ${compact(exchange.prompt.slice(0, 160))}`} data-message-key={exchange.key} style={{ top: `${top}%` }} />;
+});
 
 export function MessageNavigator({ exchanges, currentRow, placement, frame, atEnd, history, onJump, onLatest, onEarlier }: {
   exchanges: ReadonlyArray<MessageExchange>; currentRow: number; placement: MessageNavigationPlacement; frame?: RailFrame | null; atEnd: boolean;
@@ -40,7 +47,6 @@ export function MessageNavigator({ exchanges, currentRow, placement, frame, atEn
     const index = exchangeAtPointer(exchanges.length, bounds.top, bounds.height, event.clientY);
     const key = exchanges[index]!.key; setPreviewKey(key); return key;
   };
-  const compact = (text: string) => text.replace(/\s+/g, " ").trim();
   const sent = preview ? exchangeTimeLabel(preview.sentAt, Date.now(), date, (value) => value.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", ...timeOptions })) : "";
   const inset = frame ? { "--rail-top": `${frame.top}px`, "--rail-bottom": `${frame.bottom}px` } as CSSProperties : undefined;
   const rail = <div className={`message-navigator ${placement}`} style={inset} onPointerLeave={(event) => {
@@ -62,8 +68,7 @@ export function MessageNavigator({ exchanges, currentRow, placement, frame, atEn
             else if (event.key === "Escape") { event.preventDefault(); setPreviewKey(null); return; } else return;
             event.preventDefault(); setPreviewKey(exchanges[Math.max(0, Math.min(exchanges.length - 1, next))]!.key);
           }}>
-          {exchanges.map((exchange, index) => <span id={`${prefix}-${index}`} key={exchange.key} className={`message-nav-tick${index === current ? " current" : ""}${preview && index === selected ? " previewed" : ""}`}
-            role="option" aria-selected={index === selected} aria-label={`Message ${index + 1}: ${compact(exchange.prompt.slice(0, 160))}`} data-message-key={exchange.key} style={{ top: `${percent(index)}%` }} />)}
+          {exchanges.map((exchange, index) => <Tick key={exchange.key} id={`${prefix}-${index}`} index={index} exchange={exchange} top={percent(index)} current={index === current} previewed={preview !== null && index === selected} selected={index === selected} />)}
         </div>
         {preview ? <button className="message-nav-preview" style={{ top: `clamp(0px, calc(${percent(selected)}% - 40px), max(0px, calc(100% - 100px)))` }} onClick={() => onJump(preview.key)} aria-label={`Jump to message ${selected + 1}`}>
           <span className="message-nav-head"><span className="message-nav-position">{selected + 1} / {exchanges.length}</span>{sent ? <time className="message-nav-time" dateTime={preview.sentAt!} title={dateTime(new Date(preview.sentAt!))}>{sent}</time> : null}</span>

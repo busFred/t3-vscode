@@ -114,6 +114,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       return config.update("usage.panelAccounts", value, config.inspect("usage.panelAccounts")?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
     },
     forkFeaturesEnabled: () => forkFeaturesEnabled, openWorkspaceId: () => workspaces?.openId(),
+    chatColumns: () => context.globalState.get("chatColumns"), saveChatColumns: (choice) => context.globalState.update("chatColumns", choice),
     modelPreferences: () => modelPreferences.read(),
     searchPreferences: context.workspaceState.get("sessionSearchPreferences", {}),
     saveSearchPreferences: (preferences) => context.workspaceState.update("sessionSearchPreferences", preferences),

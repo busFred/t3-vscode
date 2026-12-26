@@ -285,13 +285,15 @@ Paste an image into the message box, drag files onto it, or use its paperclip to
 
 ## Reading the transcript
 
+With **Fork Features: Enabled** on, the button at the right end of the row below the message box sets **message columns** and the width of the lines for this tab. The newest messages are in the last column, above the message box; the columns before it show what comes before, and all scroll together. Pictures, diagrams and pages stand whole in one column; a line in the other one says where they are. A column has at least 40 characters, so a narrower tab shows fewer columns, and your number comes back with the room. **Use for all chats** makes your choice the default.
+
 With **Fork Features: Enabled** on, rest the pointer on a picture or diagram to see it larger; Escape, a click or moving away closes it. **Open large** below a page fills the view with it, and the page keeps running.
 
 Conversation spacing stays compact without changing text size or line height. Assistant prose, including early answers and progress updates, remains visible; only typed thoughts and tools fold into timed groups. Each message or steer separates those groups. The active run has one Assistant header and a status-only Working header that pins while scrolling, then disappears when the run finishes.
 
 Chat and command text use the theme's editor foreground for stronger contrast, while secondary labels retain the theme's secondary color. Thought process entries start collapsed; consecutive commands and tool activity appear inside a closed summary that you can expand for details.
 
-Chat stays in one virtualized column at every editor size; the two-column experiment has been removed for performance.
+Without Fork Features, or by default with them, a chat is one column at every editor size.
 
 Use the message rail to preview and jump through past prompts and responses with the pointer, mouse wheel or keyboard. **Latest** returns to the live end. **T3 VSCode: Message Navigation** in native Settings offers **Left**, **Right** and **Off**, with Left as the default. Jumps are instant and preserve the composer draft; returning to the bottom resumes following streamed replies.
 

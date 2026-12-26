@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { useRowState } from "../rowState";
 import { createPortal } from "react-dom";
 import { CheckIcon, ChevronRightIcon, CircleDashedIcon, CircleXIcon, MessageCircleQuestionIcon } from "lucide-react";
 import type { HostStateSnapshot, TranscriptItem, WireTurnItem } from "../../shared/bridge";
@@ -27,7 +28,7 @@ export function SubagentCard({ row }: { readonly row: TranscriptItem & { readonl
   const elapsed = subagentElapsed(child?.workingStartedAt ?? item.startedAt, working ? child?.updatedAt ?? item.updatedAt : item.completedAt ?? item.updatedAt);
   const [preview, setPreview] = useState<{ x: number; y: number } | null>(null);
   const [stopping, setStopping] = useState(false);
-  const [details, setDetails] = useState(false);
+  const [details, setDetails] = useRowState(`subagent:${item.id}`, false);
   const [loading, setLoading] = useState(false);
   // Servers that compact settled subagents send a preview of the prompt and result; open details load the full
   // text whenever they start needing it (also when the subagent settles while open), once per revision.

@@ -496,6 +496,7 @@ export class BridgeHandler {
           if (!this.viewActions.newChatTab) throw new Error("New chat tabs are unavailable in this view.");
           await this.viewActions.newChatTab(viewId, params.noProject === true ? null : params.projectId === undefined ? undefined : stringParam(params, "projectId")); return { id: message.id };
         }
+        case "saveChatColumns": await this.hostState.saveChatColumns(params.choice); break;
         case "openProjectFolder": {
           const folder = this.hostState.projectFolder(stringParam(params, "groupId"));
           const vscode = await import("vscode");
