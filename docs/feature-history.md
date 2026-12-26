@@ -2018,6 +2018,8 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - The heading opens a list of providers inside the hover, as in T3 Code, and replaces the separate **Choose Usage
   Provider** picker. VS Code cannot show a menu in a hover, so opening the list redraws the hover's text; it folds after
   a choice or 30 seconds.
+- The heading is drawn as a button and the list as a menu, with the current choice highlighted: pictures inside links,
+  because a hover allows no borders or buttons. Screen readers get their text.
 - Bars and provider icons are images: hovers drew the block characters unevenly and show no icons from extensions.
 - `scripts/verify-machines-picker.mjs` checks in real VS Code that the open hover survives 40 updates, and the list.
 

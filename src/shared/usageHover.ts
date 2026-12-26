@@ -73,27 +73,45 @@ export function usageHoverMarkdown({ account, group, notices, dateFormat = "yyyy
   actions.push("[Account & Usage](command:t3-vscode.showUsage)");
   actions.push("[Configure meters](command:t3-vscode.configureUsage)");
   const legend = [hasWaiting ? "Dashed: waiting to refresh" : undefined, hasMissing ? "Outlined: not reported" : undefined].filter(Boolean).join(" · ");
-  // Links are drawn in the link color; the heading and its list read as text.
-  const plain = (value: string) => `<span style="color:var(--vscode-foreground);">${value}</span>`;
-  const title = choices.length ? `**[${plain(`${icon(account.brand, dark)}${text(heading)} $(chevron-${open ? "up" : "down"})`)}](command:${TOGGLE_USAGE_CHOICES} "${open ? "Close the list" : "Choose what to show"}")**` : `**${text(heading)}**`;
-  const list = open && choices.length ? [choices.map((choice) => `$(${choice.current ? "check" : "blank"}) [${plain(`${icon(choice.brand, dark)}${text(choice.label)}`)}](command:${PICK_USAGE_PROVIDER}?${encodeURIComponent(JSON.stringify([choice.driver])).replace(/[()]/g, (part) => part === "(" ? "%28" : "%29")})`).join("  \n")] : [];
+  const title = choices.length ? choiceRow({ kind: open ? "open" : "closed", label: mask(heading), brand: account.brand, dark, command: `command:${TOGGLE_USAGE_CHOICES}`, hint: open ? "Close the list" : "Choose what to show" }) : `**${text(heading)}**`;
+  const list = open ? choices.map((choice, index) => choiceRow({ kind: index === choices.length - 1 ? "last" : "row", label: mask(choice.label), brand: choice.brand, current: choice.current, dark,
+    command: `command:${PICK_USAGE_PROVIDER}?${encodeURIComponent(JSON.stringify([choice.driver])).replace(/[()]/g, (part) => part === "(" ? "%28" : "%29")}`, hint: choice.driver === null ? "Follow your settings and the active chat" : `Show ${mask(choice.label)}` })) : [];
   return [
-    [title, ...list, pooled && plan ? text(plan) : undefined, ...details].filter(Boolean).join("\n\n"),
+    // The rows touch each other, so they read as one list.
+    [[title, ...list].join("  \n"), pooled && plan ? text(plan) : undefined, ...details].filter(Boolean).join("\n\n"),
     ...limits,
     [legend, actions.join(" · ")].filter(Boolean).join("  \n"),
   ].join("\n\n---\n\n");
 }
 
-const image = (svg: string, width: number, height: number, text = "") => `![${text}](data:image/svg+xml;base64,${btoa(svg)}|width=${width},height=${height})`;
-/** Drawn as an image: a hover does not show icons that an extension adds. */
-function icon(brand: ProviderBrand | undefined, dark: boolean): string {
-  if (!brand) return "";
-  const { viewBox, path } = providerIcons[brand];
-  return `${image(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" fill="${brand === "claude" ? "#d97757" : dark ? "#cccccc" : "#333333"}"><path fill-rule="evenodd" d="${path}"/></svg>`, 13, 13)} `;
+const dataUrl = (svg: string) => `data:image/svg+xml;base64,${btoa(String.fromCharCode(...new TextEncoder().encode(svg)))}`;
+/** Text inside a link's HTML: nothing that Markdown or HTML could read as more than text. */
+const attribute = (value: string) => value.replace(/[^\p{L}\p{N} ·.,@%+-]/gu, " ");
+const markup = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+const BAR_WIDTH = 300, ROW = 26;
+/**
+ * One row of the provider list. A hover allows no menu, borders or buttons, only text, links and images, so the button
+ * and the list below it are pictures inside links, each with its text for screen readers.
+ */
+function choiceRow({ kind, label, brand, current = false, dark, command, hint }: { readonly kind: "closed" | "open" | "row" | "last"; readonly label: string; readonly brand?: ProviderBrand | undefined; readonly current?: boolean; readonly dark: boolean; readonly command: string; readonly hint: string }): string {
+  const color = dark ? { surface: "#313131", border: "#7a7a7a", text: "#e6e6e6", current: "#0b63ce" } : { surface: "#ffffff", border: "#767676", text: "#1f1f1f", current: "#0b4fc4" };
+  const button = kind === "closed" || kind === "open", chosen = current && !button;
+  const ink = chosen ? "#ffffff" : color.text, right = BAR_WIDTH - 0.5;
+  const frame = button ? `<rect x=".5" y="1.5" width="${BAR_WIDTH - 1}" height="${ROW - 4}" rx="4" fill="${color.surface}" stroke="${color.border}"/>`
+    : `<path d="M.5 0V${kind === "last" ? ROW - 4 : ROW}${kind === "last" ? `q0 3 3 3H${right - 3}q3 0 3-3V0` : `H${right}V0`}Z" fill="${color.surface}"/><path d="M.5 0V${kind === "last" ? `${ROW - 4}q0 3 3 3H${right - 3}q3 0 3-3V0` : `${ROW}M${right} 0V${ROW}`}" fill="none" stroke="${color.border}"/>`;
+  const mark = brand ? providerIcons[brand] : undefined;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${BAR_WIDTH}" height="${ROW}">${frame}`
+    + (chosen ? `<rect x="4" y="1" width="${BAR_WIDTH - 8}" height="${ROW - (kind === "last" ? 4 : 2)}" rx="3" fill="${color.current}"/>` : "")
+    + (mark ? `<svg x="10" y="6" width="13" height="13" viewBox="${mark.viewBox}"><path fill="${brand === "claude" && !chosen ? "#d97757" : ink}" fill-rule="evenodd" d="${mark.path}"/></svg>` : "")
+    + `<text x="30" y="17" font-family="system-ui, 'Segoe UI', Ubuntu, sans-serif" font-size="13"${button ? ' font-weight="600"' : ""} fill="${ink}">${markup(label.length > 38 ? `${label.slice(0, 37)}…` : label)}</text>`
+    + (button ? `<path d="${kind === "open" ? `M${BAR_WIDTH - 20} 15l4-4 4 4` : `M${BAR_WIDTH - 20} 11l4 4 4-4`}" fill="none" stroke="${ink}" stroke-width="1.6"/>` : chosen ? `<path d="M${BAR_WIDTH - 23} 13l3.5 3.5 6-7" fill="none" stroke="${ink}" stroke-width="1.8"/>` : "")
+    + "</svg>";
+  return `[<img align="top" width="${BAR_WIDTH}" height="${ROW}" alt="${attribute(`${label}${chosen ? ", chosen" : ""}`)}" src="${dataUrl(svg)}">](${command} "${attribute(hint)}")`;
 }
 const left = (used: number | null) => used === null ? null : Math.round(100 - Math.max(0, Math.min(100, used)));
 
-const BAR_WIDTH = 300, BAR_GAP = 3;
+const BAR_GAP = 3;
 /** VS Code reads an image's text as written, escapes included, so special characters are dropped from it.
  * One segment per account: the filled part is what is left. Null waits for a new report, undefined was never reported. */
 function usageBar(label: string, segments: ReadonlyArray<number | null | undefined>, dark: boolean): string {
@@ -106,5 +124,5 @@ function usageBar(label: string, segments: ReadonlyArray<number | null | undefin
   }).join("");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${BAR_WIDTH}" height="8">${shapes}</svg>`;
   const values = segments.map((value) => value === undefined ? "not reported" : value === null ? "waiting" : `${value}%`).join(", ");
-  return image(svg, BAR_WIDTH, 8, `${label.replace(/[^\p{L}\p{N} ]/gu, " ")} left, ${values}`);
+  return `![${label.replace(/[^\p{L}\p{N} ]/gu, " ")} left, ${values}](${dataUrl(svg)}|width=${BAR_WIDTH},height=8)`;
 }

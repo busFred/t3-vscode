@@ -293,11 +293,11 @@ test("Expired quotas wait for a new report and do not block current pooled sessi
   const choices = [{ driver: "codex", label: "Codex · 2 accounts", brand: "codex" as const, current: true }, { driver: "a\"b)](command:evil)", label: "[x](command:evil)", current: false }, { driver: null, label: "Automatic", current: false }];
   const input = { account: pooled, group, notices: [], now, choices };
   const closed = usageHoverMarkdown(input), open = usageHoverMarkdown({ ...input, open: true });
-  assert.match(closed, /^\*\*\[.* Codex · 2 accounts \$\(chevron-down\).*\]\(command:t3-vscode\.toggleUsageChoices/);
+  assert.match(closed, /^\[<img [^>]*alt="Codex · 2 accounts" [^>]*>\]\(command:t3-vscode\.toggleUsageChoices "Choose what to show"\)/);
   assert.ok(!closed.includes("pickUsageProvider"));
-  assert.match(open, /\$\(check\) \[.*\]\(command:t3-vscode\.pickUsageProvider\?%5B%22codex%22%5D\)/);
-  assert.match(open, /Automatic.*\?%5Bnull%5D\)/);
-  assert.ok(!open.includes("(command:evil)"), "names cannot add a link");
+  assert.match(open, /alt="Codex · 2 accounts, chosen"[^\]]*\]\(command:t3-vscode\.pickUsageProvider\?%5B%22codex%22%5D /);
+  assert.match(open, /alt="Automatic"[^\]]*\]\(command:t3-vscode\.pickUsageProvider\?%5Bnull%5D /);
+  assert.ok(!open.includes("](command:evil)"), "names cannot add a link");
   assert.notEqual(usageHoverKey(input, null), usageHoverKey({ ...input, open: true }, null));
 });
 

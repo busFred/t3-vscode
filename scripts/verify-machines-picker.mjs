@@ -166,11 +166,11 @@ try {
 
   const meter = page.locator(".statusbar-item").filter({ hasText: /W \d+%/ });
   await meter.hover();
-  const hover = page.locator(".monaco-hover").filter({ hasText: "Codex · 3 accounts" });
+  const hover = page.locator(".monaco-hover").filter({ hasText: "Week · 55% left" });
   const week = hover.locator("p").filter({ has: page.locator("strong").getByText("Week", { exact: true }) });
   await week.waitFor();
   assert.match(await week.innerText(), /^Week · 55% left\s+Resets [^@]*$/, "The hover names no account");
-  assert.deepEqual(await hover.locator("img").evaluateAll(images => images.filter(image => image.alt).map(bar => [bar.alt, bar.naturalWidth, bar.getBoundingClientRect().height > 0])), [
+  assert.deepEqual(await hover.locator("p > img").evaluateAll(images => images.map(bar => [bar.alt, bar.naturalWidth, bar.getBoundingClientRect().height > 0])), [
     ["Session left, 75%, 35%, 10%", 300, true], ["Week left, 70%, 40%, waiting", 300, true],
   ]);
   await hover.getByRole("link", { name: "Manage", exact: true }).waitFor();
@@ -186,7 +186,7 @@ try {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height - 40, { steps: 4 });
     return shown;
   };
-  await onHover("Codex · 3 accounts");
+  await onHover("Week · 55% left");
   // Nothing changed for the user, so the open hover must be the very same element afterwards.
   await hover.evaluate(element => { element.dataset.kept = "yes"; });
   await writeFile(dir("busy"), "");
@@ -196,13 +196,22 @@ try {
   const listed = page.locator(".monaco-hover").getByRole("link", { name: /Claude · 1 account/ });
   await hover.getByRole("link", { name: /Codex · 3 accounts/ }).first().click();
   await listed.waitFor();
+  const rows = await page.locator(".monaco-hover a img").evaluateAll(images => images.map(image => { const { x, y, width, height } = image.getBoundingClientRect(); return { name: image.alt, x, y, width, height }; }));
+  assert.deepEqual(rows.map(row => row.name), ["Codex · 3 accounts", "Codex · 3 accounts", "Claude · 1 account", "Automatic, chosen"]);
+  for (const [index, row] of rows.entries()) if (index) {
+    assert.equal(row.x, rows[0].x); assert.ok(Math.abs(row.y - rows[index - 1].y - rows[index - 1].height) < 1, "The rows stand below each other without a gap");
+  }
   await page.locator(".monaco-hover").screenshot({ path: join(evidence, "08-usage-hover-list.png"), animations: "disabled" });
-  await onHover("Automatic");
+  await onHover("Week · 55% left");
+  await listed.waitFor();
   await listed.click();
   await page.locator(".statusbar-item").filter({ hasText: "W 54%" }).waitFor();
   const other = page.locator(".monaco-hover").filter({ hasText: "Week · 54% left" });
   await other.waitFor();
   assert.equal(await page.locator(".monaco-hover").getByRole("link", { name: "Automatic" }).count(), 0, "Choosing closes the list");
+  const box = await other.boundingBox();
+  await page.mouse.move(box.x + 100, box.y + 60, { steps: 5 });
+  await onHover("Week · 54% left");
   await other.screenshot({ path: join(evidence, "09-usage-hover-claude.png"), animations: "disabled" });
   console.log(`PASS: native Machines picker, live status, keyboard selection, Back, item actions, masked pairing, and a usage hover that stays still and switches providers. Evidence: ${evidence}`);
 } catch (error) {
