@@ -19,7 +19,7 @@ export const CLONE_WAIT = { listMs: 3_000, silentMs: 60_000, checkMs: 1_000 };
  */
 export async function followClone(calls: Pick<EnvironmentCalls, "subscribeProjectClones" | "cancelProjectClone">, previous: CloneAttempt | undefined, begin: () => Promise<CloneAttempt>,
   onProgress: (progress: LocalCloneProgress) => void, signal: AbortSignal, connected: () => boolean, wait = CLONE_WAIT): Promise<CloneAttempt> {
-  let clones: ProjectCloneListEvent = [], earlier = new Map<string, string>(previous?.startedAt ? [[previous.projectId, previous.startedAt]] : []), attempt: CloneAttempt | null = null, news = Date.now();
+  let clones: ProjectCloneListEvent = [], earlier = new Map<string, string>(previous?.startedAt ? [[previous.projectId, previous.startedAt]] : []), attempt: CloneAttempt | null = null, news = Date.now(), heard = "";
   let listed: () => void = () => {}, done: () => void = () => {}, reject: (cause: unknown) => void = () => {};
   const firstList = new Promise<void>((resolve) => { listed = resolve; }), finished = new Promise<void>((resolve, fail) => { done = resolve; reject = fail; });
   // Listened to below; a failure before that must not count as unhandled.
@@ -28,7 +28,9 @@ export async function followClone(calls: Pick<EnvironmentCalls, "subscribeProjec
   const look = () => {
     const entry = attempt && clones.find((clone) => clone.projectId === attempt!.projectId && String(clone.startedAt) !== earlier.get(clone.projectId));
     if (!entry) return;
-    news = Date.now(); attempt = { projectId: entry.projectId, startedAt: String(entry.startedAt) };
+    // Every clone is listed again when one of them moves.
+    const now = `${String(entry.startedAt)} ${entry.sequence}`; if (now !== heard) { heard = now; news = Date.now(); }
+    attempt = { projectId: entry.projectId, startedAt: String(entry.startedAt) };
     if (entry.phase === "done") done();
     else if (entry.phase === "running") onProgress({ stage: STAGES[entry.stage] ?? entry.stage, percent: entry.percent });
     else fail(entry.phase === "cancelled" ? "Cancelled." : entry.error ?? "The copy failed.");

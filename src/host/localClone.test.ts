@@ -45,6 +45,12 @@ test("A refused cancel and silence end the wait, and say that the copy may go on
   await last.at; silent.list(["p", "running", "1"]); silent.list(); assert.match((await failure(two)).message, /no news.*may go on/);
 });
 
+test("Another copy that goes on is no news of this one", async () => {
+  const { calls, list } = server(), start = started(P), running = failure(followClone(calls, undefined, start.begin, () => {}, never, port, WAIT)); await start.at;
+  const other = setInterval(() => list(["p", "running", "1"], ["other", "running", "1"]), 5);
+  try { assert.match((await running).message, /no news/); } finally { clearInterval(other); }
+});
+
 test("After a reconnect the copy is followed again", async () => {
   let connected = true, handlers: Array<(clones: never) => void> = [];
   const calls = { subscribeProjectClones: async (next: never) => { handlers.push(next); return async () => {}; }, cancelProjectClone: async () => ({ applied: true }) } as never;
