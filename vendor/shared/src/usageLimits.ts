@@ -379,13 +379,16 @@ function accountIdentities(
   resolveKey: ReturnType<typeof accountKeyResolver>,
   row: string,
   report: AccountReport,
-): readonly string[] {
+): Pick<NamedAccount, "identities" | "loginIdentities"> {
   const login = accountKey(report.driver, report.email, report.usageLimits);
-  return login !== null &&
-    login !== row &&
-    resolveKey({ ...report, workspaceId: undefined }) === row
-    ? [row, login]
-    : [row];
+  if (
+    login === null ||
+    login === row ||
+    resolveKey({ ...report, workspaceId: undefined }) !== row
+  ) {
+    return { identities: [row] };
+  }
+  return { identities: [row, login], loginIdentities: report.workspaceId ? [] : [login] };
 }
 
 /** The name given to it on its machine; the server fills in the agent's name where there is none. */
@@ -403,7 +406,7 @@ const nativeNaming = (
   provider: ServerProvider,
 ) => ({
   naming: {
-    identities: accountIdentities(resolveKey, row, nativeReport(provider)),
+    ...accountIdentities(resolveKey, row, nativeReport(provider)),
     ownName: givenName(provider),
     instances: [{ environmentId, instanceId: provider.instanceId }],
   } satisfies NamedAccount,
@@ -416,7 +419,7 @@ const hubNaming = (
   account: UsageLimitSourceAccount,
 ) => ({
   naming: {
-    identities: accountIdentities(resolveKey, row, account),
+    ...accountIdentities(resolveKey, row, account),
     ownName: null,
     instances: [],
   } satisfies NamedAccount,
@@ -429,6 +432,9 @@ const mergeNaming = (previous: NamedAccount | undefined, next: NamedAccount | un
     ? {
         naming: {
           ...previous,
+          loginIdentities: [
+            ...new Set([...(previous.loginIdentities ?? []), ...(next.loginIdentities ?? [])]),
+          ],
           ownName: previous.ownName ?? next.ownName,
           instances: [...previous.instances, ...next.instances],
         },

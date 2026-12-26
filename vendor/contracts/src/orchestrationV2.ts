@@ -1686,6 +1686,8 @@ export const OrchestrationV2RuntimeRequest = Schema.Struct({
   decision: Schema.optional(ProviderApprovalDecision),
   feedback: Schema.optional(Schema.String),
   answers: Schema.optional(ProviderUserInputAnswers),
+  /** The uploads the accepted answer brought, by the ids it was sent with; stored files get new ones. */
+  answerUploadIds: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type OrchestrationV2RuntimeRequest = typeof OrchestrationV2RuntimeRequest.Type;
 
@@ -4221,6 +4223,8 @@ export const OrchestrationV2Command = Schema.Union([
     /** Applies only when a message-mode answer starts a turn on an idle thread. */
     modelSelection: Schema.optional(ModelSelection),
     attachmentsByQuestionId: Schema.optional(UserInputAttachments),
+    /** Stamped by the server, before it stores the files under ids of their own. */
+    answerUploadIds: Schema.optionalKey(Schema.Array(Schema.String)),
     /** Who answered, stamped by the server. Absent when the responder is unknown. */
     createdBy: Schema.optional(OrchestrationV2Actor),
     creationSource: Schema.optional(OrchestrationV2CreationSource),

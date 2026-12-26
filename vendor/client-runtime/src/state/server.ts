@@ -2091,11 +2091,6 @@ export function createServerEnvironmentAtoms<R, E>(
       }),
     }),
     updateSettings,
-    /** What the server has now; the live config can still be behind. */
-    readSettings: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:read-settings",
-      tag: WS_METHODS.serverGetSettings,
-    }),
     mutateProviderInstance: updateSettings,
     prepareAcpRegistryAgent: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:acp-registry:prepare",
