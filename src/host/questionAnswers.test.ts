@@ -37,12 +37,33 @@ test("A machine that goes away, or another one with the same chat, gets nothing,
   can(client, {}); await assert.rejects(host.submitAnswer("sidebar", ref, edit(host, file())), /takes no files/); can(client, { questionAttachments: true }); const revision = edit(host, text("Private"));
   // Switched off while a second file is read.
   at.machine = undefined; assert.throws(() => host.editAnswer("sidebar", ref, revision, file("late")), /not open here on that machine/); await assert.rejects(host.submitAnswer("sidebar", ref, revision), /not open here/); assert.equal(host.snapshot().answering, undefined);
-  at.machine = "copy"; assert.deepEqual([card(host).ref.machine, card(host).held], ["copy", undefined]); assert.throws(() => host.editAnswer("sidebar", ref, revision, file("late")), /not open here/);
+  at.machine = "copy"; assert.equal(host.snapshot().answering, undefined, "the data is still from the other machine"); assert.throws(() => host.editAnswer("sidebar", ref, revision, file("late")), /not open here/);
   at.machine = "far"; at.away = true; await assert.rejects(host.submitAnswer("sidebar", ref, revision), /not connected/); at.away = false;
   await assert.rejects(host.submitAnswer("sidebar", { ...ref, threadId: "second" }, revision), /not open here/); assert.deepEqual([targets, card(host).held?.answers.q?.customAnswer], [[], "Private"]);
   // It goes while the first of two files is on its way.
   const both = edit(host, file("more")), upload = client.uploadAttachment; client.uploadAttachment = async (...input) => { const done = await upload(...input); at.machine = undefined; return done; };
   const commands = client.commands.length; await assert.rejects(host.submitAnswer("sidebar", ref, both), /kept/); at.machine = "far"; assert.deepEqual([targets, client.commands.length, card(host).held?.files.length], [["far"], commands, 2]);
+});
+
+test("When another machine takes over a chat, nothing of the old one shows, clears or sends an answer until its own data is there", async (t) => {
+  const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => true }); t.after(() => host.dispose()); can(client, { questionAttachments: true });
+  const { at, targets } = remote(client), streams: Array<{ machine: string; handler: (item: never) => void; stopped?: true }> = [];
+  client.subscribeThread = async (_id, handler) => { const stream: (typeof streams)[number] = { machine: at.machine!, handler: handler as never }; streams.push(stream); return async () => { stream.stopped = true; }; };
+  const show = (index: number, items: Parameters<typeof publish>[1], requests: Parameters<typeof publish>[2]) => { client.threadHandlers.set("first", streams[index]!.handler as never); publish(client, items, requests); };
+  const take = async (machine: string) => { at.machine = machine; host.remoteEnvironmentsChanged(); while (streams.at(-1)!.machine !== machine) await new Promise((resolve) => setTimeout(resolve, 2)); await host.selectThread("first"); };
+  at.machine = "copy"; await host.selectThread("first"); show(0, [asked], [open]); edit(host, text("For the copy"));
+  await take("far"); assert.deepEqual([streams[0]!.stopped, host.snapshot().answering, host.snapshot().pending.userInputs], [true, undefined, []]);
+  show(1, [asked], [open]); edit(host, file()); const revision = edit(host, text("For far")), { ref } = card(host); assert.equal(ref.machine, "far");
+  // Taken over: at once, before the new stream is open, and until its first data.
+  at.machine = "copy"; const copy = { ...ref, machine: "copy" };
+  for (const wait of [async () => {}, () => take("copy")]) {
+    await wait(); assert.deepEqual([host.snapshot().answering, host.snapshot().pending.userInputs], [undefined, []]);
+    for (const wrong of [ref, copy]) { assert.throws(() => host.editAnswer("sidebar", wrong, revision, text("x")), /not open here/); await assert.rejects(host.submitAnswer("sidebar", wrong, revision), /not open here/); }
+    await assert.rejects(host.respondToRequest({ threadId: "first", requestId: "ask", answers: { q: "x" } }));
+  }
+  // The old machine's finished question is no word about the new one's.
+  show(1, [item({ ...asked, status: "completed" })], []); show(2, [asked], [open]);
+  assert.deepEqual([card(host).ref.machine, card(host).held?.answers.q?.customAnswer, card(host).held?.files, targets, client.commands.filter(({ type }) => type === "runtime-request.respond")], ["copy", "For the copy", [], [], []]);
 });
 
 test("Closing keeps the answer; it goes once the server shows it answered, on Delete and with the chat or its parent", async (t) => {

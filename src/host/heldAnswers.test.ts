@@ -41,6 +41,11 @@ test("A reload keeps text, choices and page, also a cleared text, and names the 
   assert.equal(book(first.log.saved.map((entry) => ({ ...entry, updatedAt: Date.now() - 91 * 86_400_000 }))).at(), undefined, "ninety days");
 });
 
+test("The page is kept before the first edit too, and is no answer by itself", () => {
+  const first = book(); first.answers.edit(ref, 0, { type: "show", index: 2 }); const { answers, at, edit } = book(first.log.saved);
+  assert.deepEqual([at()?.index, answers.has(ref)], [2, false]); edit(text("there")); assert.deepEqual([at()?.index, answers.has(ref)], [2, true]);
+});
+
 test("Opened again under a new request, text and files are there; another machine with the same chat has neither", () => {
   const { answers, edit, at } = book(); edit(text("half"), file("a"));
   assert.equal(Buffer.from(answers.bytes({ ...ref, requestId: reopenedRequestId("ask", CommandId.make("c1")) }, "a")).toString(), "a");

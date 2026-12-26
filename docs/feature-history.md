@@ -700,6 +700,9 @@ Session resources retain the current History selection for restoration. Opening 
   edits that name the revision they have seen; an older one is refused, and the card keeps what was typed.
 - The key is the machine the card shows, the chat and the question's first request. Every edit names that machine and needs
   the chat open in that view on it. There is no other machine to fall back to: a guess once sent files to the wrong one.
+- A chat's data is bound to the machine that supplied it, since two machines can have a chat of one id. When another one takes
+  over, the old data and its stream go, and no answer shows, clears or goes out before the new machine's first snapshot.
+- An edit the host refused stays in the view with its reason, over a change of chat and a move, until it is saved or discarded.
 - Files are in memory only and go out on Submit, never before; the machine, the question and the switch are checked before
   each. Text, choices and the page shown are in `workspaceState`, which a window without a folder keeps over a reload too.
 - The record goes when the server shows the question answered, on Delete, with the chat or its parent, or after 90 days.

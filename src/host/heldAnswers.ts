@@ -44,7 +44,8 @@ export class HeldAnswers<Attachment> {
     const view = { revision, index, answers, files: files.map(({ bytes, ...file }) => ({ ...file, ...(bytes ? {} : { missing: true as const }) })), ...(sending ? { sending: true as const } : {}), ...(unsure ? { unsure: true as const } : {}) };
     this.entries.set(idOf(entry), { ...entry, view }); return view;
   }
-  has(ref: AnswerRef): boolean { return this.entries.has(idOf(ref)); }
+  /** More than the page shown last. */
+  has(ref: AnswerRef): boolean { const { answers, files } = this.entry(ref); return files.length > 0 || Object.keys(answers).length > 0; }
   /** By the first request of their question; each is the same object until it changes. */
   ofThread(machine: string, threadId: string): Record<string, HeldAnswer> {
     return Object.fromEntries([...this.entries.values()].flatMap((entry) => entry.machine === machine && entry.threadId === threadId ? [[entry.requestId, this.shown(entry)]] : []));
@@ -58,7 +59,7 @@ export class HeldAnswers<Attachment> {
   /** Applies one edit by a view that has seen `revision`, and says the revision it made. */
   edit(ref: AnswerRef, revision: number, edit: AnswerEdit): number {
     const entry = this.entry(ref);
-    if (edit.type === "show") { if (this.has(ref)) this.put({ ...entry, index: edit.index }); return entry.revision; }
+    if (edit.type === "show") { this.put({ ...entry, index: edit.index }); return entry.revision; }
     this.current(entry, revision);
     const change = edit.type === "answer" ? { answers: { ...entry.answers, [edit.question]: edit.answer } }
       : { files: edit.type === "remove" ? entry.files.filter(({ key }) => key !== edit.key)

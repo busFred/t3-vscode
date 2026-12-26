@@ -206,6 +206,8 @@ interface TranscriptCache {
   revision: symbol;
 }
 interface ThreadState {
+  /** The machine that supplies this data. Another one can have a chat of the same id. */
+  machine: string | undefined;
   presentation?: {
     projection: OrchestrationV2ThreadProjection;
     details: ReturnType<typeof conversationDetails>;
@@ -236,7 +238,7 @@ function conversationDetails(projection: OrchestrationV2ThreadProjection | null)
   };
 }
 const emptyConversation = conversationDetails(null);
-const blankThread = (): ThreadState => ({ projection: null, sequence: -1, history: EMPTY_THREAD_HISTORY_META, loading: true, subscription: null, promptSuggestion: null, promptSuggestionSubscription: null, streamGeneration: 0, textDeltaResyncs: 0, streamFailed: false });
+const blankThread = (machine?: string): ThreadState => ({ machine, projection: null, sequence: -1, history: EMPTY_THREAD_HISTORY_META, loading: true, subscription: null, promptSuggestion: null, promptSuggestionSubscription: null, streamGeneration: 0, textDeltaResyncs: 0, streamFailed: false });
 export const SIDEBAR_VIEW_ID = "sidebar";
 interface ViewState {
   workspaceChoice?: WorktreeChoice;
@@ -332,7 +334,7 @@ export class HostState {
   private shellChange: { workspaces?: string } | null = null;
   private wakeDeadline: { threads: readonly OrchestrationV2ThreadShell[]; at: number } | null = null;
   private readonly clipboardNonce = randomUUID();
-  private readonly retainedHistory = new Map<string, { projection: OrchestrationV2ThreadProjection; history: ThreadHistoryMeta }>();
+  private readonly retainedHistory = new Map<string, { machine: string | undefined; projection: OrchestrationV2ThreadProjection; history: ThreadHistoryMeta }>();
   private readonly listeners = new Map<(state: HostStateSnapshot) => void, string>();
   private readonly encodedItems = new WeakMap<OrchestrationV2TurnItem, Omit<TranscriptItem, "key" | "sourceThreadId">>();
   private readonly transcriptRows = new WeakMap<TranscriptItem["item"], TranscriptItem>();
@@ -950,12 +952,12 @@ export class HostState {
       subagent: thread?.lineage.relationshipToParent === "subagent" || thread?.delegatedFrom !== undefined,
       capability: config ? config.environment?.capabilities?.sideChats === true : undefined,
       hasUserMessage: !!thread && this.hasUserMessage(thread),
-      worktreePending: !!thread && orchestrationV2WorktreePending(thread.worktreePath, this.threads.get(thread.id)?.projection?.runs ?? []),
+      worktreePending: !!thread && orchestrationV2WorktreePending(thread.worktreePath, this.boundThread(thread.id)?.projection?.runs ?? []),
     });
   }
   private hasUserMessage(thread: OrchestrationV2ThreadShell): boolean {
     return thread.latestUserMessageAt != null || this.acceptedMessages.has(thread.id)
-      || this.threads.get(thread.id)?.projection?.visibleTurnItems.some(row => row.visibility === "local" && row.item.type === "user_message") === true;
+      || this.boundThread(thread.id)?.projection?.visibleTurnItems.some(row => row.visibility === "local" && row.item.type === "user_message") === true;
   }
   private sideChatsOf(id: string): OrchestrationV2ThreadShell[] {
     const environmentId = this.attachmentEnvironment(id);
@@ -1605,7 +1607,7 @@ export class HostState {
       if (lineageParent && lineageParent.projectId === thread.projectId && environment(lineageParent.id) === environment(thread.id)) link(lineageParent.id, thread.id);
       const from = thread.delegatedFrom;
       if (from && byId.has(from.threadId) && environment(from.threadId) === from.environmentId) link(from.threadId, thread.id);
-      const projection = this.threads.get(thread.id)?.projection;
+      const projection = this.boundThread(thread.id)?.projection;
       for (const agent of [...projection?.subagents ?? [], ...(projection?.turnItems ?? []).filter(item => item.type === "subagent")]) {
         const remote = "remoteChild" in agent ? agent.remoteChild : undefined;
         if (remote && byId.has(remote.threadId) && environment(remote.threadId) === remote.environmentId) link(thread.id, remote.threadId);
@@ -1658,7 +1660,8 @@ export class HostState {
       .sort((a, b) => DateTime.toEpochMillis(b.updatedAt) - DateTime.toEpochMillis(a.updatedAt))[0]?.id;
   }
   private reconcileRemovedThreads(): void {
-    if ([...this.views].some(([id, view]) => !this.parked.has(id) && view.activeThreadId && !this.findThread(view.activeThreadId))) {
+    if ([...this.views].some(([id, view]) => !this.parked.has(id) && view.activeThreadId && !this.findThread(view.activeThreadId))
+      || [...this.threads].some(([id, state]) => !this.isBound(id, state))) {
       void this.enqueue(() => this.reconcileViews()).catch((cause) => { if (!this.disposed) this.setPhase("error", describeError(cause)); });
     }
   }
@@ -1708,7 +1711,7 @@ export class HostState {
     return this.enqueue(async () => {
       this.requireThread(id);
       const view = this.requireView(viewId);
-      if (view.activeThreadId === id && this.threads.get(id)?.subscription) return;
+      if (view.activeThreadId === id && this.boundThread(id)?.subscription) return;
       const previous = view.chatThreadId;
       this.cancelSessionSearch(viewId);
       delete view.workspaceChoice;
@@ -1738,7 +1741,13 @@ export class HostState {
       // Only a surface that renders a composer can offer a suggestion; a sessions-only view cannot.
       const composed = live.some(([key, view]) => view.activeThreadId === id && this.options.rendersTranscript?.(key) !== false);
       if (!open && !watched.has(id)) continue;
-      const previous = this.threads.get(id);
+      let previous = this.threads.get(id);
+      if (previous && !this.isBound(id, previous)) {
+        // Another machine supplies this chat now. Nothing of the old one may show, or decide about answers.
+        this.threads.delete(id); this.retainedHistory.delete(id); this.projectionRevision++;
+        await previous.subscription?.().catch(() => undefined); await previous.promptSuggestionSubscription?.().catch(() => undefined);
+        previous = undefined;
+      }
       // Only a remote stream that ended with its connection is resumed; local subscriptions are never duplicated.
       if (previous && (previous.subscription || (!this.remoteThread(id) && !previous.streamFailed))) {
         // A thread first subscribed as watched (an expanded subagent row) and only later opened
@@ -1753,9 +1762,8 @@ export class HostState {
         const stopSuggestion = previous.promptSuggestionSubscription; previous.promptSuggestionSubscription = null;
         await stopSuggestion?.().catch(() => undefined);
       }
-      const retained = previous ?? this.recovery?.threads.get(id);
-      const state = blankThread();
-      if (retained) state.projection = retained.projection;
+      const state = blankThread(this.remoteThread(id)?.environmentId ?? this.server?.descriptor.environmentId), retained = previous ?? this.recovery?.threads.get(id);
+      if (retained?.machine === state.machine) state.projection = retained!.projection;
       this.threads.set(id, state);
       try {
         await this.openThreadStream(id, state);
@@ -1821,6 +1829,7 @@ export class HostState {
     void this.enqueue(async () => {
       await stop?.().catch(() => undefined);
       if (this.threads.get(id) !== state || state.subscription || !this.client.connected) return;
+      if (!this.isBound(id, state)) { await this.syncThreadSubscriptions().catch(() => undefined); this.emit(); return; }
       try { await this.openThreadStream(id, state); }
       catch {
         // Start over like a newly opened conversation, which reports its own failure.
@@ -1832,12 +1841,13 @@ export class HostState {
   }
   /** Earlier pages a user loaded survive a resubscribe; the new snapshot carries only the latest window. */
   private retainHistory(state: ThreadState): void {
-    if (state.projection && state.history.expanded) this.retainedHistory.set(state.projection.thread.id, { projection: state.projection, history: state.history });
+    if (state.projection && state.history.expanded) this.retainedHistory.set(state.projection.thread.id, { machine: state.machine, projection: state.projection, history: state.history });
   }
   private handleThread(id: string, state: ThreadState, item: OrchestrationV2ThreadStreamItem): void {
     if (item.kind === "snapshot") {
       const id = item.projection.thread.id;
-      const loaded = state.history.expanded && state.projection ? { projection: state.projection, history: state.history } : this.retainedHistory.get(id);
+      const kept = this.retainedHistory.get(id);
+      const loaded = state.history.expanded && state.projection ? { projection: state.projection, history: state.history } : kept?.machine === state.machine ? kept : undefined;
       this.retainedHistory.delete(id);
       state.projection = item.projection; state.sequence = item.snapshotSequence; state.loading = false;
       state.history = { ...EMPTY_THREAD_HISTORY_META, historyCursor: item.historyCursor ?? null,
@@ -2077,7 +2087,7 @@ export class HostState {
       const parent = this.findThread(targetThreadId);
       if (typeof fromQuestion === "function") fromQuestion();
       if (fromQuestion) {
-        const projection = parent && this.threads.get(parent.id)?.projection;
+        const projection = parent && this.boundThread(parent.id)?.projection;
         if (!side || targetThreadId !== this.requireView(viewId).activeThreadId || !projection || !derivePendingThreadRequests(projection).userInputs.length)
           throw new Error("This side question is no longer available.");
       }
@@ -2109,7 +2119,7 @@ export class HostState {
       const sentReplies = new Set(context?.records.flatMap((record) => record.kind === "response" ? [record.contextId as string] : []));
       // A fork or copy shows its source's earlier responses under the source's thread id, so a response counts as this
       // conversation's when its own transcript holds it, not only when the ids match.
-      const rows = this.threads.get(id)?.projection?.visibleTurnItems ?? [];
+      const rows = this.boundThread(id)?.projection?.visibleTurnItems ?? [];
       const inConversation = (record: ResponseContextRecord) => record.citation.threadId === id
         || rows.some((row) => row.sourceThreadId === record.citation.threadId && row.item.type === "assistant_message" && row.item.messageId === record.citation.messageId);
       const refused = responseRecords.find((record) => sentReplies.has(record.contextId) && (!inConversation(record) || !ownEnvironments.has(record.citation.environmentId) || record.citation.text.length > RESPONSE_OPENING_MAX_CHARS));
@@ -2158,7 +2168,7 @@ export class HostState {
         }
         const instructions = local && thread.worktreePath ? await this.worktrees?.environmentInstructions(thread.projectId, thread.worktreePath) : undefined;
         const dispatchText = instructions ? `${text}\n\n<worktree_environment>\n${instructions}\n</worktree_environment>` : text;
-        const messageId = randomUUID(), alreadyWorking = !!thread.activeRunId || !!(this.threads.get(id)?.projection && deriveThreadQueueWorkflowState(this.threads.get(id)!.projection!).activeRun) || this.acceptedMessages.has(id);
+        const messageId = randomUUID(), alreadyWorking = !!thread.activeRunId || !!(this.boundThread(id)?.projection && deriveThreadQueueWorkflowState(this.boundThread(id)!.projection!).activeRun) || this.acceptedMessages.has(id);
         const cwd = local ? this.workspaceForThread(id) : null;
         // Queued/steered runs have no reliable pre-execution boundary on the client.
         // Failure to capture must never prevent sending a message.
@@ -2785,7 +2795,7 @@ export class HostState {
     });
   }
   private forceStopRun(id: string) {
-    const projection = this.threads.get(id)?.projection;
+    const projection = this.boundThread(id)?.projection;
     const stop = projection ? presentRunStop(projection) : null;
     return stop?.state === "unresponsive" && (!stop.background || !!this.findThread(id)?.pendingBackgroundTasks?.length)
       && this.supports(id, "threadForceStop") ? stop : null;
@@ -2809,7 +2819,7 @@ export class HostState {
     this.requireThread(threadId);
     const answerable = this.childApprovalRows(this.requireView(viewId).activeThreadId).some((row) => row.threadId === threadId && row.requestId === requestId);
     if (!answerable) throw new Error("This request does not belong to a delegated conversation here.");
-    const projection = this.threads.get(threadId)?.projection ?? await this.client.getThreadProjection(threadId);
+    const projection = this.boundThread(threadId)?.projection ?? await this.client.getThreadProjection(threadId);
     const approval = derivePendingThreadRequests(projection).approvals.find((entry) => entry.requestId === requestId);
     if (!approval) throw new Error("This request is no longer pending.");
     return { requestKind: approval.requestKind,
@@ -2856,7 +2866,7 @@ export class HostState {
   respondToRequest(input: RequestResponse, viewId = SIDEBAR_VIEW_ID): Promise<void> {
     return this.enqueue(async () => {
       this.requireThread(input.threadId);
-      const subscribed = this.threads.get(input.threadId)?.projection;
+      const subscribed = this.boundThread(input.threadId)?.projection;
       // A child's approval can be answered from its parent (T3 0.1.7), where the child has no
       // subscription of its own. That on-demand read is deliberately narrower than the subscribed
       // path: only an approval, only accept/decline, and only on a conversation the reader can
@@ -2880,25 +2890,30 @@ export class HostState {
   }
   /** The machine that has the chat, never a guess: while none is known, nothing goes anywhere. */
   private answerMachine(threadId: string): string | undefined {
-    return this.remoteThread(threadId)?.environmentId ?? (this.client.ownsThread?.(threadId) ?? !!this.findThread(threadId) ? this.server?.descriptor.environmentId : undefined);
+    return this.remoteThread(threadId)?.environmentId ?? (this.client.ownsThread?.(threadId) ?? this.allThreads().some(({ id }) => id === threadId) ? this.server?.descriptor.environmentId : undefined);
   }
+  private isBound(id: string, state: ThreadState): boolean { const machine = this.answerMachine(id); return machine === undefined || machine === state.machine; }
+  /** A chat's data, unless it came from another machine than the one that has the chat now. */
+  private boundThread(id: string): ThreadState | undefined { const state = this.threads.get(id); return state && this.isBound(id, state) ? state : undefined; }
   private answering(viewId: string, retained?: Answering): { readonly answering?: Answering } {
     const threadId = this.views.get(viewId)?.activeThreadId, machine = this.recovery ? retained?.machine : threadId && this.answerMachine(threadId);
     if (!threadId || !machine) return {};
+    const projection = this.boundThread(threadId)?.projection;
+    if (!projection && !this.recovery) return {};
     let held = this.held.ofThread(machine, threadId);
-    const projection = this.threads.get(threadId)?.projection;
     if (projection && Object.keys(held).length) {
       const answered = new Set([...projection.runtimeRequests.flatMap(({ id, answers }) => answers === undefined ? [] : [firstRequestId(id)]),
         ...projection.turnItems.flatMap((item) => item.type === "user_input_request" && (item.status === "completed" || item.questionAnswer !== undefined) ? [firstRequestId(item.requestId)] : [])].filter((id) => id in held));
       if (answered.size) { this.held.remove(...[...answered].map((requestId) => ({ machine, threadId, requestId }))); held = this.held.ofThread(machine, threadId); }
     }
+    if (!this.forkOn) held = Object.fromEntries(Object.entries(held).filter(([requestId]) => this.held.has({ machine, threadId, requestId })));
     if (!this.forkOn && !Object.keys(held).length) return {};
     const { questionAttachments, attachmentUploads, questionReopen } = this.recovery ? {} : this.configForThread(threadId)?.environment?.capabilities ?? {};
     return { answering: { ...(retained ?? { machine, ...(questionAttachments && attachmentUploads ? { files: true as const } : {}), ...(questionReopen ? { reopen: true as const } : {}) }), held } };
   }
   /** Only the chat a view shows, on the machine its card shows. */
   private answerRef(viewId: string, ref: AnswerRef): AnswerRef {
-    if (this.requireView(viewId).activeThreadId !== ref.threadId || (this.recovery ? this.recovery.views.get(viewId)?.answering?.machine : this.answerMachine(ref.threadId)) !== ref.machine)
+    if (this.requireView(viewId).activeThreadId !== ref.threadId || (this.recovery ? this.recovery.views.get(viewId)?.answering?.machine : this.boundThread(ref.threadId)?.projection && this.answerMachine(ref.threadId)) !== ref.machine)
       throw new Error("This chat is not open here on that machine any more. Nothing was sent or changed.");
     if (!this.forkOn && !this.held.has(ref)) throw new Error("Turn on Fork Features first.");
     return ref;
@@ -2914,10 +2929,10 @@ export class HostState {
   async submitAnswer(viewId: string, ref: AnswerRef, revision: number, side?: string): Promise<string | void> {
     this.answerRef(viewId, ref);
     const { machine, threadId, requestId } = ref, on = this.forkOn;
-    const questions = () => { const projection = this.threads.get(threadId)?.projection; return projection && derivePendingThreadRequests(projection).userInputs.find((request) => request.requestId === requestId)?.questions; };
+    const questions = () => { const projection = this.boundThread(threadId)?.projection; return projection && derivePendingThreadRequests(projection).userInputs.find((request) => request.requestId === requestId)?.questions; };
     const still = () => {
       if (this.forkOn !== on) throw new AnswerRefused("Fork Features were switched meanwhile. Look at your answer, then send it again.");
-      if (!this.client.connected || this.answerMachine(threadId) !== machine || this.remoteTarget(machine) && !this.machineConnected(machine)) throw new AnswerRefused("The machine of this chat is not connected. Your answer is kept.");
+      if (!this.client.connected || this.answerMachine(threadId) !== machine || this.boundThread(threadId)?.machine !== machine || this.remoteTarget(machine) && !this.machineConnected(machine)) throw new AnswerRefused("The machine of this chat is not connected. Your answer is kept.");
       if (!questions()) throw new AnswerRefused("This question is no longer open. Your answer is kept.");
     };
     if (this.held.ofThread(machine, threadId)[firstRequestId(requestId)]?.files.length && this.configForThread(threadId)?.environment?.capabilities?.questionAttachments !== true) throw new Error("This T3 Code takes no files in answers. Remove them, or update it.");
@@ -3025,7 +3040,7 @@ export class HostState {
   answerLinkRequest(input: import("@t3tools/contracts/peerLink").PeerLinkRequestAnswerInput): Promise<void> {
     return this.enqueue(async () => {
       this.requireThread(input.threadId);
-      const row = this.threads.get(input.threadId)?.projection?.visibleTurnItems.find(row => row.item.id === input.turnItemId);
+      const row = this.boundThread(input.threadId)?.projection?.visibleTurnItems.find(row => row.item.id === input.turnItemId);
       if (!row || row.visibility !== "local" || row.item.type !== "link_request" || row.item.linkStatus !== "pending") throw new Error("This link request is no longer pending here.");
       try { await this.client.answerLinkRequest(input); } catch { throw new Error("Could not answer the request. Try again."); }
       await this.refreshPeerLinks(input.threadId);
@@ -3048,7 +3063,7 @@ export class HostState {
   }
   /** Full projections carry the share; preserve it too when a shell supplies the field. */
   private threadGuestShare(thread: OrchestrationV2ThreadShell): ThreadGuestShare | null {
-    const projection = this.threads.get(thread.id)?.projection;
+    const projection = this.boundThread(thread.id)?.projection;
     return (projection ? projection.thread.guestShare : (thread as OrchestrationV2ThreadShell & { guestShare?: ThreadGuestShare | null }).guestShare) ?? null;
   }
   createGuestShare(id: string) {
@@ -3296,7 +3311,7 @@ export class HostState {
   forkFromResponse(id: string, sourceThreadId: string, itemId: string, viewId = SIDEBAR_VIEW_ID): Promise<string> {
     return this.enqueue(async () => {
       this.requireView(viewId); this.requireThread(id);
-      const projection = this.threads.get(id)?.projection;
+      const projection = this.boundThread(id)?.projection;
       const row = projection?.visibleTurnItems.find((item) => item.sourceThreadId === sourceThreadId && item.sourceItemId === itemId);
       if (!projection || !row || !this.canForkRow(projection, row) || row.item.runId === null) throw new Error("This response cannot be forked.");
       this.requireThread(row.sourceThreadId);
@@ -3311,7 +3326,7 @@ export class HostState {
   }
   /** `/fork`: the last completed reply, when Response forks would offer it (T3 0.1.17 `latestForkTarget`). */
   private latestForkRow(id: string): OrchestrationV2ThreadProjection["visibleTurnItems"][number] | undefined {
-    const projection = this.threads.get(id)?.projection;
+    const projection = this.boundThread(id)?.projection;
     const row = projection?.visibleTurnItems.findLast(({ item }) => item.type === "assistant_message" && item.status === "completed");
     return projection && row && this.canForkRow(projection, row) ? row : undefined;
   }
@@ -3460,7 +3475,7 @@ export class HostState {
   }
   async loadHistory(id: string): Promise<void> {
     this.requireThread(id);
-    const state = this.threads.get(id);
+    const state = this.boundThread(id);
     const cursor = state?.history.historyCursor;
     if (!state?.projection || !cursor || state.history.loading) return;
     state.history = { ...state.history, loading: true, error: null }; this.emit();
@@ -3474,7 +3489,7 @@ export class HostState {
   }
   async loadItemDetail(id: string, sourceId: string, itemId: string): Promise<void> {
     this.requireThread(id);
-    const state = this.threads.get(id);
+    const state = this.boundThread(id);
     const row = state?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === sourceId && row.sourceItemId === itemId);
     if (!state?.projection || !row) throw new Error("Timeline item not found.");
     const machine = this.configForThread(id)?.environment?.environmentId;
@@ -3533,7 +3548,7 @@ export class HostState {
     this.requireThread(id);
     if (this.requireView(viewId).activeThreadId !== id) throw new Error("Open this conversation before searching it.");
     if (!options.query || options.query.length > 500) throw new Error("Enter between 1 and 500 characters to search.");
-    const state = this.threads.get(id);
+    const state = this.boundThread(id);
     if (!state?.projection || state.loading) throw new Error("Wait for this conversation to finish loading.");
     this.cancelSessionSearch(viewId);
     const job = new SessionSearchJob(id, options, () => { if (this.sessionSearches.get(viewId) === job && this.views.has(viewId)) this.scheduleEmit(); });
@@ -3551,7 +3566,7 @@ export class HostState {
   revealSessionMatch(matchId: string, viewId = SIDEBAR_VIEW_ID): void {
     const job = this.sessionSearches.get(viewId);
     if (!job || job.threadId !== this.requireView(viewId).activeThreadId) throw new Error("Search this conversation again.");
-    const match = job.state.matches.find((entry) => entry.id === matchId), state = this.threads.get(job.threadId);
+    const match = job.state.matches.find((entry) => entry.id === matchId), state = this.boundThread(job.threadId);
     const row = match ? job.rows.get(match.rowKey) : undefined;
     if (!row || !state?.projection) throw new Error("The search result is no longer available.");
     this.requireThread(job.threadId);
@@ -3667,7 +3682,7 @@ export class HostState {
   stopSubagent(id: string, subagentId: string): Promise<void> {
     return this.enqueue(async () => {
       this.requireThread(id);
-      const projection = this.threads.get(id)?.projection ?? await this.client.getThreadProjection(id);
+      const projection = this.boundThread(id)?.projection ?? await this.client.getThreadProjection(id);
       const agent = projection.subagents.find(entry => entry.id === subagentId);
       if (!agent || !this.stoppableSubagent(agent)) throw new Error("This subagent cannot be stopped.");
       let parentStopError: unknown;
@@ -3688,7 +3703,7 @@ export class HostState {
   queueAction(id: string, action: string, runId: string | undefined, text: string | undefined, beforeRunId: string | null | undefined, viewId = SIDEBAR_VIEW_ID): Promise<void> {
     return this.enqueue(async () => {
       this.requireView(viewId); this.requireThread(id);
-      const projection = this.threads.get(id)?.projection;
+      const projection = this.boundThread(id)?.projection;
       if (!projection) throw new Error("This conversation's queue is not available.");
       const workflow = deriveThreadQueueWorkflowState(projection);
       const command = { commandId: randomUUID(), threadId: id };
@@ -3718,7 +3733,7 @@ export class HostState {
   }
   async prepareTurnDiff(id: string, sourceId: string, itemId: string, viewId = SIDEBAR_VIEW_ID): Promise<TurnDiff> {
     this.requireView(viewId); this.requireThread(id); this.requireThread(sourceId); this.assertLocalThread(sourceId, "Saved turn diffs");
-    const row = this.threads.get(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === sourceId && row.sourceItemId === itemId);
+    const row = this.boundThread(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === sourceId && row.sourceItemId === itemId);
     if (row?.item.type !== "checkpoint") throw new Error("The selected item is not a saved turn checkpoint.");
     const projection = await this.client.getThreadProjection(sourceId);
     const range = turnCheckpointRange(projection, row.item.checkpointId);
@@ -3747,7 +3762,7 @@ export class HostState {
   async turnDiffMerges(id: string, sourceId: string, itemId: string, viewId = SIDEBAR_VIEW_ID): Promise<ReadonlyArray<MergeRecord>> {
     this.requireView(viewId); this.requireThread(id); this.requireThread(sourceId);
     if (this.remoteThread(sourceId)) return [];
-    const row = this.threads.get(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === sourceId && row.sourceItemId === itemId);
+    const row = this.boundThread(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === sourceId && row.sourceItemId === itemId);
     if (row?.item.type !== "checkpoint") return [];
     return this.mergesForCheckpoint(sourceId, row.item.checkpointId);
   }
@@ -3771,7 +3786,7 @@ export class HostState {
   async mcpAppRequest(id: string, source: ChatAssetSource, method: string, params: unknown, native: McpAppNativePort, viewId = SIDEBAR_VIEW_ID) {
     const scope = () => {
       this.requireView(viewId); this.requireThread(id);
-      const row = this.threads.get(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === source.sourceThreadId && row.sourceItemId === source.itemId);
+      const row = this.boundThread(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === source.sourceThreadId && row.sourceItemId === source.itemId);
       const app = row?.item.type === "dynamic_tool" ? mcpAppFromToolItem(row.item) : undefined;
       if (!row || !app) throw new Error("This tool call has no MCP app in this conversation.");
       return { row, app };
@@ -3794,10 +3809,10 @@ export class HostState {
   }
   async chatAsset(id: string, source: ChatAssetSource, reference: ChatAssetReference, viewId = SIDEBAR_VIEW_ID) {
     this.requireView(viewId); this.requireThread(id);
-    const row = this.threads.get(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === source.sourceThreadId
+    const row = this.boundThread(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === source.sourceThreadId
       && (row.sourceItemId === source.itemId || row.item.type === "user_input_request" && row.item.requestId === source.itemId));
     if (!row && reference.kind === "attachment" && source.sourceThreadId === id) {
-      const guestShare = this.threads.get(id)?.projection?.thread.guestShare;
+      const guestShare = this.boundThread(id)?.projection?.thread.guestShare;
       const message = guestShare?.messages.find((message) => message.id === source.itemId && message.status === "pending");
       const attachment = message?.attachments?.find((attachment) => attachment.id === reference.attachmentId);
       if (!attachment) throw new Error("This attachment does not belong to the selected guest message.");
@@ -3855,7 +3870,7 @@ export class HostState {
   private transcriptInputs(sources: Set<string>, threads: ReadonlyMap<string, OrchestrationV2ThreadShell>) {
     const inputs: unknown[] = [];
     for (const id of sources) {
-      const source = this.threads.get(id)?.projection;
+      const source = this.boundThread(id)?.projection;
       inputs.push(threads.has(id), threads.get(id)?.activeRunId, source?.runs, source?.subagents);
       for (const agent of source?.subagents ?? []) {
         const child = agent.remoteChild?.threadId ?? agent.childThreadId;
@@ -3894,7 +3909,7 @@ export class HostState {
     return rows;
   }
   private presentRow(projection: OrchestrationV2ThreadProjection, row: OrchestrationV2ThreadProjection["visibleTurnItems"][number], threads: ReadonlyMap<string, OrchestrationV2ThreadShell>) {
-    const source = this.threads.get(row.sourceThreadId)?.projection ?? projection;
+    const source = this.boundThread(row.sourceThreadId)?.projection ?? projection;
     const status = row.item.type === "checkpoint" && row.item.runId ? indexBy(source.runs, "id", run => run.id as string).get(row.item.runId)?.status : undefined;
     const agent = row.item.type === "subagent" ? indexBy(source.subagents, "id", agent => agent.id as string).get(row.item.subagentId) : undefined;
     return this.stableRow({ ...(agent && this.stoppableSubagent(agent) ? { stopSubagent: { threadId: row.sourceThreadId, subagentId: agent.id } } : {}),
@@ -4034,7 +4049,7 @@ export class HostState {
     }
     const hiddenKeys = hiddenThreadKeys([...tagEnvironments.values()]);
     const stopTargets = new Map<string, NonNullable<ThreadSummary["stopSubagent"]>>();
-    for (const parent of threads) for (const agent of this.threads.get(parent.id)?.projection?.subagents ?? []) {
+    for (const parent of threads) for (const agent of this.boundThread(parent.id)?.projection?.subagents ?? []) {
       if (!this.stoppableSubagent(agent)) continue;
       const childId = agent.remoteChild?.threadId ?? agent.childThreadId;
       if (childId && (!agent.remoteChild || environmentOf(childId) === agent.remoteChild.environmentId)) stopTargets.set(childId, { threadId: parent.id, subagentId: agent.id });
@@ -4053,7 +4068,7 @@ export class HostState {
         // settles before the parent's turn item stops showing "Running"), so the roster above
         // (backgroundWork) is the primary signal and this transcript scan is only a fallback for
         // servers that predate it.
-        const projection = this.threads.get(thread.id)?.projection;
+        const projection = this.boundThread(thread.id)?.projection;
         const hasRunningSubagentItem = !!projection?.visibleTurnItems.some((row) => row.item.type === "subagent" && statusIsWorking(row.item.status));
         const pendingBackgroundTasks = thread.pendingBackgroundTasks ?? [];
         const backgroundSubagents = pendingBackgroundTasks.filter((task) => task.kind === "subagent").length;
@@ -4164,7 +4179,7 @@ export class HostState {
     const sessionsOnly = this.options.rendersTranscript?.(viewId) === false;
     const view = this.composerView(this.requireView(viewId)), now = Date.now();
     const activeThreadId = this.findThread(view.activeThreadId)?.id;
-    const state = activeThreadId ? this.threads.get(activeThreadId) : undefined;
+    const state = activeThreadId ? this.boundThread(activeThreadId) : undefined;
     const projection = state?.projection;
     const modelPreferences = this.modelPreferences(activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view));
     const descriptor = this.server?.descriptor;
