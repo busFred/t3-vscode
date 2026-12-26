@@ -4,7 +4,7 @@ import { finishAttachmentWork } from "./composerAttachments";
 import { finishDraftSaves, resetDraftCache } from "./composerDrafts";
 import { discardPendingKeys } from "./pendingKeys";
 import { captureAnswers, restoreAnswers } from "./questionAnswers";
-import { finishAnswerEdits } from "./questionCards";
+import { captureUnsaved, finishAnswerEdits, restoreUnsaved } from "./questionCards";
 import { latestHostState } from "./latestHostState";
 
 let position: ChatPosition | undefined;
@@ -32,7 +32,7 @@ export function enterChat(next: ChatPresentation): void {
   if (bridge.chatId) { resetDraftCache(); discardPendingKeys(); }
   bridge.chatId = next.id;
   position = next.position;
-  restoreAnswers(position?.answers);
+  restoreAnswers(position?.answers); restoreUnsaved(position?.unsaved);
   pause(false);
 }
 export function listenForChatChange(): () => void {
@@ -45,7 +45,7 @@ export function listenForChatChange(): () => void {
       await finishDraftSaves();
       await finishAnswerEdits();
       if (latestHostState()?.sending) throw new Error("Wait for the message to send before changing tabs.");
-      await bridge.request("chatPrepared", { token, position: { ...anchor, answers: captureAnswers() } });
+      await bridge.request("chatPrepared", { token, position: { ...anchor, answers: captureAnswers(), unsaved: captureUnsaved() } });
     } catch (cause) {
       pause(false);
       void bridge.request("chatPrepared", { token, error: String(cause) }).catch(() => {});

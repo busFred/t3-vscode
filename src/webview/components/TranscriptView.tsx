@@ -1,5 +1,6 @@
 import { savedAnchor } from "../chatPresentation";
 import { holdsAnything } from "../../shared/heldAnswers";
+import { forgetUnsaved } from "../questionCards";
 import { firstRequestId, isClosedQuestion } from "../../shared/reopenedQuestions";
 import { LinkRequestCard } from "./LinkRequestCard";
 import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
@@ -195,7 +196,7 @@ function UnsentAnswer({ item, threadId }: { readonly item: QuestionItem; readonl
     return own ? [item.questions.length > 1 ? `${question.split("\n\n")[0]}\n${own}` : own] : [];
   }).join("\n\n");
   return <div className="unsent-answer" role="group" aria-label="Your answer"><span>Your answer is still here.</span>
-    {text ? <button type="button" className="text-button" onClick={() => { void run("copyText", { text }); }}>Copy text</button> : null}<button type="button" className="text-button" onClick={() => { void run("deleteAnswer", { machine: answering.machine, threadId, requestId: item.requestId }); }}>Delete</button></div>;
+    {text ? <button type="button" className="text-button" onClick={() => { void run("copyText", { text }); }}>Copy text</button> : null}<button type="button" className="text-button" onClick={() => { forgetUnsaved(answering.machine, threadId, item.requestId); void run("deleteAnswer", { machine: answering.machine, threadId, requestId: item.requestId }); }}>Delete</button></div>;
 }
 const RevealContext = createContext<(rows: ReadonlyArray<TranscriptItem>) => boolean>(() => false);
 /**

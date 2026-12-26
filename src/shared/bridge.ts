@@ -23,6 +23,8 @@ export interface ChatTab { readonly id: string; readonly threadId?: string }
 export interface ChatPosition {
   readonly anchor?: { readonly key: string; readonly offset: number; readonly threadId: string };
   readonly answers?: ReadonlyArray<readonly [string, Record<string, import("@t3tools/client-runtime/state/pending-user-input").PendingUserInputDraftAnswer>]>;
+  /** Edits of answers that the extension refused, with the reason: only this view has them. */
+  readonly unsaved?: ReadonlyArray<readonly [id: string, error: string | null, edits: ReadonlyArray<Exclude<import("./heldAnswers.js").AnswerEdit, { type: "show" }>>]>;
 }
 export interface ChatPresentation {
   readonly id: string;

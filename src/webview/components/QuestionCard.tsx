@@ -88,7 +88,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
   const index = Math.min(shownIndex, questions.length - 1), question = questions[index]!, several = questions.length > 1;
   const show = (next: number) => { setIndex(next); answer.show(next); };
   const disabled = busy || !!mine?.sending || prompt.responseCapability === "not_resumable", takesText = question.allowCustomAnswer !== false || !question.options.length;
-  const filesOf = (id: string) => mine?.files.filter((file) => file.question === id) ?? [], filesReady = (id: string) => filesOf(id).filter((file) => !file.missing).length;
+  const filesOf = (id: string) => answer.files.filter((file) => file.question === id), filesReady = (id: string) => filesOf(id).filter((file) => !file.missing).length;
   const draftOf = ({ id }: Question): PendingUserInputDraftAnswer => { const files = filesReady(id); return { ...(answer.choice(id) ?? seeds[id]), ...(files ? { attachmentCount: files } : {}) }; };
   const answered = (entry: Question) => entry.required === false || resolvePendingUserInputAnswer(entry, draftOf(entry)) !== null;
   const touched = (entry: Question) => { const draft = draftOf(entry); return resolvePendingUserInputAnswer(entry, draft) !== null && !!(draft.customAnswer?.trim() || draft.selectedOptionValues?.length || draft.attachmentCount); };
@@ -163,7 +163,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
       onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); addFiles([...event.clipboardData.files]); }}
       onChange={(event) => change(setPendingUserInputCustomAnswer(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : null}
     {filesOf(question.id).length ? <div className="answer-files" role="group" aria-label="Files of this answer">{filesOf(question.id).map((file) => <AnswerFile key={file.key} file={file} machine={machine} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={answer.remove} />)}</div> : null}
-    {answer.error ? <p className="composer-attachment-error" role="alert">{answer.error}</p> : null}{mine?.unsure && !mine.sending ? <p className="composer-attachment-error" role="status">This may have been sent. Look before you send again.</p> : null}
+    {answer.error ? <p className="composer-attachment-error" role="alert">{answer.error}{answer.discard ? <> <button type="button" className="text-button" onClick={answer.discard}>Discard my change</button></> : null}</p> : null}{mine?.unsure && !mine.sending ? <p className="composer-attachment-error" role="status">This may have been sent. Look before you send again.</p> : null}
     {fileError ? <p className="composer-attachment-error" role="alert">{fileError}</p> : null}
   </fieldset>;
   const next = index < questions.length - 1;
