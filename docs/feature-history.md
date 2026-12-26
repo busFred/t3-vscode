@@ -18,19 +18,19 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
 | [Conversation search](#conversation-search) | Searches native thread titles and message snippets. | v0.0.1 | v0.1.22 |
 | [Find in session](#find-in-session) | Progressive message-text and full-history occurrence search, persistent filters and collapsible Above/Side results. | v0.1.13 | v0.3.7 |
-| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers and question cards with files. | v0.0.1 | v0.3.23 |
+| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers and question cards with files. | v0.0.1 | Unreleased |
 | [Link requests](#link-requests) | Review or decline requests to link environments. | v0.3.7 | v0.3.7 |
 | [Message navigation rail](#message-navigation-rail) | Previews (with send time) and jumps between exchanges in the current conversation, centred in the whole conversation; earlier pages load at the top. | v0.0.8 | v0.3.15 |
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.23 |
 | [Subagent conversations](#subagent-conversations) | Nested local and remote child conversations in Sessions and Worktrees with a route back to the parent. | v0.0.1 | v0.3.11 |
 | [Untouched chat cleanup](#untouched-chat-cleanup) | Removes untouched root/worktree chats while retaining drafts and setup attempts for retry. | v0.0.8 | v0.2.0 |
 | [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; native undo/redo in every chat tab. | v0.0.1 | v0.3.23 |
-| [Context window meter](#context-window-meter) | Ring + percent in the composer toolbar showing live provider usage against the model's context window. | v0.2.2 | v0.2.2 |
+| [Context window meter](#context-window-meter) | Ring + percent beside Send showing live provider usage against the model's context window. | v0.2.2 | Unreleased |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
 | [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle. | v0.0.6 | v0.3.17 |
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.22 |
-| [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure. | v0.0.1 | v0.1.23 |
+| [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description. | v0.0.1 | Unreleased |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.21 |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.21 |
 | [Markdown and media](#markdown-and-media) | Formatted text, code, underline, tables, images, video and audio. | v0.0.1 | v0.3.15 |
@@ -700,6 +700,14 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation status and notifications
 
+#### Unreleased — an option and own words together
+
+- One option goes out as `Label`, an empty line and the words; several options as a list with the words last. Servers add
+  files to answers in the same shape. A question that takes only its options sends just the option.
+- In the answer field digits are text, and Alt with a digit picks. Letters typed on an option go on in the field.
+- A question never takes the message box, the cursor or the focus (`verify-question-while-writing.mjs`). The one fault found:
+  with Fork Features off, words of a question that closed unanswered moved the cursor when they joined the message.
+
 #### v0.3.23 — question cards (fork features)
 
 - One question at a time; what all questions share is folded from the second one on when that one has a part of its own.
@@ -1264,6 +1272,20 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - Retain the current composer draft and queued attachments through the existing inline Save/Cancel workflow.
 
 ### Attachment presentation
+
+#### Unreleased — short labels for pictures
+
+- The message box holds `[Image 1: words]`; `pictureLabels.ts` makes the link from it when the message is sent or copied.
+  A label is the picture's as long as the picture once had these words, so undo and redo need no rewriting of the text.
+  Any other words are the user's own text, and the picture stays in the strip.
+- The number is part of the context id (`image_3_…`), so a sent picture keeps it without a new field on the wire. It is never
+  given out twice in one draft, because an undo can bring a label back. Pictures from other clients are numbered in order.
+- A picture that another one was pasted over is set aside, not deleted: it returns with its label on undo and is never sent.
+- The colors are a layer behind the text field (`ComposerMarks.tsx`) that repeats the text and shows only backgrounds. The
+  field stays the browser's own, so native undo is untouched. The letters themselves cannot get a color this way.
+  `verify-picture-labels.mjs` compares both at six zooms and font sizes; they differ by at most one screen pixel.
+- Only pictures have short labels. Files, quotes, replies and side chats keep their links in the message box.
+- Validation: `pictureLabels.test.ts`, `verify-picture-labels.mjs`, `verify-ui.mjs`, `verify-views.ts`.
 
 #### Unreleased — VSIX rebuilt at 0.3.11 (UI round and performance)
 

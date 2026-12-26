@@ -3,6 +3,13 @@
 ## Unreleased
 
 - **A session in the list opens only when you open it.** Sessions with named sections, such as "Testing", no longer start open. What you open or close, also the groups inside, stays that way over a restart, when the session moves in the list and after a search, for each window by itself. After this update every session is closed once.
+- **Pictures in a message have short labels.** The message box shows `[Image 1: close button]` in color instead of a long link. A click on the label changes the words, replaces the picture or removes it.
+- Words you select become the picture's description also when you drop a picture or use the paperclip, as they did for a paste. A picture pasted over a selected label keeps the words.
+- Sent and queued messages, the message overview and search show those words, never the link behind them. Sent pictures carry the number their label has.
+- **An option and your own words in a question are one answer.** Picking an option no longer clears what you typed, and typing no longer clears the option. **Alt+1** to **Alt+9** pick an option while you type.
+- An answered question has a filled green mark in its tab.
+- The buttons above the message box have a row in the color of the side bar's title. Context usage stands beside **Send**.
+- Fixed: when a question closed without an answer while you wrote a message, its words joined the message and the cursor jumped to the end. The cursor now stays.
 - A closed session with the open chat inside has a light gray row, so you see where you are.
 - A search or a tag filter that finds something inside a session shows it, and changes nothing about what you opened.
 
