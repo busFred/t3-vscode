@@ -4,7 +4,7 @@ import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import { attachmentUploadInput, insertAttachmentReferences, insertLocalFilePaths, type TextSelection, type DraftAttachment, type AttachmentInsertionOptions } from "../shared/composerAttachments";
 import { planComposerPaste, type ComposerClipboardPayload } from "../shared/composerClipboard";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { isPicture, liveAttachments, namedWords, pictureId, pictureLabels, withWords } from "../shared/pictureLabels";
+import { draftFields, isPicture, liveAttachments, namedWords, pictureId, pictureLabels, withWords } from "../shared/pictureLabels";
 import { bridge } from "./bridge-client";
 import { readDraft, takePictureNumber, updateDraft } from "./composerDrafts";
 
@@ -55,8 +55,6 @@ export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray
   return cursor;
 }
 const withoutPicture = (text: string, file: DraftAttachment): string => pictureLabels(text, [file]).reverse().reduce((rest, { start, end }) => rest.slice(0, start) + rest.slice(end), text);
-/** What the draft says about a file; an upload's answer says nothing about it. */
-const ownOf = ({ contextId, number, words, aside }: DraftAttachment) => ({ ...(contextId ? { contextId } : {}), ...(number === undefined ? {} : { number }), ...(words ? { words } : {}), ...(aside ? { aside } : {}) });
 const wordsOf = (file: DraftAttachment | undefined) => ({ ...(file?.number === undefined ? {} : { number: file.number }), ...(file?.words ? { words: file.words } : {}) });
 export async function removeDraftAttachment(draftKey: string, key: string): Promise<void> {
   const attachment = readDraft(draftKey).attachments?.find((file) => file.key === key);
@@ -76,7 +74,7 @@ async function uploadSlots(draftKey: string, slots: ReadonlyArray<UploadSlot>, t
       if (!readDraft(draftKey).attachments?.some((attachment) => attachment.key === key)) continue;
       const ready = await bridge.request<DraftAttachment>("uploadAttachment", { slotKey: key, name: input.name, mimeType: input.mimeType, base64: encoded.slice(encoded.indexOf(",") + 1), ...(threadId ? { threadId } : {}) }, 6 * 60_000);
       if (!readDraft(draftKey).attachments?.some((attachment) => attachment.key === key)) { if (ready.attachment) await bridge.request("releaseAttachment", { attachmentId: ready.attachment.id }); continue; }
-      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...ready, key, ...ownOf(attachment) } : attachment) }));
+      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...ready, key, ...draftFields(attachment) } : attachment) }));
     } catch (cause) {
       updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...attachment, pending: false, error: cause instanceof Error ? cause.message : String(cause) } : attachment) }));
     }

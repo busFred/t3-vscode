@@ -19,6 +19,9 @@ export const namedWords = (name: string): string => UNNAMED.test(name) ? "" : cl
 export const pictureId = (number: number): string => `image_${number}_${crypto.randomUUID()}`;
 export const pictureNumber = (contextId: string | undefined): number | undefined => { const number = /^image_(\d{1,3})_/.exec(contextId ?? "")?.[1]; return number === undefined ? undefined : Number(number); };
 
+/** What only the draft knows about a file. An upload's answer, or an older copy of the file, must not take it away. */
+export const draftFields = ({ contextId, number, words, aside }: DraftAttachment) => ({ ...(contextId ? { contextId } : {}), ...(number === undefined ? {} : { number }), ...(words ? { words } : {}), ...(aside ? { aside } : {}) });
+
 export interface PictureLabel { readonly start: number; readonly end: number; readonly file: DraftAttachment; readonly words: string }
 /** Anything of a label's shape, for edits that must not land inside one. */
 export const labelShapes = (text: string): ReadonlyArray<{ readonly start: number; readonly end: number }> => text.includes("[Image ") ? [...text.matchAll(LABEL)].map((match) => ({ start: match.index, end: match.index + match[0].length })) : [];
@@ -59,7 +62,7 @@ export function toShortText(text: string, attachments: ReadonlyArray<DraftAttach
     return pictureLabel(number, words);
   });
   // One that only stands in the strip has a number too, for a label put there later.
-  for (const file of files) if (isPicture(file) && file.number === undefined) update(file.key, (entry) => withWords({ ...entry, number: nextPictureNumber(files, used) }, namedWords(file.name)));
+  for (const file of files) if (isPicture(file) && file.number === undefined) update(file.key, (entry) => withWords({ ...entry, number: pictureNumber(entry.contextId) ?? nextPictureNumber(files, used) }, namedWords(file.name)));
   return { text: short, attachments: files };
 }
 /** The words of a sent picture; none for one that only has the name it was made with. */

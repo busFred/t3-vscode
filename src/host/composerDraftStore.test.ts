@@ -139,3 +139,15 @@ test("A chat's unsent file is not uploaded to another machine that has a copy of
   host.saveComposerDraft("first", draft, undefined, "two"); await host.removeView("two");
   machine = "far"; host.registerView("three"); await host.selectThread("first", "three"); await host.restoreComposerDraft("first", "three"); assert.deepEqual(targets, ["far", "far"], "back on its own machine it goes on");
 });
+
+test("A picture keeps its number and words when its upload finishes after the chat closed, or a save names it as still pending", async t => {
+  const store = new ComposerDraftStore(); const { host } = await viewsHarness({ draftStore: store }); t.after(() => host.dispose());
+  await host.restoreComposerDraft("first");
+  const recovered = store.claim("/tmp/fake-t3-test:audit", "first", "sidebar"), slot = { key: "shot", contextId: "image_3_a", number: 3, words: ["shot.png"], name: "shot.png", mimeType: "image/png", sizeBytes: 1, pending: true };
+  store.save(recovered, { text: "[Image 3: shot.png]", contexts: [], attachments: [slot] }); store.keepFile(recovered, "shot", new Uint8Array([1]));
+  const file = (await host.restoreComposerDraft("first")).draft.attachments![0]!;
+  assert.ok(file.attachment); assert.deepEqual([file.contextId, file.number, file.words], ["image_3_a", 3, ["shot.png"]]);
+  host.saveComposerDraft("first", { text: "[Image 3: button]", contexts: [], attachments: [{ ...slot, words: ["shot.png", "button"] }] }, undefined);
+  const later = (await host.restoreComposerDraft("first")).draft.attachments![0]!;
+  assert.ok(later.attachment); assert.deepEqual([later.number, later.words], [3, ["shot.png", "button"]]);
+});

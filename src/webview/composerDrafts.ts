@@ -7,7 +7,7 @@ import type { ViewDraft } from "../shared/viewDraft";
 import { insertFileReference, insertResponseReply, insertSideChatReference, type FileReference } from "../shared/composerContext";
 import type { ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import type { TextSelection } from "../shared/composerAttachments";
-import { nextPictureNumber, toShortText } from "../shared/pictureLabels";
+import { draftFields, nextPictureNumber, toShortText } from "../shared/pictureLabels";
 
 export interface ComposerDraft extends ViewDraft { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext> }
 const EMPTY: ComposerDraft = { text: "", contexts: [] };
@@ -173,7 +173,7 @@ function restore(key: string): Promise<void> {
     if (recovery.get(key)?.ready) {
       // Only merge uploads completed by the host while this tab was closed; never replace ongoing typing.
       const current = readDraft(key);
-      drafts.set(key, { ...current, attachments: (current.attachments ?? []).map(file => file.pending ? saved.draft.attachments?.find(next => next.key === file.key) ?? file : file) });
+      drafts.set(key, { ...current, attachments: (current.attachments ?? []).map(file => file.pending ? { ...(saved.draft.attachments?.find(next => next.key === file.key) ?? file), ...draftFields(file) } : file) });
     } else {
       const pending = mutations.get(key) ?? []; mutations.delete(key);
       const short = toShortText(saved.draft.text, saved.draft.attachments), restored = { ...saved.draft, text: short.text, ...(saved.draft.attachments ? { attachments: short.attachments } : {}) };

@@ -1,3 +1,4 @@
+import { draftFields } from "../shared/pictureLabels.js";
 import "../shared/sourceText.js";
 import { repositoryProjectLabels } from "../shared/projectNames.js";
 import { connectionFailure, type ConnectionLog } from "./connectionLog.js";
@@ -1147,7 +1148,7 @@ export class HostState {
     const attachments = draft.attachments?.map(file => {
       const previous = record.draft.attachments?.find(old => old.key === file.key);
       // A final upload reply may beat a renderer save containing the earlier pending slot.
-      if (file.pending && previous?.attachment) return { ...previous, ...(file.contextId ? { contextId: file.contextId } : {}), ...(file.words ? { words: file.words } : {}), ...(file.aside ? { aside: true } : {}) };
+      if (file.pending && previous?.attachment) return { ...previous, ...draftFields(file) };
       if (!file.attachment) return threadId === "new" ? file : { ...file, environmentId: file.environmentId ?? this.attachmentEnvironment(threadId, viewId)! };
       const upload = this.uploads.get(file.attachment.id);
       if (!upload || !upload.owners.has(viewId) || upload.environmentId !== this.attachmentEnvironment(threadId, viewId)) throw new Error("Cannot save an attachment owned by another chat.");
@@ -1176,7 +1177,7 @@ export class HostState {
       const ready: DraftAttachment = { ...source, pending: false, attachment, environmentId,
         ...(attachment.type === "image" ? { previewUrl: `data:${attachment.mimeType};base64,${Buffer.from(bytes).toString("base64")}` } : {}) };
       this.uploads.set(attachment.id, { attachment, environmentId, owners: new Set([`draft:${record.id}`, ...(this.views.has(viewId) ? [viewId] : [])]), sent: false });
-      this.composerDrafts.save(record, { ...record.draft, attachments: record.draft.attachments!.map(current => current.key === file.key ? { ...ready, ...(current.contextId ? { contextId: current.contextId } : {}), ...(current.words ? { words: current.words } : {}), ...(current.aside ? { aside: true } : {}) } : current) }, record.selection);
+      this.composerDrafts.save(record, { ...record.draft, attachments: record.draft.attachments!.map(current => current.key === file.key ? { ...ready, ...draftFields(current) } : current) }, record.selection);
       this.composerDrafts.flush();
       return ready;
     } finally { this.draftUploads.delete(key); releaseLease(); }
