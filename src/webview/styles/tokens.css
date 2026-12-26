@@ -1181,3 +1181,10 @@ button.composer-row-item:hover:not(:disabled) { background: var(--muted); }
 /* In a narrow side bar the machine keeps its icon and the branch goes first; both stand in the hints. */
 @container (max-width: 380px) { .composer-row-machine .machine-chip > span:not(.machine-status), .composer-row > .composer-row-item:first-child > span { display: none; } }
 @container (max-width: 280px) { .composer-row-branch { display: none; } }
+/* Fork features: a picture under the resting pointer, larger. */
+.hover-preview { position: fixed; z-index: 90; overflow: hidden; border-radius: 5px; background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 8px 34px #0007; cursor: zoom-in; }
+.hover-preview > img, .hover-preview > div, .hover-preview svg { display: block; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; }
+.html-visual[popover] { position: fixed; inset: 10px; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--foreground); }
+.html-visual[popover]:popover-open { display: flex; flex-direction: column; }
+.html-visual[popover]::backdrop { background: #0006; }
+.html-visual[popover] > .html-visual-frame { flex: 1; min-height: 0; max-height: none; height: auto !important; }

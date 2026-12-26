@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { ExternalLinkIcon, RefreshCwIcon } from "lucide-react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { ForkFeatures } from "../forkFeatures";
+import { ExternalLinkIcon, Maximize2Icon, Minimize2Icon, RefreshCwIcon } from "lucide-react";
 import { htmlVisualHeight, type HtmlVisual as HtmlVisualData, type ChatAssetSource } from "../../shared/chatVisuals";
 import { useChatAsset } from "./ChatMedia";
 import { useVisualTheme } from "../visualTheme";
@@ -38,10 +39,22 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
   }, [run, threadId]);
   useEffect(() => { initialTheme.current = theme; setLoaded(false); }, [asset?.url]);
   const themeHash = `#t3-theme=${encodeURIComponent(JSON.stringify({ appearance: initialTheme.current.appearance, variables: initialTheme.current.variables }))}`;
-  return <div ref={wrapper} className="html-visual" data-chat-visual="html">
+  // The page fills the view from where it is: as a popover it leaves its row without being moved, so it keeps running.
+  const canEnlarge = useContext(ForkFeatures), [large, setLarge] = useState(0);
+  const enlarge = (open: boolean) => {
+    const element = wrapper.current; if (!element) return;
+    if (open) { setLarge(element.offsetHeight); element.popover = "manual"; element.showPopover(); } else { element.hidePopover(); element.removeAttribute("popover"); setLarge(0); }
+  };
+  useEffect(() => {
+    if (!large) return;
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); enlarge(false); } };
+    document.addEventListener("keydown", close, true); return () => document.removeEventListener("keydown", close, true);
+  }, [large]);
+  const page = <div ref={wrapper} className="html-visual" data-chat-visual="html">
     {error ? <div className="visual-failure" role="status">{error}<button type="button" className="text-button" onClick={retry}>Retry</button></div> : asset ? <>
       <iframe ref={frame} src={`${asset.url}${themeHash}`} title={visual.title} className="html-visual-frame" style={{ height: htmlVisualHeight(visual, width) }} sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerPolicy="no-referrer" onLoad={() => { setLoaded(true); updateTheme(); }} />
-      <div className="visual-actions"><span>{visual.title}</span><button type="button" className="icon-button" title="Reload visualization" aria-label="Reload visualization" onClick={retry}><RefreshCwIcon size={13} /></button><button type="button" className="icon-button" title="Open visualization in browser" aria-label="Open visualization in browser" onClick={() => { void run("openLink", { href: `${asset.url}${themeHash}`, threadId }); }}><ExternalLinkIcon size={13} /></button></div>
+      <div className="visual-actions"><span>{visual.title}</span>{canEnlarge ? <button type="button" className="icon-button" title={large ? "Back to the chat" : "Open large"} aria-label={large ? "Back to the chat" : "Open visualization large"} onClick={() => enlarge(!large)}>{large ? <Minimize2Icon size={13} /> : <Maximize2Icon size={13} />}</button> : null}<button type="button" className="icon-button" title="Reload visualization" aria-label="Reload visualization" onClick={retry}><RefreshCwIcon size={13} /></button><button type="button" className="icon-button" title="Open visualization in browser" aria-label="Open visualization in browser" onClick={() => { void run("openLink", { href: `${asset.url}${themeHash}`, threadId }); }}><ExternalLinkIcon size={13} /></button></div>
     </> : <div className="visual-loading" role="status">Loading {visual.title}…</div>}
   </div>;
+  return canEnlarge ? <div style={large ? { height: large } : undefined}>{page}</div> : page;
 }
