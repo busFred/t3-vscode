@@ -24,7 +24,7 @@ export function labelsOf(draft: ModelDraft): Label[] {
   return found.sort((a, b) => a.from - b.from);
 }
 /** The link of an attached file is one piece too: nothing goes into it, and a part of it stands for all of it. */
-const links = (text: string) => [...text.matchAll(/\[([^[\]\n]*)\]\(t3-context:\/\/v1\/file\/([A-Za-z0-9_-]{1,128})\)/g)].map((match) => ({ from: match.index, to: match.index + match[0].length, name: match[1]!, id: match[2]! }));
+const links = (text: string) => [...text.matchAll(/\[([^[\]\n]{0,512})\]\(t3-context:\/\/v1\/file\/([A-Za-z0-9_-]{1,128})\)/g)].map((match) => ({ from: match.index, to: match.index + match[0].length, name: match[1]!, id: match[2]! }));
 export const shownPictures = (draft: ModelDraft) => draft.pictures.filter((picture) => !picture.away || labelsOf(draft).some((label) => label.picture === picture));
 const put = (draft: ModelDraft, { from, to }: ModelRange, text: string) => { draft.text = draft.text.slice(0, from) + text + draft.text.slice(to); };
 export const type = (draft: ModelDraft, marked: ModelRange, text: string) => put(draft, marked, text);
@@ -77,7 +77,7 @@ export function paste(draft: ModelDraft, marked: ModelRange, clip: ModelClip, fi
   const origins = clip.labels.map(byUser), pictures = clip.labels.map(pictureFor);
   if (only && pictures.every(Boolean)) { placePictures(draft, marked, clip.labels.map((label, index) => ({ picture: pictures[index]!, words: label.words, byUser: origins[index]! })), spaces); return; }
   // A file's link means nothing in a draft without the file: its name stays.
-  spaces.forEach((space, index) => { spaces[index] = space.replace(/\[([^[\]\n]*)\]\(t3-context:\/\/v1\/file\/([A-Za-z0-9_-]{1,128})\)/g, (link, name: string, file: string) => draft.files.has(file) ? link : name); });
+  spaces.forEach((space, index) => { spaces[index] = space.replace(/\[([^[\]\n]{0,512})\]\(t3-context:\/\/v1\/file\/([A-Za-z0-9_-]{1,128})\)/g, (link, name: string, file: string) => draft.files.has(file) ? link : name); });
   const text = spaces[0] + clip.labels.map((label, index) => (pictures[index] ? show(pictures[index].number, label.words) : label.words || "Picture") + spaces[index + 1]!).join("");
   if (only) { const after = behind(draft, marked); put(draft, { from: after.at, to: after.at }, after.space + text); } else {
     const at = links(draft.text).filter((link) => link.from < marked.to && marked.from < link.to || marked.from === marked.to && link.from < marked.from && marked.from < link.to);
