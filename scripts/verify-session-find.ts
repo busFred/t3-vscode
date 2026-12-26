@@ -110,6 +110,20 @@ export async function verifySearchPanel(page: Page, other: Page, host: HostState
   await page.locator('.find-result[aria-current="true"] .find-preview-text').evaluate(node => (node as HTMLElement).style.removeProperty('width'));
   assert.equal(host.snapshot("tab-three").activeThreadId, "second");
   assert.equal(await other.getByRole("textbox", { name: "Message", exact: true }).inputValue(), otherDraft);
+  // A further caption of a picture is called an attachment and highlighted where it stands, in its small button and in no other one.
+  const link = (words: string) => `![${words}](t3-context://v1/image/image_1_x)`, file = (id: string, type: "image" | "file", name: string, mimeType: string) => ({ type, id, name, mimeType, sizeBytes: 3 }), bind = (kind: "image" | "file", contextId: string, attachmentId: string, name: string, mimeType: string) => ({ version: 1, kind, contextId, attachmentId, label: name, name, mimeType, sizeBytes: 3 });
+  const sent = { ...seed, item: { ...seedItem, id: TurnItemId.make("two-captions"), type: "user_message", inputIntent: "turn_start", createdBy: "user", creationSource: "web", messageId: "two-captions", text: `${link("axis")} and ${link("legend")}, see [legend.txt](t3-context://v1/file/file_1)`,
+    attachments: [file("shot", "image", "shot.png", "image/png"), file("note", "file", "legend.txt", "text/plain")], context: { version: 1, records: [bind("image", "image_1_x", "shot", "shot.png", "image/png"), bind("file", "file_1", "note", "legend.txt", "text/plain")] } }, sourceItemId: "two-captions" };
+  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a53sAAAAASUVORK5CYII=", "base64"), assets = (url: URL) => url.port !== new URL(page.url()).port; await page.route(assets, (route) => route.fulfill({ contentType: "image/png", body: pixel }));
+  client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 72, projection: { ...projection, visibleTurnItems: [sent] } } as never);
+  await page.locator(".picture-words").nth(1).waitFor(); await page.getByRole("textbox", { name: "Find in this session", exact: true }).fill("legend");
+  await page.waitForFunction(() => [...document.querySelectorAll(".find-result-meta")].some(node => /· attachment/.test(node.textContent!)));
+  assert.equal((await page.locator(".find-result-meta").allTextContents()).some(text => /attachment[-:]/.test(text)), false, "no internal name");
+  await page.locator(".find-result").filter({ hasNotText: "legend.txt" }).first().click();
+  await page.waitForFunction(() => [...(CSS.highlights.get('t3-session-match') ?? [])].some(range => (range as Range).startContainer.parentElement?.matches('.picture-words') && range.toString() === 'legend'));
+  assert.deepEqual(await page.evaluate(() => [...(CSS.highlights.get('t3-session-matches') ?? [])].map(range => (range as Range).startContainer.parentElement!.closest('button')?.textContent).filter(Boolean)), ["1legend"], "only the caption, no other button");
+  client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 73, projection });
+  await page.locator(".picture-words").first().waitFor({ state: "detached" }); await page.unroute(assets);
   await page.getByRole("button", { name: "Close session search", exact: true }).click();
   await page.waitForFunction(() => !CSS.highlights.has('t3-session-matches') && !CSS.highlights.has('t3-session-match'));
   await host.setSearchPreferences({ layout: "above", contextLines: 1, order: "oldest", resultsHeight: 280 });

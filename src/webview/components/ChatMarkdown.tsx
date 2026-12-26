@@ -86,7 +86,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({ text, threadId, source,
     const attachment = record && "attachmentId" in record && typeof record.attachmentId === "string" ? attachments.find((attachment) => attachment.id === record.attachmentId) : undefined;
     if (record?.kind === "thread" && "threadId" in record) return <SideChatReference record={record as ThreadContextRecord} />;
     if (record?.kind === "response" && "citation" in record) return <ResponseReplyReference record={record as ResponseContextRecord} />;
-    return attachment ? <InlineAttachment attachment={attachment} threadId={threadId} source={assetSource} {...(reference?.kind === "image" ? { number: pictures.get(reference.contextId)?.number, words: label ?? "" } : {})} /> : null;
+    return attachment ? <InlineAttachment attachment={attachment} threadId={threadId} source={assetSource} {...(reference?.kind === "image" ? { number: pictures.get(reference.contextId)?.number, words: label ?? "", index: attachments.indexOf(attachment) } : {})} /> : null;
   }, [pictures, parsedContext, attachments, threadId, assetSource]);
   const scope = useMemo(() => ({ threadId, assetSource, streaming, inlineAttachment }), [threadId, assetSource, streaming, inlineAttachment]);
   const blocks = useMemo(() => splitMarkdownBlocks(normalizeMathMarkdown(text)), [text]);

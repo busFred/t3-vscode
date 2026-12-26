@@ -4,16 +4,22 @@ import type { TranscriptItem } from "../shared/bridge";
 import { isCitationExpanded, setCitationExpanded } from "./citationExpansion";
 import type { SearchTarget } from "./components/SessionFind";
 
+/** Where a further caption of a picture stands. The captions of one picture are counted as search counts them: each words once, in order. */
+function captions(root: HTMLElement, field: string): HTMLElement[] | null {
+  const [, picture, at] = /^attachment-label:(\d+):(\d+)$/.exec(field) ?? []; if (picture === undefined) return null;
+  const all = [...root.querySelectorAll<HTMLElement>(`.picture-words[data-attachment="${picture}"]`)], words = [...new Set(all.map(node => node.textContent))][Number(at)];
+  return all.filter(node => node.textContent === words);
+}
 /** Keep separate DOM ranges so markdown, selection/citation anchors and code controls stay intact. */
 function fieldRanges(root: HTMLElement, field: string, options: SessionSearchOptions): Range[] {
   if (!options.query) return [];
   const selector = field === "input" ? ".command-input,.tool-input" : field === "output" ? ".tool-output" : field.startsWith("attachment:") ? ".attachments" : field === "text" ? ".markdown" : null;
   const candidates = selector ? [...root.querySelectorAll<HTMLElement>(selector)] : [];
-  const containers = candidates.length ? candidates.filter(node => !candidates.some(other => other !== node && other.contains(node))) : [root];
+  const labels = captions(root, field), containers = labels ?? (candidates.length ? candidates.filter(node => !candidates.some(other => other !== node && other.contains(node))) : [root]);
   const ranges: Range[] = [];
   for (const container of containers) {
     const nodes: Array<{ node: Text; start: number }> = []; let text = "", previousBlock: Element | null = null;
-    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, { acceptNode: node => node.parentElement?.closest('button,script,style,svg,.katex-mathml,[aria-hidden=true],.response-actions,.message-author,.work-status') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, { acceptNode: node => node.parentElement?.closest(labels ? '[aria-hidden=true]' : 'button,script,style,svg,.katex-mathml,[aria-hidden=true],.response-actions,.message-author,.work-status') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
     while (walker.nextNode()) {
       const node = walker.currentNode as Text;
       const block = node.parentElement?.closest("p,pre,li,td,th,h1,h2,h3,h4,h5,h6,blockquote") ?? null;
