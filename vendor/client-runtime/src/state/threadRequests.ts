@@ -16,6 +16,7 @@ import type {
 import * as Atom from "effect/reactivity/Atom";
 import * as DateTime from "effect/DateTime";
 import { mSource, msg, type M } from "gt-i18n";
+import { firstRequestId } from "@t3tools/contracts/orchestrationV2";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import {
   getProjectionArrayReplacementIndex,
@@ -397,13 +398,20 @@ export function seedUserInputDraftAnswers<Draft extends { readonly customAnswer?
   return seeds.length === 0 ? drafts : { ...drafts, ...Object.fromEntries(seeds) };
 }
 
-/** Keys a user-input draft by thread so a thread's resolved requests can be pruned together. */
+/**
+ * Keys a user-input draft by thread so a thread's resolved requests can be pruned together. A
+ * question that is opened again keeps its key.
+ */
 export function userInputDraftKey(
   environmentId: string,
   threadId: string | null,
   requestId: string | undefined,
 ): string {
-  return JSON.stringify([environmentId, threadId, requestId]);
+  return JSON.stringify([
+    environmentId,
+    threadId,
+    requestId === undefined ? undefined : firstRequestId(requestId),
+  ]);
 }
 
 /**
@@ -469,7 +477,7 @@ export function resolvedQuestionDraftKeys(
   // encodeURIComponent is per character, so an encoded JSON prefix prefixes the encoded key.
   const pendingPrefixes = pendingRequestIds.map(
     (requestId) =>
-      `${threadPrefix}${encodeURIComponent(`${JSON.stringify([requestId]).slice(0, -1)},`)}`,
+      `${threadPrefix}${encodeURIComponent(`${JSON.stringify([firstRequestId(requestId)]).slice(0, -1)},`)}`,
   );
   const resolved: string[] = [];
   for (const key of keys) {
@@ -488,7 +496,14 @@ export interface ThreadRequestsResolved {
   readonly unansweredRequestIds: ReadonlyArray<RuntimeRequestId>;
   /** Questions the user dismissed. They can be opened again, so what was typed stays with them. */
   readonly dismissedRequestIds: ReadonlyArray<RuntimeRequestId>;
+  /** What answered requests were answered with, from any device, by request. */
+  readonly answersByRequestId: ReadonlyMap<RuntimeRequestId, AnnouncedRequest["answers"]>;
 }
+
+type AnnouncedRequest = Pick<
+  OrchestrationV2ThreadProjection["runtimeRequests"][number],
+  "id" | "status" | "decision" | "answers"
+>;
 
 const threadRequestsResolvedListeners = new Set<(event: ThreadRequestsResolved) => void>();
 
@@ -527,20 +542,8 @@ export function makeThreadRequestsResolvedAnnouncer(
   threadId: ThreadId,
 ) {
   let announced: ReadonlySet<RuntimeRequestId> | null = null;
-  let lastRuntimeRequests: ReadonlyArray<
-    Pick<
-      OrchestrationV2ThreadProjection["runtimeRequests"][number],
-      "id" | "status" | "answers" | "decision"
-    >
-  > | null = null;
-  return (
-    runtimeRequests: ReadonlyArray<
-      Pick<
-        OrchestrationV2ThreadProjection["runtimeRequests"][number],
-        "id" | "status" | "answers" | "decision"
-      >
-    >,
-  ) => {
+  let lastRuntimeRequests: ReadonlyArray<AnnouncedRequest> | null = null;
+  return (runtimeRequests: ReadonlyArray<AnnouncedRequest>) => {
     if (announced !== null && runtimeRequests === lastRuntimeRequests) return;
     lastRuntimeRequests = runtimeRequests;
     const pendingRequestIds = runtimeRequests.flatMap((request) =>
@@ -550,10 +553,17 @@ export function makeThreadRequestsResolvedAnnouncer(
     const resolvedSome = announced === null || [...announced].some((id) => !pending.has(id));
     announced = pending;
     if (!resolvedSome) return;
-    const unansweredRequestIds = runtimeRequests.flatMap((request) =>
-      request.status !== "pending" && request.answers === undefined ? [request.id] : [],
+    const isAnswered = (request: AnnouncedRequest) =>
+      request.status === "resolved" && request.answers !== undefined;
+    // An earlier opening of a question that is open again, or answered since, says nothing any more.
+    const current = new Set(
+      runtimeRequests.flatMap((request) =>
+        request.status === "pending" || isAnswered(request) ? [firstRequestId(request.id)] : [],
+      ),
     );
-    const dismissedRequestIds = runtimeRequests.flatMap((request) =>
+    const closed = runtimeRequests.filter((request) => !current.has(firstRequestId(request.id)));
+    const unansweredRequestIds = closed.map((request) => request.id);
+    const dismissedRequestIds = closed.flatMap((request) =>
       request.status === "resolved" && request.decision === "cancel" ? [request.id] : [],
     );
     notifyThreadRequestsResolved({
@@ -562,6 +572,11 @@ export function makeThreadRequestsResolvedAnnouncer(
       pendingRequestIds,
       unansweredRequestIds,
       dismissedRequestIds,
+      answersByRequestId: new Map(
+        runtimeRequests.flatMap((request) =>
+          isAnswered(request) ? [[request.id, request.answers] as const] : [],
+        ),
+      ),
     });
   };
 }

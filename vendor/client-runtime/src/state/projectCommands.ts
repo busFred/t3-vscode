@@ -2,7 +2,11 @@ import { msg } from "gt-i18n";
 import { type MarkedText, markedTextEnglish } from "../errors/translatable.ts";
 import { type EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
-import type { ProjectReadFileResult } from "@t3tools/contracts/project";
+import {
+  type ProjectReadFileResult,
+  ProjectWriteFileError,
+  type ProjectWriteFileInput,
+} from "@t3tools/contracts/project";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -16,6 +20,7 @@ import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import {
   type EnvironmentRpcInput,
   type EnvironmentRpcSuccess,
+  getInitialServerConfig,
   request,
   requestGuarded,
 } from "../rpc/client.ts";
@@ -29,6 +34,7 @@ import {
 import { createProject, deleteProject, updateProject } from "../operations/commands.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { createFileMetadataAtoms } from "./fileMetadata.ts";
+import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import { normalizeProjectPathForComparison, resolveWorkspaceFilePath } from "@t3tools/shared/path";
 
 export type {
@@ -100,6 +106,36 @@ const FILE_CACHE_IDLE_TTL_MS = 5 * 60_000;
 const fileWriteRevisions = Atom.family((_key: string) => Atom.make(0).pipe(Atom.keepAlive));
 export const projectFileWriteRevision = (environmentId: EnvironmentId, cwd: string) =>
   fileWriteRevisions(JSON.stringify([environmentId, normalizeProjectPathForComparison(cwd)]));
+
+/** The server's own check of `ifRevisions`, made here for one that would replace any text. */
+const refuseIfChanged = Effect.fnUntraced(function* (input: ProjectWriteFileInput) {
+  if (input.ifRevisions === undefined || input.encoding !== undefined) return;
+  const isCheckedThere = yield* getInitialServerConfig().pipe(
+    Effect.map((config) => config.environment.capabilities.conditionalFileWrites === true),
+    Effect.orElseSucceed(() => false),
+  );
+  if (isCheckedThere) return;
+  const { cwd, relativePath } = input;
+  const refusal = (failure: "changed_on_disk" | "operation_failed", cause?: unknown) =>
+    new ProjectWriteFileError({ cwd, relativePath, failure, cause });
+  const file = yield* request(WS_METHODS.projectsReadFile, {
+    cwd,
+    relativePath,
+    allowMissing: true,
+  }).pipe(
+    Effect.catchTags({
+      ProjectReadFileError: (error) => Effect.fail(refusal("operation_failed", error)),
+    }),
+  );
+  const accepted = [...input.ifRevisions, fileContentRevision(input.contents)];
+  if (
+    file.exists === false ||
+    file.truncated ||
+    !accepted.includes(fileContentRevision(file.contents))
+  ) {
+    return yield* refusal("changed_on_disk");
+  }
+});
 
 export function createProjectEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | SecureRandom.SecureRandom | R, E>,
@@ -289,7 +325,8 @@ export function createProjectEnvironmentAtoms<R, E>(
           JSON.stringify([environmentId, input.cwd, input.relativePath]),
       },
       execute: (input) =>
-        requestGuarded(WS_METHODS.projectsWriteFile, input).pipe(
+        refuseIfChanged(input).pipe(
+          Effect.andThen(requestGuarded(WS_METHODS.projectsWriteFile, input)),
           Effect.tap((result) =>
             Effect.forEach(writtenFilePaths(input, result), fileMetadata.invalidate),
           ),

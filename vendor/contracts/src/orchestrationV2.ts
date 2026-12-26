@@ -1689,6 +1689,19 @@ export const OrchestrationV2RuntimeRequest = Schema.Struct({
 });
 export type OrchestrationV2RuntimeRequest = typeof OrchestrationV2RuntimeRequest.Type;
 
+const REOPENED = ":reopened:";
+
+/** The first request of a question, whichever time it was opened. Typed answers are kept under it. */
+export const firstRequestId = (requestId: string): RuntimeRequestId =>
+  RuntimeRequestId.make(requestId.split(REOPENED, 1)[0]!);
+
+/**
+ * Each time a question is opened again it is a new request, so an answer or a dismissal that was
+ * meant for an earlier one is refused.
+ */
+export const reopenedRequestId = (requestId: string, commandId: CommandId): RuntimeRequestId =>
+  RuntimeRequestId.make(`${firstRequestId(requestId)}${REOPENED}${commandId}`);
+
 /** Whether a request holds the thread up. A question answered by message does not: work goes on beside it. */
 export const isBlockingRuntimeRequest = (
   request: Pick<OrchestrationV2RuntimeRequest, "status" | "responseCapability">,
@@ -1839,6 +1852,8 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
   workflowScript: Schema.optional(Schema.Boolean),
   /** The text frames this many queued messages from other threads' agents, each with its sender. */
   batchedMessageCount: Schema.optional(PositiveInt),
+  /** The run that the batch's first message reported on, when that was a notification. */
+  batchedSourceRunId: Schema.optional(RunId),
   id: MessageId,
   threadId: ThreadId,
   runId: Schema.NullOr(RunId),

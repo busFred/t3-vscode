@@ -232,6 +232,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Thread shells carry `handoffBlocked`. Older servers hide held runs from the shell and never
       send it, so its absence there does not mean a move would be accepted. */
   threadHandoffBlocked: Schema.optionalKey(Schema.Boolean),
+  /** `projects.writeFile` honors `ifRevisions`; older servers drop it and replace any text.
+      A fork capability: upstream has the check but never says so. */
+  conditionalFileWrites: Schema.optionalKey(Schema.Boolean),
   /** `projects.writeHostFile` saves files outside a workspace. */
   hostFileWrites: Schema.optionalKey(Schema.Boolean),
   /** Serves `agentFiles.*`: skill folders and instruction files, for Settings. */
