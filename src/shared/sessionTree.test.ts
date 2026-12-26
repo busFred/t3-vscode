@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { nextActiveSession, sessionInbox, sessionTree, sessionShelves, statusIsWorking, subagentStatus, threadIsWorking, threadIsWaiting, waitingSummary, withSubagentWorkingState } from "./sessionTree.js";
+import { holdsThread, nextActiveSession, sessionInbox, sessionTree, sessionShelves, statusIsWorking, subagentStatus, threadIsWorking, threadIsWaiting, waitingSummary, withSubagentWorkingState } from "./sessionTree.js";
 import type { ThreadSummary, WireTurnItem } from "./bridge.js";
 
 const thread = (id: string, fields: Partial<ThreadSummary> = {}): ThreadSummary => ({ id, projectId: "project", title: id, status: "idle", modelSelection: { instanceId: "codex", model: "test" }, runtimeMode: "auto", interactionMode: "default", updatedAt: "2026-10-06T00:00:00Z", archived: false, pinned: false, activeRunId: null, ...fields });
@@ -236,6 +236,8 @@ test("Fork sections list members under one owner, prefer its machine then the ol
   const inbox = sessionInbox(threads);
   assert.deepEqual(listed(inbox), { active: ["newer", "older", "oldest", "elsewhere"], sections: { older: [["Testing", ["test", "asleep"], ["done"]], ["Writing", ["write"], []]], oldest: [["Testing", ["far"], []]] } });
   assert.deepEqual([inbox.snoozed, inbox.settled, inbox.archived].map(list => list.map(node => node.thread.id)), [[], [], ["filed"]]);
+  const older = inbox.active.find(node => node.thread.id === "older")!, holds = (id: string | undefined) => holdsThread(older, id, inbox.sections);
+  assert.deepEqual([holds("test"), holds("done"), holds("older"), holds("far"), holds(undefined)], [true, true, false, false, false], "the closed row of what is shown inside, not of itself");
   // A match keeps its owner and section above it, also when only a subagent of the member matches.
   assert.deepEqual(listed(sessionInbox(threads, [threads[6]!], "date-desc", true)), { active: ["older"], sections: { older: [["Testing", ["test"], []]] } });
   // Without an open owner the members stand in the list by their own state.

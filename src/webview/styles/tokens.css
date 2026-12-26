@@ -1085,6 +1085,9 @@ body:has(.image-caption-editor) .visual-expanded { z-index: 130; }
 .tree-row { position: relative; display: flex; align-items: center; height: 22px; min-width: 0; padding-right: 4px; font-size: .8125rem; line-height: 22px; color: var(--foreground); }
 .tree-row:hover { background: var(--sidebar-row-hover); }
 .tree-row.active { background: var(--vscode-list-activeSelectionBackground, var(--sidebar-row-active)); color: var(--vscode-list-activeSelectionForeground, var(--foreground)); }
+/* A closed session with the chat shown inside: weaker than the chat's own row. */
+.tree-row.holds-active, .session-tree-row.holds-active { background: var(--sidebar-row-active); }
+body.vscode-high-contrast :is(.tree-row, .session-tree-row).holds-active, body.vscode-high-contrast-light :is(.tree-row, .session-tree-row).holds-active { outline: 1px dashed var(--vscode-contrastActiveBorder, var(--vscode-contrastBorder, #f38518)); outline-offset: -1px; }
 .tree-row.gray { color: var(--muted-foreground); }
 .tree-row-label { flex: 1; display: flex; align-items: center; gap: 6px; height: 22px; min-width: 0; padding: 0 2px 0 3px; border: 0; background: none; color: inherit; text-align: left; line-height: 22px; }
 .tree-row-label > svg { flex: none; }
@@ -1128,6 +1131,7 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .low-rows .session-tree-node.project { margin-left: 9px; border-left: 1px solid var(--vscode-tree-indentGuidesStroke, var(--border)); }
 .low-rows .session-tree-node.waiting > .session-tree-row { background: color-mix(in srgb, var(--status-active) 20%, var(--sidebar)); box-shadow: inset 3px 0 var(--status-active); }
 .low-rows .session-tree-node.waiting > .session-tree-row:has(> .thread.active) { background: var(--vscode-list-activeSelectionBackground, var(--sidebar-row-active)); }
+.low-rows .session-tree-node.waiting > .session-tree-row.holds-active { background: color-mix(in srgb, var(--status-active) 20%, var(--sidebar-row-active)); }
 .low-rows .session-tree-row[draggable="true"] > .thread { cursor: grab; }
 .low-rows .session-tree-row.drop-before { box-shadow: inset 0 2px var(--status-active); }
 .low-rows .session-tree-row.drop-after { box-shadow: inset 0 -2px var(--status-active); }

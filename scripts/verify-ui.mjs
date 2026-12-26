@@ -66,7 +66,7 @@ function mockBridge() {
   window.__initialForWide = window.__state;
   window.__replace = (patch) => { window.__state = { ...window.__state, ...patch, revision: window.__state.revision + 1 }; window.__state.pending = { secrets: [], ...window.__state.pending }; window.postMessage({ event: "stateChanged", data: window.__state }, "*"); };
   const answers = window.__answerStore();
-  window.acquireVsCodeApi = () => ({ getState: () => null, setState: () => {}, postMessage: (request) => {
+  window.acquireVsCodeApi = () => ({ getState: () => JSON.parse(sessionStorage.getItem("view-state")), setState: (state) => { if (sessionStorage.getItem("keeps-state")) sessionStorage.setItem("view-state", JSON.stringify(state)); }, postMessage: (request) => {
     window.__requests.push(request);
     const answer = answers(request);
     if (answer) { setTimeout(() => window.postMessage({ id: request.id, ...answer }, "*"), 0); return; }
@@ -1100,6 +1100,8 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
     window.__archiveRequestsBefore = window.__requests.filter(request => request.method === 'loadArchive').length;
   }, initial);
   await page.getByRole('button', { name: 'History', exact: true }).click();
+  // This page showed the sidebar before, and what was opened there is kept.
+  await page.locator('.compact-history').getByRole('button', { name: /^Collapse .* of Migrate the T3 chat experience$/ }).click();
   await page.locator('.compact-history').getByRole('button', { name: 'Expand subagents of Migrate the T3 chat experience', exact: true }).click();
   await page.waitForFunction(() => window.__requests.filter(request => request.method === 'loadArchive').length > window.__archiveRequestsBefore);
   await page.evaluate(() => window.__replace({ archiveLoaded: true, threads: [...window.__state.threads, { ...window.__state.threads[0], id: 'archived-only-child', title: 'Archived-only child', pinned: false, archived: true, parentThreadId: 'thread-one', relationshipToParent: 'subagent' }] }));

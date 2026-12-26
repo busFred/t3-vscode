@@ -4,7 +4,7 @@ import type { HostStateSnapshot, ThreadSummary } from "../../shared/bridge";
 import type { WorktreeChoice, WorktreeSummary } from "../../shared/worktrees";
 import { checkoutPath, existingCheckoutChoice, type RepositoryCheckout } from "../../shared/worktreeGroups";
 import { checkoutStatus, worktreeTree, type CheckoutStatus, type TreeMachine, type TreeProject } from "../../shared/worktreeTree";
-import { sessionShelves, type SessionTreeNode } from "../../shared/sessionTree";
+import { holdsThread, sessionShelves, type SessionTreeNode } from "../../shared/sessionTree";
 import { sessionActivityLabel } from "../../shared/sessionActivity";
 import { projectOptionLabel } from "../projectLabels";
 import { useActions } from "../actions";
@@ -48,7 +48,7 @@ export function WorktreeTree({ state, active }: { readonly state: HostStateSnaps
   const run = useActions(), { dateTime } = useDateTimeFormat();
   const [search, setSearch] = useState(""), query = search.trim().toLowerCase();
   /** Rows the user opened or closed against their start: projects and machines start open, the rest closed. */
-  const [turned, turn] = useSavedSet("worktreeRows");
+  const [turned, turnRow] = useSavedSet("worktreeRows");
   const [hidden, toggleHidden] = useSavedSet("hiddenWorktreeMachines");
   const [now, setNow] = useState(Date.now);
   useEffect(() => { if (!active) return; setNow(Date.now()); const timer = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(timer); }, [active]);
@@ -90,6 +90,8 @@ export function WorktreeTree({ state, active }: { readonly state: HostStateSnaps
   const settings = state.worktrees?.settings.find((item) => item.projectId === settingsProject);
   if (settings) return <WorktreeSettings key={settings.projectId} state={state} settings={settings} onClose={() => setSettingsProject(null)} />;
 
+  // A search shows everything open; what the user chose stays as it is.
+  const turn = (id: string) => { if (!query) turnRow(id); };
   const isOpen = (id: string, start = false) => !!query || turned.has(id) !== start;
   const settingsOf = (ids: ReadonlyArray<string>) => ids.flatMap((id) => state.worktrees?.settings.some((item) => item.projectId === id) ? state.projects.find((project) => project.id === id) ?? [] : []);
   const labelOf = ({ item }: RepositoryCheckout) => item.branch || (item.root ? "Main checkout" : `Detached · ${item.head ? item.head.slice(0, 7) : item.path.split(/[\\/]/).at(-1)}`);
@@ -100,7 +102,7 @@ export function WorktreeTree({ state, active }: { readonly state: HostStateSnaps
     const Icon = thread.relationshipToParent === "subagent" ? BotIcon : thread.relationshipToParent === "side-chat" ? MessagesSquareIcon : MessageSquareIcon;
     const activity = sessionActivityLabel(thread.lastActiveAt, now, dateTime);
     return <div key={thread.id} onContextMenu={thread.readOnlyHint ? undefined : (event) => { event.preventDefault(); event.stopPropagation(); setThreadMenu({ threadId: thread.id, x: event.clientX, y: event.clientY }); }}>
-      <div className={`tree-row${thread.id === state.activeThreadId ? " active" : ""}`}>
+      <div className={`tree-row${thread.id === state.activeThreadId ? " active" : open === false && holdsThread(node, state.activeThreadId) ? " holds-active" : ""}`}>
         {open === undefined ? <span className="tree-row-space" /> : <button type="button" className="icon-button tree-row-toggle" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} session of ${thread.title || "Untitled"}`} onClick={() => turn(id)}><ChevronRightIcon size={ICON} className={open ? "rotate-90" : ""} /></button>}
         <button type="button" className="tree-row-label" data-thread-id={thread.id} disabled={!!thread.readOnlyHint} title={thread.readOnlyHint ?? (thread.title || "Untitled")} aria-label={thread.title || "Untitled"} aria-description={[status?.text, activity].filter(Boolean).join(" · ") || undefined} aria-current={thread.id === state.activeThreadId ? "page" : undefined}
           onClick={(event) => { void run("openSessionTab", { threadId: thread.id, preview: event.detail < 2 }); }} onDoubleClick={() => { void run("openSessionTab", { threadId: thread.id, preview: false }); }}

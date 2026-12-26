@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **A session in the list opens only when you open it.** Sessions with named sections, such as "Testing", no longer start open. What you open or close, also the groups inside, stays that way over a restart, when the session moves in the list and after a search, for each window by itself. After this update every session is closed once.
+- A closed session with the open chat inside has a light gray row, so you see where you are.
+- A search or a tag filter that finds something inside a session shows it, and changes nothing about what you opened.
+
 ## 0.3.23 — Prerelease
 
 Most of this version is behind **Fork Features** (Settings → Connection), which is off unless you turned it on. With it off, lists, question cards, message box and chats stay as they were in 0.3.22, apart from the section "For everyone".

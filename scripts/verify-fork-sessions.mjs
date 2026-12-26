@@ -5,7 +5,7 @@ export async function verifyForkSessions(page, evidence) {
   const original = await page.evaluate(() => ({ state: window.__state, surface: document.body.dataset.surface, className: document.body.className }));
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 360, height: 820 });
-  await page.evaluate(() => {
+  const fill = () => {
     const base = { ...window.__state.threads[0], pinned: false, pinOrderKey: null, settled: false, archived: false, parentThreadId: null, relationshipToParent: null, pendingRuntimeRequest: null, sideChatAttention: undefined, remoteSubagents: [], runningSubagentCount: 0, tags: [] };
     const ago = minutes => new Date(Date.now() - minutes * 60_000).toISOString();
     const asks = (minutes, kind) => ({ pendingRuntimeRequest: { id: `ask-${minutes}`, kind: kind === 'input' ? 'user_input' : 'command', createdAt: ago(minutes) }, request: { kind, since: ago(minutes) } });
@@ -22,7 +22,8 @@ export async function verifyForkSessions(page, evidence) {
     document.body.dataset.surface = 'sidebar'; document.body.className = 'vscode-dark';
     window.__replace({ activeThreadId: 'search', archiveLoaded: true, threads: window.__forkThreads(false), fork: undefined });
     window.__on = { window: 'one', groups: [{ id: 'p', title: 't3-vscode', projectIds: ['project-one'], newChatIn: 'project-one' }] };
-  });
+  };
+  await page.evaluate(fill);
   const list = page.locator('.session-list'), row = id => list.locator(`.thread[data-thread-id="${id}"]`);
   const order = () => list.locator('.thread').evaluateAll(rows => rows.filter(entry => entry.checkVisibility()).map(entry => entry.dataset.threadId));
   const inside = (name, id) => list.locator('.session-task-group').filter({ has: page.locator(':scope > summary', { hasText: new RegExp(`^${name}`) }) }).last().locator(`.thread[data-thread-id="${id}"]`);
@@ -37,6 +38,16 @@ export async function verifyForkSessions(page, evidence) {
   const waiting = list.locator('.session-tree-node.waiting'), waits = count => page.waitForFunction(count => document.querySelectorAll('.session-list .session-tree-node.waiting').length === count, count);
   await waits(2);
   assert.equal(await list.getByText('Needs you').count(), 0);
+  // Every session starts closed, and only its arrow opens it. A closed one says that the chat shown is inside.
+  assert.deepEqual(await order(), ['color', 'approve', 'pin', 'lead', 'search']);
+  const holds = id => page.locator('.session-tree-row.holds-active').evaluateAll(rows => rows.map(row => row.querySelector('.thread').dataset.threadId)).then(ids => assert.deepEqual(ids, id ? [id] : []));
+  await holds(); await page.evaluate(() => window.__replace({ activeThreadId: 'installer' })); await page.locator('.session-tree-row.holds-active').waitFor(); await holds('lead');
+  assert.deepEqual(await order(), ['color', 'approve', 'pin', 'lead', 'search'], 'Showing a chat opens nothing'); assert.match(await row('lead').getAttribute('aria-description'), /The open chat is inside/);
+  const colors = await page.evaluate(() => { const probe = document.createElement('i'); document.body.append(probe); const read = value => { probe.style.background = value; return getComputedStyle(probe).backgroundColor; }; const result = [getComputedStyle(document.querySelector('.holds-active')).backgroundColor, read('var(--sidebar-row-active)'), read('var(--vscode-list-activeSelectionBackground, #0000)')]; probe.remove(); return result; });
+  assert.equal(colors[0], colors[1]); assert.notEqual(colors[0], colors[2], 'Weaker than the chat itself');
+  if (evidence) await page.screenshot({ path: `${evidence}/fork-sessions-closed.png` });
+  await list.getByRole('button', { name: 'Expand session of Plan the release', exact: true }).click(); await row('installer').waitFor(); await holds();
+  await page.evaluate(() => window.__replace({ activeThreadId: 'search' }));
   assert.deepEqual(await order(), ['color', 'approve', 'pin', 'lead', 'installer', 'notes', 'search']);
   assert.equal(await page.getByText(/^section:/).count(), 0);
   assert.equal(await list.locator('.pin-grip').count(), 0);
@@ -52,20 +63,23 @@ export async function verifyForkSessions(page, evidence) {
   // A member that asks brings its owner up, and the owner's row says why.
   await page.evaluate(() => window.__replace({ threads: window.__state.threads.map(thread => thread.id === 'notes' ? { ...thread, request: { kind: 'input', since: new Date(0).toISOString() }, pendingRuntimeRequest: { id: 'n', kind: 'user_input', createdAt: new Date(0).toISOString() } } : thread) }));
   await row('lead').getByText('Writing needs input', { exact: true }).waitFor();
-  assert.deepEqual((await order()).slice(0, 2), ['lead', 'installer']);
+  assert.deepEqual((await order()).slice(0, 2), ['lead', 'installer'], 'It stays open up there');
   // Closing the owner holds, here with the keyboard.
   const toggle = list.getByRole('button', { name: 'Collapse session of Plan the release', exact: true });
   await toggle.focus(); await page.keyboard.press('Enter');
   await row('installer').waitFor({ state: 'detached' });
   await page.evaluate(() => window.__replace({ threads: window.__forkThreads(true) }));
   await waits(2);
-  assert.equal(await row('installer').count(), 0);
+  assert.equal(await row('installer').count(), 0, 'and closed on its way back');
   // Search keeps the owner and section above a match, and has no "Needs you".
   await page.getByRole('textbox', { name: 'Search threads' }).fill('Check the upgrade');
   await inside('Testing', 'upgrade').waitFor();
   assert.deepEqual(await order(), ['lead', 'upgrade']);
   assert.equal(await waiting.count(), 0);
+  // The arrow and the group say what is found, and change nothing meanwhile.
+  await list.getByRole('button', { name: 'Collapse session of Plan the release', exact: true }).click(); await list.locator('summary').filter({ hasText: /^Testing/ }).click(); await inside('Testing', 'upgrade').waitFor();
   await page.getByRole('button', { name: 'Clear search' }).click();
+  await row('installer').waitFor({ state: 'detached' }); assert.equal(await list.getByRole('button', { name: 'Expand session of Plan the release', exact: true }).count(), 1, 'A search opens it only while it is there');
   await list.getByRole('button', { name: 'Expand session of Plan the release', exact: true }).click();
   // A member stays listed when the tag filter hides its owner; the filter offers no section labels.
   await page.evaluate(() => window.__replace({ threads: window.__state.threads.map(thread => thread.id === 'notes' ? { ...thread, tags: ['work'] } : thread) }));
@@ -75,6 +89,11 @@ export async function verifyForkSessions(page, evidence) {
   await filter.getByRole('menuitemcheckbox', { name: 'work' }).click();
   assert.deepEqual(await order(), ['pin', 'notes']);
   await filter.getByRole('menuitem', { name: 'Clear' }).click(); await page.keyboard.press('Escape');
+  // A filter that hits a member under its owner shows it, for as long as it is on.
+  await list.getByRole('button', { name: 'Collapse session of Plan the release', exact: true }).click(); await row('installer').waitFor({ state: 'detached' });
+  await page.evaluate(() => window.__replace({ threads: window.__state.threads.map(thread => thread.id === 'lead' ? { ...thread, tags: ['work'] } : thread) }));
+  await page.getByRole('button', { name: 'Filter by tag', exact: true }).click(); await filter.getByRole('menuitemcheckbox', { name: 'work' }).click(); await inside('Writing', 'notes').waitFor(); assert.deepEqual(await order(), ['pin', 'lead', 'notes']);
+  await filter.getByRole('menuitem', { name: 'Clear' }).click(); await page.keyboard.press('Escape'); await row('notes').waitFor({ state: 'detached' }); await list.getByRole('button', { name: 'Expand session of Plan the release', exact: true }).click();
   // The way out of a section, on members only.
   await row('notes').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Remove from section', exact: true }).click();
@@ -83,6 +102,7 @@ export async function verifyForkSessions(page, evidence) {
   await page.getByRole('menuitem', { name: 'Rename thread', exact: true }).waitFor();
   assert.equal(await page.getByRole('menuitem', { name: 'Remove from section', exact: true }).count(), 0);
   await page.keyboard.press('Escape');
+  await verifyKept(page, fill);
   await verifyPins(page, list, row);
   await verifyWindows(page, list, evidence);
   await page.getByRole('tab', { name: 'Sessions' }).click();
@@ -160,4 +180,18 @@ async function verifyWindows(page, list, evidence) {
   await page.evaluate(() => window.__replace({ workspaceRoots: ['/code/app'], fork: { ...window.__several.fork, window: 'one', workspaces: [] } }));
   await page.getByRole('tab', { name: 'Sessions' }).waitFor(); assert.deepEqual(await tabs(), ['Sessions', 'Worktrees', 'Tasks']);
   assert.equal(await list.locator('.tree-row').count(), 0);
+}
+
+/** After a restart a window shows what was open in it, also inside; another window has its own. */
+async function verifyKept(page, fill) {
+  const windows = await Promise.all([0, 1].map(async () => {
+    const tab = await page.context().browser().newPage(), show = async () => { await tab.locator('#root > *').first().waitFor(); await tab.evaluate(fill); await tab.evaluate(() => window.__replace({ threads: window.__forkThreads(true), fork: window.__on })); await tab.locator('.session-list .thread[data-thread-id="lead"]').waitFor(); };
+    await tab.setViewportSize({ width: 360, height: 820 }); await tab.goto(page.url()); await tab.evaluate(() => sessionStorage.setItem('keeps-state', '1')); await show();
+    const groups = () => tab.locator('.session-list .session-expanded-groups > details').evaluateAll(all => all.map(group => `${group.firstChild.firstChild.textContent} ${group.open ? 'open' : 'closed'}`));
+    return { tab, groups, arrow: name => tab.locator('.session-list').getByRole('button', { name: `${name} session of Plan the release`, exact: true }), restart: async () => { await tab.reload(); await show(); } };
+  }));
+  const [one, two] = windows; await one.arrow('Expand').click(); await one.tab.locator('summary').filter({ hasText: /^Testing/ }).click(); await one.tab.locator('summary').filter({ hasText: /^Subagents/ }).focus(); await one.tab.keyboard.press('Enter');
+  const opened = ['Testing closed', 'Writing open', 'Subagents open', 'Scheduled tasks closed']; assert.deepEqual(await one.groups(), opened);
+  await Promise.all(windows.map(({ restart }) => restart())); await one.arrow('Collapse').waitFor(); assert.deepEqual(await one.groups(), opened); assert.equal(await two.arrow('Expand').count(), 1, 'Each window keeps its own');
+  await one.arrow('Collapse').click(); await one.restart(); assert.equal(await one.arrow('Expand').count(), 1); await Promise.all(windows.map(({ tab }) => tab.close()));
 }

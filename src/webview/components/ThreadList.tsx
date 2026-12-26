@@ -21,10 +21,11 @@ import { SESSION_SORTS } from "../../shared/sessionSort";
 import { ProviderIcon } from "./ProviderIcon";
 import { providerBrand } from "../../shared/usage";
 import { withRemoteSubagents } from "../../shared/remoteSubagents";
-import { activeOrder, askLabel, groupByProject, sessionInbox, sessionShelves, threadIsWorking as working, threadIsWaiting as waiting, waitingSummary, type ProjectSessions, type SessionSection, type SessionTreeNode, type WaitingSession } from "../../shared/sessionTree";
+import { activeOrder, askLabel, groupByProject, holdsThread, sessionInbox, sessionShelves, threadIsWorking as working, threadIsWaiting as waiting, waitingSummary, type ProjectSessions, type SessionSection, type SessionTreeNode, type WaitingSession } from "../../shared/sessionTree";
 import { sessionActivityLabel } from "../../shared/sessionActivity";
 import { groupsSessions, sessionsTabName, type ProjectGroup } from "../../shared/projectGroups";
 import { useSavedSet } from "../savedSet";
+import { useKeptOpen } from "../keptOpen";
 
 function elapsedLabel(start: string | null | undefined, now: number): string {
   if (!start || !Number.isFinite(Date.parse(start))) return "";
@@ -70,11 +71,8 @@ export function ThreadList({ state, onSelect, compact = false }: {
   const [pinBusy, setPinBusy] = useState(false);
   const [stopping, setStopping] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set());
-  const [openedGroups, setOpenedGroups] = useState<ReadonlySet<string>>(new Set());
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  /** Sessions with sections start open, so this holds the ones the user closed. */
-  const [closedOwners, setClosedOwners] = useState<ReadonlySet<string>>(new Set());
+  const { kept, isOpen, turn } = useKeptOpen(state.threads);
+  const [settledOpen, setSettledOpen] = useState(false), [snoozedOpen, setSnoozedOpen] = useState(false);
   const run = useActions();
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [menu, setMenu] = useState<{ threadId: string; x: number; y: number } | null>(null);
@@ -110,9 +108,10 @@ export function ThreadList({ state, onSelect, compact = false }: {
   // Remote tasks have no local child shell; expanded parents must load their roster to discover them.
   const watchedKey = useMemo(() => {
     const parents = new Set(state.threads.filter(thread => !thread.readOnlyHint).map(thread => thread.id));
-    const owners = [...sections.keys()].filter((id) => !closedOwners.has(`active:${id}`));
-    return [...new Set([...[...expanded].map((key) => key.slice(key.indexOf(":") + 1)), ...owners])].filter((id) => parents.has(id)).slice(0, 50).join("\n");
-  }, [expanded, sections, closedOwners, state.threads]);
+    // The choice is kept for long, so a session in a closed shelf is not followed. The ones turned last come first.
+    const shut = new Set([...settledOpen ? [] : settled, ...snoozedOpen ? [] : snoozed, ...archiveOpen ? [] : archived].map(node => node.thread.id));
+    return Object.keys(kept).filter((id) => kept[id]!.rows[""] && parents.has(id) && !shut.has(id)).slice(-50).join("\n");
+  }, [kept, settled, snoozed, archived, settledOpen, snoozedOpen, archiveOpen, state.threads]);
   const watchedSent = useRef<string | null>(null);
   useEffect(() => {
     if (watchedSent.current === watchedKey) return;
@@ -155,16 +154,17 @@ export function ThreadList({ state, onSelect, compact = false }: {
       } };
   };
   const treeRow = (node: SessionTreeNode, section: string, depth = 0, asks?: string, place?: "waiting" | "pinned" | "project"): ReactNode => {
-    const expansionKey = `${section}:${node.thread.id}`;
     const named = depth === 0 ? sections.get(node.thread.id) : undefined;
-    const open = !!query || (named ? !closedOwners.has(expansionKey) : expanded.has(expansionKey));
+    // Hits inside are shown without touching what the user chose. Below a session everything passes the tag filter with it.
+    const found = query ? !!named || node.children.length > 0 : tagFilter.size > 0 && !!named, id = node.thread.id;
+    const open = found || isOpen(id), holdsActive = !open && holdsThread(node, state.activeThreadId, depth === 0 ? sections : undefined);
     const pinned = node.thread.pinned && !placedIds.has(node.thread.id);
     const tasks = tasksByThread.get(JSON.stringify([node.thread.id, node.thread.projectId])) ?? EMPTY_TASKS;
-    const group = (name: string, count: number, children: ReactNode, nested = false, defaultOpen = true, scope = "") => <details className={`session-task-group${nested ? " nested" : ""}`} open={!!query || (defaultOpen ? !collapsedGroups.has(`${expansionKey}:${scope}:${name}`) : openedGroups.has(`${expansionKey}:${scope}:${name}`))} onToggle={(event) => {
-      const isOpen = event.currentTarget.open; const key = `${expansionKey}:${scope}:${name}`;
-      if (defaultOpen) setCollapsedGroups((previous) => { if (previous.has(key) === !isOpen) return previous; const next = new Set(previous); if (isOpen) next.delete(key); else next.add(key); return next; });
-      else setOpenedGroups((previous) => { if (previous.has(key) === isOpen) return previous; const next = new Set(previous); if (isOpen) next.add(key); else next.delete(key); return next; });
-    }}><summary>{name}<small>{count}</small></summary>{children}</details>;
+    const group = (name: string, count: number, children: ReactNode, nested = false, defaultOpen = true, scope = "") => {
+      const row = `${scope}:${name}`, shown = found && (scope.startsWith("section") || !!query && count > 0), isShown = shown || isOpen(id, row, defaultOpen);
+      // Not `onToggle`: it also reports what a search opened.
+      return <details className={`session-task-group${nested ? " nested" : ""}`} open={isShown}><summary onClick={(event) => { event.preventDefault(); if (!shown) turn(id, row, !isShown); }}>{name}<small>{count}</small></summary>{children}</details>;
+    };
     const sideChats = node.children.filter(child => child.thread.relationshipToParent === "side-chat");
     const subagents = node.children.filter(child => child.thread.relationshipToParent !== "side-chat");
     const isRunning = (child: SessionTreeNode) => working(child.thread) || waiting(child.thread) || !!child.thread.pendingRuntimeRequest;
@@ -182,12 +182,12 @@ export function ThreadList({ state, onSelect, compact = false }: {
     </div>;
     const onTop = place === "waiting" || place === "pinned";
     return <div className={place ? `session-tree-node ${place}` : "session-tree-node"} key={node.thread.id} data-session-depth={depth}>
-      <div className={dropPin?.id === node.thread.id ? `session-tree-row drop-${dropPin.after ? "after" : "before"}` : "session-tree-row"} {...(place === "pinned" ? pinHandlers(node) : fork ? {} : { onDragOver: (event: DragEvent) => { if (draggingPin && pinned && draggingPin !== node.thread.id) event.preventDefault(); }, onDrop: (event: DragEvent) => { if (!draggingPin || !pinned || draggingPin === node.thread.id) return; event.preventDefault(); event.stopPropagation(); void reorderPin(draggingPin, node.thread.id); } })}>
+      <div className={`session-tree-row${dropPin?.id === node.thread.id ? ` drop-${dropPin.after ? "after" : "before"}` : ""}${holdsActive ? " holds-active" : ""}`} {...(place === "pinned" ? pinHandlers(node) : fork ? {} : { onDragOver: (event: DragEvent) => { if (draggingPin && pinned && draggingPin !== node.thread.id) event.preventDefault(); }, onDrop: (event: DragEvent) => { if (!draggingPin || !pinned || draggingPin === node.thread.id) return; event.preventDefault(); event.stopPropagation(); void reorderPin(draggingPin, node.thread.id); } })}>
         {!compact && !fork && pinned && node.thread.relationshipToParent !== "side-chat" && !node.thread.archived && !node.thread.readOnlyHint ? <button className="icon-button pin-grip" aria-label={`Reorder pinned thread ${node.thread.title}`} title="Drag to reorder; use arrow keys to move" disabled={pinBusy} draggable={!pinBusy} onDragStart={(event) => { event.dataTransfer.setData("application/x-t3-pinned-thread", node.thread.id); event.dataTransfer.effectAllowed = "move"; setDraggingPin(node.thread.id); }} onDragEnd={() => setDraggingPin(null)} onKeyDown={(event) => {
           const index = pins.findIndex(thread => thread.id === node.thread.id);
           if (event.key === "ArrowUp" && index > 0) { event.preventDefault(); void reorderPin(node.thread.id, pins[index - 1]!.id); }
           if (event.key === "ArrowDown" && index < pins.length - 1) { event.preventDefault(); void reorderPin(node.thread.id, pins[index + 2]?.id ?? null); }
-        }}><GripVerticalIcon size={12} /></button> : null}{!compact || node.children.length || !state.archiveLoaded ? <button className="session-tree-toggle icon-button" aria-label={`${open ? "Collapse" : "Expand"} ${compact && !sideChats.length ? "subagents" : "session"} of ${node.thread.title || "Untitled"}`} aria-expanded={open} onClick={() => { if (!open && !state.archiveLoaded) void run("loadArchive"); (named ? setClosedOwners : setExpanded)((previous) => { const next = new Set(previous); if (next.has(expansionKey)) next.delete(expansionKey); else next.add(expansionKey); return next; }); }}><ChevronRightIcon size={12} className={open ? "rotate-90" : ""} /></button> : <span className="session-tree-spacer" />}<ThreadRow thread={node.thread} match={matchesById.get(node.thread.id)} brand={brandsById.get(node.thread.modelSelection.instanceId) ?? FALLBACK_BRAND} asks={asks} low={!!fork} movable={place === "pinned"} project={onTop && groups ? projectNames.get(node.thread.projectId) : undefined} selected={node.thread.id === state.activeThreadId} compact={compact} now={now} selectionOnly={!!onSelect} openThread={openThread} setMenu={setMenu} />{!compact && node.thread.stopSubagent ? <button className="icon-button subagent-stop" aria-label={`Stop subagent ${node.thread.title}`} title="Stop subagent" disabled={stopping !== null} onClick={() => { void stopAgent(node.thread); }}><CircleStopIcon size={13} /></button> : null}</div>
+        }}><GripVerticalIcon size={12} /></button> : null}{!compact || node.children.length || !state.archiveLoaded ? <button className="session-tree-toggle icon-button" aria-label={`${open ? "Collapse" : "Expand"} ${compact && !sideChats.length ? "subagents" : "session"} of ${node.thread.title || "Untitled"}`} aria-expanded={open} onClick={() => { if (found) return; if (!open && !state.archiveLoaded) void run("loadArchive"); turn(id, "", !open); }}><ChevronRightIcon size={12} className={open ? "rotate-90" : ""} /></button> : <span className="session-tree-spacer" />}<ThreadRow thread={node.thread} match={matchesById.get(node.thread.id)} brand={brandsById.get(node.thread.modelSelection.instanceId) ?? FALLBACK_BRAND} asks={asks} low={!!fork} movable={place === "pinned"} project={onTop && groups ? projectNames.get(node.thread.projectId) : undefined} selected={node.thread.id === state.activeThreadId} holdsActive={holdsActive} compact={compact} now={now} selectionOnly={!!onSelect} openThread={openThread} setMenu={setMenu} />{!compact && node.thread.stopSubagent ? <button className="icon-button subagent-stop" aria-label={`Stop subagent ${node.thread.title}`} title="Stop subagent" disabled={stopping !== null} onClick={() => { void stopAgent(node.thread); }}><CircleStopIcon size={13} /></button> : null}</div>
       {open ? compact ? node.children.length ? <div className="session-tree-children" aria-label={`${sideChats.length ? "Related chats" : "Subagents"} of ${node.thread.title || "Untitled"}`}>{node.children.map((child) => treeRow(child, section, depth + 1))}</div> : null
         : <div className="session-expanded-groups">{named?.map(entry => <Fragment key={entry.name}>{group(entry.name, entry.open.length, sectionRows(entry), false, true, "section")}</Fragment>)}{sideChats.length ? group("Side chats", sideChats.length, childRows("Side chats", sideChats), false, !named) : null}{group("Subagents", subagents.length, childRows("Subagents", subagents), false, !named)}{group("Scheduled tasks", tasks.length, <ScheduledTaskRows state={state} tasks={tasks} />, false, !named)}</div> : null}
     </div>;
@@ -216,8 +216,8 @@ export function ThreadList({ state, onSelect, compact = false }: {
       {!query && !active.length && !needsYou.length ? <p className="empty-list">No active conversations in this workspace.</p> : null}
     </nav>
     <div className="history-shelves">
-      {snoozed.length ? <details className="history-shelf" key={`snoozed:${!!query}`} open={query ? true : undefined}><summary><AlarmClockIcon size={13} /><span>Snoozed</span><span className="shelf-count">{snoozed.length}</span></summary><div>{shelf(snoozed, "snoozed")}</div></details> : null}
-      <details className="history-shelf" key={`settled:${!!query}`} open={query ? settled.length > 0 : undefined}><summary><CheckIcon size={13} /><span>Settled</span><span className="shelf-count">{settled.length}</span></summary><div>{shelf(settled, "settled")}{!settled.length ? <p className="empty-list">No settled threads.</p> : null}</div></details>
+      {snoozed.length ? <details className="history-shelf" open={!!query || snoozedOpen} onToggle={(event) => { if (!query) setSnoozedOpen(event.currentTarget.open); }}><summary><AlarmClockIcon size={13} /><span>Snoozed</span><span className="shelf-count">{snoozed.length}</span></summary><div>{shelf(snoozed, "snoozed")}</div></details> : null}
+      <details className="history-shelf" open={query ? settled.length > 0 : settledOpen} onToggle={(event) => { if (!query) setSettledOpen(event.currentTarget.open); }}><summary><CheckIcon size={13} /><span>Settled</span><span className="shelf-count">{settled.length}</span></summary><div>{shelf(settled, "settled")}{!settled.length ? <p className="empty-list">No settled threads.</p> : null}</div></details>
       <details className="history-shelf" open={archiveOpen} onToggle={(event) => { const open = event.currentTarget.open; setArchiveOpen(open); if (open && !state.archiveLoaded) void run("loadArchive"); }}><summary><ArchiveIcon size={13} /><span>Archive</span><span className="shelf-count">{state.archiveLoading ? <LoaderCircleIcon size={12} className="animate-spin" aria-label="Loading archive" /> : state.archiveLoaded ? archived.length : null}</span></summary><div>{state.archiveError ? <p className="empty-list" role="status">Could not load archive. <button className="text-button" onClick={() => { void run("loadArchive"); }}>Retry</button></p> : null}{shelf(archived, "archive")}{state.archiveLoaded && !state.archiveLoading && !state.archiveError && !archived.length ? <p className="empty-list">No archived threads.</p> : null}</div></details>
     </div></div>
     {compact ? <div className="history-picker-hint">Switch this tab · drafts stay with each conversation</div> : null}
@@ -231,12 +231,12 @@ const FALLBACK_BRAND = providerBrand("");
 const NO_WAITING: WaitingSession[] = [];
 const NO_SECTIONS: ReadonlyMap<string, ReadonlyArray<SessionSection>> = new Map();
 const EMPTY_TASKS: NonNullable<HostStateSnapshot["scheduledTasks"]>["tasks"] = [];
-const ThreadRow = memo(function ThreadRow({ thread, asks, low, movable, project, match, brand, selected, compact, now, selectionOnly, openThread, setMenu }: {
+const ThreadRow = memo(function ThreadRow({ thread, asks, low, movable, project, match, brand, selected, holdsActive, compact, now, selectionOnly, openThread, setMenu }: {
   thread: ThreadSummary; asks: string | undefined;
   /** Two lines at most, with the tags in the second. */
   low: boolean; movable: boolean;
   /** Named in the second line where the row stands outside its project. */
-  project: string | undefined; match: ThreadSearchMatch | undefined; brand: ReturnType<typeof providerBrand>; selected: boolean; compact: boolean; now: number; selectionOnly: boolean;
+  project: string | undefined; match: ThreadSearchMatch | undefined; brand: ReturnType<typeof providerBrand>; selected: boolean; /** The chat shown is inside, and the session is closed. */ holdsActive: boolean; compact: boolean; now: number; selectionOnly: boolean;
   openThread: (threadId: string, preview: boolean) => void;
   setMenu: (menu: { threadId: string; x: number; y: number }) => void;
 }) {
@@ -256,7 +256,7 @@ const ThreadRow = memo(function ThreadRow({ thread, asks, low, movable, project,
   const statusDescription = ownAttention ?? sideChatAttention ?? (isWorking ? "Working" : isWaiting ? waitingSummary(thread)
     : thread.subagentOutcome === "failed" ? "Subagent failed" : thread.subagentOutcome === "stopped" ? "Subagent stopped"
     : attention ? attentionLabel[attention] : undefined);
-  const description = [project, statusDescription, subagentsLabel].filter(Boolean).join(" · ") || undefined;
+  const description = [project, statusDescription, subagentsLabel, holdsActive ? "The open chat is inside" : undefined].filter(Boolean).join(" · ") || undefined;
   return <button key={thread.id} data-thread-id={thread.id} disabled={!!thread.readOnlyHint} title={thread.readOnlyHint} className={`thread${selected ? " active" : ""}`} onClick={(event) => { openThread(thread.id, event.detail < 2); }} onDoubleClick={selectionOnly ? undefined : () => openThread(thread.id, false)} onContextMenu={compact || thread.readOnlyHint ? undefined : (event) => { event.preventDefault(); setMenu({ threadId: thread.id, x: event.clientX, y: event.clientY }); }} onKeyDown={(event) => {
     if (!compact && !thread.readOnlyHint && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); setMenu({ threadId: thread.id, x: box.left + 16, y: box.bottom }); }
   }} aria-label={thread.title || "Untitled"} aria-description={description} aria-current={selected ? "page" : undefined} aria-keyshortcuts={movable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>

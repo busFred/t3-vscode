@@ -147,6 +147,13 @@ function longestWaitFirst(a: ThreadSummary, b: ThreadSummary): number {
     || (left.since ?? "").localeCompare(right.since ?? "") || a.id.localeCompare(b.id);
 }
 
+/** Whether a session has a chat somewhere inside: below it, or in one of its sections. */
+export function holdsThread({ thread, children }: SessionTreeNode, id: string | undefined, sections: ReadonlyMap<string, ReadonlyArray<SessionSection>> = new Map()): boolean {
+  if (id === undefined) return false;
+  const inside = [...children, ...(sections.get(thread.id) ?? []).flatMap(({ open, settled }) => [...open, ...settled])];
+  return inside.some(node => node.thread.id === id || holdsThread(node, id));
+}
+
 /** Sessions of one project in a list, in the order of `projectGroups`; "No project" and unknown ones come last. */
 export interface ProjectSessions { readonly group: ProjectGroup; readonly nodes: ReadonlyArray<SessionTreeNode> }
 const UNKNOWN_PROJECT: ProjectGroup = { id: "unknown", title: "Other", projectIds: [] };

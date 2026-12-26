@@ -8,7 +8,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, optional grouping by project with waiting sessions on top and named sections, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | v0.3.23 |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, optional grouping by project with waiting sessions on top and named sections, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | Unreleased |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.23 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | v0.3.21 |
@@ -101,6 +101,17 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 - Preserve existing tabs, drafts, attachment ownership and current-conversation links while removing untouched new chats when closed.
 
 ### Sessions sidebar
+
+#### Unreleased — a session opens only when the user opens it
+
+- Owner's decision: showing a chat, a restart, a move in the list or a new section never opens a session. Only its arrow does.
+- `keptOpen.ts` keeps what was turned, by session and not by its place in the list, in the view's own state. VS Code keeps
+  that for each window over a quit, also for one without a folder (tried in real VS Code). Entries of sessions that are gone
+  leave after 60 days, and at most 300 stay.
+- Search and tag filter show hits on top of that and never write it. A `<details>` reports `toggle` also when a search opened
+  it, so the groups listen to the click instead. Open sessions in a closed shelf are not followed on the server.
+- Validation: `keptOpen.test.ts`, `sessionTree.test.ts`, `verify-fork-sessions.mjs` (restart, two windows, up to the waiting
+  ones and back, search, filter).
 
 #### v0.3.23 — projects, tabs per window and low rows (fork features)
 
