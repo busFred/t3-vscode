@@ -81,6 +81,17 @@
         "icon": "$(history)"
       },
       {
+        "command": "t3-vscode.showProjects",
+        "title": "Projects",
+        "category": "T3 VSCode",
+        "icon": "$(history)"
+      },
+      {
+        "command": "t3-vscode.openWorkspace",
+        "title": "Open Workspace…",
+        "category": "T3 VSCode"
+      },
+      {
         "command": "t3-vscode.threadActions",
         "title": "Thread Actions",
         "category": "T3 VSCode"
@@ -237,6 +248,9 @@
         }
       ],
       "commandPalette": [
+        { "command": "t3-vscode.showThreads", "when": "!t3-vscode.projectsTab" },
+        { "command": "t3-vscode.showProjects", "when": "t3-vscode.projectsTab" },
+        { "command": "t3-vscode.openWorkspace", "when": "config.t3-vscode.forkFeatures.enabled" },
         { "command": "t3-vscode.moveToSecondarySidebar", "when": "false" },
         { "command": "t3-vscode.showMachines", "when": "!t3-vscode.machinesInT3Code" },
         { "command": "t3-vscode.addEnvironment", "when": "!t3-vscode.machinesInT3Code" },
@@ -613,7 +627,7 @@
             "type": "boolean",
             "default": false,
             "scope": "application",
-            "description": "Enable features made for the busFred/myt3code fork of T3 Code: shared model preferences and machines, \"Needs you\" and named sections in Sessions, turning a side chat into a session, continuing a project chat on another machine, and moving a chat to a new worktree and back. Each connected server must support the feature.",
+            "description": "Enable features made for the busFred/myt3code fork of T3 Code: shared model preferences and machines, sessions grouped by project with those that wait for you on top, named sections, T3 Code's workspaces, the tree of worktrees, turning a side chat into a session, continuing a project chat on another machine, and moving a chat to a new worktree and back. Each connected server must support the feature.",
             "order": 2
           },
           "t3-vscode.forkFeatures.addLinkedMachines": {

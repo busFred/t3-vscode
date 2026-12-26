@@ -477,6 +477,8 @@ export class MultiEnvironmentClient {
   }
   /** A paired machine's server, for starting a conversation there; throws while it is disconnected. */
   environmentCalls(environmentId: string): EnvironmentCalls { return this.forEnvironment(environmentId); }
+  /** The same calls on this computer's own server. */
+  localCalls(): EnvironmentCalls { return this.primary; }
   /** Provider configuration of the environment that runs a thread. */
   configForThread(id: string | undefined): ServerConfig | null {
     const remote = this.remoteForThread(id);

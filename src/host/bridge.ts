@@ -178,7 +178,8 @@ export class BridgeHandler {
       closeTaskTab?: (viewId: string) => void;
       editScheduledTask?: (request: ScheduledTaskEditorRequest, preview?: boolean) => PromiseLike<unknown> | unknown;
       openInTab?: (viewId: string, transfer?: DraftTransfer) => PromiseLike<unknown> | unknown;
-      newChatTab?: (viewId: string) => PromiseLike<unknown> | unknown; newWorktreeChat?: (viewId: string, projectId: string, choice: unknown) => PromiseLike<unknown> | unknown;
+      newChatTab?: (viewId: string, project?: string | null) => PromiseLike<unknown> | unknown;
+      workspaceAction?: (action: string, id?: string) => PromiseLike<unknown>; newWorktreeChat?: (viewId: string, projectId: string, choice: unknown) => PromiseLike<unknown> | unknown;
       showUsage?: (viewId: string, accountKey?: string) => PromiseLike<unknown> | unknown;
       configureUsage?: () => PromiseLike<unknown>;
     };
@@ -493,7 +494,26 @@ export class BridgeHandler {
         case "newThread": await this.hostState.startNewChat(params.projectId === undefined ? undefined : stringParam(params, "projectId"), viewId); break;
         case "newChatTab": {
           if (!this.viewActions.newChatTab) throw new Error("New chat tabs are unavailable in this view.");
-          await this.viewActions.newChatTab(viewId); return { id: message.id };
+          await this.viewActions.newChatTab(viewId, params.noProject === true ? null : params.projectId === undefined ? undefined : stringParam(params, "projectId")); return { id: message.id };
+        }
+        case "openProjectFolder": {
+          const folder = this.hostState.projectFolder(stringParam(params, "groupId"));
+          const vscode = await import("vscode");
+          await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(folder), { forceReuseWindow: true });
+          return { id: message.id };
+        }
+        case "workspaceAction": {
+          if (!this.viewActions.workspaceAction || !this.hostState.snapshot(viewId).fork) throw new Error("Workspaces need Fork Features.");
+          await this.viewActions.workspaceAction(stringParam(params, "action"), params.id === undefined ? undefined : stringParam(params, "id"));
+          break;
+        }
+        case "cleanUpWorktrees": {
+          const projectId = stringParam(params, "projectId"), found = await this.hostState.goneWorktrees(projectId);
+          if (!found.paths.length) throw new Error("Nothing to clean up here. Sessions that still run keep their worktree.");
+          const count = (value: number, word: string) => `${value} ${word}${value === 1 ? "" : "s"}`;
+          const detail = `Git forgets ${found.paths.length === 1 ? "the folder" : "the folders"}${found.sessions ? ` and ${count(found.sessions, "session")} ${found.sessions === 1 ? "goes" : "go"} to the Archive` : ""}. Branches and conversations stay.\n\n${found.paths.join("\n")}`;
+          if (await this.nativeWorktreePort().confirm(`Clean up ${count(found.paths.length, "worktree")} whose folder is gone?`, detail, "Clean up")) await this.hostState.cleanUpGoneWorktrees(projectId, found.paths);
+          break;
         }
         case "chooseProject": await this.hostState.chooseProject(params.projectId === undefined ? undefined : stringParam(params, "projectId"), viewId); break;
         case "chooseMachine": await this.hostState.chooseMachine(stringParam(params, "environmentId"), viewId); break;
@@ -551,7 +571,10 @@ export class BridgeHandler {
           await this.hostState.respondToRequest({ threadId: id(), requestId: stringParam(params, "requestId"),
             ...(params.decision !== undefined ? { decision: params.decision } : {}),
             ...(typeof params.feedback === "string" ? { feedback: params.feedback } : {}),
-            ...(isObject(params.answers) ? { answers: params.answers } : {}) }, viewId);
+            ...(isObject(params.answers) ? { answers: params.answers } : {}),
+            ...(isObject(params.attachmentIds) ? { attachmentIds: Object.fromEntries(Object.entries(params.attachmentIds).map(([question, ids]) => {
+              if (!Array.isArray(ids) || ids.length > 100 || !ids.every((entry) => typeof entry === "string")) throw new Error("Invalid answer attachments.");
+              return [question, ids as string[]]; })) } : {}) }, viewId);
           break;
         }
         case "refreshPeerLinks": await this.hostState.refreshPeerLinks(typeof params.threadId === "string" ? id() : undefined); break;

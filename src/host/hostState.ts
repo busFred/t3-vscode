@@ -1,5 +1,5 @@
 import "../shared/sourceText.js";
-import { repositoryProjectLabels } from "./projectLabels.js";
+import { repositoryProjectLabels } from "../shared/projectNames.js";
 import { connectionFailure, type ConnectionLog } from "./connectionLog.js";
 import { AuthMcpClientAccess } from "@t3tools/contracts";
 import { conversationPullRequests, pullRequestHost, pullRequestOperations, type PullRequestOperation } from "../shared/pullRequests.js";
@@ -110,6 +110,10 @@ import { resolveSearchPreferences, type SearchPreferences, type SessionSearchPre
 import { forkFeatureEnabled } from "../shared/forkFeatures.js";
 import { forkThreadActionEnabled, projectChatMoveRefusal, projectChatMoveWait, threadFolderMove, threadFolderMoveQuestion, type ForkThreadAction, type ThreadFolderMove } from "../shared/forkThreadActions.js";
 import { forkSessionFields } from "./forkSessionList.js";
+import { projectGroups, type ForkState, type WindowProjects } from "../shared/projectGroups.js";
+import type { MachineProject } from "../shared/workspaceProjects.js";
+import { WorkspaceStore } from "./workspaceStore.js";
+import { followClone, type LocalCloneProgress } from "./localClone.js";
 import { filterModelPreferencesPatch, mergeModelOrder } from "@t3tools/client-runtime/state/shared-settings";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import { ProviderInstanceId, type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts";
@@ -120,7 +124,7 @@ export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduled
   & { createAssetUrl(resource: AssetResource, threadId?: string): ReturnType<T3Client["createAssetUrl"]>;
     uploadAttachment(input: AttachmentCreateUploadUrlInput, bytes: Uint8Array, environmentId?: string): ReturnType<T3Client["uploadAttachment"]>;
     deleteAttachment(attachmentId: string, environmentId?: string): Promise<void> }
-  & Partial<Pick<MultiEnvironmentClient, "threadEnvironment" | "projectEnvironment" | "configForThread" | "remoteStatuses" | "configForEnvironment" | "environmentCalls" | "cloneAccess" | "settingsWritable">>;
+  & Partial<Pick<MultiEnvironmentClient, "threadEnvironment" | "projectEnvironment" | "configForThread" | "remoteStatuses" | "configForEnvironment" | "environmentCalls" | "localCalls" | "cloneAccess" | "settingsWritable">>;
 /** A linked machine in the "Continue on another machine" list. */
 export interface HandoffChoice {
   readonly environmentId: string; readonly label: string; readonly reason: string | null;
@@ -160,6 +164,8 @@ export interface HostStateOptions {
   readonly favoriteModels?: () => ReadonlyArray<FavoriteModel>;
   readonly saveFavoriteModels?: (favorites: ReadonlyArray<FavoriteModel>) => PromiseLike<void>;
   readonly forkFeaturesEnabled?: () => boolean;
+  /** The T3 Code workspace whose file this window shows. */
+  readonly openWorkspaceId?: () => string | undefined;
   readonly modelPreferences?: () => ModelPickerPreferences;
   readonly saveModelPreferences?: (preferences: ModelPickerPreferences) => PromiseLike<void>;
   readonly searchPreferences?: Partial<SearchPreferences>;
@@ -422,9 +428,17 @@ export class HostState {
   }
   selectedThreadId(viewId: string): string | undefined { return this.views.get(viewId)?.activeThreadId; }
   /** A new editor inherits defaults, never the source conversation's binding guard. */
-  beginNewChat(viewId: string, projectId?: string): void {
+  beginNewChat(viewId: string, projectId?: string, noProject = false): void {
     const view = this.requireView(viewId);
     if (view.chatActive || view.sending) throw new Error("Create a new editor before choosing its checkout.");
+    if (noProject) { delete view.draftEnvironmentId; view.activeThreadId = undefined; this.applyProjectSelection(view, { noProject: true }); }
+    const machine = this.forkOn ? this.remoteProject(projectId)?.environmentId : undefined;
+    if (projectId && machine) {
+      const project = this.machineProjects(machine).find((entry) => entry.id === projectId);
+      if (!project) throw new Error("Project not found in the current workspace.");
+      delete view.workspaceChoice;
+      view.draftEnvironmentId = machine; view.draftProjectId = projectId; view.draftWorkspaceRoot = project.workspaceRoot;
+    }
     if (projectId && !this.remoteProject(projectId)) {
       delete view.draftEnvironmentId;
       this.applyProjectSelection(view, { projectId });
@@ -2285,6 +2299,33 @@ export class HostState {
     this.shell = await this.client.snapshotShell(); await this.refreshRepositoryIdentities(); await this.worktrees?.refresh(); this.emit();
     if (cleanupEnvironments) { await this.worktrees?.cleanupMissingEnvironments(); this.emit(); }
   }
+  /** Worktrees of a project whose folder is gone and that nothing uses, and how many sessions would leave the lists. */
+  async goneWorktrees(projectId: string): Promise<{ readonly paths: ReadonlyArray<string>; readonly sessions: number }> {
+    if (!this.worktrees || !this.forkOn) throw new Error("Worktree support is unavailable.");
+    await this.worktrees.refresh();
+    const items = this.worktrees.snapshot().items, repository = items.find((item) => item.projectId === projectId)?.repositoryId;
+    const missing = items.filter((item) => item.missing && !item.root && !item.locked && (item.projectId === projectId || repository !== undefined && item.repositoryId === repository));
+    const paths = [...new Set(missing.map((item) => item.path))].filter((path) => this.sessionsAt(path).every((thread) => !thread.activeRunId && !thread.pendingRuntimeRequest));
+    return { paths, sessions: paths.reduce((sum, path) => sum + this.sessionsAt(path).filter((thread) => !thread.archivedAt).length, 0) };
+  }
+  private sessionsAt(path: string) { return this.visibleThreads().filter((thread) => thread.worktreePath === path && !this.remoteThread(thread.id)); }
+  async cleanUpGoneWorktrees(projectId: string, paths: ReadonlyArray<string>): Promise<void> {
+    const now = new Set((await this.goneWorktrees(projectId)).paths), still = paths.filter((path) => now.has(path));
+    for (const thread of still.flatMap((path) => this.sessionsAt(path))) {
+      // Archiving a session takes its side chats along; its subagents follow it anyway.
+      if (thread.archivedAt || thread.lineage.sideChat === true || thread.lineage.relationshipToParent === "subagent" || this.findThread(thread.id)?.archivedAt) continue;
+      await this.threadAction(thread.id, "archive");
+    }
+    const projects = new Set(this.worktrees!.snapshot().items.filter((item) => still.includes(item.path)).map((item) => item.projectId));
+    for (const id of projects) await this.worktrees!.forgetMissing(id, still);
+    await this.refreshWorktrees(true);
+  }
+  /** The folder of a project row, on this computer. */
+  projectFolder(groupId: string): string {
+    const folder = this.snapshot().fork?.groups.find((group) => group.id === groupId)?.folder;
+    if (!folder) throw new Error("This project has no folder on this computer.");
+    return folder;
+  }
   async configureWorktree(input: unknown, projectId: string | undefined, viewId = SIDEBAR_VIEW_ID): Promise<void> {
     if (!this.worktrees) throw new Error("Worktree support is unavailable.");
     const choice = parseWorktreeChoice(input), view = this.requireView(viewId), thread = this.findThread(view.activeThreadId);
@@ -2819,10 +2860,24 @@ export class HostState {
       if (request.responseCapability.type === "not_resumable") throw new Error("The provider process has ended. Restart the turn to respond.");
       const response = input.decision !== undefined
         ? { decision: Schema.decodeUnknownSync(ProviderApprovalDecision)(input.decision) }
-        : { answers: input.answers ?? {} };
+        : { answers: input.answers ?? {}, ...this.answerAttachments(input, viewId) };
       await this.client.dispatch({ type: "runtime-request.respond", commandId: randomUUID(), threadId: input.threadId, requestId: input.requestId, ...response,
         ...(input.decision === "decline" && request.responseCapability.type === "live" && request.responseCapability.supportsFeedback && input.feedback?.trim() ? { feedback: input.feedback.trim() } : {}) });
     });
+  }
+  /** Files this view uploaded for a question card, by question. */
+  private answerAttachments(input: RequestResponse, viewId: string) {
+    const entries = Object.entries(input.attachmentIds ?? {}).filter(([, ids]) => ids.length);
+    if (!entries.length) return {};
+    if (this.configForThread(input.threadId)?.environment?.capabilities?.questionAttachments !== true) throw new Error("This T3 Code takes no files in answers. Update it, or send the files as a message.");
+    const attachmentsByQuestionId = Object.fromEntries(entries.map(([question, ids]) => [question, ids.map((id) => {
+      const upload = this.uploads.get(id);
+      if (!upload?.owners.has(viewId) || upload.environmentId !== this.attachmentEnvironment(input.threadId, viewId)) throw new Error("This attachment is not available in the current chat. Remove it and attach it again.");
+      return upload.attachment;
+    })]));
+    const limit = getProviderAttachmentLimitError(Object.values(attachmentsByQuestionId).flat());
+    if (limit) throw new Error(limit);
+    return { attachmentsByQuestionId };
   }
   /** The secret is passed straight to T3 and is never stored, logged or echoed in errors. */
   answerSecretRequest(input: SecretRequestAnswerParams): Promise<void> {
@@ -3801,12 +3856,90 @@ export class HostState {
     if (cached) return cached;
     const retained = this.recovery?.views.get(viewId);
     // The retained conversation stays as it was, but settings of this client (broadcast mode above all) apply now.
-    if (retained) return { ...retained, ...this.clientDisplay(), revision: this.revision, reconnecting: true };
+    if (retained) {
+      const { fork, ...rest } = retained;
+      return { ...rest, ...(fork && this.forkOn ? { fork } : {}), ...this.clientDisplay(), revision: this.revision, reconnecting: true };
+    }
     const start = performance.now();
     const state = this.buildSnapshot(viewId);
     const elapsed = performance.now() - start;
     if (elapsed > 250) this.logSlow("snapshot", elapsed, state.transcript.length);
     this.emitting?.set(viewId, state); return state;
+  }
+  readonly workspaces = new WorkspaceStore({
+    local: () => this.client.connected ? this.client.config : null,
+    others: () => {
+      const settings = this.client.config?.settings;
+      return (this.client.remoteStatuses?.() ?? []).flatMap(({ environmentId: id, enabled, state }) => {
+        const config = enabled && state === "connected" ? this.client.configForEnvironment?.(id) : null;
+        // Only the user's own machines keep the same entries; the local server knows which ones are.
+        return config?.environment?.capabilities?.everywhereSettings === true && !isRemovedMachine(settings?.everywhere ?? {}, id) && settings?.ownMachines?.some((own) => own === id) ? [{ id, config }] : [];
+      });
+    },
+    projects: () => this.projectsOnMachines(),
+    connected: () => new Set([...(this.server ? [this.server.descriptor.environmentId] : []), ...(this.client.remoteStatuses?.() ?? []).flatMap(({ environmentId, state }) => state === "connected" ? [environmentId] : [])]),
+    label: (machine) => machine === this.server?.descriptor.environmentId ? this.localLabel() ?? this.server.descriptor.label : this.client.remoteStatuses?.().find(({ environmentId }) => environmentId === machine)?.label,
+    save: async (entries, machine) => {
+      const transport = machine ? this.client.environmentCalls?.(machine) : this.client;
+      if (!transport?.updateSettings) throw new Error("Workspaces are unavailable on this connection.");
+      if (Object.keys(entries).length) await transport.updateSettings({ everywhere: entries });
+      if (!machine) this.emit();
+    },
+  });
+  /** Whether the lists are complete, so a workspace's folders can be told from it. */
+  get workspacesReady(): boolean { return this.forkOn && this.phase === "ready" && this.workspaces.available; }
+  /** The folder a repository is copied to on this computer unless the user names another. */
+  localCloneDestination(url: string): string {
+    return getCloneDestinationPath(getAddProjectInitialQuery(this.client.config?.settings?.addProjectBaseDirectory), getCloneDirectoryName(url));
+  }
+  /** Copies a repository to this computer through its own T3 Code, which lists it as a project. Resolves to its folder. */
+  async cloneHere(input: { readonly title: string; readonly url: string; readonly destination: string }, onProgress: (progress: LocalCloneProgress) => void, signal: AbortSignal, retry?: string): Promise<{ readonly projectId: string; readonly folder: string }> {
+    const calls = this.client.localCalls?.();
+    if (!calls || !this.client.connected) throw new Error("Connect to T3 Code first.");
+    if (this.client.config?.environment?.capabilities?.projectCloneTracking !== true) throw new Error("This T3 Code cannot copy repositories. Update it, then try again.");
+    if (this.localScopes.length && !this.localScopes.includes("source-control:write")) throw new Error("This sign-in may not copy repositories. Run “Pair with T3 Server”, then try again.");
+    const projectId = retry ?? randomUUID();
+    let folder: string | undefined;
+    await followClone(calls, projectId, async () => {
+      if (retry) { await calls.retryProjectClone(projectId); return; }
+      folder = (await calls.startProjectClone({ projectId, title: input.title, createdAt: new Date().toISOString(), remoteUrl: input.url, destinationPath: input.destination, protocol: cloneUrlProtocol(input.url) ?? "https" })).cwd;
+    }, onProgress, signal, () => this.shell?.projects.some((project) => project.id === projectId) === true);
+    this.shell = await this.client.snapshotShell(); this.emit();
+    folder ??= this.shell.projects.find((project) => project.id === projectId)?.workspaceRoot;
+    if (!folder) throw new Error("T3 Code did not say where it copied the repository to.");
+    return { projectId, folder };
+  }
+  /** Forgets a clone that never landed; T3 refuses if a chat appeared in it. */
+  async dropClone(projectId: string): Promise<void> {
+    await this.client.localCalls?.().deleteProject(projectId).catch(() => undefined);
+    this.shell = await this.client.snapshotShell().catch(() => this.shell); this.emit();
+  }
+  private get forkOn(): boolean { return this.options.forkFeaturesEnabled?.() === true; }
+  /** Every project of the connected machines, with the machine it is on. */
+  projectsOnMachines(): ReadonlyArray<MachineProject> {
+    return this.memo("machineProjects", [this.shell, this.server, this.client.config], () => (this.shell?.projects ?? []).map((project): MachineProject => {
+      const remote = this.remoteProject(project.id)?.environmentId;
+      return { environmentId: EnvironmentId.make(remote ?? this.server?.descriptor.environmentId ?? "local"), id: project.id, title: project.title, workspaceRoot: project.workspaceRoot,
+        hasCustomTitle: project.hasCustomTitle, repositoryIdentity: project.repositoryIdentity, archivedAt: project.archivedAt,
+        ...(isScratchProject(project, (remote ? this.client.configForEnvironment?.(remote) : this.client.config)?.scratchWorkspaceRoot) ? { isScratch: true } : {}) };
+    }));
+  }
+  private windowProjects(): WindowProjects {
+    const roots = this.workspaceRoots();
+    // Checkouts of one repository are one project.
+    const places = new Set(roots.map((root) => this.repositoryIdentities.get(this.pathIdentity(root)) ?? this.pathIdentity(root)));
+    return places.size === 0 ? "none" : places.size === 1 ? "one" : "several";
+  }
+  private forkState(viewId: string, threads: readonly OrchestrationV2ThreadShell[]): Pick<HostStateSnapshot, "fork"> {
+    if (!this.forkOn) return {};
+    const all = this.projectsOnMachines(), visible = this.visibleProjects(), window = this.windowProjects();
+    const groups = this.memo("projectGroups", [all, visible, threads], () => {
+      // A task delegated from here can stand in a project this window does not show.
+      const listed = new Set<string>([...visible.map((project) => project.id), ...threads.map((thread) => thread.projectId)]);
+      return projectGroups(all.filter((project) => listed.has(project.id)), this.server?.descriptor.environmentId);
+    });
+    const workspaces = viewId === SIDEBAR_VIEW_ID ? this.workspaces.summaries(this.options.openWorkspaceId?.()) : undefined;
+    return { fork: { window, groups, ...(workspaces ? { workspaces } : {}) } satisfies ForkState };
   }
   private threadList(threads: readonly OrchestrationV2ThreadShell[], now: number) {
     return this.memo("threadList", [threads, this.client.config, this.options.forkFeaturesEnabled?.() === true, this.nextSnooze(threads, now),
@@ -4003,7 +4136,7 @@ export class HostState {
       ...(activeThreadId && this.remoteThread(activeThreadId) ? { remoteSession: this.remoteThread(activeThreadId)! } : {}),
       ...this.environmentsSection(peerLinks),
       ...(() => { const projectMachines = viewId === SIDEBAR_VIEW_ID ? this.projectMachines() : undefined; return projectMachines ? { projectMachines } : {}; })(),
-      threads: this.threadList(threads, now),
+      threads: this.threadList(threads, now), ...this.forkState(viewId, threads),
       // A new conversation offers its chosen machine's providers.
       providers: (activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.providers ?? [],
       archiveLoaded: this.archive !== null, archiveLoading: this.archiveLoad !== null, ...(this.archiveError ? { archiveError: this.archiveError } : {}),

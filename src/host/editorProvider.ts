@@ -258,11 +258,12 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     await this.enqueue(() => this.movePanel(id));
   }
 
-  async newChat(sourceViewId?: string): Promise<string> {
-    if ((sourceViewId && this.panels.has(sourceViewId)) || (!this.useChatView && (!sourceViewId || sourceViewId !== this.chat?.id))) return this.createNewPanel(sourceViewId);
+  /** `project` starts it in that one; null in none. */
+  async newChat(sourceViewId?: string, project?: string | null): Promise<string> {
+    if ((sourceViewId && this.panels.has(sourceViewId)) || (!this.useChatView && (!sourceViewId || sourceViewId !== this.chat?.id))) return this.createNewPanel(sourceViewId, project);
     return this.enqueue(async () => {
       const source = await this.showChat(true);
-      return this.createNewPanel(source, undefined, undefined, true);
+      return this.createNewPanel(source, project, undefined, true);
     });
   }
 
@@ -434,14 +435,15 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     await vscode.commands.executeCommand("t3.webview.focus");
     this.registry.postWhenReady(SIDEBAR_VIEW_ID, Events.showUsage, key);
   }
-  async createNewPanel(sourceViewId?: string, projectId?: string, choice?: unknown, sidebar = false): Promise<string> {
+  async createNewPanel(sourceViewId?: string, project?: string | null, choice?: unknown, sidebar = false): Promise<string> {
+    const projectId = project ?? undefined;
     // Capture the invoking group before project selection or server I/O can move focus.
     const column = (sourceViewId ? this.panels.get(sourceViewId)?.viewColumn : undefined) ?? vscode.window.tabGroups.activeTabGroup.viewColumn;
     const id = `panel_${crypto.randomUUID()}`;
     // Inherit project/model choices, but never the source chat's attachment ownership.
     this.host.registerView(id, sourceViewId ?? this.registry.focusedViewId, false);
     try {
-      this.host.beginNewChat(id, projectId);
+      this.host.beginNewChat(id, projectId, project === null);
       if (choice !== undefined) await this.host.configureWorktree(choice, projectId, id);
       // A chat bound for another machine, or a No project chat, has no thread until its first message launches one.
       if (!this.host.draftStartsWithFirstMessage(id)) {

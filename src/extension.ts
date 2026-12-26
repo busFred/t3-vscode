@@ -36,6 +36,8 @@ import { readRefreshSettings, UsageStatusBar } from "./host/usageStatusBar.js";
 import { InputNotificationTracker } from "./host/inputNotifications.js";
 import { TaskOriginStore } from "./host/taskOrigins.js";
 import { ModelPreferenceStore } from "./host/modelPreferenceStore.js";
+import { createWorkspaceCommands } from "./host/workspaceCommands.js";
+import { sessionsTabName } from "./shared/projectGroups.js";
 
 let hostState: HostState | null = null;
 let environments: MultiEnvironmentClient | null = null;
@@ -84,6 +86,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     linkedMachines: sharedMachines.linkedMachines, managedInT3Code: () => machinesInT3Code, signIn: sharedMachines.signIn });
   const modelPreferences = new ModelPreferenceStore(context.globalState);
   const taskOrigins = new TaskOriginStore(context.globalState);
+  let workspaces: ReturnType<typeof createWorkspaceCommands> | undefined;
   hostState = new HostState({ log: output, deviceKey: () => catalog.deviceKey(),
     // A link opens the app on the computer showing this window, so only a local window may use it.
     startServer: () => startT3({ home, openApp: appUsesHome(home) && !vscode.env.remoteName && vscode.env.uiKind === vscode.UIKind.Desktop
@@ -110,13 +113,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const config = vscode.workspace.getConfiguration("t3-vscode");
       return config.update("usage.panelAccounts", value, config.inspect("usage.panelAccounts")?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
     },
-    forkFeaturesEnabled: () => forkFeaturesEnabled,
+    forkFeaturesEnabled: () => forkFeaturesEnabled, openWorkspaceId: () => workspaces?.openId(),
     modelPreferences: () => modelPreferences.read(),
     searchPreferences: context.workspaceState.get("sessionSearchPreferences", {}),
     saveSearchPreferences: (preferences) => context.workspaceState.update("sessionSearchPreferences", preferences),
     saveModelPreferences: (preferences) => modelPreferences.save(preferences) }, client);
 
   const host = hostState;
+  workspaces = createWorkspaceCommands(host, context.globalStorageUri);
   let machinesPicker: Promise<() => Promise<void>> | undefined;
   const showMachines = async () => {
     machinesPicker ??= import("./host/machinesPicker.js").then(({ createMachinesPicker }) =>
@@ -134,14 +138,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     chatTab: (id, params) => provider.chatTab(id, params),
     closeTaskTab: (id) => provider.closeTaskTab(id),
     openInTab: (id, draft) => provider.createPanel(id, draft),
-    newChatTab: (id) => provider.newChat(id),
+    newChatTab: (id, project) => provider.newChat(id, project), workspaceAction: (action, id) => workspaces!.act(action, id),
     newWorktreeChat: (id, projectId, choice) => provider.createNewPanel(id, projectId, choice),
     editScheduledTask: (request, preview) => provider.editScheduledTask(request, preview),
     showUsage: (id, key) => provider.showUsage(key, id), configureUsage: () => meters.configure(),
   });
   provider = new T3WebviewProvider(context.extensionUri, registry, bridge, hostState, context.workspaceState);
   const notifications = new InputNotificationTracker();
-  let machinesStatus: string | undefined;
+  let machinesStatus: string | undefined, sessionsTab: string | undefined;
   let machinePeerScope: string | undefined;
   let initialViewReady = false;
   let startupComplete = false;
@@ -161,6 +165,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     bridge.pushState();
     updateManaged();
     provider.updateTitles(state);
+    if (sessionsTab !== sessionsTabName(state)) {
+      sessionsTab = sessionsTabName(state);
+      void vscode.commands.executeCommand("setContext", "t3-vscode.projectsTab", sessionsTab === "Projects");
+    }
     const status = state.environments?.indicator;
     if (machinesStatus !== status) {
       machinesStatus = status;
@@ -200,6 +208,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("t3-vscode.reconnect", () => { client.reconnectRemotes(); return hostState?.reconnect(); }),
     vscode.commands.registerCommand("t3-vscode.newThread", () => provider.newChat()),
     vscode.commands.registerCommand("t3-vscode.showThreads", () => provider.showThreads()),
+    vscode.commands.registerCommand("t3-vscode.showProjects", () => provider.showThreads()),
+    vscode.commands.registerCommand("t3-vscode.openWorkspace", async () => {
+      if (!forkFeaturesEnabled) { await nativeUi.showInformationMessage("Workspaces need Fork Features. Turn them on in the settings of T3 VSCode."); return; }
+      try { await workspaces!.pick(); }
+      catch (cause) { await nativeUi.showErrorMessage(cause instanceof Error ? cause.message : String(cause)); }
+    }),
+    workspaces,
     vscode.commands.registerCommand("t3-vscode.showMachines", showMachines),
     vscode.commands.registerCommand("t3-vscode.showMachines.ok", showMachines),
     vscode.commands.registerCommand("t3-vscode.showMachines.warn", showMachines),

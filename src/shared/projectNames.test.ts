@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { repositoryProjectLabels } from "./projectLabels.js";
+import { repositoryProjectLabels } from "./projectNames.js";
 
 test("repository labels omit owners unless distinct owners share a name", () => {
   const project = (owner: string, name: string) => ({ title: `${owner}/${name}`, workspaceRoot: "/repo", repositoryIdentity: { owner, name, rootPath: "/repo" } });

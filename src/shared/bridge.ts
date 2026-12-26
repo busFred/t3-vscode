@@ -52,6 +52,7 @@ export const Methods = {
   revertConversation: "revertConversation", dismissRewindMarker: "dismissRewindMarker", restorePreview: "restorePreview", restoreFiles: "restoreFiles", openRestoreDiff: "openRestoreDiff", compareRestoredFile: "compareRestoredFile",
   openWebUi: "openWebUi", threadLink: "threadLink", storePastedSecret: "storePastedSecret", childRequestDetail: "childRequestDetail", configureUsage: "configureUsage", setUsagePanelAccounts: "setUsagePanelAccounts", showUsage: "showUsage",
   watchSessions: "watchSessions",
+  openProjectFolder: "openProjectFolder", workspaceAction: "workspaceAction", cleanUpWorktrees: "cleanUpWorktrees",
 } as const;
 export type RpcMethod = (typeof Methods)[keyof typeof Methods];
 export interface RpcMessage { readonly id: string; readonly method: RpcMethod; readonly params?: unknown }
@@ -358,6 +359,8 @@ export interface HostStateSnapshot {
   readonly environments?: { readonly local?: { readonly label: string; readonly host: string; readonly serverVersion?: string; readonly canRename?: boolean }; readonly rows: ReadonlyArray<import("./environmentStatus.js").EnvironmentRow>; readonly indicator: import("./environmentStatus.js").EnvironmentIndicator };
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly threads: ReadonlyArray<ThreadSummary>;
+  /** Present while fork features are on: how the window's sessions group, and its workspaces. */
+  readonly fork?: import("./projectGroups.js").ForkState;
   /** Sidebar only. */
   readonly projectMachines?: ProjectMachines;
   readonly archiveLoaded?: boolean;
@@ -400,6 +403,8 @@ export interface RequestResponse {
   readonly decision?: string;
   readonly feedback?: string;
   readonly answers?: Readonly<Record<string, unknown>>;
+  /** Uploaded files by question id. */
+  readonly attachmentIds?: Readonly<Record<string, ReadonlyArray<string>>>;
 }
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

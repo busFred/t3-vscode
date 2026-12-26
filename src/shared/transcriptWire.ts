@@ -161,6 +161,7 @@ export class TranscriptDecoder {
   /** Id of the row order `previousTranscript` holds; null when it holds none an omitted order can name. */
   private order: number | null = null;
   private previousProviders: HostStateSnapshot["providers"] | undefined;
+  private previousFork: HostStateSnapshot["fork"];
   /** `complete` is false when a patch names a row this webview never received; request a whole state then. */
   decode(state: WireState): { state: HostStateSnapshot; complete: boolean } {
     const threads = this.decodeThreads(state);
@@ -171,7 +172,10 @@ export class TranscriptDecoder {
     if (!Array.isArray(decoded.state.providers)) return decoded;
     const providers = shareStructure(this.previousProviders, decoded.state.providers);
     this.previousProviders = providers;
-    return { ...decoded, state: { ...decoded.state, providers } };
+    // The project groups key the list's memos the same way.
+    const fork = decoded.state.fork && shareStructure(this.previousFork, decoded.state.fork);
+    this.previousFork = fork;
+    return { ...decoded, state: { ...decoded.state, providers, ...(fork ? { fork } : {}) } };
   }
   private decodeThreads(state: WireState): { threads: HostStateSnapshot["threads"]; complete: boolean } {
     if (!("threadsPatch" in state)) return { threads: this.shareThreads(state.threads), complete: true };

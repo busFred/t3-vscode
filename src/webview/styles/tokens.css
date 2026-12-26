@@ -1080,3 +1080,55 @@ body:has(.image-caption-editor) .visual-expanded { z-index: 130; }
 .chat-tab:focus-visible { outline-offset: -3px; }
 .chat-tab-close { width: 20px; height: 20px; border-radius: 4px; }
 .chat-tab-close:hover { background: var(--vscode-toolbar-hoverBackground, var(--sidebar-row-active)); }
+/* Fork features: rows as low as VS Code's own trees (22px), without space between them. */
+.tree-row { position: relative; display: flex; align-items: center; height: 22px; min-width: 0; padding-right: 4px; font-size: .8125rem; line-height: 22px; color: var(--foreground); }
+.tree-row:hover { background: var(--sidebar-row-hover); }
+.tree-row.active { background: var(--vscode-list-activeSelectionBackground, var(--sidebar-row-active)); color: var(--vscode-list-activeSelectionForeground, var(--foreground)); }
+.tree-row.gray { color: var(--muted-foreground); }
+.tree-row-label { flex: 1; display: flex; align-items: center; gap: 6px; height: 22px; min-width: 0; padding: 0 2px 0 3px; border: 0; background: none; color: inherit; text-align: left; line-height: 22px; }
+.tree-row-label > svg { flex: none; }
+.tree-row-label > span, .tree-row-label > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row-label > strong { font-weight: 600; }
+.tree-row-label > small { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .6875rem; color: var(--muted-foreground); }
+.tree-row.active .tree-row-label > small { color: inherit; }
+.tree-row-label > .tree-row-end { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding-left: 8px; max-width: none; }
+.tree-row-label > .tree-row-here { color: var(--status-active); font-weight: 600; }
+.tree-row-label > .tree-status { font-weight: 600; }
+.tree-status.active { color: var(--status-active) !important; }
+.tree-status.done { color: var(--status-done) !important; }
+.tree-status.failed { color: var(--status-failed) !important; }
+.tree-status.woke { color: var(--status-woke) !important; }
+.tree-row.active .tree-status { color: inherit !important; }
+.tree-row-label:focus-visible, .tree-row .icon-button:focus-visible { outline-offset: -2px; }
+.tree-row .icon-button { width: 22px; height: 22px; border-radius: 4px; color: inherit; }
+.tree-row > .tree-row-toggle { width: 17px; }
+.tree-row-space { flex: none; width: 14px; }
+.tree-row > .tree-row-space { width: 17px; }
+.tree-row > .tree-row-space + .tree-row-label, .tree-row > .tree-row-toggle + .tree-row-label { padding-left: 3px; }
+/* In place of the end of the row while somebody points at it, as VS Code does. */
+.tree-row > .tree-row-more { position: absolute; right: 2px; top: 0; opacity: 0; }
+.tree-row:hover > .tree-row-more, .tree-row > .tree-row-more:focus-visible { opacity: 1; }
+.tree-row:hover:has(> .tree-row-more) .tree-row-end, .tree-row:has(> .tree-row-more:focus-visible) .tree-row-end { visibility: hidden; }
+.tree-row-label > .tree-row-bold { font-weight: 600; }
+.tree-children { margin-left: 9px; padding-left: 5px; border-left: 1px solid var(--vscode-tree-indentGuidesStroke, var(--border)); }
+.tree-children .empty-list, .tree-list .empty-list { margin: 0; padding: 3px 8px; font-size: .75rem; }
+.tree-list { flex: 1; min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.project-row { background: color-mix(in srgb, var(--foreground) 9%, transparent); }
+.project-row:hover { background: color-mix(in srgb, var(--foreground) 14%, transparent); }
+body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project-row { background: none; border-block: 1px solid var(--vscode-contrastBorder, var(--border)); }
+.low-rows .session-tree-row { grid-template-columns: 17px minmax(0, 1fr); }
+.low-rows .session-list > .session-tree-node:first-child > .session-tree-row, .low-rows .project-row + .session-tree-node > .session-tree-row { border-top: 0; }
+.low-rows .thread { padding: 1px 6px 1px 1px; }
+.low-rows .thread-title { display: block; line-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.low-rows .thread-meta { height: 14px; min-height: 14px; line-height: 14px; font-size: .6875rem; }
+.low-rows .thread-age { font-size: .6875rem; }
+.low-rows .thread-branch { font-size: .6875rem; }
+.low-rows .thread-tag { flex: 0 1 auto; min-width: 20px; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .625rem; line-height: 12px; }
+.low-rows .session-tree-node.project { margin-left: 9px; border-left: 1px solid var(--vscode-tree-indentGuidesStroke, var(--border)); }
+.low-rows .session-tree-node.waiting > .session-tree-row { background: color-mix(in srgb, var(--status-active) 20%, var(--sidebar)); box-shadow: inset 3px 0 var(--status-active); }
+.low-rows .session-tree-node.waiting > .session-tree-row:has(> .thread.active) { background: var(--vscode-list-activeSelectionBackground, var(--sidebar-row-active)); }
+.low-rows .session-tree-row[draggable="true"] > .thread { cursor: grab; }
+.low-rows .session-tree-row.drop-before { box-shadow: inset 0 2px var(--status-active); }
+.low-rows .session-tree-row.drop-after { box-shadow: inset 0 -2px var(--status-active); }
+.low-rows .history-shelf .empty-list { margin: 0; padding: 4px 8px; }
+.low-rows .session-task-group > summary { padding: 2px 6px; }
