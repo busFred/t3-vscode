@@ -6,7 +6,7 @@ import { McpAppFrame } from "./McpAppFrame";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { ChatColumnsContext } from "../chatColumns";
 import { createRowState, RowStates, useRowState } from "../rowState";
-import { createTranscriptColumns } from "../transcriptColumns";
+import { createTranscriptColumns, type TranscriptColumnsController } from "../transcriptColumns";
 import { TranscriptColumns } from "./TranscriptColumns";
 import { LegendList, type LegendListRef, type OnViewableItemsChangedInfo } from "@legendapp/list/react";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
@@ -480,13 +480,16 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   const canReopen = !!state.fork?.questionReopen && state.threads.some((thread) => thread.id === id && !thread.archived && !thread.providerNativeSubagent && !thread.readOnlyHint);
   // Several columns: the ones before the list show the rows above its viewport.
   const chatColumns = useContext(ChatColumnsContext), leading = (chatColumns?.layout.count ?? 1) - 1;
-  const [columns] = useState(() => createTranscriptColumns(() => { navigation.current += 1; setFollowEnd(false); })), [rowStates] = useState(createRowState);
+  // Made with the first second column; one column costs nothing.
+  const several = useRef<{ readonly columns: TranscriptColumnsController; readonly rowStates: ReturnType<typeof createRowState> } | null>(null);
+  if (leading > 0) several.current ??= { columns: createTranscriptColumns(() => { navigation.current += 1; setFollowEnd(false); }), rowStates: createRowState() };
+  const columns = several.current?.columns ?? null;
   const [listNode, setListNode] = useState<HTMLElement | null>(null), [composerInset, setComposerInset] = useState(0), filled = useRef({ id, rounds: 0 });
-  shownAbove.current = leading > 0 ? columns.shownAbove : () => 0;
+  shownAbove.current = leading > 0 && columns ? columns.shownAbove : () => 0;
   const hasList = !!id && (!!state.transcript.length || !!working);
   useLayoutEffect(() => {
     const current = list.current, node: unknown = leading > 0 && hasList ? current?.getScrollableNode() : null;
-    if (!current || !(node instanceof HTMLElement)) { setListNode(null); return; }
+    if (!current || !columns || !(node instanceof HTMLElement)) { setListNode(null); return; }
     setListNode(node); return columns.attachList(current, node);
   }, [leading > 0, hasList, id, columns]);
   useEffect(() => {
@@ -497,7 +500,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   // Nothing scrolls while a chat opens, so columns it leaves empty ask for older messages by themselves, a few times.
   useEffect(() => {
     if (filled.current.id !== id) filled.current = { id, rounds: 0 };
-    if (!leading || !listNode || !id || !state.history.hasMore || state.history.loading || state.history.error || requested.current || filled.current.rounds >= 4) return;
+    if (!leading || !columns || !listNode || !id || !state.history.hasMore || state.history.loading || state.history.error || requested.current || filled.current.rounds >= 4) return;
     const timer = setTimeout(() => {
       if (listNode.scrollTop >= columns.shownAbove() || requested.current) return;
       filled.current.rounds += 1; requested.current = true;
@@ -612,11 +615,17 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
       {finalAnswer?.item.type === "assistant_message" ? <div className="response-actions response-end"><CopyButton text={finalAnswer.item.text} /><ForkButton row={finalAnswer} threadId={id ?? ""} /><ReplyButton row={finalAnswer} /><MessageTimestamp value={finalAnswer.item.startedAt} /></div> : null}
     </div>;
   }, [id, state.environment?.environmentId, boundaries, working, activeRun, runStatus, historyOpen, revealInherited]);
+  /** What `renderItem` takes from outside a row, for the rows of earlier columns. */
+  const lookOf = (row: DisplayRow): unknown => {
+    if (row.inheritedHistory) return renderItem;
+    const first = row.rows[0]!, run = first.item.runId;
+    return `${id}|${state.environment?.environmentId}|${run && boundaries.get(`${first.sourceThreadId}:${run}`)?.first === first.key ? `header ${working && run === activeRun} ${JSON.stringify(runStatus)}` : ""}`;
+  };
   const header = <div className="timeline-header">{state.history.hasMore || state.history.error ? <button className="btn" disabled={state.history.loading} onClick={() => { void run("loadHistory", { threadId: id }); }}>{state.history.loading ? "Loading…" : state.history.error ? "Retry loading earlier messages" : "Load earlier messages"}</button> : null}{state.history.error ? <p className="turn-error">{state.history.error}</p> : null}</div>;
   if (!state.transcript.length && citationTarget && citationTarget.threadId === id) return <div className="chat-empty"><p role="status">{citationNotice ?? "Opening the source message…"}</p></div>;
   if (!id || (!state.transcript.length && !state.threadLoading && !working)) return <div className="chat-empty"><T3VSCodeIcon className="empty-wordmark" /><h1>What would you like to build?</h1><p>Start a conversation with an agent, or open a thread from your projects.</p></div>;
   if (state.threadLoading && !state.transcript.length && !working) return <div className="chat-empty"><p>Loading conversation…</p></div>;
-  return <ModelNamesContext.Provider value={modelNames}><SearchTargetContext.Provider value={searchTarget ?? null}><RevealContext.Provider value={reveal}><ReopenContext.Provider value={canReopen}><RemoteSessionContext.Provider value={state.remoteSession?.label ?? null}><ReplyContext.Provider value={reply}><SubagentState value={subagentState}><RowStates.Provider value={leading > 0 ? rowStates : null}><div ref={viewportRef} className="transcript-container" {...(leading > 0 ? { onToggleCapture: mirrorDetails } : {})} data-message-navigation={exchanges.length >= 2 ? state.messageNavigation ?? "left" : "off"} data-assistant-citation-viewport="" aria-label="Conversation"
+  return <ModelNamesContext.Provider value={modelNames}><SearchTargetContext.Provider value={searchTarget ?? null}><RevealContext.Provider value={reveal}><ReopenContext.Provider value={canReopen}><RemoteSessionContext.Provider value={state.remoteSession?.label ?? null}><ReplyContext.Provider value={reply}><SubagentState value={subagentState}><RowStates.Provider value={leading > 0 ? several.current!.rowStates : null}><div ref={viewportRef} className="transcript-container" {...(leading > 0 ? { onToggleCapture: mirrorDetails } : {})} data-message-navigation={exchanges.length >= 2 ? state.messageNavigation ?? "left" : "off"} data-assistant-citation-viewport="" aria-label="Conversation"
     onPointerDown={startReading} onKeyDown={startReading} onTouchStart={(event) => { if (!onRail(event.target)) navigation.current += 1; startReading(); }} onWheel={(event) => { if (!onRail(event.target)) navigation.current += 1; startReading(); if (event.deltaY < 0) loadEarlierAtTop(); }}>
     {citationTarget && citationTarget.threadId === id && citationNotice ? <div className="citation-source-notice" role="status">{citationNotice}</div> : null}
     {navigationNotice ? <div className="citation-source-notice" role="status">{navigationNotice}</div> : null}
@@ -635,6 +644,6 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
         {id && state.restoreResult ? <RestoreResultRow threadId={id} result={state.restoreResult} /> : null}
       </div>}
     />
-    {leading > 0 && listNode && chatColumns ? <TranscriptColumns controller={columns} scrollNode={listNode} rows={rows} count={leading} width={chatColumns.layout.width} stride={chatColumns.layout.stride} composerInset={composerInset} header={header} renderRow={renderItem} /> : null}
+    {leading > 0 && columns && listNode && chatColumns ? <TranscriptColumns lookOf={lookOf} controller={columns} scrollNode={listNode} rows={rows} count={leading} width={chatColumns.layout.width} stride={chatColumns.layout.stride} composerInset={composerInset} header={header} renderRow={renderItem} /> : null}
   </div></RowStates.Provider></SubagentState></ReplyContext.Provider></RemoteSessionContext.Provider></ReopenContext.Provider></RevealContext.Provider></SearchTargetContext.Provider></ModelNamesContext.Provider>;
 }

@@ -747,9 +747,9 @@ export function createTranscriptColumns(onScrollBack: () => void) {
         heights.set(id, row.getBoundingClientRect().height);
         moved = true;
       }
-      // Text streaming into the last row must not force a layout on every chunk.
+      // Text streaming into the last row must not force a layout on every chunk. What it moves, the list and the rows report.
       if (moved) sync();
-      else schedule();
+      else if (next.rows.length !== previous.rows.length || next.composerInset !== previous.composerInset) schedule();
     },
     /**
      * Rows hang from the seam below them, so opening one would push its header up. Keeps a

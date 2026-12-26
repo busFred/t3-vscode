@@ -37,7 +37,11 @@ export function useChatColumns(conversation: HTMLElement | null, saved: ChatColu
       const value = single ? { ...START, ...plain } : next;
       setLayout((previous) => Object.entries(value).every(([key, entry]) => previous[key as keyof ChatColumnsLayout] === entry) ? previous : value);
     };
-    measure(); const observer = new ResizeObserver(measure); observer.observe(conversation); return () => observer.disconnect();
+    measure();
+    // One column at its own width needs no measuring: only the button shows a number, once resizing rests.
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    const idle = choice.columns === 1 && choice.lineWidth === null, observer = new ResizeObserver(() => { if (!idle) { measure(); return; } clearTimeout(rest); rest = setTimeout(measure, 200); });
+    observer.observe(conversation); return () => { clearTimeout(rest); observer.disconnect(); };
   }, [on, conversation, choice.columns, choice.lineWidth]);
   const columns = useMemo((): ChatColumns => ({ choice, layout, own: own !== undefined, choose: (next) => {
     setOwn(next ?? undefined);
