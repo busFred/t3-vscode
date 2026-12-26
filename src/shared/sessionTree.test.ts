@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { nextActiveSession, sessionTree, sessionShelves, statusIsWorking, subagentStatus, threadIsWorking, threadIsWaiting, waitingSummary, withSubagentWorkingState } from "./sessionTree.js";
+import { nextActiveSession, sessionInbox, sessionTree, sessionShelves, statusIsWorking, subagentStatus, threadIsWorking, threadIsWaiting, waitingSummary, withSubagentWorkingState } from "./sessionTree.js";
 import type { ThreadSummary, WireTurnItem } from "./bridge.js";
 
 const thread = (id: string, fields: Partial<ThreadSummary> = {}): ThreadSummary => ({ id, projectId: "project", title: id, status: "idle", modelSelection: { instanceId: "codex", model: "test" }, runtimeMode: "auto", interactionMode: "default", updatedAt: "2026-10-06T00:00:00Z", archived: false, pinned: false, activeRunId: null, ...fields });
@@ -225,4 +225,35 @@ test("Send-and-next follows the active list order, skips settled, snoozed, archi
   assert.equal(nextActiveSession(threads, "oldest"), null);
   assert.equal(nextActiveSession(threads, "oldest", "date-asc"), "middle");
   for (const outside of ["settled", "snoozed", "archived", "hidden", "subagent", "missing"]) assert.equal(nextActiveSession(threads, outside), undefined, outside);
+});
+
+test("Fork sections list members under one owner, prefer its machine then the oldest, and never lose or double a thread", () => {
+  const owner = (id: string, year: number, fields: Partial<ThreadSummary> = {}) => thread(id, { section: { key: "app" }, createdAt: `${year}-01-01T00:00:00Z`, environmentId: "laptop", ...fields });
+  const member = (id: string, name: string, fields: Partial<ThreadSummary> = {}) => thread(id, { section: { key: "app", name }, environmentId: "laptop", ...fields });
+  const threads = [owner("newer", 2026), owner("older", 2025), owner("oldest", 2024, { environmentId: "desktop" }), member("write", "Writing"), member("far", "Testing", { environmentId: "phone" }), member("test", "Testing", { projectId: "other" }), child("helper", "test", { projectId: "other" }),
+    member("asleep", "Testing", { snoozedUntil: "2999-01-01T00:00:00Z", lastActiveAt: "2026-10-09T00:00:00Z" }), member("done", "Testing", { settled: true }), member("filed", "Testing", { archived: true }), thread("elsewhere", { section: { key: "web", name: "Testing" } })];
+  const listed = (inbox: ReturnType<typeof sessionInbox>) => ({ active: inbox.active.map(node => node.thread.id), sections: Object.fromEntries([...inbox.sections].map(([id, list]) => [id, list.map(({ name, open, settled }) => [name, open.map(node => node.thread.id), settled.map(node => node.thread.id)])])) });
+  const inbox = sessionInbox(threads);
+  assert.deepEqual(listed(inbox), { active: ["newer", "older", "oldest", "elsewhere"], sections: { older: [["Testing", ["test", "asleep"], ["done"]], ["Writing", ["write"], []]], oldest: [["Testing", ["far"], []]] } });
+  assert.deepEqual([inbox.snoozed, inbox.settled, inbox.archived].map(list => list.map(node => node.thread.id)), [[], [], ["filed"]]);
+  // A match keeps its owner and section above it, also when only a subagent of the member matches.
+  assert.deepEqual(listed(sessionInbox(threads, [threads[6]!], "date-desc", true)), { active: ["older"], sections: { older: [["Testing", ["test"], []]] } });
+  // Without an open owner the members stand in the list by their own state.
+  for (const state of [{ settled: true }, { archived: true }, { snoozedUntil: "2999-01-01T00:00:00Z" }]) {
+    const alone = sessionInbox([owner("only", 2026, state), member("write", "Writing"), member("done", "Writing", { settled: true })]);
+    assert.deepEqual([alone.active, alone.settled.filter(node => node.thread.id === "done")].map(list => list.map(node => node.thread.id)), [["write"], ["done"]]);
+  }
+});
+
+test("Needs you lists each open session once, standing still before working on, longest wait first", () => {
+  const asks = (minute: number, beside = false) => ({ request: { kind: "input", since: `2026-10-06T00:${minute}:00Z`, beside }, pendingRuntimeRequest: { id: "q", kind: "user_input", createdAt: "" } } as const);
+  const threads = [thread("beside", asks(10, true)), thread("new", asks(50)), thread("old", { ...asks(20), pinned: true }), thread("helped", { request: { kind: "approval", since: "2026-10-06T00:30:00Z" } }), thread("unknown", { request: { kind: "request", since: null } }),
+    thread("owner", { section: { key: "app" }, ...asks(55) }), thread("member", { section: { key: "app", name: "Testing" }, ...asks(40) }), thread("sleeper", { section: { key: "app", name: "Testing" }, ...asks(11), snoozedUntil: "2999-01-01T00:00:00Z" }),
+    thread("snoozed", { ...asks(12), snoozedUntil: "2999-01-01T00:00:00Z" }), thread("settled", { ...asks(12), settled: true }), thread("archived", { ...asks(12), archived: true }), thread("quiet")];
+  const inbox = sessionInbox(threads);
+  assert.deepEqual(inbox.needsYou.map(({ node, asks }) => [node.thread.id, asks]), [["old", undefined], ["helped", "Subagent needs approval"], ["owner", "Testing needs input"], ["new", undefined], ["unknown", undefined], ["beside", undefined]]);
+  assert.deepEqual([inbox.active, inbox.snoozed, inbox.settled, inbox.archived].map(list => list.map(node => node.thread.id)), [["quiet"], ["snoozed"], ["settled"], ["archived"]]);
+  assert.deepEqual(sessionInbox(threads, threads, "date-desc", true).needsYou, []);
+  const order = []; for (let id: string | null | undefined = "old"; id; id = nextActiveSession(threads, id)) order.push(id);
+  assert.deepEqual(order, ["old", "helped", "owner", "member", "new", "unknown", "beside", "quiet"]);
 });

@@ -8,7 +8,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | v0.3.21 |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, an optional Needs you group and named sections, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | Unreleased |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.22 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | v0.3.21 |
@@ -100,6 +100,21 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 - Preserve existing tabs, drafts, attachment ownership and current-conversation links while removing untouched new chats when closed.
 
 ### Sessions sidebar
+
+#### Unreleased — "Needs you" and named sections (fork features)
+
+- While `t3-vscode.forkFeatures.enabled` is on, open sessions that wait for the user stand under **Needs you** on top:
+  first those that stand still, then those whose agent works on beside its question, longest wait first. The rules are
+  T3 Code's own. A row says who asks when that is a subagent or a section member. Search shows no such group.
+- Threads tagged `section:<key>/<name>` stand under the session tagged `section:<key>`: the oldest open owner on their
+  own machine, else the oldest one. Without an open owner, or with the owner filtered out, they stay in the list.
+- The host sends `section` and `request` per thread only while the setting is on and takes the section labels out of
+  `tags`, so every list, filter and menu follows without its own check and the setting acts at once. This needs no
+  fork server.
+- Send-and-next (`nextActiveSession`) uses the same order, with awake section members after their owner.
+- **Remove from section** is in the thread menu and in the native **Thread Actions** picker, for members only.
+- The History picker and the Worktrees tab keep their layout.
+- Validation: `sessionTree.test.ts`, `forkSessionList.test.ts`, and `verify-fork-sessions.mjs` in `verify-ui.mjs`.
 
 #### v0.3.21 — shorter repository labels
 

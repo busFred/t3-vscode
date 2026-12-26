@@ -9,6 +9,7 @@ import type {
   ServerProvider,
   UsageLimitSourceSnapshots,
   OrchestrationThreadSearchMatch,
+  ThreadSection,
 } from "@t3tools/contracts";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import type { AppearanceSettings } from "./appearance.js";
@@ -144,6 +145,15 @@ export interface ThreadSummary {
     readonly stopSubagent?: { readonly threadId: string; readonly subagentId: string };
   }>;
   readonly tags?: OrchestrationV2ThreadShell["tags"];
+  /** Fork features only: where the thread stands among the sections under a session. Without a name it owns them. */
+  readonly section?: ThreadSection;
+  /** Fork features only: what the thread, a side chat or a subagent of it waits for the user to do. */
+  readonly request?: {
+    readonly kind: "approval" | "input" | "action" | "request";
+    readonly since: string | null;
+    /** The agent works on beside its question. */
+    readonly beside?: boolean;
+  };
   readonly hiddenByTag?: boolean;
   readonly hiddenThreadTags?: ReadonlyArray<string>;
   readonly hideTaggedThreads?: boolean;

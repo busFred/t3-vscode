@@ -5,7 +5,7 @@ import { AuthMcpClientAccess } from "@t3tools/contracts";
 import { conversationPullRequests, pullRequestHost, pullRequestOperations, type PullRequestOperation } from "../shared/pullRequests.js";
 import { PEER_LINK_REFRESH_MS, peerLinksDenial, peerReachableUrls, type PeerLinksState } from "../shared/peerLinks.js";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
-import { ThreadTag, clampManagedRuntimeMode, isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial, managedCapabilityDenial, pendingGuestMessageCount, type ThreadGuestShare } from "@t3tools/contracts";
+import { ThreadTag, sectionTagChanges, clampManagedRuntimeMode, isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial, managedCapabilityDenial, pendingGuestMessageCount, type ThreadGuestShare } from "@t3tools/contracts";
 import { hiddenThreadKeys } from "@t3tools/client-runtime/state/thread-tag-filter";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { planPinnedReorder, sortPinnedThreadsByOrderKey } from "@t3tools/client-runtime/state/thread-sort";
@@ -109,6 +109,7 @@ import type { SessionSearchOptions } from "../shared/sessionSearch.js";
 import { resolveSearchPreferences, type SearchPreferences, type SessionSearchPreview } from "../shared/sessionSearchPresentation.js";
 import { forkFeatureEnabled } from "../shared/forkFeatures.js";
 import { forkThreadActionEnabled, projectChatMoveRefusal, projectChatMoveWait, threadFolderMove, threadFolderMoveQuestion, type ForkThreadAction, type ThreadFolderMove } from "../shared/forkThreadActions.js";
+import { forkSessionFields } from "./forkSessionList.js";
 import { filterModelPreferencesPatch, mergeModelOrder } from "@t3tools/client-runtime/state/shared-settings";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import { ProviderInstanceId, type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts";
@@ -3080,6 +3081,10 @@ export class HostState {
       } else if (action === "tag-add" || action === "tag-remove") {
         const tag = Schema.decodeUnknownSync(ThreadTag)(value);
         await this.client.dispatch({ type: "thread.tag.set", commandId: randomUUID(), threadId: id, tag, tagged: action === "tag-add" });
+      } else if (action === "leave-section") {
+        for (const change of sectionTagChanges(this.requireThread(id).tags, null)) {
+          await this.client.dispatch({ type: "thread.tag.set", commandId: randomUUID(), threadId: id, ...change });
+        }
       } else if (["hide-tag", "show-tag", "toggle-tag-hiding"].includes(action)) {
         const settings = this.configForThread(id)?.settings;
         if (!settings) throw new Error("T3 has not sent its settings yet.");
@@ -3834,6 +3839,7 @@ export class HostState {
       if (sideChatAttention.get(parentId) !== "approval") sideChatAttention.set(parentId, kind === "user_input" ? "input" : "approval");
     }
 
+    const forkFields = this.options.forkFeaturesEnabled?.() === true ? forkSessionFields(this.allThreads(), ATTENTION_ENVIRONMENT) : undefined;
     return withSubagentWorkingState(threads.map((thread) => {
         // visibleTurnItems lags each thread's own settled record (#the subagent's child thread
         // settles before the parent's turn item stops showing "Running"), so the roster above
@@ -3942,6 +3948,7 @@ export class HostState {
           })(),
           ...(subagentWorking ? { activityRunStatus: "running", workingStartedAt: subagent.startedAt } : {}),
           ...(subagentOutcome ? { subagentOutcome } : {}),
+          ...forkFields?.(thread),
         };
     }));
   }

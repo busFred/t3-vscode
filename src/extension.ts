@@ -249,6 +249,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         { label: thread.pinned ? "$(pinned) Unpin thread" : "$(pin) Pin thread", action: thread.pinned ? "unpin" : "pin" },
         ...(!thread.archived ? [{ label: thread.settled ? "$(debug-restart) Unsettle thread" : "$(check) Settle thread", action: thread.settled ? "unsettle" : "settle" }] : []),
         ...(snoozable && thread.snoozedUntil ? [{ label: "$(bell) Wake thread", action: "unsnooze" }] : snoozable && thread.canSnooze ? [{ label: "$(clock) Snooze…", action: "snooze-menu" }] : []),
+        ...(thread.section?.name ? [{ label: "$(remove) Remove from section", action: "leave-section" }] : []),
         { label: "$(edit) Rename thread", action: "rename" },
         ...(thread.canRegenerateTitle ? [{ label: thread.titleRegenerating ? "$(sparkle) Stop regenerating title" : "$(sparkle) Regenerate title", action: thread.titleRegenerating ? "stop-title-regeneration" : "regenerate-title" }] : []),
         ...(!thread.providerNativeSubagent && !thread.activeRunId ? [{ label: "$(copy) Duplicate thread", action: "duplicate" }] : []),

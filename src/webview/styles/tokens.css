@@ -678,6 +678,9 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .chat-main[hidden] { display: none; }
 .session-tree-row { display: grid; grid-template-columns: 16px minmax(0, 1fr); min-width: 0; border-top: 1px solid var(--list-separator); }
 .session-list > .session-tree-node:first-child > .session-tree-row { border-top: 0; }
+.needs-you-heading { display: flex; align-items: center; gap: 6px; height: 24px; margin: 0; padding: 0 8px; color: var(--foreground); font-size: .75rem; font-weight: 600; }
+.needs-you-count { color: var(--muted-foreground); font-weight: 400; }
+.needs-you-end { height: 8px; border-top: 1px solid var(--list-separator); background: color-mix(in srgb, var(--foreground) 4%, transparent); }
 .session-tree-row > .thread { grid-column: 2; grid-row: 1 / span 2; min-width: 0; }
 .session-tree-toggle, .session-tree-spacer { grid-column: 1; grid-row: 1 / span 2; width: 16px; min-width: 16px; padding: 0; }
 .session-tree-toggle { height: auto; }
