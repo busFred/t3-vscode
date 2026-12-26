@@ -160,12 +160,6 @@ async function promptSnoozeUntil(): Promise<string | undefined> {
   return text === undefined ? undefined : parseCustomSnooze(text, new Date()) ?? undefined;
 }
 
-function attachmentBytes(params: Record<string, unknown>): Buffer {
-  const { base64 } = params;
-  if (typeof base64 !== "string" || base64.length > Math.ceil(PROVIDER_SEND_TURN_MAX_FILE_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw new Error("Invalid attachment data or file too large.");
-  return Buffer.from(base64, "base64");
-}
-
 export class BridgeHandler {
   /** One private (0700, unpredictable) folder per session for images opened without a file of their own. */
   private imageFolder: Promise<string> | undefined;
@@ -415,8 +409,10 @@ export class BridgeHandler {
           await this.hostState.composerState(id(), params.active as boolean | undefined, params.touched === true, viewId); break;
         }
         case "uploadAttachment": {
-          const bytes = attachmentBytes(params);
-          return { id: message.id, result: await this.hostState.uploadAttachment(stringParam(params, "name"), stringParam(params, "mimeType"), bytes, viewId, params.threadId === undefined ? undefined : id(), params.slotKey === undefined ? undefined : stringParam(params, "slotKey"), params.answer === true) };
+          const base64 = stringParam(params, "base64");
+          if (base64.length > Math.ceil(PROVIDER_SEND_TURN_MAX_FILE_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw new Error("Invalid attachment data or file too large.");
+          const bytes = Buffer.from(base64, "base64");
+          return { id: message.id, result: await this.hostState.uploadAttachment(stringParam(params, "name"), stringParam(params, "mimeType"), bytes, viewId, params.threadId === undefined ? undefined : id(), params.slotKey === undefined ? undefined : stringParam(params, "slotKey")) };
         }
         case "pickAttachments": {
           const vscode = await import("vscode");
@@ -570,9 +566,7 @@ export class BridgeHandler {
             ...(params.decision !== undefined ? { decision: params.decision } : {}),
             ...(typeof params.feedback === "string" ? { feedback: params.feedback } : {}),
             ...(isObject(params.answers) ? { answers: params.answers } : {}),
-            ...(isObject(params.attachmentIds) ? { attachmentIds: Object.fromEntries(Object.entries(params.attachmentIds).map(([question, ids]) => {
-              if (!Array.isArray(ids) || ids.length > 100 || !ids.every((entry) => typeof entry === "string")) throw new Error("Invalid answer attachments.");
-              return [question, ids as string[]]; })) } : {}) }, viewId);
+            ...(typeof params.held === "number" ? { held: params.held } : {}) }, viewId);
           break;
         }
         case "refreshPeerLinks": await this.hostState.refreshPeerLinks(typeof params.threadId === "string" ? id() : undefined); break;
@@ -592,15 +586,19 @@ export class BridgeHandler {
             answer: answer.type === "save" ? { type: "save", secret: (answer.secret as string).trim() } : { type: "decline" } });
           break;
         }
-        case "loadAnswer": return { id: message.id, result: this.hostState.loadAnswer(id(), stringParam(params, "requestId")) };
-        case "saveAnswer": this.hostState.saveAnswer(id(), stringParam(params, "requestId"), params.answer); break;
-        case "keepAnswerFile": {
-          const file = { key: stringParam(params, "key"), question: stringParam(params, "question"), name: stringParam(params, "name"), type: typeof params.type === "string" ? params.type : "" };
-          this.hostState.keepAnswerFile(id(), stringParam(params, "requestId"), file, attachmentBytes(params)); break;
+        case "editAnswer": return { id: message.id, result: this.hostState.editAnswer(id(), stringParam(params, "requestId"), params.edit) };
+        case "answerFile": return { id: message.id, result: this.hostState.answerFile(id(), stringParam(params, "requestId"), stringParam(params, "key")) };
+        case "answerForMessage": return { id: message.id, result: this.hostState.answerForMessage(id(), stringParam(params, "requestId")) };
+        case "deleteAnswer": {
+          const placed = params.placed as { revision: number; text: string; files: string[] } | undefined;
+          if (placed !== undefined && (!isObject(placed) || typeof placed.text !== "string" || !Array.isArray(placed.files))) throw new Error("Invalid answer.");
+          this.hostState.deleteAnswer(id(), stringParam(params, "requestId"), viewId, placed); break;
         }
-        case "dropAnswerFile": this.hostState.dropAnswerFile(id(), stringParam(params, "requestId"), stringParam(params, "key")); break;
-        case "claimAnswer": return { id: message.id, result: this.hostState.claimAnswer(id(), stringParam(params, "requestId"), viewId) };
-        case "settleAnswer": this.hostState.settleAnswer(id(), stringParam(params, "requestId"), params.taken === true, viewId); break;
+        case "askAside": {
+          const sideChat = await this.hostState.askAside(id(), stringParam(params, "requestId"), stringParam(params, "question"), Number(params.revision), viewId);
+          if (sideChat && this.viewActions.openSessionTab) { await this.viewActions.openSessionTab(sideChat, false, viewId); }
+          break;
+        }
         case "reopenQuestion": await this.hostState.reopenQuestion(id(), stringParam(params, "requestId")); break;
         case "dismissRequest": await this.hostState.dismissRequest(id(), stringParam(params, "requestId")); break;
         case "loadHistory": await this.hostState.loadHistory(id()); break;

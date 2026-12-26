@@ -40,7 +40,7 @@ export const Methods = {
   getState: "getState", loadArchive: "loadArchive", selectThread: "selectThread", sendMessage: "sendMessage", addSideChatContext: "addSideChatContext",
   newThread: "newThread", newChatTab: "newChatTab", chooseProject: "chooseProject", chooseMachine: "chooseMachine", startClone: "startClone", cloneAction: "cloneAction", listCopyableFiles: "listCopyableFiles", startPairing: "startPairing", reconnect: "reconnect",
   setModel: "setModel", setModelOption: "setModelOption", toggleFavoriteModel: "toggleFavoriteModel", setModelVisibility: "setModelVisibility", moveModel: "moveModel", reorderModel: "reorderModel", setModes: "setModes", openSettings: "openSettings", focusView: "focusView", blurView: "blurView", interrupt: "interrupt", forceStop: "forceStop",
-  respondToRequest: "respondToRequest", answerSecretRequest: "answerSecretRequest", answerLinkRequest: "answerLinkRequest", refreshPeerLinks: "refreshPeerLinks", dismissRequest: "dismissRequest", reopenQuestion: "reopenQuestion", loadAnswer: "loadAnswer", saveAnswer: "saveAnswer", keepAnswerFile: "keepAnswerFile", dropAnswerFile: "dropAnswerFile", claimAnswer: "claimAnswer", settleAnswer: "settleAnswer",
+  respondToRequest: "respondToRequest", answerSecretRequest: "answerSecretRequest", answerLinkRequest: "answerLinkRequest", refreshPeerLinks: "refreshPeerLinks", dismissRequest: "dismissRequest", reopenQuestion: "reopenQuestion", editAnswer: "editAnswer", answerFile: "answerFile", askAside: "askAside", answerForMessage: "answerForMessage", deleteAnswer: "deleteAnswer",
   loadHistory: "loadHistory", loadItemDetail: "loadItemDetail",
   createGuestShare: "createGuestShare", threadAction: "threadAction", forkFromResponse: "forkFromResponse", forkLatest: "forkLatest", openLink: "openLink", startServer: "startServer", copyText: "copyText", saveImage: "saveImage", openImage: "openImage", openInTab: "openInTab", openSessionTab: "openSessionTab", keepTab: "keepTab", openTaskManager: "openTaskManager", closeTaskTab: "closeTaskTab",
   searchThreads: "searchThreads", composerSuggestions: "composerSuggestions", openTurnDiff: "openTurnDiff", turnDiffSummary: "turnDiffSummary", openMergeDiff: "openMergeDiff", refreshUsage: "refreshUsage",
@@ -357,8 +357,8 @@ export interface HostStateSnapshot {
   readonly threads: ReadonlyArray<ThreadSummary>;
   /** Present while fork features are on: how the window's sessions group, and its workspaces. */
   readonly fork?: import("./projectGroups.js").ForkState;
-  /** Answers typed for questions of the chat shown and not sent. Absent without any. */
-  readonly answerDrafts?: import("./questionAnswers.js").AnswerDrafts;
+  /** Half-finished answers of the chat shown, by the first request of their question. */
+  readonly answers?: Readonly<Record<string, import("./heldAnswers.js").HeldAnswer>>;
   /** Sidebar only. */
   readonly projectMachines?: ProjectMachines;
   readonly archiveLoaded?: boolean;
@@ -401,8 +401,8 @@ export interface RequestResponse {
   readonly decision?: string;
   readonly feedback?: string;
   readonly answers?: Readonly<Record<string, unknown>>;
-  /** Uploaded files by question id. */
-  readonly attachmentIds?: Readonly<Record<string, ReadonlyArray<string>>>;
+  /** Instead of `answers`: the extension sends what it holds, if that is still this revision. */
+  readonly held?: number;
 }
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

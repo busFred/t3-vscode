@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { chatColumnsLayout, ONE_COLUMN, parseChatColumns, type ChatColumnsChoice, type ChatColumnsLayout } from "../shared/chatColumns";
 import { bridge } from "./bridge-client";
 
@@ -7,6 +7,8 @@ export interface ChatColumns {
   /** This tab has a choice of its own. */
   readonly own: boolean;
   readonly choose: (choice: ChatColumnsChoice | null) => void;
+  /** Fills in `layout` for one column, which is not measured otherwise. */
+  readonly measure: () => void;
 }
 export const ChatColumnsContext = createContext<ChatColumns | null>(null);
 /** Columns before the list's own; 0 everywhere but in a chat with several. */
@@ -27,6 +29,7 @@ function charWidth(element: HTMLElement): number {
 export function useChatColumns(conversation: HTMLElement | null, saved: ChatColumnsChoice | undefined, on: boolean): ChatColumns | null {
   const [own, setOwn] = useState(() => parseChatColumns(bridge.readViewState<Record<string, unknown>>()?.chatColumns));
   const choice = own ?? saved ?? ONE_COLUMN, [layout, setLayout] = useState<ChatColumnsLayout>(START);
+  const measureNow = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     if (!on || !conversation) return;
     const measure = () => {
@@ -37,13 +40,12 @@ export function useChatColumns(conversation: HTMLElement | null, saved: ChatColu
       const value = single ? { ...START, ...plain } : next;
       setLayout((previous) => Object.entries(value).every(([key, entry]) => previous[key as keyof ChatColumnsLayout] === entry) ? previous : value);
     };
-    measure();
-    // One column at its own width needs no measuring: only the button shows a number, once resizing rests.
-    let rest: ReturnType<typeof setTimeout> | undefined;
-    const idle = choice.columns === 1 && choice.lineWidth === null, observer = new ResizeObserver(() => { if (!idle) { measure(); return; } clearTimeout(rest); rest = setTimeout(measure, 200); });
-    observer.observe(conversation); return () => { clearTimeout(rest); observer.disconnect(); };
+    measureNow.current = measure;
+    // One column at its own width is measured only when its control opens.
+    if (choice.columns === 1 && choice.lineWidth === null) { setLayout(START); return; }
+    measure(); const observer = new ResizeObserver(measure); observer.observe(conversation); return () => observer.disconnect();
   }, [on, conversation, choice.columns, choice.lineWidth]);
-  const columns = useMemo((): ChatColumns => ({ choice, layout, own: own !== undefined, choose: (next) => {
+  const columns = useMemo((): ChatColumns => ({ choice, layout, own: own !== undefined, measure: () => measureNow.current(), choose: (next) => {
     setOwn(next ?? undefined);
     const { chatColumns: _, ...rest } = bridge.readViewState<Record<string, unknown>>() ?? {}; bridge.saveViewState({ ...rest, ...(next ? { chatColumns: next } : {}) });
   } }), [choice.columns, choice.lineWidth, layout, own]);

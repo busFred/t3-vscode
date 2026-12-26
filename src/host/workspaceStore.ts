@@ -29,6 +29,7 @@ export interface WorkspaceView {
 const isEverywhereSettings = Schema.is(EverywhereSettings);
 const NO_ROOM = "There is no more room for workspaces. Delete one you no longer need, then try again.";
 
+export class EmptyWorkspace extends Error {}
 /** T3 Code's workspaces: entries that its servers and apps keep in step, one fact each. */
 export class WorkspaceStore {
   private readonly port: WorkspaceStorePort;
@@ -95,9 +96,12 @@ export class WorkspaceStore {
     await this.change((entries, now) => {
       const workspace = readWorkspaceRecords(entries).find((entry) => entry.id === id);
       if (!workspace) throw new Error("This workspace was deleted.");
-      return [...(name === undefined || name === workspace.name ? [] : [{ kind: "name" as const, name }]), ...projectChanges(workspace, rows, this.port.label),
+      const next = [...(name === undefined || name === workspace.name ? [] : [{ kind: "name" as const, name }]), ...projectChanges(workspace, rows, this.port.label),
         ...gone.map((item) => ({ kind: "remove" as const, member: "project" as const, item }))]
         .reduce((current, change) => changeWorkspace(current, id, change, now), entries);
+      const after = readWorkspaceRecords(next).find((entry) => entry.id === id);
+      if (!after?.projects.length && !after?.threads.size) throw new EmptyWorkspace("Nothing would be left in this workspace: the other projects were taken out of it meanwhile.");
+      return next;
     });
   }
   async delete(id: string): Promise<void> { await this.change((entries, now) => removeWorkspace(entries, id, now)); }

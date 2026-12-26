@@ -73,7 +73,8 @@ async function uploadSlots(draftKey: string, slots: ReadonlyArray<UploadSlot>, t
     }
   }
 }
-export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, threadId?: string, selection?: TextSelection, onInsert?: (cursor: number) => void, options?: AttachmentInsertionOptions): Promise<void> {
+/** Resolves to the keys of the files it added, once their uploads ended; a failed one says so in the draft. */
+export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, threadId?: string, selection?: TextSelection, onInsert?: (cursor: number) => void, options?: AttachmentInsertionOptions): Promise<ReadonlyArray<string>> {
   return trackAttachmentWork(draftKey, (async () => {
     // VS Code invokes paste through execCommand. A nested insertText is rejected;
     // wait for that native command to finish before replaying the captured selection.
@@ -86,6 +87,7 @@ export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, t
     const cursor = addDraftAttachments(draftKey, added, selection, options);
     if (cursor !== undefined) onInsert?.(cursor);
     await uploadSlots(draftKey, files.map((file, index) => ({ key: added[index]!.key, input: inputs[index]!, encode: () => dataUrl(file) })), threadId);
+    return added.map(({ key }) => key);
   })());
 }
 /** Pastes what a copy in another composer (or this one) carried. Over the attachment limit the text still lands, with the images as their names. */

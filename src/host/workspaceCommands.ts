@@ -6,9 +6,10 @@ import type { ProjectRow } from "../shared/workspaceProjects.js";
 import { coalescedRun } from "./coalescedRun.js";
 import { CloneFailure, type CloneAttempt } from "./localClone.js";
 import type { HostState } from "./hostState.js";
+import { EmptyWorkspace } from "./workspaceStore.js";
 import { writeWorkspaceFile, workspaceIdOf, type WorkspaceFolder } from "./workspaceFile.js";
 
-type Host = Pick<HostState, "workspaces" | "workspacesReady" | "localCloneDestination" | "cloneHere" | "dropClone" | "onDidChangeState">;
+type Host = Pick<HostState, "workspaces" | "workspacesReady" | "localCloneDestination" | "cloneHere" | "onDidChangeState">;
 type Open = "ask" | "open" | "openNew";
 const home = (path: string) => path.startsWith(homedir()) ? `~${path.slice(homedir().length)}` : path;
 const plural = (count: number, one: string, more = `${one}s`) => `${count} ${count === 1 ? one : more}`;
@@ -69,7 +70,7 @@ export function createWorkspaceCommands(host: Host, storage: vscode.Uri) {
           const failed = cause instanceof CloneFailure ? cause : undefined;
           const choice = await nativeUi.showWarningMessage(`Could not copy “${source.name}” to this computer.`, { modal: true, detail: cause instanceof Error ? cause.message : String(cause) }, "Retry", "Skip");
           if (choice === "Retry") { retry = failed?.attempt; continue; }
-          if (failed) await host.dropClone(failed);
+          // Its project stays, whatever became of it: T3 Code can be copying there again.
           if (choice !== "Skip") return null;
           done = true;
         }
@@ -148,7 +149,13 @@ export function createWorkspaceCommands(host: Host, storage: vscode.Uri) {
         const renamed = title === before!.name ? undefined : title, now = host.workspaces.view(id)?.name;
         if (renamed !== undefined && now !== undefined && now !== before!.name && now !== renamed
           && await nativeUi.showWarningMessage(`This workspace was renamed to “${now}” meanwhile.`, { modal: true, detail: `Your name for it is “${renamed}”.` }, "Use my name") !== "Use my name") return;
-        await host.workspaces.edit(id, renamed, items.flatMap((item) => item.row ? [{ ...item.row, ticked: ticked.has(item) }] : []), items.flatMap((item) => item.gone && !ticked.has(item) ? item.gone : []));
+        try {
+          await host.workspaces.edit(id, renamed, items.flatMap((item) => item.row ? [{ ...item.row, ticked: ticked.has(item) }] : []), items.flatMap((item) => item.gone && !ticked.has(item) ? item.gone : []));
+        } catch (cause) {
+          // The list shows what it holds now.
+          if (!(cause instanceof EmptyWorkspace)) throw cause;
+          await nativeUi.showWarningMessage(cause.message); continue;
+        }
       }
       return;
     }

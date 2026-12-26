@@ -67,6 +67,9 @@ test("Workspaces are made, changed and deleted as T3 Code's own entries", async 
   await host.workspaces.edit(id, "Theirs", stale.rows.map((row) => ({ ...row, ticked: row.name === "app" })));
   await host.workspaces.edit(id, undefined, stale.rows.map((row) => ({ ...row, ticked: row.held })));
   assert.deepEqual(names(host), [{ name: "Theirs", projects: ["app", "site"], missing: ["site"], here: true }]);
+  // Taking out the last project the other window left would make it empty.
+  const last = host.workspaces.view(id)!; await host.workspaces.edit(id, undefined, last.rows.map((row) => ({ ...row, ticked: row.name === "docs" })), last.away.flatMap(({ keys }) => keys));
+  await assert.rejects(host.workspaces.edit(id, undefined, host.workspaces.view(id)!.rows.map((row) => ({ ...row, ticked: false }))), /Nothing would be left/);
   await host.workspaces.delete(id); assert.deepEqual(names(host), []);
   await assert.rejects(host.workspaces.edit(id, "x", []), /deleted/);
   await host.dispose();
@@ -81,15 +84,13 @@ test("Copying a project here reports progress, can be cancelled and tried again"
   const projectId = clones.started[0]!.projectId;
   clones.handler!([{ projectId, phase: "running", stage: "receiving", percent: 40, startedAt: "1" }]); stop.abort();
   const failure = await running.catch((cause: unknown) => cause) as CloneFailure;
-  assert.ok(failure instanceof CloneFailure); assert.deepEqual([failure.attempt, failure.ended, progress], [{ projectId, created: true, startedAt: "1" }, true, [40]]);
+  assert.ok(failure instanceof CloneFailure); assert.deepEqual([failure.attempt, progress], [{ projectId, startedAt: "1" }, [40]]);
   const again = host.cloneHere(input, () => {}, new AbortController().signal, failure.attempt);
   while (!clones.retried.length) await new Promise((resolve) => setImmediate(resolve));
   client.shell = { ...client.shell, projects: [...client.shell.projects, project(projectId, "site", { workspaceRoot: "/home/me/code/site", repositoryIdentity: repository("site") })] };
   clones.handler!([{ projectId, phase: "failed", error: "The old one", startedAt: "1" }]); clones.handler!([{ projectId, phase: "done", startedAt: "2" }]);
   assert.deepEqual(await again, { projectId, folder: "/home/me/code/site" });
-  // Only a project made for the copy goes with it, and only once T3 Code said that the copy ended.
-  for (const [created, ended] of [[false, true], [true, false], [true, true]] as const) await host.dropClone(new CloneFailure({ projectId: `${created}-${ended}`, created }, "", ended));
-  assert.deepEqual(clones.deleted, ["true-true"]);
+  assert.deepEqual(clones.deleted, []);
   await host.dispose();
 });
 

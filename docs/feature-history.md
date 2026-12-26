@@ -696,13 +696,15 @@ Session resources retain the current History selection for restoration. Opening 
 - Files go with the answer through `attachmentsByQuestionId`, which T3 Code has had since `questionAttachments`; cited text
   goes into the answer as a quotation. Reopening a dismissed question waits for a T3 Code with `questionReopen`.
 - Validation: `verify-fork-question.mjs`.
-- One record per question in the extension's storage holds text, files and the question shown. It is kept under the
-  question's first request, so opening it again finds it. A view loads it before it can send. An answer that can no longer
-  be sent moves to the message box, and its record goes only once it stands there: a full message box, an answer in flight
-  and Fork Features switched off lose nothing.
+- The extension host is the one owner of a half-finished answer (`heldAnswers.ts`). Views show it from the snapshot and send
+  edits; each change raises a revision, and a send names the revision it has seen. One upload per file, by the host. The key
+  is the chat's own machine, the chat and the question's first request. It is on disk only in the workspace's own storage:
+  a shared folder would have two writers.
+- Nothing recovers by itself. A question that closed with an answer still held has a line under it with two buttons. The
+  record goes when the server took the answer, when the message box has saved all of it, with the chat, or after 90 days. A
+  send without a reply says that it may have arrived; nothing is compared.
 - **Answer after all** needs a server with `questionReopen`.
-- Files that went out with an answer or a side question are no longer deleted on the server when the chat's tab closes.
-- Validation: `questionAnswers.test.ts`, `verify-fork-question.mjs`.
+- Validation: `heldAnswers.test.ts`, `questionAnswers.test.ts`, `verify-fork-question.mjs`, `verify-live-answers.ts`.
 
 #### Unreleased — solid status colors
 

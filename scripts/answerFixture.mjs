@@ -1,18 +1,22 @@
-/** The extension's store of unsent answers, for pages driven without a host. It outlives a reload of the page. */
+/** Stands in for the extension, the owner of half-finished answers, for pages driven without a host. */
 export function answerStore() {
-  const all = JSON.parse(sessionStorage.getItem('answers') ?? '{}'), keep = () => sessionStorage.setItem('answers', JSON.stringify(all));
-  const empty = () => ({ index: 0, answers: {}, questions: {}, files: [] });
-  window.__answers = all;
-  const forget = id => { delete all[id]; const drafts = window.__state.answerDrafts; if (drafts) window.__replace({ answerDrafts: { ...drafts, left: drafts.left.filter(entry => entry !== id) } }); };
+  const held = window.__held = {}, push = () => setTimeout(() => window.__replace({ answers: Object.fromEntries(Object.entries(held).map(([id, { base64: _, ...answer }]) => [id, answer])) }), 30);
+  let revision = 0;
   return ({ method, params }) => {
-    const id = params?.requestId?.split(':reopened:')[0];
-    if (method === 'loadAnswer' || method === 'claimAnswer') return { result: all[id] ?? null };
-    if (method === 'saveAnswer') all[id] = { ...empty(), ...all[id], ...params.answer };
-    else if (method === 'keepAnswerFile') { const { key, question, name, type, base64 } = params; all[id] = { ...empty(), ...all[id], files: [...all[id]?.files ?? [], { key, question, name, type, base64 }] }; }
-    else if (method === 'dropAnswerFile') { if (all[id]) all[id] = { ...all[id], files: all[id].files.filter(file => file.key !== params.key) }; }
-    else if (method === 'settleAnswer') { if (params.taken) forget(id); }
-    else if (method === 'respondToRequest' && params.answers) { delete all[id]; keep(); return null; }
-    else return null;
-    keep(); return { result: true };
+    const id = params?.requestId?.split(':reopened:')[0], answer = held[id], change = patch => { held[id] = { index: 0, answers: {}, files: [], base64: {}, ...held[id], ...patch }; push(); };
+    if (method === 'editAnswer') {
+      const { edit } = params;
+      if (edit.type === 'show') { if (answer) change({ index: edit.index }); return { result: revision }; }
+      revision++;
+      if (edit.type === 'answer') change({ revision, answers: { ...answer?.answers, [edit.question]: edit.answer } });
+      if (edit.type === 'add') change({ revision, files: [...answer?.files ?? [], edit.file], base64: { ...answer?.base64, [edit.file.key]: edit.base64 } });
+      if (edit.type === 'remove') change({ revision, files: answer.files.filter(file => file.key !== edit.key) });
+      return { result: revision };
+    }
+    if (method === 'answerFile') return { result: answer.base64[params.key] };
+    if (method === 'answerForMessage') return { result: { revision: answer.revision, text: `> What should it show?\n\n${answer.answers.three?.customAnswer ?? ''}`, files: answer.files.map(file => ({ ...file, base64: answer.base64[file.key] })) } };
+    if (method === 'deleteAnswer') { delete held[id]; push(); return { result: true }; }
+    if (method === 'respondToRequest' && params.held !== undefined) { delete held[id]; push(); }
+    return null;
   };
 }

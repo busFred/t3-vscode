@@ -27,9 +27,10 @@ import type { OrchestrationMessageContext, ResponseContextRecord, ThreadContextR
 import { resolveDateFormat, resolveTimeFormat, type DateFormat, type TimeFormat } from "../shared/timeFormat.js";
 import { ComposerDraftStore, type StoredComposerDraft } from "./composerDraftStore.js";
 import { isAccountNameEntry } from "@t3tools/shared/everywhereAccounts";
-import { QuestionAnswerStore } from "./questionAnswerStore.js";
-import { firstRequestId } from "../shared/reopenedQuestions.js";
-import { parseKeptAnswer, type AnswerDrafts, type KeptAnswerFile, type LoadedAnswer } from "../shared/questionAnswers.js";
+import { HeldAnswers, type AnswerRef } from "./heldAnswers.js";
+import { parseAnswerEdit, type HeldAnswer } from "../shared/heldAnswers.js";
+import { resolvePendingUserInputAnswer } from "@t3tools/client-runtime/state/pending-user-input";
+import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-requests";
 import type { ViewDraft } from "../shared/viewDraft.js";
 import type { TextSelection } from "../shared/composerAttachments.js";
 /** Shared T3 connection and projections, with navigation and drafts owned by each webview. */
@@ -55,7 +56,7 @@ import { lstat, open as openFile } from "node:fs/promises";
 import { applyOrchestrationV2ProjectionEvent, applyOrchestrationV2ThreadTextDelta, getProjectionArrayReplacementIndex } from "@t3tools/client-runtime/state/orchestration-v2-projection";
 import { replaceTranscriptRows } from "../shared/transcriptWire.js";
 import { derivePendingSecretRequests } from "./pendingSecrets.js";
-import { questionStates, unansweredUserInputIds } from "./unansweredRequests.js";
+import { unansweredUserInputIds } from "./unansweredRequests.js";
 import { derivePendingThreadRequests, createQuestionHistoryProjector } from "@t3tools/client-runtime/state/thread-requests";
 import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { canForkProjectedAssistantItem, deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
@@ -120,7 +121,7 @@ import { projectGroups, type ForkState, type WindowProjects } from "../shared/pr
 import { parseChatColumns, type ChatColumnsChoice } from "../shared/chatColumns.js";
 import type { MachineProject } from "../shared/workspaceProjects.js";
 import { WorkspaceStore } from "./workspaceStore.js";
-import { followClone, type CloneAttempt, type CloneFailure, type LocalCloneProgress } from "./localClone.js";
+import { followClone, type CloneAttempt, type LocalCloneProgress } from "./localClone.js";
 import { filterModelPreferencesPatch, mergeModelOrder } from "@t3tools/client-runtime/state/shared-settings";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -155,7 +156,8 @@ export interface HostStateOptions {
   readonly taskOrigins?: () => ReadonlyArray<TaskOrigin>;
   readonly saveTaskOrigin?: (origin: TaskOrigin) => PromiseLike<void>;
   readonly draftStore?: ComposerDraftStore;
-  readonly answerStore?: QuestionAnswerStore;
+  /** Where half-finished answers are kept; without a folder a window has no such place. */
+  readonly answerDirectory?: string | undefined;
   readonly home: string;
   readonly credentials: CredentialStore;
   readonly serverStartupHint?: string | undefined;
@@ -277,6 +279,8 @@ function authFailure(cause: unknown): boolean {
     ("status" in cause && cause.status === 401));
 }
 
+/** Refused here, so it surely did not reach the server. */
+class AnswerRefused extends Error {}
 export class HostState {
   readonly worktrees: WorktreeCoordinator | null;
   private readonly repositoryIdentities = new Map<string, string>();
@@ -284,7 +288,6 @@ export class HostState {
   private workspaceRemoteKeys = new Map<string, ReadonlySet<string>>();
   private readonly acceptedMessages = new Map<string, { messageId: string; startedAt: string }>();
   private readonly composerDrafts: ComposerDraftStore;
-  private readonly answers: QuestionAnswerStore;
   private readonly draftUploads = new Set<string>();
   private readonly sessionSearches = new Map<string, SessionSearchJob>();
   private searchPreferences: SearchPreferences;
@@ -346,7 +349,7 @@ export class HostState {
   private readonly options: HostStateOptions;
   private readonly client: HostTransport;
   constructor(options: HostStateOptions, client: HostTransport) {
-    this.options = options; this.client = client; this.composerDrafts = options.draftStore ?? new ComposerDraftStore(); this.answers = options.answerStore ?? new QuestionAnswerStore();
+    this.options = options; this.client = client; this.composerDrafts = options.draftStore ?? new ComposerDraftStore();
     this.worktrees = options.worktreeStorageRoot ? new WorktreeCoordinator({ storageRoot: options.worktreeStorageRoot, client,
       scope: () => this.draftScope(), projects: () => this.visibleLocalProjects().map(p => ({ id: p.id, title: p.title, workspaceRoot: p.workspaceRoot, scripts: p.scripts })),
       threads: () => this.visibleThreads().filter(t => !this.remoteThread(t.id)).map(t => ({ id: t.id, projectId: t.projectId, title: t.title, status: t.status,
@@ -1178,7 +1181,7 @@ export class HostState {
   attachmentsAreLocal(viewId = SIDEBAR_VIEW_ID): boolean {
     return !this.remoteTarget(this.attachmentEnvironment(this.requireView(viewId).activeThreadId, viewId));
   }
-  async uploadAttachment(name: string, mimeType: string, bytes: Uint8Array, viewId = SIDEBAR_VIEW_ID, threadId?: string, slotKey?: string, answer = false): Promise<DraftAttachment> {
+  async uploadAttachment(name: string, mimeType: string, bytes: Uint8Array, viewId = SIDEBAR_VIEW_ID, threadId?: string, slotKey?: string): Promise<DraftAttachment> {
     const view = this.requireView(viewId);
     if (!this.client.connected || !this.server) throw new Error("T3 is disconnected. Retry after reconnecting.");
     if (threadId && view.activeThreadId !== threadId) throw new Error("The conversation changed before the file could be attached.");
@@ -1186,8 +1189,7 @@ export class HostState {
     const input = attachmentUploadInput(name, mimeType, bytes.byteLength);
     const draftThreadId = threadId ?? view.activeThreadId ?? "new";
     const environmentId = this.attachmentEnvironment(draftThreadId, viewId)!, target = this.remoteTarget(environmentId);
-    // A file for a question's answer is no part of the message being written.
-    const record = answer ? undefined : this.composerDrafts.owned(this.draftScope(), draftThreadId, viewId);
+    const record = this.composerDrafts.owned(this.draftScope(), draftThreadId, viewId);
     if (record) {
       const key = slotKey ?? randomUUID();
       const file: DraftAttachment = record.draft.attachments?.find(file => file.key === key) ?? { key, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true, contextId: `${input.type === "image" ? "image" : "file"}_${randomUUID()}` };
@@ -2112,7 +2114,6 @@ export class HostState {
         if (side) {
           const created = await this.createSideChat(thread, text.trim() || attachments.length ? { text, attachments, context } : undefined);
           if (!fromQuestion) await this.completeSentDraft(attachmentIds, id, viewId);
-          else for (const id of attachmentIds) { const upload = this.uploads.get(id); if (upload) upload.sent = true; }
           return created;
         }
         // A remote session's checkout is on its own machine; its server prepares the workspace. A No project chat's
@@ -2856,86 +2857,86 @@ export class HostState {
       const request = state?.runtimeRequests.find((request) => request.id === input.requestId && request.status === "pending");
       if (!request) throw new Error("This request is no longer pending.");
       if (request.responseCapability.type === "not_resumable") throw new Error("The provider process has ended. Restart the turn to respond.");
-      const response = input.decision !== undefined
-        ? { decision: Schema.decodeUnknownSync(ProviderApprovalDecision)(input.decision) }
-        : { answers: input.answers ?? {}, ...this.answerAttachments(input, viewId) };
-      const key = this.answerKey(input.threadId, input.requestId), attachmentIds = Object.values(input.attachmentIds ?? {}).flat();
-      if (input.decision === undefined) this.sendingAnswers.add(key);
-      try { await this.client.dispatch({ type: "runtime-request.respond", commandId: randomUUID(), threadId: input.threadId, requestId: input.requestId, ...response,
-        ...(input.decision === "decline" && request.responseCapability.type === "live" && request.responseCapability.supportsFeedback && input.feedback?.trim() ? { feedback: input.feedback.trim() } : {}) }); } catch (cause) { this.sendingAnswers.delete(key); this.emit(); throw cause; }
-      // The server keeps them now: closing this view must not delete them there.
-      for (const id of attachmentIds) { const upload = this.uploads.get(id); if (upload) upload.sent = true; }
-      if (input.decision !== undefined) return;
-      const kept = this.answers.get(this.draftScope(), input.threadId, input.requestId);
-      // Without fork features the card sends text alone; the files are then still unsent.
-      if (kept?.files.length && !attachmentIds.length) this.answers.save(this.draftScope(), input.threadId, input.requestId, { ...kept, answers: {} });
-      else this.answers.remove(this.draftScope(), input.threadId, input.requestId);
-      this.sendingAnswers.delete(key); this.emit();
+      const send = (response: object) => this.client.dispatch({ type: "runtime-request.respond", commandId: randomUUID(), threadId: input.threadId, requestId: input.requestId, ...response });
+      if (input.decision !== undefined) {
+        await send({ decision: Schema.decodeUnknownSync(ProviderApprovalDecision)(input.decision),
+          ...(input.decision === "decline" && request.responseCapability.type === "live" && request.responseCapability.supportsFeedback && input.feedback?.trim() ? { feedback: input.feedback.trim() } : {}) });
+      } else if (input.held === undefined) { await send({ answers: input.answers ?? {} }); this.held?.textSent(this.answerRef(input.threadId, input.requestId)); }
+      else {
+        const questions = state && derivePendingThreadRequests(state).userInputs.find(({ requestId }) => requestId === input.requestId)?.questions;
+        if (!questions) throw new Error("This request is no longer pending.");
+        const attach = this.configForThread(input.threadId)?.environment?.capabilities?.questionAttachments === true, seeds = seedUserInputDraftAnswers(questions, {});
+        await this.answers().submit(this.answerRef(input.threadId, input.requestId), input.held, (held, files) => {
+          const count = Object.keys(files).length, limit = getProviderAttachmentLimitError(Object.values(files).flat());
+          if (count && !attach) throw new AnswerRefused("This T3 Code takes no files in answers. Remove them, or update it.");
+          if (limit) throw new AnswerRefused(limit);
+          const answers = Object.fromEntries(questions.map((question) => {
+            const answer = resolvePendingUserInputAnswer(question, { ...(held[question.id] ?? seeds[question.id]), ...(files[question.id] ? { attachmentCount: files[question.id]!.length } : {}) });
+            if (answer === null && question.required !== false) throw new AnswerRefused("Answer every question first.");
+            return [question.id, answer ?? ""];
+          }));
+          return send({ answers, ...(count ? { attachmentsByQuestionId: files } : {}) });
+        });
+      }
     });
   }
-  /** Answers on their way to the server: whatever it reports meanwhile, they are not left over. */
-  private readonly sendingAnswers = new Set<string>();
-  /** The view that is putting a left-over answer into its message box. */
-  private readonly answerClaims = new Map<string, string>();
-  private answerKey(threadId: string, requestId: string): string { return JSON.stringify([this.draftScope(), threadId, firstRequestId(requestId)]); }
-  private answerDrafts(viewId: string): { readonly answerDrafts?: AnswerDrafts } {
-    const threadId = this.views.get(viewId)?.activeThreadId, projection = threadId ? this.threads.get(threadId)?.projection : undefined;
-    const kept = threadId && projection ? this.answers.ofThread(this.draftScope(), threadId) : [];
-    if (!threadId || !projection || !kept.length) return {};
-    const states = questionStates(projection), reopens = this.configForThread(threadId)?.environment?.capabilities?.questionReopen === true;
-    // A question on a page of history that is not loaded says nothing yet, so its answer waits.
-    const left = kept.filter(({ requestId }) => { const state = states.get(requestId); return (state === "answered" || state === "closed" && !reopens) && !this.sendingAnswers.has(this.answerKey(threadId, requestId)); });
-    const files = Object.fromEntries(kept.flatMap(({ requestId, files }) => states.get(requestId) === "open" ? [[requestId, files.length]] : []));
-    return left.length || Object.keys(files).length ? { answerDrafts: { files, left: left.map(({ requestId }) => requestId) } } : {};
+  /** Made with the first use while fork features are on. */
+  private held: HeldAnswers<ChatAttachment> | null = null;
+  private answers(): HeldAnswers<ChatAttachment> {
+    if (!this.forkOn) throw new Error("Turn on Fork Features first.");
+    return this.held ??= new HeldAnswers<ChatAttachment>({
+      upload: (file, bytes, { machine }) => {
+        if (!this.client.connected) throw new Error("T3 is disconnected. The file is sent with the answer.");
+        return this.client.uploadAttachment(attachmentUploadInput(file.name, file.type, bytes.byteLength), bytes, this.remoteTarget(machine));
+      },
+      release: (attachment, { machine }) => { void this.client.deleteAttachment(attachment.id, this.remoteTarget(machine)).catch(() => undefined); },
+      changed: () => this.scheduleEmit(),
+      refused: (cause) => cause instanceof AnswerRefused || typeof cause === "object" && cause !== null && "_tag" in cause && cause._tag !== "RpcClientError",
+    }, this.options.answerDirectory);
   }
-  loadAnswer(threadId: string, requestId: string): LoadedAnswer | null {
-    const record = this.answers.get(this.draftScope(), threadId, requestId);
-    return record ? { index: record.index, answers: record.answers, questions: record.questions, files: record.files.map((file) => ({ ...file, base64: Buffer.from(this.answers.bytes(record, file.key)).toString("base64") })) } : null;
+  /** The chat's machine, also while the connection to it is away. */
+  private readonly answerMachines = new Map<string, string>();
+  private answerRef(threadId: string, requestId = ""): AnswerRef {
+    const machine = this.client.connected ? this.attachmentEnvironment(threadId) : undefined;
+    if (machine) this.answerMachines.set(threadId, machine);
+    const known = machine ?? this.answerMachines.get(threadId);
+    if (!known) throw new Error("T3 is disconnected.");
+    return { machine: known, threadId, requestId };
   }
-  saveAnswer(threadId: string, requestId: string, input: unknown): void {
-    const answer = parseKeptAnswer(input);
-    if (!answer) throw new Error("Invalid answer.");
-    this.requireThread(threadId);
-    this.answers.save(this.draftScope(), threadId, requestId, answer); this.emitClosedAnswer(threadId, requestId);
+  private heldAnswers(viewId: string): { readonly answers?: Readonly<Record<string, HeldAnswer>> } {
+    const threadId = this.views.get(viewId)?.activeThreadId;
+    if (!threadId || !this.forkOn && !this.held || !this.client.connected && !this.answerMachines.has(threadId)) return {};
+    const answers = (this.held ?? this.answers()).ofThread(this.answerRef(threadId).machine, threadId);
+    return Object.keys(answers).length ? { answers } : {};
   }
-  keepAnswerFile(threadId: string, requestId: string, file: KeptAnswerFile, bytes: Uint8Array): void {
-    attachmentUploadInput(file.name, file.type, bytes.byteLength);
-    this.requireThread(threadId);
-    this.answers.keepFile(this.draftScope(), threadId, requestId, file, bytes); this.emitClosedAnswer(threadId, requestId);
+  editAnswer(threadId: string, requestId: string, input: unknown): number {
+    const edit = parseAnswerEdit(input);
+    if (edit.type === "add") attachmentUploadInput(edit.file.name, edit.file.type, Buffer.byteLength(edit.base64, "base64"));
+    return this.answers().edit(this.answerRef(threadId, requestId), edit);
   }
-  dropAnswerFile(threadId: string, requestId: string, key: string): void { this.answers.dropFile(this.draftScope(), threadId, requestId, key); }
-  /** A card saves its last words as it goes, which can be after its question closed. */
-  private emitClosedAnswer(threadId: string, requestId: string): void {
-    const projection = this.threads.get(threadId)?.projection;
-    if (projection && questionStates(projection).get(firstRequestId(requestId)) !== "open") this.emit();
+  answerFile(threadId: string, requestId: string, key: string): string { return Buffer.from(this.answers().bytes(this.answerRef(threadId, requestId), key)).toString("base64"); }
+  /** `/side` in an answer: that question's text and files start a side chat, and leave the answer. */
+  async askAside(threadId: string, requestId: string, question: string, revision: number, viewId: string): Promise<string | void> {
+    let created: string | void = undefined;
+    await this.answers().submit(this.answerRef(threadId, requestId), revision, async (held, files) => {
+      const attachments = files[question] ?? [], environmentId = this.attachmentEnvironment(threadId, viewId)!;
+      for (const attachment of attachments) this.uploads.set(attachment.id, { attachment, environmentId, owners: new Set([viewId]), sent: true });
+      try { created = await this.sendMessage(held[question]?.customAnswer ?? "", threadId, viewId, "auto", attachments.map(({ id }) => id), [], [], [], true); }
+      finally { for (const { id } of attachments) this.uploads.delete(id); }
+    }, question);
+    return created;
   }
-  /** One view at a time puts a left-over answer into its message box; the record goes only once it stands there. */
-  claimAnswer(threadId: string, requestId: string, viewId: string): LoadedAnswer | null {
-    const key = this.answerKey(threadId, requestId), owner = this.answerClaims.get(key);
-    if (owner && this.views.has(owner) || this.sendingAnswers.has(key)) return null;
-    const answer = this.loadAnswer(threadId, requestId);
-    if (answer) this.answerClaims.set(key, viewId);
-    return answer;
-  }
-  settleAnswer(threadId: string, requestId: string, taken: boolean, viewId: string): void {
-    const key = this.answerKey(threadId, requestId);
-    if (this.answerClaims.get(key) !== viewId) return;
-    this.answerClaims.delete(key);
-    if (taken) { this.answers.remove(this.draftScope(), threadId, requestId); this.emit(); }
-  }
-  /** Files this view uploaded for a question card, by question. */
-  private answerAttachments(input: RequestResponse, viewId: string) {
-    const entries = Object.entries(input.attachmentIds ?? {}).filter(([, ids]) => ids.length);
-    if (!entries.length) return {};
-    if (this.configForThread(input.threadId)?.environment?.capabilities?.questionAttachments !== true) throw new Error("This T3 Code takes no files in answers. Update it, or send the files as a message.");
-    const attachmentsByQuestionId = Object.fromEntries(entries.map(([question, ids]) => [question, ids.map((id) => {
-      const upload = this.uploads.get(id);
-      if (!upload?.owners.has(viewId) || upload.environmentId !== this.attachmentEnvironment(input.threadId, viewId)) throw new Error("This attachment is not available in the current chat. Remove it and attach it again.");
-      return upload.attachment;
-    })]));
-    const limit = getProviderAttachmentLimitError(Object.values(attachmentsByQuestionId).flat());
-    if (limit) throw new Error(limit);
-    return { attachmentsByQuestionId };
+  answerForMessage(threadId: string, requestId: string) { return this.answers().forMessage(this.answerRef(threadId, requestId)); }
+  /** Deletes the answer. `placed` says where it stands in this view's message box now, which has to have saved it. */
+  deleteAnswer(threadId: string, requestId: string, viewId: string, placed?: { readonly revision: number; readonly text: string; readonly files: ReadonlyArray<string> }): void {
+    const ref = this.answerRef(threadId, requestId);
+    if (placed) {
+      const record = this.composerDrafts.owned(this.draftScope(), threadId, viewId), files = record?.draft.attachments ?? [];
+      if (!record?.draft.text.includes(placed.text) || !placed.files.every((key) => files.some((file) => file.key === key && this.composerDrafts.file(record, key)))) throw new Error("The message box has not saved it.");
+      this.composerDrafts.flush();
+      if (this.answers().get(ref)?.revision !== placed.revision) throw new Error("This answer was changed meanwhile.");
+    }
+    this.answers().remove(ref);
   }
   /** The secret is passed straight to T3 and is never stored, logged or echoed in errors. */
   answerSecretRequest(input: SecretRequestAnswerParams): Promise<void> {
@@ -3031,7 +3032,7 @@ export class HostState {
   }
   dismissRequest(id: string, requestId: string): Promise<void> {
     return this.enqueue(async () => {
-      this.requireThread(id);
+      this.requireThread(id); this.held?.flush();
       await this.client.dispatch({ type: "thread.user-input.dismiss", commandId: randomUUID(), threadId: id, requestId });
     });
   }
@@ -3234,7 +3235,9 @@ export class HostState {
         const closing = action === "archive" || action === "delete";
         const sideChatIds = closing ? this.sideChatsOf(id).map(child => child.id) : [];
         if (closing && this.requireThread(id).lineage.sideChat === true) sideChatIds.push(ThreadId.make(id));
+        const machine = action === "delete" && this.forkOn ? this.answerRef(id).machine : undefined;
         await this.client.dispatch({ type: `thread.${action}`, commandId: randomUUID(), threadId: id, ...(action === "unsettle" ? { reason: "user" } : {}) });
+        if (machine) for (const gone of [id, ...sideChatIds]) this.answers().removeThread(machine, gone);
         if (sideChatIds.length) {
           // The server keeps a side chat with running work active; only drafts of side chats it closed go.
           this.shell = await this.client.snapshotShell().catch(() => this.shell);
@@ -3924,8 +3927,8 @@ export class HostState {
     const retained = this.recovery?.views.get(viewId);
     // The retained conversation stays as it was, but settings of this client (broadcast mode above all) apply now.
     if (retained) {
-      const { fork, ...rest } = retained;
-      return { ...rest, ...(fork && this.forkOn ? { fork } : {}), ...this.clientDisplay(), revision: this.revision, reconnecting: true };
+      const { fork, answers: _, ...rest } = retained;
+      return { ...rest, ...(fork && this.forkOn ? { fork } : {}), ...this.heldAnswers(viewId), ...this.clientDisplay(), revision: this.revision, reconnecting: true };
     }
     const start = performance.now();
     const state = this.buildSnapshot(viewId);
@@ -3968,21 +3971,15 @@ export class HostState {
     let folder: string | undefined;
     const { projectId } = await followClone(calls, retry, async () => {
       // False: it no longer knows the failed copy, as after a restart, so this is a new one.
-      if (retry && (await calls.retryProjectClone(retry.projectId)).applied) return { projectId: retry.projectId, created: retry.created };
-      const wanted = randomUUID();
-      const started = await calls.startProjectClone({ projectId: wanted, title: input.title, createdAt: new Date().toISOString(), remoteUrl: input.url, destinationPath: input.destination, protocol: cloneUrlProtocol(input.url) ?? "https" });
+      if (retry && (await calls.retryProjectClone(retry.projectId)).applied) return { projectId: retry.projectId };
+      const started = await calls.startProjectClone({ projectId: randomUUID(), title: input.title, createdAt: new Date().toISOString(), remoteUrl: input.url, destinationPath: input.destination, protocol: cloneUrlProtocol(input.url) ?? "https" });
       folder = started.cwd;
-      return { projectId: started.projectId, created: started.projectId === wanted };
-    }, onProgress, signal, { exists: (id) => this.shell?.projects.some((project) => project.id === id) === true, connected: () => this.client.connected });
+      return { projectId: started.projectId };
+    }, onProgress, signal, () => this.client.connected);
     this.shell = await this.client.snapshotShell(); this.emit();
     folder ??= this.shell.projects.find((project) => project.id === projectId)?.workspaceRoot;
     if (!folder) throw new Error("T3 Code did not say where it copied the repository to.");
     return { projectId, folder };
-  }
-  /** Forgets a copy that never landed. A project that was there before stays, and so does one whose copy may still run; T3 refuses if a chat appeared in it. */
-  async dropClone(failure: CloneFailure): Promise<void> {
-    if (failure.attempt.created && failure.ended) await this.client.localCalls?.().deleteProject(failure.attempt.projectId).catch(() => undefined);
-    this.shell = await this.client.snapshotShell().catch(() => this.shell); this.emit();
   }
   private get forkOn(): boolean { return this.options.forkFeaturesEnabled?.() === true; }
   /** Every project of the connected machines, with the machine it is on. */
@@ -4211,7 +4208,7 @@ export class HostState {
       ...(activeThreadId && this.remoteThread(activeThreadId) ? { remoteSession: this.remoteThread(activeThreadId)! } : {}),
       ...this.environmentsSection(peerLinks),
       ...(() => { const projectMachines = viewId === SIDEBAR_VIEW_ID ? this.projectMachines() : undefined; return projectMachines ? { projectMachines } : {}; })(),
-      threads: this.threadList(threads, now), ...this.forkState(viewId, threads), ...this.answerDrafts(viewId),
+      threads: this.threadList(threads, now), ...this.forkState(viewId, threads), ...this.heldAnswers(viewId),
       // A new conversation offers its chosen machine's providers.
       providers: (activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.providers ?? [],
       archiveLoaded: this.archive !== null, archiveLoading: this.archiveLoad !== null, ...(this.archiveError ? { archiveError: this.archiveError } : {}),
@@ -4410,7 +4407,7 @@ export class HostState {
     this.stopShellThreadWaits();
     if (this.worktreeRefreshTimer) clearTimeout(this.worktreeRefreshTimer);
     if (this.worktreePoll) clearTimeout(this.worktreePoll);
-    this.composerDrafts.dispose();
+    this.held?.flush(); this.composerDrafts.dispose();
     this.disposed = true; this.worktrees?.dispose(); this.client.onClose = null; this.client.onConfig = null;
     // A session-wide MCP app approval lasts only as long as this host; a reload starts over.
     clearMcpAppSessionApprovals();

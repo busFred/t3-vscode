@@ -9,7 +9,6 @@ import { resolveDateFormat, resolveTimeFormat, timeFormatOptions } from "./share
 
 import { createHash } from "node:crypto";
 import { ComposerDraftStore } from "./host/composerDraftStore.js";
-import { QuestionAnswerStore } from "./host/questionAnswerStore.js";
 import { basename, resolve } from "node:path";
 import * as vscode from "vscode";
 import * as nativeUi from "./host/nativeUi.js";
@@ -92,7 +91,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // A link opens the app on the computer showing this window, so only a local window may use it.
     startServer: () => startT3({ home, openApp: appUsesHome(home) && !vscode.env.remoteName && vscode.env.uiKind === vscode.UIKind.Desktop
       ? link => vscode.env.openExternal(vscode.Uri.parse(link)) : null }),
-    answerStore: new QuestionAnswerStore(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "question-answers", createHash("sha256").update(home).digest("hex").slice(0, 24))),
+    ...(context.storageUri ? { answerDirectory: resolve(context.storageUri.fsPath, "question-answers") } : {}),
     draftStore: new ComposerDraftStore(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "composer-drafts", createHash("sha256").update(home).digest("hex").slice(0, 24))), home, serverStartupHint, credentials: new SecretCredentialStore(context.secrets, output),
     // The Sessions sidebar renders no transcript, so it is not built or pushed for that view.
     rendersTranscript: (viewId: string) => viewId !== SIDEBAR_VIEW_ID,

@@ -7,8 +7,9 @@ import type { HostStateSnapshot } from "../../shared/bridge";
 import { keepsTypedKeys, questionOptionIndex } from "../../shared/questionShortcuts";
 import { parseSideChatCommand } from "../../shared/sideChats";
 import { useActions } from "../actions";
-import { forgetQuestionAnswers, rememberQuestionAnswers } from "../questionAnswers";
-import { addAnswerFiles, citeInAnswer, finishQuestionSaves, forgetQuestionCard, holdQuestionSaves, removeAnswerFile, setAnswerField, useQuestionCard, type AnswerFile } from "../questionCards";
+import { forgetQuestionAnswers, recalledQuestionAnswers } from "../questionAnswers";
+import { citeInAnswer, finishAnswerEdits, setAnswerField, useAnswerPicture, useHeldAnswer, useQuestionPage } from "../questionCards";
+import { type HeldAnswer } from "../../shared/heldAnswers";
 import { HeldNote, useReconnecting } from "../reconnecting";
 import { selectionMarkdown } from "../selectionMarkdown";
 import { RowMenu, type RowMenuRequest } from "./RowMenu";
@@ -34,7 +35,7 @@ function DismissQuestion({ disabled, reopens, onDismiss }: { readonly disabled: 
   }, []);
   return <div ref={root} className="question-dismiss" onKeyDown={(event) => { if (event.key !== "Escape" || !asking) return; event.stopPropagation(); setAsking(false); button.current?.focus(); }}>
     <button ref={button} type="button" className="btn danger" disabled={disabled} aria-expanded={asking} onClick={() => setAsking(!asking)}>Dismiss</button>
-    {asking ? <div ref={showAsk} popover="manual" className="question-dismiss-ask" role="alertdialog" aria-label="Dismiss this question?"><p><strong>Dismiss this question?</strong>{reopens ? "You can still answer it later, from the chat." : "The agent gets no answer. What you wrote goes to the message box."}</p>
+    {asking ? <div ref={showAsk} popover="manual" className="question-dismiss-ask" role="alertdialog" aria-label="Dismiss this question?"><p><strong>Dismiss this question?</strong>{reopens ? "You can still answer it later, from the chat." : "The agent gets no answer."}</p>
       <div><button type="button" className="btn" onClick={() => { setAsking(false); button.current?.focus(); }}>Keep</button><button type="button" className="btn danger" onClick={() => { setAsking(false); onDismiss(); }}>Dismiss</button></div></div> : null}
   </div>;
 }
@@ -63,10 +64,10 @@ function Context({ prompt, question, index, threadId }: { readonly prompt: Threa
   return <>{own}{index > 0 && own ? <details className="question-shared"><summary>What {COUNTS[prompt.questions.length] ?? `all ${prompt.questions.length}`} questions are about</summary>{shared}</details> : <div className={own ? "question-shared" : undefined}>{shared}</div>}</>;
 }
 
-function Files({ files, onRemove, disabled }: { readonly files: ReadonlyArray<AnswerFile>; readonly onRemove: (key: string) => void; readonly disabled: boolean }) {
-  return files.length ? <div className="answer-files" role="group" aria-label="Files of this answer">{files.map((entry) => <div key={entry.key} className={entry.error ? "composer-chip failed" : "composer-chip"} title={entry.error ?? entry.file.name}>
-    {entry.preview ? <img src={entry.preview} alt="" /> : <FileIcon size={13} />}<span>{entry.file.name}{entry.error ? ` · ${entry.error}` : entry.id ? "" : " · Uploading…"}</span>
-    <button type="button" className="icon-button" aria-label={`Remove ${entry.file.name}`} disabled={disabled} onClick={() => onRemove(entry.key)}><XIcon size={11} /></button></div>)}</div> : null;
+function AnswerFile({ file, threadId, requestId, disabled, onRemove }: { readonly file: HeldAnswer["files"][number]; readonly threadId: string; readonly requestId: string; readonly disabled: boolean; readonly onRemove: (key: string) => void }) {
+  const picture = useAnswerPicture(threadId, requestId, file);
+  return <div className={file.error ? "composer-chip failed" : "composer-chip"} title={file.error ?? file.name}>{picture ? <img src={picture} alt="" /> : <FileIcon size={13} />}<span>{file.name}{file.error ? ` · ${file.error}` : ""}</span>
+    <button type="button" className="icon-button" aria-label={`Remove ${file.name}`} disabled={disabled} onClick={() => onRemove(file.key)}><XIcon size={11} /></button></div>;
 }
 
 /**
@@ -75,42 +76,30 @@ function Files({ files, onRemove, disabled }: { readonly files: ReadonlyArray<An
  */
 export function QuestionCard({ state, prompt, threadId, open, onToggle }: { readonly state: HostStateSnapshot; readonly prompt: ThreadPendingUserInput; readonly threadId: string; readonly open: boolean; readonly onToggle: () => void }) {
   const run = useActions(), held = useReconnecting(), { requestId, questions } = prompt;
-  const { card, set, answer, reload } = useQuestionCard(threadId, requestId, questions);
-  const [seeds] = useState(() => seedUserInputDraftAnswers(questions, {})), drafts: Record<string, PendingUserInputDraftAnswer> = card.answers ?? seeds;
-  const setDrafts = (next: (previous: Record<string, PendingUserInputDraftAnswer>) => Record<string, PendingUserInputDraftAnswer>) => answer((previous) => next(previous ?? seeds));
+  const answer = useHeldAnswer(state, threadId, requestId), { held: mine } = answer, [large, setLarge] = useQuestionPage(threadId, requestId);
+  const [seeds] = useState(() => seedUserInputDraftAnswers(questions, {})), [shownIndex, setIndex] = useState(mine?.index ?? 0);
+  // Typed while fork features were off, when nothing holds an answer.
+  useEffect(() => { const typed = recalledQuestionAnswers(threadId, requestId); if (!typed) return; forgetQuestionAnswers(threadId, requestId); if (!mine) for (const entry of questions) if (typed[entry.id]?.customAnswer || typed[entry.id]?.selectedOptionValues?.length) answer.set(entry, typed[entry.id]!); }, []);
   const [busy, setBusy] = useState(false), [fileError, setFileError] = useState<string | null>(null), [dropping, setDropping] = useState(false);
-  const index = Math.min(card.index, questions.length - 1), question = questions[index]!, several = questions.length > 1;
-  const disabled = busy || card.loading || !!card.loadError || prompt.responseCapability === "not_resumable", takesText = question.allowCustomAnswer !== false || !question.options.length;
-  const draftOf = ({ id }: Question): PendingUserInputDraftAnswer => { const files = card.files[id] ?? []; return { ...drafts[id], ...(files.length ? { attachmentCount: files.length, attachmentsBlocked: files.some((file) => !file.id) } : {}) }; };
-  const answerOf = (entry: Question) => resolvePendingUserInputAnswer(entry, draftOf(entry));
-  const answered = (entry: Question) => entry.required === false && !(card.files[entry.id]?.length) || answerOf(entry) !== null;
-  const touched = (entry: Question) => { const draft = draftOf(entry); return answerOf(entry) !== null && !!(draft.customAnswer?.trim() || draft.selectedOptionValues?.length || draft.attachmentCount); };
+  const index = Math.min(shownIndex, questions.length - 1), question = questions[index]!, several = questions.length > 1;
+  const show = (next: number) => { setIndex(next); answer.show(next); };
+  const disabled = busy || !!mine?.sending || prompt.responseCapability === "not_resumable", takesText = question.allowCustomAnswer !== false || !question.options.length;
+  const filesOf = (id: string) => mine?.files.filter((file) => file.question === id) ?? [];
+  const draftOf = ({ id }: Question): PendingUserInputDraftAnswer => { const files = filesOf(id).length; return { ...(answer.choice(id) ?? seeds[id]), ...(files ? { attachmentCount: files } : {}) }; };
+  const answered = (entry: Question) => entry.required === false || resolvePendingUserInputAnswer(entry, draftOf(entry)) !== null;
+  const touched = (entry: Question) => { const draft = draftOf(entry); return resolvePendingUserInputAnswer(entry, draft) !== null && !!(draft.customAnswer?.trim() || draft.selectedOptionValues?.length || draft.attachmentCount); };
   const thread = state.threads.find((entry) => entry.id === threadId);
-  const sideQuestion = thread?.sideChatBlock === undefined ? questions.find((entry) => parseSideChatCommand(drafts[entry.id]?.customAnswer ?? "")) : undefined;
-  // A side question takes its own files along.
-  const sideFiles = sideQuestion ? card.files[sideQuestion.id] ?? [] : [];
-  const valid = sideQuestion ? sideFiles.every((file) => file.id) : questions.every(answered);
+  const sideQuestion = thread?.sideChatBlock === undefined ? questions.find((entry) => parseSideChatCommand(draftOf(entry).customAnswer ?? "")) : undefined;
+  const valid = !!sideQuestion || questions.every(answered);
   const submit = () => {
     if (!valid || disabled || held) return;
     setBusy(true);
-    if (sideQuestion) {
-      void run("sendMessage", { threadId, text: drafts[sideQuestion.id]?.customAnswer, fromQuestion: true, ...(sideFiles.length ? { attachmentIds: sideFiles.map((file) => file.id) } : {}) }).then((ok) => {
-        if (!ok) return;
-        for (const file of sideFiles) removeAnswerFile(threadId, requestId, sideQuestion.id, file.key, true);
-        setDrafts((previous) => ({ ...previous, [sideQuestion.id]: setPendingUserInputCustomAnswer(sideQuestion, previous[sideQuestion.id], "") }));
-      }).finally(() => setBusy(false));
-      return;
-    }
-    const attachmentIds = Object.fromEntries(questions.flatMap(({ id }) => card.files[id]?.length ? [[id, card.files[id]!.flatMap((file) => file.id ?? [])]] : []));
-    // The extension holds its copy back while the answer is in flight, so a Stop cannot also put it into the composer.
-    forgetQuestionAnswers(threadId, requestId); holdQuestionSaves(threadId, requestId);
-    void run("respondToRequest", { threadId, requestId, answers: Object.fromEntries(questions.map((entry) => [entry.id, answerOf(entry) ?? ""])), ...(Object.keys(attachmentIds).length ? { attachmentIds } : {}) })
-      .then((ok) => { if (ok) forgetQuestionCard(threadId, requestId); else { rememberQuestionAnswers(threadId, requestId, drafts); setDrafts((previous) => previous); } }).finally(() => setBusy(false));
+    void answer.revision().then((revision) => sideQuestion ? run("askAside", { threadId, requestId, question: sideQuestion.id, revision }) : run("respondToRequest", { threadId, requestId, held: revision })).finally(() => setBusy(false));
   };
-  const dismiss = () => { setBusy(true); void run("dismissRequest", { threadId, requestId }).finally(() => setBusy(false)); };
+  const dismiss = () => { setBusy(true); void finishAnswerEdits().then(() => run("dismissRequest", { threadId, requestId })).finally(() => setBusy(false)); };
   const addFiles = (files: ReadonlyArray<File>) => {
     setFileError(state.fork?.answerFiles ? null : "This T3 Code takes no files in answers. Send them as a message.");
-    if (state.fork?.answerFiles) void addAnswerFiles(threadId, requestId, question.id, files);
+    if (state.fork?.answerFiles) answer.add(question, files);
   };
 
   const root = useRef<HTMLFormElement>(null), content = useRef<HTMLDivElement>(null), wasOpen = useRef(open);
@@ -119,17 +108,18 @@ export function QuestionCard({ state, prompt, threadId, open, onToggle }: { read
   // Only opening the card or its page moves the focus; the first render keeps it where it was.
   useLayoutEffect(() => { if (open && !wasOpen.current) focusAnswer(); wasOpen.current = open; }, [open]);
   useLayoutEffect(() => {
-    if (!card.large) return;
+    if (!large) return;
     const chat = document.querySelector<HTMLElement>(".chat-conversation");
     if (chat) chat.inert = true;
     focusAnswer();
     return () => { if (chat) chat.inert = false; requestAnimationFrame(() => root.current?.querySelector<HTMLElement>("[data-question-large]")?.focus()); };
-  }, [card.large]);
+  }, [large]);
   // Each question starts at its top.
-  useLayoutEffect(() => { if (content.current) content.current.scrollTop = 0; const list = root.current?.closest(".pending-requests"); if (list) list.scrollTop = 0; }, [index, card.large]);
+  useLayoutEffect(() => { if (content.current) content.current.scrollTop = 0; const list = root.current?.closest(".pending-requests"); if (list) list.scrollTop = 0; }, [index, large]);
   useEffect(() => () => setAnswerField(null), []);
+  const choose = (value: string) => answer.set(question, togglePendingUserInputOptionSelection(question, answer.choice(question.id) ?? seeds[question.id], value));
   // Digits 1–9 pick an option of the question shown; picking only selects.
-  const digits = (open || card.large) && !disabled && question.options.length > 0;
+  const digits = (open || large) && !disabled && question.options.length > 0;
   useEffect(() => {
     if (!digits) return;
     const pick = (event: globalThis.KeyboardEvent) => {
@@ -138,21 +128,21 @@ export function QuestionCard({ state, prompt, threadId, open, onToggle }: { read
       event.preventDefault();
       if (event.repeat) return;
       const option = question.options[at]!;
-      setDrafts((previous) => ({ ...previous, [question.id]: togglePendingUserInputOptionSelection(question, previous[question.id], option.value ?? option.label) }));
+      choose(option.value ?? option.label);
     };
     document.addEventListener("keydown", pick); return () => document.removeEventListener("keydown", pick);
-  }, [digits, question]);
+  });
 
   const enlarge = () => {
     // The narrow side bar has no room for the page, so an editor tab shows it.
-    if (document.body.dataset.secondaryChat === "true") void finishQuestionSaves().then(() => run("openInTab", { question: { threadId, requestId } }), () => undefined);
-    else set({ large: true });
+    if (document.body.dataset.secondaryChat === "true") void finishAnswerEdits().then(() => run("openInTab", { question: { threadId, requestId } }));
+    else setLarge(true);
   };
   const tabs = <div className="question-tabs" role="tablist" aria-label="Questions" onKeyDown={(event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault(); const next = (index + (event.key === "ArrowRight" ? 1 : questions.length - 1)) % questions.length;
-    set({ index: next }); event.currentTarget.querySelectorAll<HTMLElement>("button")[next]?.focus();
-  }}>{questions.map((entry, at) => <button type="button" role="tab" key={entry.id} aria-selected={at === index} tabIndex={at === index ? 0 : -1} aria-label={touched(entry) ? `${entry.header || `Question ${at + 1}`}, answered` : undefined} onClick={() => set({ index: at })}>{touched(entry) ? <CheckIcon size={13} /> : null}{entry.header || `Question ${at + 1}`}</button>)}</div>;
+    show(next); event.currentTarget.querySelectorAll<HTMLElement>("button")[next]?.focus();
+  }}>{questions.map((entry, at) => <button type="button" role="tab" key={entry.id} aria-selected={at === index} tabIndex={at === index ? 0 : -1} aria-label={touched(entry) ? `${entry.header || `Question ${at + 1}`}, answered` : undefined} onClick={() => show(at)}>{touched(entry) ? <CheckIcon size={13} /> : null}{entry.header || `Question ${at + 1}`}</button>)}</div>;
   const drop = takesText ? {
     onDragOver: (event: DragEvent) => { if (!event.dataTransfer.types.includes("Files")) return; event.preventDefault(); event.stopPropagation(); if (!dropping) setDropping(true); },
     onDragLeave: (event: DragEvent<HTMLElement>) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDropping(false); },
@@ -160,27 +150,27 @@ export function QuestionCard({ state, prompt, threadId, open, onToggle }: { read
   } : {};
   const fields = <fieldset key={`answer:${question.id}`} disabled={disabled}><legend>{question.question}</legend>
     <div className="question-options">{question.options.map((option, at) => {
-      const value = option.value ?? option.label, selected = isPendingUserInputOptionSelected(question, drafts[question.id], value);
+      const value = option.value ?? option.label, selected = isPendingUserInputOptionSelected(question, draftOf(question), value);
       return <label className={selected ? "question-option selected" : "question-option"} key={value}>
-        <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={at < 9 ? String(at + 1) : undefined} onChange={() => setDrafts((previous) => ({ ...previous, [question.id]: togglePendingUserInputOptionSelection(question, previous[question.id], value) }))} />
+        <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={at < 9 ? String(at + 1) : undefined} onChange={() => choose(value)} />
         <span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>{at < 9 ? <kbd className="question-option-key" aria-hidden="true">{at + 1}</kbd> : null}</label>;
     })}</div>
-    {takesText ? <CustomAnswer sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Or write your own answer…" : "Your answer…"} value={drafts[question.id]?.customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
+    {takesText ? <CustomAnswer sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Or write your own answer…" : "Your answer…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
       onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); addFiles([...event.clipboardData.files]); }}
-      onChange={(event) => { const text = event.target.value; setDrafts((previous) => ({ ...previous, [question.id]: setPendingUserInputCustomAnswer(question, previous[question.id], text) })); }} /> : null}
-    <Files files={card.files[question.id] ?? []} disabled={disabled} onRemove={(key) => removeAnswerFile(threadId, requestId, question.id, key)} />
-    {card.loading ? <p className="subtle" role="status">Loading what you wrote before…</p> : card.loadError ? <p className="composer-attachment-error" role="alert">What you wrote before could not be loaded: {card.loadError} <button type="button" className="text-button" onClick={reload}>Try again</button></p> : null}
+      onChange={(event) => answer.set(question, setPendingUserInputCustomAnswer(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : null}
+    {filesOf(question.id).length ? <div className="answer-files" role="group" aria-label="Files of this answer">{filesOf(question.id).map((file) => <AnswerFile key={file.key} file={file} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={answer.remove} />)}</div> : null}
+    {answer.error ? <p className="composer-attachment-error" role="alert">{answer.error}</p> : null}{mine?.memory && mine.files.length ? <p className="subtle" role="status">This window has no folder open, so attached files are kept only until it closes.</p> : null}
     {fileError ? <p className="composer-attachment-error" role="alert">{fileError}</p> : null}
   </fieldset>;
   const next = index < questions.length - 1;
   const foot = <>{prompt.responseCapability === "not_resumable" ? <p className="subtle">The provider process has ended. Restart the turn to respond.</p> : null}<HeldNote held={held} />
-    <div className="request-actions">{next ? <button type="button" className={valid ? "btn" : "btn primary"} disabled={busy} onClick={() => { set({ index: index + 1 }); requestAnimationFrame(focusAnswer); }}>Next</button> : null}
+    <div className="request-actions">{next ? <button type="button" className={valid ? "btn" : "btn primary"} disabled={busy} onClick={() => { show(index + 1); requestAnimationFrame(focusAnswer); }}>Next</button> : null}
       {!next || valid ? <button type="submit" className="btn primary" disabled={disabled || held || !valid} title={valid ? undefined : several ? "Answer every question first" : undefined}>{busy ? "Sending…" : several ? "Submit answers" : "Submit answer"}</button> : null}</div></>;
   const dismissButton = prompt.dismissible ? <DismissQuestion disabled={busy || held} reopens={!!state.fork?.questionReopen} onDismiss={dismiss} /> : null;
   const onSubmit = (event: { preventDefault: () => void }) => { event.preventDefault(); submit(); };
-  const page = card.large ? document.querySelector(".chat-reading") : null;
-  if (page) return createPortal(<form ref={root} className="question-page" aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); set({ large: false }); } }}>
-    <div className="question-page-bar">{tabs}<button type="button" className="btn" onClick={() => set({ large: false })}>Back to the chat</button>{dismissButton}</div>
+  const page = large ? document.querySelector(".chat-reading") : null;
+  if (page) return createPortal(<form ref={root} className="question-page" aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setLarge(false); } }}>
+    <div className="question-page-bar">{tabs}<button type="button" className="btn" onClick={() => setLarge(false)}>Back to the chat</button>{dismissButton}</div>
     <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2><CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent></div>
       <div className="question-page-answer">{fields}{foot}</div></div>
   </form>, page);

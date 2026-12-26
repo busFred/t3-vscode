@@ -14,8 +14,8 @@ import { promisify } from "node:util";
 import { HostState } from "../src/host/hostState.js";
 import { MultiEnvironmentClient } from "../src/host/multiEnvironmentClient.js";
 import type { PairedSession } from "../src/host/pairing.js";
-import { QuestionAnswerStore } from "../src/host/questionAnswerStore.js";
 import { discoverServer } from "../src/host/serverDiscovery.js";
+import { firstRequestId } from "../src/shared/reopenedQuestions.js";
 import { T3Client } from "../src/host/t3Client.js";
 import { liveTestSelection } from "./liveTestModel.js";
 
@@ -33,8 +33,8 @@ let session: PairedSession | null = null, host: HostState | undefined;
 try {
   await until("the server", async () => { if (server.exitCode !== null) throw new Error("The server did not start."); const found = await discoverServer(home); return found.ok && found.server.runtime.port === port; });
   await exec("t3", ["project", "add", cwd, "--base-dir", home]);
-  const client = new MultiEnvironmentClient(new T3Client()), answers = new QuestionAnswerStore(join(root, "answers"));
-  const h = host = new HostState({ home, workspaceRoot: () => cwd, forkFeaturesEnabled: () => true, answerStore: answers, credentials: { get: async () => session, save: async (next) => { session = next; }, clear: async () => { session = null; } } }, client);
+  const client = new MultiEnvironmentClient(new T3Client());
+  const h = host = new HostState({ home, workspaceRoot: () => cwd, forkFeaturesEnabled: () => true, answerDirectory: join(root, "answers"), credentials: { get: async () => session, save: async (next) => { session = next; }, clear: async () => { session = null; } } }, client);
   await h.start(); assert.equal(h.snapshot().phase, "ready", h.snapshot().notice ?? "");
   const capabilities = client.config!.environment.capabilities; console.log(`T3 Code ${client.config!.environment.serverVersion}; reopen: ${capabilities.questionReopen === true}, files: ${capabilities.questionAttachments === true}`);
   await h.setModel(undefined, liveTestSelection(h.snapshot()));
@@ -43,15 +43,13 @@ try {
   const replies = () => h.snapshot().transcript.flatMap(({ item }) => item.type === "assistant_message" ? [item.text] : []).join("\n");
   const red = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAS0lEQVR42u3PQQkAAAgAsetfWiP4FgYrsKZeS0BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEDgsqnc8OJg6Ln3AAAAAElFTkSuQmCC", "base64");
   const answer = async (words: string) => {
-    const prompt = await until("the question", pending, 180_000), question = prompt.questions.at(-1)!.id, view = "sidebar", ids: string[] = [];
-    for (const [name, type, bytes] of [["codeword.txt", "text/plain", Buffer.from(`The codeword is ${words}.\n`)], ["square.png", "image/png", red]] as const) {
-      h.keepAnswerFile(thread, prompt.requestId, { key: name, question, name, type }, bytes);
-      ids.push((await h.uploadAttachment(name, type, bytes, view, thread, undefined, true)).attachment!.id);
-    }
-    const text = `> a quoted ${words}-line\n\nSee the two files.`;
-    h.saveAnswer(thread, prompt.requestId, { index: 0, answers: { [question]: { customAnswer: text } }, questions: { [question]: prompt.questions.at(-1)!.question } });
-    await h.respondToRequest({ threadId: thread, requestId: prompt.requestId, answers: Object.fromEntries(prompt.questions.map((entry) => [entry.id, entry.id === question ? text : entry.options[0]?.label ?? "-"])), attachmentIds: { [question]: ids } });
-    assert.equal(h.loadAnswer(thread, prompt.requestId), null);
+    const prompt = await until("the question", pending, 180_000), question = prompt.questions.at(-1)!.id;
+    const asked = prompt.questions.at(-1)!.question, text = `> a quoted ${words}-line\n\nSee the two files.`;
+    for (const [name, type, bytes] of [["codeword.txt", "text/plain", Buffer.from(`The codeword is ${words}.\n`)], ["square.png", "image/png", red]] as const)
+      h.editAnswer(thread, prompt.requestId, { type: "add", asked, base64: bytes.toString("base64"), file: { key: name, question, name, type } });
+    for (const entry of prompt.questions) h.editAnswer(thread, prompt.requestId, { type: "answer", question: entry.id, asked, answer: { customAnswer: entry.id === question ? text : "-" } });
+    await h.respondToRequest({ threadId: thread, requestId: prompt.requestId, held: h.snapshot().answers![firstRequestId(prompt.requestId)]!.revision });
+    assert.equal(h.snapshot().answers, undefined);
     await until(`an answer about ${words}`, () => new RegExp(`CODE=${words}\\b`, "i").test(replies()), 240_000); await idle();
     const said = replies(); assert.match(said, new RegExp(`QUOTE=.*${words}-line`, "i")); assert.match(said, /COLOR=red/i);
     return prompt;
@@ -65,10 +63,10 @@ try {
   if (own && capabilities.questionReopen) {
     await h.sendMessage(`Do the same again: call ask_user once with one question "Which files now?", header "Files", no options, then end your turn. ${task}`, thread);
     const first = await until("the second question", pending, 180_000); await until("the turn to end", () => !h.snapshot().threads.find((entry) => entry.id === thread)?.activeRunId, 120_000);
-    h.saveAnswer(thread, first.requestId, { index: 0, answers: { [first.questions[0]!.id]: { customAnswer: "Half written" } }, questions: {} });
-    await h.dismissRequest(thread, first.requestId); await until("the question to close", () => !pending()); assert.equal(h.snapshot().answerDrafts, undefined);
+    h.editAnswer(thread, first.requestId, { type: "answer", question: first.questions[0]!.id, asked: "", answer: { customAnswer: "Half written" } });
+    await h.dismissRequest(thread, first.requestId); await until("the question to close", () => !pending()); 
     await h.reopenQuestion(thread, first.requestId); const again = await until("the question again", pending);
-    assert.notEqual(again.requestId, first.requestId); assert.equal(Object.values(h.loadAnswer(thread, again.requestId)!.answers)[0]?.customAnswer, "Half written");
+    assert.notEqual(again.requestId, first.requestId); assert.equal(Object.values(h.snapshot().answers![firstRequestId(again.requestId)]!.answers)[0]?.customAnswer, "Half written");
     await answer("maple"); console.log("PASS: a dismissed question came back with its answer under a new request, and was answered.");
   }
   {

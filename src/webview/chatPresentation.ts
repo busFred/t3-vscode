@@ -4,7 +4,7 @@ import { finishAttachmentWork } from "./composerAttachments";
 import { finishDraftSaves, resetDraftCache } from "./composerDrafts";
 import { discardPendingKeys } from "./pendingKeys";
 import { captureAnswers, restoreAnswers } from "./questionAnswers";
-import { finishQuestionSaves } from "./questionCards";
+import { finishAnswerEdits } from "./questionCards";
 import { latestHostState } from "./latestHostState";
 
 let position: ChatPosition | undefined;
@@ -43,7 +43,7 @@ export function listenForChatChange(): () => void {
     try {
       await finishAttachmentWork();
       await finishDraftSaves();
-      await finishQuestionSaves();
+      await finishAnswerEdits();
       if (latestHostState()?.sending) throw new Error("Wait for the message to send before changing tabs.");
       await bridge.request("chatPrepared", { token, position: { ...anchor, answers: captureAnswers() } });
     } catch (cause) {

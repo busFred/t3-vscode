@@ -144,23 +144,23 @@ export function projectEntries(name: string, projects: ReadonlyArray<MachineProj
  * One that stays is written again only when its key changed or a copy of it is new.
  */
 export function projectChanges(workspace: Held, rows: ReadonlyArray<ProjectRow & { readonly ticked: boolean }>, label: (machine: string) => string | undefined): ReadonlyArray<WorkspaceEntryChange> {
-  const remove = ({ key }: Pick<WorkspaceProjectRecord, "key">): WorkspaceEntryChange => ({ kind: "remove", member: "project", item: key });
-  const same = (a: WorkspaceProjectRecord["copies"][number], b: WorkspaceProjectRecord["copies"][number]) => a.machine === b.machine && a.projectId === b.projectId;
-  return rows.flatMap((row): ReadonlyArray<WorkspaceEntryChange> => {
-    const held = workspace.projects.filter((entry) => row.projects.some((project) => isEntryOf(entry, project)));
-    const away = workspace.projects.filter((entry) => !held.includes(entry) && row.away.some(({ key }) => key === entry.key));
-    if (!row.ticked) return row.held ? [...held, ...away].map(remove) : [];
-    if (row.held && !held.length && !away.length) return [];
-    const now = projectEntries(row.name, row.projects, label), copies = now.flatMap((entry) => entry.copies);
-    return [...now.flatMap((entry): ReadonlyArray<WorkspaceEntryChange> => {
-      const known = held.find(({ key }) => key === entry.key);
-      if (known && known.name === entry.name && entry.copies.every((copy) => known.copies.some((other) => same(copy, other)))) return [];
-      const others = (known?.copies ?? []).filter((copy) => !entry.copies.some((other) => same(copy, other)));
-      return [{ kind: "project", project: { ...entry, copies: [...entry.copies, ...others] } }];
-    }), ...held.filter(({ key }) => now.every((entry) => entry.key !== key)).flatMap((entry): WorkspaceEntryChange[] => {
-      // This key is out of date for the copies listed here. Of one on a machine that is away nobody knows, so it keeps its record.
-      const others = entry.copies.filter((copy) => !copies.some((other) => same(copy, other)));
-      return !others.length ? [remove(entry)] : others.length === entry.copies.length ? [] : [{ kind: "project", project: { ...entry, copies: others } }];
-    })];
-  });
+  type Copy = WorkspaceProjectRecord["copies"][number];
+  const same = (a: Copy, b: Copy) => a.machine === b.machine && a.projectId === b.projectId;
+  const without = (copies: ReadonlyArray<Copy>, others: ReadonlyArray<Copy>) => copies.filter((copy) => !others.some((other) => same(copy, other)));
+  const entriesOf = (row: ProjectRow) => workspace.projects.filter((entry) => row.projects.some((project) => isEntryOf(entry, project)) || row.away.some(({ key }) => key === entry.key));
+  // Of the others the workspace says itself what they are now.
+  const mine = rows.filter((row) => row.ticked ? !row.held || entriesOf(row).length > 0 : row.held);
+  const now = new Map<string, WorkspaceProjectRecord>(), listed = mine.flatMap((row) => projectEntries(row.name, row.projects, label).flatMap(({ copies }) => copies));
+  for (const row of mine) if (row.ticked) for (const entry of projectEntries(row.name, row.projects, label)) now.set(entry.key, { ...entry, name: now.get(entry.key)?.name ?? entry.name, copies: [...now.get(entry.key)?.copies ?? [], ...entry.copies] });
+  // One change for each key, over all rows: an old one can have become several projects.
+  return [...[...now.values()].flatMap((entry): WorkspaceEntryChange[] => {
+    const known = workspace.projects.find(({ key }) => key === entry.key);
+    return known && known.name === entry.name && !without(entry.copies, known.copies).length ? [] : [{ kind: "project", project: { ...entry, copies: [...entry.copies, ...without(known?.copies ?? [], listed)] } }];
+  }), ...workspace.projects.flatMap((entry): WorkspaceEntryChange[] => {
+    const own = mine.filter((row) => entriesOf(row).includes(entry));
+    if (!own.length || now.has(entry.key)) return [];
+    // Of a copy on a machine that is away nobody knows, so it keeps its record.
+    const rest = own.some((row) => row.ticked) ? without(entry.copies, listed) : [];
+    return !rest.length ? [{ kind: "remove", member: "project", item: entry.key }] : rest.length === entry.copies.length ? [] : [{ kind: "project", project: { ...entry, copies: rest } }];
+  })];
 }

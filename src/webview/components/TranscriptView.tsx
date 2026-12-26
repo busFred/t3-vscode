@@ -1,5 +1,7 @@
 import { savedAnchor } from "../chatPresentation";
-import { isClosedQuestion } from "../../shared/reopenedQuestions";
+import { holdsAnything } from "../../shared/heldAnswers";
+import { firstRequestId, isClosedQuestion } from "../../shared/reopenedQuestions";
+import { moveAnswerToMessage } from "../questionCards";
 import { LinkRequestCard } from "./LinkRequestCard";
 import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import { McpAppFrame } from "./McpAppFrame";
@@ -183,6 +185,16 @@ function ClosedQuestion({ item, threadId }: { readonly item: QuestionItem; reado
     <button type="button" className="btn" disabled={opening} title={byMessage ? "Opens the question again. The agent gets your answer as a message." : "The agent no longer waits for this question. Your answer goes out as an ordinary message that quotes it."}
       onClick={() => { setOpening(true); void run("reopenQuestion", { threadId, requestId: item.requestId }).finally(() => setOpening(false)); }}>Answer after all</button></section>;
 }
+const AnswersContext = createContext<HostStateSnapshot["answers"]>(undefined);
+/** Under a question that closed with an answer still here. Nothing moves until one of these is clicked. */
+function UnsentAnswer({ requestId, threadId }: { readonly requestId: string; readonly threadId: string }) {
+  const run = useActions(), answer = useContext(AnswersContext)?.[firstRequestId(requestId)], [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  if (!holdsAnything(answer) || answer.sending) return null;
+  const move = () => { setBusy(true); setError(null); void moveAnswerToMessage(threadId, requestId).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setBusy(false)); };
+  return <div className="unsent-answer" role="group" aria-label="Your answer"><span>{answer.unsure ? "This may have been sent." : "Your answer was not sent."}</span>
+    <button type="button" className="text-button" disabled={busy} onClick={move}>Put it in the message box</button><button type="button" className="text-button" disabled={busy} onClick={() => { void run("deleteAnswer", { threadId, requestId }); }}>Delete</button>
+    {error ? <small role="alert">{error}</small> : null}</div>;
+}
 const RevealContext = createContext<(rows: ReadonlyArray<TranscriptItem>) => boolean>(() => false);
 /**
  * A settled round's working steps behind one toggle in the existing work-group style. Opening it shows
@@ -241,8 +253,11 @@ const TurnContent = memo(function TurnContent({ row, threadId, environmentId, as
     case "file_search": return <Disclosure label={item.title ?? `Searched files${item.pattern ? `: ${item.pattern}` : ""}`} icon={<SearchIcon size={14} />} row={row} threadId={threadId}>{item.results?.map((result, index) => <div className="search-result" key={index}><button className="text-button" onClick={() => { void run("openLink", { href: `${result.fileName}${result.line ? `:${result.line}` : ""}`, threadId }); }}>{result.fileName}{result.line ? `:${result.line}` : ""}</button>{result.preview ? <pre>{result.preview}</pre> : null}</div>)}</Disclosure>;
     case "web_search": return <Disclosure label={item.title ?? `Searched the web${item.patterns?.length ? `: ${item.patterns.join(", ")}` : ""}`} icon={<GlobeIcon size={14} />} row={row} threadId={threadId}>{item.results?.map((result, index) => <div className="search-result" key={index}><button className="text-button" onClick={() => { if (result.url) void run("openLink", { href: result.url }); }}>{result.title ?? result.url ?? "Search result"}</button>{result.snippet ? <p>{result.snippet}</p> : null}</div>)}</Disclosure>;
     case "approval_request": return <TimelineSystemDivider label={item.status === "waiting" || item.status === "pending" ? "Approval requested" : "Approval handled"} detail={item.prompt} />;
-    case "user_input_request": if (reopens && row.sourceThreadId === threadId && isClosedQuestion(item)) return <ClosedQuestion item={item} threadId={threadId} />;
-      return <section className="question-history">{item.questions.map((question) => <div key={question.id}><strong>{question.question}</strong>{item.questionAnswer?.answers[question.id] !== undefined ? <p>{getQuestionAnswerText(item.questionAnswer.answers[question.id])}</p> : <p className="subtle">{item.status === "pending" || item.status === "waiting" ? "Answer below to continue." : item.status}</p>}</div>)}</section>;
+    case "user_input_request": {
+      const unsent = row.sourceThreadId === threadId && item.status !== "pending" && item.status !== "waiting" ? <UnsentAnswer requestId={item.requestId} threadId={threadId} /> : null;
+      if (reopens && row.sourceThreadId === threadId && isClosedQuestion(item)) return <><ClosedQuestion item={item} threadId={threadId} />{unsent}</>;
+      return <><section className="question-history">{item.questions.map((question) => <div key={question.id}><strong>{question.question}</strong>{item.questionAnswer?.answers[question.id] !== undefined ? <p>{getQuestionAnswerText(item.questionAnswer.answers[question.id])}</p> : <p className="subtle">{item.status === "pending" || item.status === "waiting" ? "Answer below to continue." : item.status}</p>}</div>)}</section>{unsent}</>;
+    }
     case "link_request": return <LinkRequestCard key={item.id} item={item} visibility={row.visibility ?? (row.sourceThreadId === threadId ? "local" : "inherited")} />;
     case "secret_request": return <TimelineSystemDivider icon={KeyRoundIcon} label={item.label} detail={
       item.secretStatus === "saved" ? item.delivery === "file" ? "Saved to a private file" : "Saved securely and kept private" : item.secretStatus === "declined" ? "Declined" : item.secretStatus === "cancelled" ? "Request ended"
@@ -361,13 +376,14 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   const foldCache = useRef(new Map<string, DisplayRow>());
   const rows = useMemo(() => {
     const next = new Map<string, DisplayRow>();
-    const folded = foldSettledRounds(baseRows, activeRun);
-    const result = (isSideChat ? foldSideChatHistory(folded) : folded).map((row) => {
-      if (!row.fold) return row;
-      const previous = foldCache.current.get(row.key);
-      const stable = previous?.fold && previous.fold.length === row.fold.length && previous.fold.every((step, index) => step === row.fold![index]) ? previous : row;
+    const keep = (row: DisplayRow) => {
+      const inner = row.fold ?? row.inheritedHistory;
+      if (!inner) return row;
+      const previous = foldCache.current.get(row.key), before = previous?.fold ?? previous?.inheritedHistory;
+      const stable = before?.length === inner.length && before.every((step, index) => step === inner[index]) ? previous! : row;
       next.set(row.key, stable); return stable;
-    });
+    };
+    const settled = foldSettledRounds(baseRows, activeRun).map(keep), result = isSideChat ? foldSideChatHistory(settled).map(keep) : settled;
     foldCache.current = next; return result;
   }, [baseRows, activeRun, isSideChat]);
   const container = useRef<HTMLDivElement | null>(null), firstVisible = useRef(0);
@@ -617,7 +633,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   }, [id, state.environment?.environmentId, boundaries, working, activeRun, runStatus, historyOpen, revealInherited]);
   /** What `renderItem` takes from outside a row, for the rows of earlier columns. */
   const lookOf = (row: DisplayRow): unknown => {
-    if (row.inheritedHistory) return renderItem;
+    if (row.inheritedHistory) return `${id}|${historyOpen || revealInherited}`;
     const first = row.rows[0]!, run = first.item.runId;
     return `${id}|${state.environment?.environmentId}|${run && boundaries.get(`${first.sourceThreadId}:${run}`)?.first === first.key ? `header ${working && run === activeRun} ${JSON.stringify(runStatus)}` : ""}`;
   };
@@ -625,7 +641,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   if (!state.transcript.length && citationTarget && citationTarget.threadId === id) return <div className="chat-empty"><p role="status">{citationNotice ?? "Opening the source message…"}</p></div>;
   if (!id || (!state.transcript.length && !state.threadLoading && !working)) return <div className="chat-empty"><T3VSCodeIcon className="empty-wordmark" /><h1>What would you like to build?</h1><p>Start a conversation with an agent, or open a thread from your projects.</p></div>;
   if (state.threadLoading && !state.transcript.length && !working) return <div className="chat-empty"><p>Loading conversation…</p></div>;
-  return <ModelNamesContext.Provider value={modelNames}><SearchTargetContext.Provider value={searchTarget ?? null}><RevealContext.Provider value={reveal}><ReopenContext.Provider value={canReopen}><RemoteSessionContext.Provider value={state.remoteSession?.label ?? null}><ReplyContext.Provider value={reply}><SubagentState value={subagentState}><RowStates.Provider value={leading > 0 ? several.current!.rowStates : null}><div ref={viewportRef} className="transcript-container" {...(leading > 0 ? { onToggleCapture: mirrorDetails } : {})} data-message-navigation={exchanges.length >= 2 ? state.messageNavigation ?? "left" : "off"} data-assistant-citation-viewport="" aria-label="Conversation"
+  return <ModelNamesContext.Provider value={modelNames}><SearchTargetContext.Provider value={searchTarget ?? null}><RevealContext.Provider value={reveal}><ReopenContext.Provider value={canReopen}><AnswersContext.Provider value={state.fork ? state.answers : undefined}><RemoteSessionContext.Provider value={state.remoteSession?.label ?? null}><ReplyContext.Provider value={reply}><SubagentState value={subagentState}><RowStates.Provider value={leading > 0 ? several.current!.rowStates : null}><div ref={viewportRef} className="transcript-container" {...(leading > 0 ? { onToggleCapture: mirrorDetails } : {})} data-message-navigation={exchanges.length >= 2 ? state.messageNavigation ?? "left" : "off"} data-assistant-citation-viewport="" aria-label="Conversation"
     onPointerDown={startReading} onKeyDown={startReading} onTouchStart={(event) => { if (!onRail(event.target)) navigation.current += 1; startReading(); }} onWheel={(event) => { if (!onRail(event.target)) navigation.current += 1; startReading(); if (event.deltaY < 0) loadEarlierAtTop(); }}>
     {citationTarget && citationTarget.threadId === id && citationNotice ? <div className="citation-source-notice" role="status">{citationNotice}</div> : null}
     {navigationNotice ? <div className="citation-source-notice" role="status">{navigationNotice}</div> : null}
@@ -645,5 +661,5 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
       </div>}
     />
     {leading > 0 && columns && listNode && chatColumns ? <TranscriptColumns lookOf={lookOf} controller={columns} scrollNode={listNode} rows={rows} count={leading} width={chatColumns.layout.width} stride={chatColumns.layout.stride} composerInset={composerInset} header={header} renderRow={renderItem} /> : null}
-  </div></RowStates.Provider></SubagentState></ReplyContext.Provider></RemoteSessionContext.Provider></ReopenContext.Provider></RevealContext.Provider></SearchTargetContext.Provider></ModelNamesContext.Provider>;
+  </div></RowStates.Provider></SubagentState></ReplyContext.Provider></RemoteSessionContext.Provider></AnswersContext.Provider></ReopenContext.Provider></RevealContext.Provider></SearchTargetContext.Provider></ModelNamesContext.Provider>;
 }

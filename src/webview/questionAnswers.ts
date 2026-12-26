@@ -1,7 +1,6 @@
 import { unstable_batchedUpdates } from "react-dom";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { updateDraft } from "./composerDrafts";
-import { firstRequestId } from "../shared/reopenedQuestions";
 import { carryUnsentAnswersIntoPrompt } from "../shared/unsentAnswers";
 
 /**
@@ -16,8 +15,7 @@ export function restoreAnswers(answers: ReadonlyArray<readonly [string, Answers]
   typed.clear(); closedUnanswered.clear();
   for (const [key, value] of answers) typed.set(key, value);
 }
-/** A question that is opened again keeps its answer. */
-const key = (threadId: string, requestId: string) => JSON.stringify([threadId, firstRequestId(requestId)]);
+const key = (threadId: string, requestId: string) => JSON.stringify([threadId, requestId]);
 
 export const rememberQuestionAnswers = (threadId: string, requestId: string, answers: Answers): void => { typed.set(key(threadId, requestId), answers); };
 export const recalledQuestionAnswers = (threadId: string, requestId: string): Answers | undefined => typed.get(key(threadId, requestId));
@@ -38,10 +36,9 @@ export function restoreUnsentAnswers(threadId: string, requestId: string, answer
 
 /** Drops this conversation's answers for questions that are neither open nor just closed unanswered (answered elsewhere, say). */
 export function pruneQuestionAnswers(threadId: string, keep: ReadonlySet<string>): void {
-  const open = new Set([...keep].map(firstRequestId));
   for (const entry of typed.keys()) {
     const [thread, requestId] = JSON.parse(entry) as [string, string];
-    if (thread === threadId && !open.has(requestId)) typed.delete(entry);
+    if (thread === threadId && !keep.has(requestId)) typed.delete(entry);
   }
 }
 
@@ -57,9 +54,7 @@ export function takeUnsentCustomAnswers(threadId: string, requestIds: ReadonlyAr
   return texts;
 }
 
-/** One native edit when the composer is mounted, so it undoes in a single step and earlier typing stays undoable. */
 export function appendToDraft(threadId: string, texts: ReadonlyArray<string>): void {
-  if (!texts.length) return;
   // Not inside React's effect flush, and batched like an event handler. A native edit made while React cannot render
   // makes it put the textarea back to its previous rendered value before it learns of the new draft, which erases
   // the textarea's undo history. From a microtask React can render at the end of the batch, as after a click.
