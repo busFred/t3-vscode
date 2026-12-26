@@ -50,6 +50,15 @@ test("The tabs and the name of the first one follow the window", () => {
   assert.deepEqual(tabs(state("several")), ["Projects", "workspaces", "worktrees", "tasks"]);
   assert.deepEqual(tabs(state("one")), ["Sessions", "worktrees", "tasks"]);
   assert.deepEqual(tabs(state("one", true)), ["Sessions", "workspaces", "worktrees", "tasks"]);
+  // A T3 Code that keeps no workspaces, against one that keeps none yet.
+  assert.deepEqual([tabs({ window: "several", groups: [] }), tabs({ window: "several", groups: [], workspaces: [] })], [["Projects", "worktrees", "tasks"], ["Projects", "workspaces", "worktrees", "tasks"]]);
+});
+
+test("A copy that lost its repository does not take the record of one on a machine that is away along", () => {
+  const off = { machine: EnvironmentId.make("off"), label: "off", projectId: ProjectId.make("x") }, own = { machine: EnvironmentId.make("here"), label: "here", projectId: ProjectId.make("tool-here") };
+  const workspace = { projects: [{ key: "github.com/team/tool", name: "tool", copies: [own, off] }] }, { rows } = projectRows([project("tool-here", "tool")], workspace, new Set(["here"]));
+  const changes = projectChanges(workspace, rows.map((row) => ({ ...row, ticked: row.held })), () => "here");
+  assert.deepEqual(changes.map((entry) => entry.kind === "project" ? [entry.project.key, entry.project.copies.map(({ machine }) => machine as string)] : entry), [["folder/tool-here", ["here"]], ["github.com/team/tool", ["off"]]]);
 });
 
 test("Saving a workspace keeps a project whose machine is away, and unticking takes out every copy", () => {

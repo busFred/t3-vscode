@@ -44,8 +44,9 @@ export interface ForkState {
 export type SidebarTab = "sessions" | "workspaces" | "worktrees" | "tasks";
 export function sidebarTabs(fork: ForkState | undefined): ReadonlyArray<SidebarTab> {
   if (!fork) return ["sessions", "worktrees", "tasks"];
+  // Without `workspaces` this T3 Code keeps none; an empty list is one to fill.
   // A window that a workspace opened keeps the tab also when that workspace has one project.
-  return ["sessions", ...(fork.window !== "one" || fork.workspaces?.some(({ here }) => here) ? ["workspaces" as const] : []),
+  return ["sessions", ...(fork.workspaces && (fork.window !== "one" || fork.workspaces.some(({ here }) => here)) ? ["workspaces" as const] : []),
     ...(fork.window !== "none" ? ["worktrees" as const] : []), "tasks"];
 }
 export const groupsSessions = (fork: ForkState | undefined): boolean => fork !== undefined && fork.window !== "one";

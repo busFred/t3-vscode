@@ -149,6 +149,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   provider = new T3WebviewProvider(context.extensionUri, registry, bridge, hostState, context.workspaceState);
   const notifications = new InputNotificationTracker();
   let machinesStatus: string | undefined, sessionsTab: string | undefined;
+  let keepsWorkspaces = false;
   let machinePeerScope: string | undefined;
   let initialViewReady = false;
   let startupComplete = false;
@@ -171,6 +172,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (sessionsTab !== sessionsTabName(state)) {
       sessionsTab = sessionsTabName(state);
       void vscode.commands.executeCommand("setContext", "t3-vscode.projectsTab", sessionsTab === "Projects");
+    }
+    if (keepsWorkspaces !== !!state.fork?.workspaces) {
+      keepsWorkspaces = !!state.fork?.workspaces;
+      void vscode.commands.executeCommand("setContext", "t3-vscode.keepsWorkspaces", keepsWorkspaces);
     }
     const status = state.environments?.indicator;
     if (machinesStatus !== status) {

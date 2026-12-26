@@ -119,7 +119,7 @@ import { projectGroups, type ForkState, type WindowProjects } from "../shared/pr
 import { parseChatColumns, type ChatColumnsChoice } from "../shared/chatColumns.js";
 import type { MachineProject } from "../shared/workspaceProjects.js";
 import { WorkspaceStore } from "./workspaceStore.js";
-import { followClone, type LocalCloneProgress } from "./localClone.js";
+import { followClone, type CloneAttempt, type CloneFailure, type LocalCloneProgress } from "./localClone.js";
 import { filterModelPreferencesPatch, mergeModelOrder } from "@t3tools/client-runtime/state/shared-settings";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -3959,25 +3959,28 @@ export class HostState {
     return getCloneDestinationPath(getAddProjectInitialQuery(this.client.config?.settings?.addProjectBaseDirectory), getCloneDirectoryName(url));
   }
   /** Copies a repository to this computer through its own T3 Code, which lists it as a project. Resolves to its folder. */
-  async cloneHere(input: { readonly title: string; readonly url: string; readonly destination: string }, onProgress: (progress: LocalCloneProgress) => void, signal: AbortSignal, retry?: string): Promise<{ readonly projectId: string; readonly folder: string }> {
+  async cloneHere(input: { readonly title: string; readonly url: string; readonly destination: string }, onProgress: (progress: LocalCloneProgress) => void, signal: AbortSignal, retry?: CloneAttempt): Promise<{ readonly projectId: string; readonly folder: string }> {
     const calls = this.client.localCalls?.();
     if (!calls || !this.client.connected) throw new Error("Connect to T3 Code first.");
     if (this.client.config?.environment?.capabilities?.projectCloneTracking !== true) throw new Error("This T3 Code cannot copy repositories. Update it, then try again.");
     if (this.localScopes.length && !this.localScopes.includes("source-control:write")) throw new Error("This sign-in may not copy repositories. Run “Pair with T3 Server”, then try again.");
-    const projectId = retry ?? randomUUID();
     let folder: string | undefined;
-    await followClone(calls, projectId, async () => {
-      if (retry) { await calls.retryProjectClone(projectId); return; }
-      folder = (await calls.startProjectClone({ projectId, title: input.title, createdAt: new Date().toISOString(), remoteUrl: input.url, destinationPath: input.destination, protocol: cloneUrlProtocol(input.url) ?? "https" })).cwd;
-    }, onProgress, signal, () => this.shell?.projects.some((project) => project.id === projectId) === true);
+    const { projectId } = await followClone(calls, retry, async () => {
+      // False: it no longer knows the failed copy, as after a restart, so this is a new one.
+      if (retry && (await calls.retryProjectClone(retry.projectId)).applied) return { projectId: retry.projectId, created: retry.created };
+      const wanted = randomUUID();
+      const started = await calls.startProjectClone({ projectId: wanted, title: input.title, createdAt: new Date().toISOString(), remoteUrl: input.url, destinationPath: input.destination, protocol: cloneUrlProtocol(input.url) ?? "https" });
+      folder = started.cwd;
+      return { projectId: started.projectId, created: started.projectId === wanted };
+    }, onProgress, signal, { exists: (id) => this.shell?.projects.some((project) => project.id === id) === true, connected: () => this.client.connected });
     this.shell = await this.client.snapshotShell(); this.emit();
     folder ??= this.shell.projects.find((project) => project.id === projectId)?.workspaceRoot;
     if (!folder) throw new Error("T3 Code did not say where it copied the repository to.");
     return { projectId, folder };
   }
-  /** Forgets a clone that never landed; T3 refuses if a chat appeared in it. */
-  async dropClone(projectId: string): Promise<void> {
-    await this.client.localCalls?.().deleteProject(projectId).catch(() => undefined);
+  /** Forgets a copy that never landed. A project that was there before stays, and so does one whose copy may still run; T3 refuses if a chat appeared in it. */
+  async dropClone(failure: CloneFailure): Promise<void> {
+    if (failure.attempt.created && failure.ended) await this.client.localCalls?.().deleteProject(failure.attempt.projectId).catch(() => undefined);
     this.shell = await this.client.snapshotShell().catch(() => this.shell); this.emit();
   }
   private get forkOn(): boolean { return this.options.forkFeaturesEnabled?.() === true; }

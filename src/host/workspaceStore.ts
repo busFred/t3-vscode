@@ -90,12 +90,12 @@ export class WorkspaceStore {
     await this.change((entries, now) => writeWorkspace(entries, { id, name, projects, threads: new Set(), hidden: new Set() }, now));
     return id;
   }
-  /** `rows` are those the user saw; a project that is not among them stays. `gone` are the keys taken out of the missing ones. */
-  async edit(id: string, name: string, rows: ReadonlyArray<ProjectRow & { readonly ticked: boolean }>, gone: ReadonlyArray<string> = []): Promise<void> {
+  /** `name` only when the user changed it. `rows` are those the user saw, with what the workspace held then; a project that is not among them stays. `gone` are the keys taken out of the missing ones. */
+  async edit(id: string, name: string | undefined, rows: ReadonlyArray<ProjectRow & { readonly ticked: boolean }>, gone: ReadonlyArray<string> = []): Promise<void> {
     await this.change((entries, now) => {
       const workspace = readWorkspaceRecords(entries).find((entry) => entry.id === id);
       if (!workspace) throw new Error("This workspace was deleted.");
-      return [...(name === workspace.name ? [] : [{ kind: "name" as const, name }]), ...projectChanges(workspace, rows, this.port.label),
+      return [...(name === undefined || name === workspace.name ? [] : [{ kind: "name" as const, name }]), ...projectChanges(workspace, rows, this.port.label),
         ...gone.map((item) => ({ kind: "remove" as const, member: "project" as const, item }))]
         .reduce((current, change) => changeWorkspace(current, id, change, now), entries);
     });

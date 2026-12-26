@@ -27,6 +27,17 @@ test("The file keeps settings, comments and hand-added folders; only T3 Code's f
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test("A folder that was added by hand stays when T3 Code has it for a while", async () => {
+  const root = await mkdtemp(join(tmpdir(), "t3-workspace-"));
+  try {
+    const write = (...folders: string[]) => writeWorkspaceFile(root, { id: "abc-1", name: "W", folders: folders.map(folder) }), { file } = await write("/code/a");
+    await writeFile(file, '{ "folders": [{ "path": "/code/a" }, { "path": "/code/b", "name": "Mine" }] }');
+    await write("/code/a", "/code/b"); await write("/code/a");
+    assert.deepEqual(JSON.parse(await readFile(file, "utf8")).folders, [{ path: "/code/a" }, { path: "/code/b", name: "Mine" }]);
+    await write("/code/b"); assert.deepEqual(JSON.parse(await readFile(file, "utf8")).folders, [{ path: "/code/b", name: "Mine" }]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test("A file without folders gets them, and a broken one is left alone", () => {
   assert.deepEqual(JSON.parse(withFolders('{ "settings": {} }', "/w", [folder("/a")], [])), { folders: [{ path: "/a" }], settings: {} });
   assert.deepEqual(JSON.parse(withFolders("{}", "/w", [folder("/a")], [])), { folders: [{ path: "/a" }] });

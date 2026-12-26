@@ -139,21 +139,28 @@ export function projectEntries(name: string, projects: ReadonlyArray<MachineProj
 }
 
 /**
- * What saving the edit changes. A project nobody can see here is in no row, so it stays. One that stays ticked is written
- * again only when its key changed or a copy of it is new.
+ * What saving the edit changes, against the workspace as it is now. Only a tick the user changed adds or removes a project:
+ * another window may have changed others since the list was shown. A project nobody can see here is in no row, so it stays.
+ * One that stays is written again only when its key changed or a copy of it is new.
  */
 export function projectChanges(workspace: Held, rows: ReadonlyArray<ProjectRow & { readonly ticked: boolean }>, label: (machine: string) => string | undefined): ReadonlyArray<WorkspaceEntryChange> {
   const remove = ({ key }: Pick<WorkspaceProjectRecord, "key">): WorkspaceEntryChange => ({ kind: "remove", member: "project", item: key });
+  const same = (a: WorkspaceProjectRecord["copies"][number], b: WorkspaceProjectRecord["copies"][number]) => a.machine === b.machine && a.projectId === b.projectId;
   return rows.flatMap((row): ReadonlyArray<WorkspaceEntryChange> => {
     const held = workspace.projects.filter((entry) => row.projects.some((project) => isEntryOf(entry, project)));
-    if (!row.ticked) return [...held, ...row.away].map(remove);
-    const now = projectEntries(row.name, row.projects, label);
-    const same = (a: WorkspaceProjectRecord["copies"][number], b: WorkspaceProjectRecord["copies"][number]) => a.machine === b.machine && a.projectId === b.projectId;
+    const away = workspace.projects.filter((entry) => !held.includes(entry) && row.away.some(({ key }) => key === entry.key));
+    if (!row.ticked) return row.held ? [...held, ...away].map(remove) : [];
+    if (row.held && !held.length && !away.length) return [];
+    const now = projectEntries(row.name, row.projects, label), copies = now.flatMap((entry) => entry.copies);
     return [...now.flatMap((entry): ReadonlyArray<WorkspaceEntryChange> => {
       const known = held.find(({ key }) => key === entry.key);
       if (known && known.name === entry.name && entry.copies.every((copy) => known.copies.some((other) => same(copy, other)))) return [];
       const others = (known?.copies ?? []).filter((copy) => !entry.copies.some((other) => same(copy, other)));
       return [{ kind: "project", project: { ...entry, copies: [...entry.copies, ...others] } }];
-    }), ...held.filter(({ key }) => now.every((entry) => entry.key !== key)).map(remove)];
+    }), ...held.filter(({ key }) => now.every((entry) => entry.key !== key)).flatMap((entry): WorkspaceEntryChange[] => {
+      // This key is out of date for the copies listed here. Of one on a machine that is away nobody knows, so it keeps its record.
+      const others = entry.copies.filter((copy) => !copies.some((other) => same(copy, other)));
+      return !others.length ? [remove(entry)] : others.length === entry.copies.length ? [] : [{ kind: "project", project: { ...entry, copies: others } }];
+    })];
   });
 }

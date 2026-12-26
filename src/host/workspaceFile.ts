@@ -87,6 +87,10 @@ export function withFolders(text: string | undefined, directory: string, folders
   return `${text.slice(0, brace + 1)}\n  "folders": ${value}${Object.keys(parsed).length ? "," : "\n"}${text.slice(brace + 1)}`;
 }
 
+function folderPaths(text: string, directory: string): string[] {
+  const { folders } = parseLoose(text) as { folders?: unknown };
+  return Array.isArray(folders) ? folders.flatMap((item: Entry | null) => typeof item?.path === "string" ? [samePath(resolve(directory, item.path))] : []) : [];
+}
 /** A name a file can have on every system; VS Code shows it as the window's title. */
 export function workspaceFileName(name: string): string {
   const clean = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "").slice(0, 80).trim();
@@ -113,10 +117,13 @@ export async function writeWorkspaceFile(root: string, workspace: { readonly id:
   const existing = (await readdir(directory)).filter((name) => name.endsWith(EXTENSION)).sort()[0];
   const file = join(directory, existing ?? workspaceFileName(workspace.name)), text = existing ? await readFile(file, "utf8") : undefined;
   const managed: unknown = await readFile(join(directory, MANAGED), "utf8").then(JSON.parse).catch(() => []);
-  const paths = Array.isArray(managed) ? managed.filter((path) => typeof path === "string") : [], folders = workspace.folders.map(({ folder }) => folder);
+  const paths = Array.isArray(managed) ? managed.filter((path): path is string => typeof path === "string") : [], folders = workspace.folders.map(({ folder }) => folder);
   const next = withFolders(text, directory, workspace.folders, paths);
+  // Only what is written here is T3 Code's to take out again: a folder that stood there before was added by hand, whoever else wants it.
+  const there = text === undefined ? new Set<string>() : new Set(folderPaths(text, directory)), keyed = (path: string) => samePath(resolve(path)), known = new Set(paths.map(keyed));
+  const own = folders.filter((path) => !there.has(keyed(path)) || known.has(keyed(path)));
   // The list first: a folder written without being noted here would count as added by hand and never leave.
-  if (JSON.stringify(paths) !== JSON.stringify(folders)) await replace(join(directory, MANAGED), JSON.stringify([...new Set([...folders, ...(next === text ? [] : paths)])]));
-  if (next !== text) { await replace(file, next); if (folders.length) await replace(join(directory, MANAGED), JSON.stringify(folders)); }
+  if (next !== text) { await replace(join(directory, MANAGED), JSON.stringify([...new Set([...own, ...paths])])); await replace(file, next); }
+  if (next !== text || JSON.stringify(own) !== JSON.stringify(paths)) await replace(join(directory, MANAGED), JSON.stringify(own));
   return { file, changed: next !== text };
 }

@@ -4,7 +4,7 @@ import * as nativeUi from "./nativeUi.js";
 import { missingCopies, type CopySource } from "../shared/workspaceCopies.js";
 import type { ProjectRow } from "../shared/workspaceProjects.js";
 import { coalescedRun } from "./coalescedRun.js";
-import { CloneFailure } from "./localClone.js";
+import { CloneFailure, type CloneAttempt } from "./localClone.js";
 import type { HostState } from "./hostState.js";
 import { writeWorkspaceFile, workspaceIdOf, type WorkspaceFolder } from "./workspaceFile.js";
 
@@ -54,7 +54,7 @@ export function createWorkspaceCommands(host: Host, storage: vscode.Uri) {
   const copy = async (sources: ReadonlyArray<CopySource & { readonly destination: string }>): Promise<WorkspaceFolder[] | null> => {
     const folders: WorkspaceFolder[] = [];
     for (const source of sources) {
-      for (let retry: string | undefined, done = false; !done;) {
+      for (let retry: CloneAttempt | undefined, done = false; !done;) {
         try {
           const { folder } = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: nativeUi.mask(`Copying ${source.name}`), cancellable: true }, (progress, token) => {
             const stop = new AbortController(); token.onCancellationRequested(() => stop.abort());
@@ -66,9 +66,9 @@ export function createWorkspaceCommands(host: Host, storage: vscode.Uri) {
           });
           folders.push({ name: source.name, folder }); done = true;
         } catch (cause) {
-          const failed = cause instanceof CloneFailure ? cause.projectId : undefined;
+          const failed = cause instanceof CloneFailure ? cause : undefined;
           const choice = await nativeUi.showWarningMessage(`Could not copy “${source.name}” to this computer.`, { modal: true, detail: cause instanceof Error ? cause.message : String(cause) }, "Retry", "Skip");
-          if (choice === "Retry") { retry = failed; continue; }
+          if (choice === "Retry") { retry = failed?.attempt; continue; }
           if (failed) await host.dropClone(failed);
           if (choice !== "Skip") return null;
           done = true;
@@ -143,7 +143,13 @@ export function createWorkspaceCommands(host: Host, storage: vscode.Uri) {
       if (!names.length && !singles) { await nativeUi.showWarningMessage("Tick at least one project."); continue; }
       const title = name || names.join(" + ").slice(0, 200) || before!.name;
       if (id === undefined) await host.workspaces.create(title, tickedRows);
-      else await host.workspaces.edit(id, title, items.flatMap((item) => item.row ? [{ ...item.row, ticked: ticked.has(item) }] : []), items.flatMap((item) => item.gone && !ticked.has(item) ? item.gone : []));
+      else {
+        // Only a name that was changed here: another window or device may have renamed it meanwhile.
+        const renamed = title === before!.name ? undefined : title, now = host.workspaces.view(id)?.name;
+        if (renamed !== undefined && now !== undefined && now !== before!.name && now !== renamed
+          && await nativeUi.showWarningMessage(`This workspace was renamed to “${now}” meanwhile.`, { modal: true, detail: `Your name for it is “${renamed}”.` }, "Use my name") !== "Use my name") return;
+        await host.workspaces.edit(id, renamed, items.flatMap((item) => item.row ? [{ ...item.row, ticked: ticked.has(item) }] : []), items.flatMap((item) => item.gone && !ticked.has(item) ? item.gone : []));
+      }
       return;
     }
   };
