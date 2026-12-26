@@ -9,6 +9,9 @@ import type { DiscoveredServer } from "../serverDiscovery.js";
 export const provider: ServerProvider = { instanceId: ProviderInstanceId.make("kimi"), driver: "acp" as ServerProvider["driver"], displayName: "Kimi", enabled: true, installed: true, version: null, status: "ready", auth: { status: "authenticated" }, checkedAt: "2026-10-06T00:00:00Z", models: [{ slug: "kimi-for-coding", name: "Kimi", isCustom: false, capabilities: null }], slashCommands: [], skills: [] };
 export const server = { origin: "http://audit.invalid", descriptor: { environmentId: "audit", label: "Audit" } } as DiscoveredServer;
 export const credentials = { get: async () => ({ origin: server.origin, environmentId: server.descriptor.environmentId, accessToken: "fake", expiresAt: Date.now() + 100_000, scopes: [] }), save: async () => {}, clear: async () => {} };
+/** The real connection refuses a field that is present but undefined, so the fake one does too. */
+const wire = <S extends Schema.Top>(schema: S) => Schema.encodeUnknownSync(Schema.toCodecJson(schema) as unknown as Schema.Encoder<unknown>);
+const commandOnWire = wire(OrchestrationV2Command);
 type LaunchInput = { projectId: string; title: string; modelSelection: unknown; runtimeMode?: string; interactionMode?: string; initialMessage?: { text: string }; workspaceStrategy: { type: string } };
 export class FakeTransport implements HostTransport {
   /** Side chats the test marks as waiting on delegated tasks, which T3 Code leaves active when their parent is archived. */
@@ -73,7 +76,7 @@ export class FakeTransport implements HostTransport {
   };
   upsertScheduledTask: HostTransport["upsertScheduledTask"] = async (input) => {
     const { ScheduledTask, ScheduledTaskUpsertInput } = await import("@t3tools/contracts");
-    const payload = Schema.decodeUnknownSync(ScheduledTaskUpsertInput)(input);
+    const payload = Schema.decodeUnknownSync(ScheduledTaskUpsertInput)(input); wire(ScheduledTaskUpsertInput)(payload);
     const previous = this.scheduledTasks.find((task) => task.id === payload.id);
     if (payload.requireExisting && !previous) throw new Error("Task deleted.");
     this.taskSaves.push(payload);
@@ -150,7 +153,7 @@ export class FakeTransport implements HostTransport {
   };
   async dispatch(raw: unknown) {
     if (this.failNextDispatch !== null) { const reason = this.failNextDispatch; this.failNextDispatch = null; throw new Error(reason); }
-    const command = Schema.decodeUnknownSync(OrchestrationV2Command)(raw); this.commands.push(command);
+    const command = Schema.decodeUnknownSync(OrchestrationV2Command)(raw); commandOnWire(command); this.commands.push(command);
     if (command.type === "thread.tag.set" || command.type === "thread.pin.reorder") {
       this.shell = { ...this.shell, threads: this.shell.threads.map(thread => thread.id !== command.threadId ? thread : command.type === "thread.pin.reorder"
         ? { ...thread, pinOrderKey: command.orderKey }

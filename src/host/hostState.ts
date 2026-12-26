@@ -3995,14 +3995,14 @@ export class HostState {
       if (target !== null && (typeof target !== "string" || target !== previous?.threadId && this.findThread(target)?.projectId !== projectId)) throw new Error("Result session is not available in this project.");
       const origin = previous ? undefined : this.scheduledTaskEditorRequest({ projectId, ...(input.originThreadId ? { originThreadId: input.originThreadId } : {}) });
       // Only allow form-owned fields to override the fresh record; retain modes, attribution and newer server fields.
-      const payload = Schema.decodeUnknownSync(ScheduledTaskUpsertInput)({ ...previous, id: input.id,
+      // The gate script is not editable here; left out, the server keeps its own, also when an agent changes it during this save.
+      const { gateScript: _gateScript, ...kept } = previous ?? {};
+      const payload = Schema.decodeUnknownSync(ScheduledTaskUpsertInput)({ ...kept, id: input.id,
         requireExisting: input.existing, commandId: `vscode-task-${input.id}-${randomUUID()}`,
         title: input.title, prompt: input.prompt, enabled: input.enabled, schedule: input.schedule, projectId,
         threadId: target, ...(target === null && previous?.threadId ? { unbindThread: true } : {}), workspaceStrategy: input.workspaceStrategy ?? previous?.workspaceStrategy ?? { type: "root" },
         modelSelection: selection, runtimeMode: previous?.runtimeMode ?? this.compatibleRuntimeMode(selection, "full-access"),
-        interactionMode: previous?.interactionMode ?? "default", createdBy: previous?.createdBy ?? "user", creationSource: previous?.creationSource ?? "web",
-        // Not editable here; left out, the server keeps its own, also when an agent changes it during this save.
-        gateScript: undefined });
+        interactionMode: previous?.interactionMode ?? "default", createdBy: previous?.createdBy ?? "user", creationSource: previous?.creationSource ?? "web" });
       const webhookDenial = managedCapabilityDenial(this.client.config?.managedPolicy, "webhookTasks");
       if (payload.enabled && payload.schedule.type === "webhook" && webhookDenial) throw new Error(webhookDenial);
       const modeDenial = payload.enabled && payload.threadId === null ? managedRuntimeModeDenial(this.client.config?.managedPolicy, payload.runtimeMode) : undefined;

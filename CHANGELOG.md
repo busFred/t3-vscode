@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed:** saving a new or changed scheduled task works again. In 0.3.22 every save failed with "Expected JSON value".
+
 ## 0.3.22 — Prerelease
 
 Works with T3 Code fork 0.1.17-rev.4 and later as T3 Code itself does there. With an older or an official T3 Code, or with **Fork Features** off, the Machines button and lists stay as they were.

@@ -226,6 +226,13 @@ Single-clicking an entry opens a native VS Code preview tab. Another preview rep
 
 ### Scheduled task management
 
+#### Unreleased
+
+- Save new and changed tasks again. 0.3.22 sent `gateScript: undefined`, which the connection's encoder
+  refuses, so every save failed. The field is now left out, and the fake transport encodes task saves
+  and commands as the real connection does, so the unit tests catch an undefined field.
+- Validation: `verify-scheduled-live.ts` against isolated T3 Code 0.1.17, 0.1.18 and fork 0.1.17-rev.7.
+
 #### v0.3.22 — tasks paused by settling their session (fork 0.1.17-rev.4)
 
 - T3 Code 0.1.17-rev.4 pauses a session's repeating tasks while it is settled. The task list and editor say so
