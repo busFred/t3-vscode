@@ -13,6 +13,8 @@ import { withAssistantCitationComment } from "../../shared/messageCitations.js";
 import { readDraft, updateDraft } from "../composerDrafts";
 import { insertAssistantQuote, syncAssistantQuoteLabels, type ComposerContext } from "../../shared/composerContext";
 import type { TextSelection } from "../../shared/composerAttachments";
+import { citeInAnswer, setAnswerField } from "../questionCards";
+import { quoteDisplayText } from "../../shared/assistantQuoteText";
 import { AssistantSelectionMenu } from "./AssistantSelectionMenu";
 import { CitationCommentEditor } from "./CitationCommentEditor";
 import type { AssistantCitationSourceAnchor } from "./t3/assistantTextSelection";
@@ -79,7 +81,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
     }, "take-focus");
     return cursor;
   }, []);
-  const openComment = useCallback((citation: AssistantCitation, anchor: AssistantCitationSourceAnchor) => setCommentTarget({ citation, anchor, ...quoteTarget() }), [quoteTarget]);
+  const openComment = useCallback((citation: AssistantCitation, anchor: AssistantCitationSourceAnchor) => { if (!citeInAnswer(quoteDisplayText(citation.text, true))) setCommentTarget({ citation, anchor, ...quoteTarget() }); }, [quoteTarget]);
   useEffect(() => {
     const open = (event: Event) => {
       const citation = (event as CustomEvent<AssistantCitation>).detail;
@@ -95,7 +97,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   const project = state.projects.find((item) => item.id === (thread?.projectId ?? state.draft.projectId));
   return <div className="chat-view" onKeyDownCapture={(event) => { if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f" && thread) { event.preventDefault(); event.stopPropagation(); setHistoryOpen(false); setFindOpen(true); } }}>
     {move.popup}
-    <main {...(secondary ? { role: "tabpanel", id: "chat-panel", "aria-labelledby": bridge.chatId } : {})} className="chat-main" data-reading-layout="one" data-thread-id={state.activeThreadId ?? ""} onPointerDown={(event) => { if ((event.target as Element).closest(".composer-box")) setCitationTarget(null); }} onFocusCapture={(event) => { if ((event.target as Element).closest(".composer-box")) setCitationTarget(null); }}>
+    <main {...(secondary ? { role: "tabpanel", id: "chat-panel", "aria-labelledby": bridge.chatId } : {})} className="chat-main" data-reading-layout="one" data-thread-id={state.activeThreadId ?? ""} onPointerDown={(event) => { if ((event.target as Element).closest(".composer-box")) setCitationTarget(null); }} onFocusCapture={(event) => { if ((event.target as Element).closest(".composer-box")) { setCitationTarget(null); setAnswerField(null); } }}>
       <header className="chat-header" onContextMenu={event => move.open(event, secondary ? bridge.chatId : undefined)}>
         <div className="chat-heading"><span className="project-label">{project?.title ?? state.draft.workspaceRoot?.split(/[\\/]/).filter(Boolean).at(-1) ?? "No project"}</span><span className="breadcrumb-divider">/</span><strong title={thread ? "Double-click to rename conversation" : undefined} onDoubleClick={thread ? (event) => {
           event.preventDefault();

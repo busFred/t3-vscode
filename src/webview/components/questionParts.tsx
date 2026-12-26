@@ -1,0 +1,60 @@
+import { type ComponentProps, type KeyboardEvent, useLayoutEffect, useMemo, useRef } from "react";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { readHtmlRenderReference } from "@t3tools/shared/htmlRender";
+import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
+import { answerKeySubmits, type SendShortcut } from "../../shared/sendShortcut";
+import { ChatMarkdown } from "./ChatMarkdown";
+import { HtmlVisual } from "./HtmlVisual";
+
+const isMac = navigator.userAgent.includes("Mac");
+/** Grows with the answer like the composer, then scrolls; the send shortcut submits and the other Enter inserts a newline. */
+export function CustomAnswer({ sendShortcut, ...props }: ComponentProps<"textarea"> & { readonly sendShortcut: SendShortcut | undefined }) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    if (!field.current) return;
+    field.current.style.height = "auto";
+    field.current.style.height = `${Math.min(field.current.scrollHeight, 220)}px`;
+  }, [props.value]);
+  return <textarea ref={field} rows={1} className="question-custom" onKeyDown={(event) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || !answerKeySubmits(event, isMac, sendShortcut, event.currentTarget.value)) return;
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  }} {...props} />;
+}
+
+export const clip = (text: string) => text.length > 60 ? `${text.slice(0, 59)}…` : text;
+
+/** Collapsed summary: the question header, plus how many choices it offers. */
+export function questionSummary(question: ThreadPendingUserInput["questions"][number] | undefined) {
+  if (!question) return "Input needed";
+  const label = question.header || clip(question.question);
+  return question.options.length ? `${label} · ${question.options.length} option${question.options.length === 1 ? "" : "s"}` : label;
+}
+
+/** The card's heading doubles as its collapse toggle; when collapsed it is the only row left. */
+export function RequestHeading({ open, summary, onToggle }: { open: boolean; summary: string; onToggle: () => void }) {
+  return <button type="button" className="request-heading" aria-expanded={open} title={open ? "Collapse" : "Expand"} onClick={onToggle}>
+    {open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+    <span>Agent needs your input</span>
+    {open ? null : <span className="request-summary">{summary}</span>}
+  </button>;
+}
+
+/** Escape collapses an open card and moves focus to its heading so focus is not lost with the hidden controls. */
+export function collapseOnEscape(event: KeyboardEvent<HTMLElement>, open: boolean, onToggle: () => void) {
+  if (event.key !== "Escape" || event.nativeEvent.isComposing || !open) return;
+  event.stopPropagation();
+  event.currentTarget.querySelector<HTMLElement>(".request-heading")?.focus();
+  onToggle();
+}
+
+/** What the agent put on the card for the reader to decide by, and what they asked meanwhile (fork 0.1.17-rev.4). */
+export function QuestionContext({ parts, threadId, requestId }: { readonly parts: ThreadPendingUserInput["context"]; readonly threadId: string; readonly requestId: string }) {
+  const source = useMemo(() => ({ sourceThreadId: threadId, itemId: requestId }), [threadId, requestId]);
+  return parts?.map((part, index) => {
+    if (part.type === "markdown") return <ChatMarkdown key={index} text={part.markdown} threadId={threadId} assetSource={source} />;
+    const page = readHtmlRenderReference(part);
+    return page ? <HtmlVisual key={page.attachmentId} visual={page} threadId={threadId} source={source} ofQuestion /> : null;
+  });
+}
+

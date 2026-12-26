@@ -33,6 +33,8 @@ export interface ForkState {
   readonly groups: ReadonlyArray<ProjectGroup>;
   /** The sidebar only; absent while the local T3 Code does not keep workspaces. */
   readonly workspaces?: ReadonlyArray<WorkspaceSummary>;
+  /** The conversation's server takes files in answers to a question. */
+  readonly answerFiles?: boolean;
 }
 
 export type SidebarTab = "sessions" | "workspaces" | "worktrees" | "tasks";

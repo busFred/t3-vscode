@@ -3,78 +3,26 @@ import { registerSecretFill } from "../secretFill";
 import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-requests";
 import { resolvePendingUserInputAnswer, setPendingUserInputCustomAnswer, togglePendingUserInputOptionSelection, isPendingUserInputOptionSelected, type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 /** T3's docked approval/question flow, with responses sent through the host. */
-import { readHtmlRenderReference } from "@t3tools/shared/htmlRender";
-import { type ComponentProps, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ThreadPendingApproval, ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import type { ChildRequestSummary, HostStateSnapshot, PendingSecretRequest } from "../../shared/bridge";
 import { parseSideChatCommand } from "../../shared/sideChats";
 import { useActions } from "../actions";
 import { HeldNote, useReconnecting } from "../reconnecting";
 import { useBridgeQuery } from "../useBridgeQuery";
-import { ChatMarkdown } from "./ChatMarkdown";
-import { HtmlVisual } from "./HtmlVisual";
+import { QuestionCard } from "./QuestionCard";
+import { clip, collapseOnEscape, CustomAnswer, QuestionContext, questionSummary, RequestHeading } from "./questionParts";
 import { ComposerPendingApprovalPanel } from "./t3/ComposerPendingApprovalPanel";
-import { answerKeySubmits, type SendShortcut } from "../../shared/sendShortcut";
+import type { SendShortcut } from "../../shared/sendShortcut";
 import { digitShortcutQuestion, keepsTypedKeys, questionOptionIndex } from "../../shared/questionShortcuts";
+import { pasteAttachments } from "../composerAttachments";
+import { takeAnswerFiles } from "../questionCards";
 import { carryUnsentAnswersToDraft, forgetQuestionAnswers, noteUnansweredQuestions, pruneQuestionAnswers, recalledQuestionAnswers, rememberQuestionAnswers, restoreUnsentAnswers } from "../questionAnswers";
-
-const isMac = navigator.userAgent.includes("Mac");
-/** Grows with the answer like the composer, then scrolls; the send shortcut submits and the other Enter inserts a newline. */
-function CustomAnswer({ sendShortcut, ...props }: ComponentProps<"textarea"> & { readonly sendShortcut: SendShortcut | undefined }) {
-  const field = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    if (!field.current) return;
-    field.current.style.height = "auto";
-    field.current.style.height = `${Math.min(field.current.scrollHeight, 220)}px`;
-  }, [props.value]);
-  return <textarea ref={field} rows={1} className="question-custom" onKeyDown={(event) => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || !answerKeySubmits(event, isMac, sendShortcut, event.currentTarget.value)) return;
-    event.preventDefault();
-    event.currentTarget.form?.requestSubmit();
-  }} {...props} />;
-}
-
-const clip = (text: string) => text.length > 60 ? `${text.slice(0, 59)}…` : text;
-
-/** Collapsed summary: the question header, plus how many choices it offers. */
-function questionSummary(question: ThreadPendingUserInput["questions"][number] | undefined) {
-  if (!question) return "Input needed";
-  const label = question.header || clip(question.question);
-  return question.options.length ? `${label} · ${question.options.length} option${question.options.length === 1 ? "" : "s"}` : label;
-}
 
 /** Collapsed summary: the first non-empty line of the approval's command or prompt. */
 function approvalSummary(approval: ThreadPendingApproval) {
   const line = approval.detail?.split("\n").find((text) => text.trim());
   return line ? clip(line.trim()) : "Approval needed";
-}
-
-/** The card's heading doubles as its collapse toggle; when collapsed it is the only row left. */
-function RequestHeading({ open, summary, onToggle }: { open: boolean; summary: string; onToggle: () => void }) {
-  return <button type="button" className="request-heading" aria-expanded={open} title={open ? "Collapse" : "Expand"} onClick={onToggle}>
-    {open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
-    <span>Agent needs your input</span>
-    {open ? null : <span className="request-summary">{summary}</span>}
-  </button>;
-}
-
-/** Escape collapses an open card and moves focus to its heading so focus is not lost with the hidden controls. */
-function collapseOnEscape(event: KeyboardEvent<HTMLElement>, open: boolean, onToggle: () => void) {
-  if (event.key !== "Escape" || event.nativeEvent.isComposing || !open) return;
-  event.stopPropagation();
-  event.currentTarget.querySelector<HTMLElement>(".request-heading")?.focus();
-  onToggle();
-}
-
-/** What the agent put on the card for the reader to decide by, and what they asked meanwhile (fork 0.1.17-rev.4). */
-function QuestionContext({ parts, threadId, requestId }: { readonly parts: ThreadPendingUserInput["context"]; readonly threadId: string; readonly requestId: string }) {
-  const source = useMemo(() => ({ sourceThreadId: threadId, itemId: requestId }), [threadId, requestId]);
-  return parts?.map((part, index) => {
-    if (part.type === "markdown") return <ChatMarkdown key={index} text={part.markdown} threadId={threadId} assetSource={source} />;
-    const page = readHtmlRenderReference(part);
-    return page ? <HtmlVisual key={page.attachmentId} visual={page} threadId={threadId} source={source} ofQuestion /> : null;
-  });
 }
 
 function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, onToggle }: { prompt: ThreadPendingUserInput; threadId: string; sideChatAvailable: boolean; sendShortcut: SendShortcut | undefined; open: boolean; onToggle: () => void }) {
@@ -281,7 +229,10 @@ export function PendingRequests({ state }: { state: HostStateSnapshot }) {
   useEffect(() => {
     if (!threadId) return;
     noteUnansweredQuestions(threadId, unanswered ? unanswered.split("\n") : []);
-    if (unanswered) carryUnsentAnswersToDraft(threadId, unanswered.split("\n"));
+    if (!unanswered) return;
+    carryUnsentAnswersToDraft(threadId, unanswered.split("\n"));
+    const files = unanswered.split("\n").flatMap((requestId) => takeAnswerFiles(threadId, requestId));
+    if (files.length) void pasteAttachments(threadId, files, threadId).catch(() => undefined);
   }, [threadId, unanswered]);
   const openQuestions = state.pending.userInputs.map((input) => input.requestId).join("\n");
   useEffect(() => {
@@ -294,7 +245,7 @@ export function PendingRequests({ state }: { state: HostStateSnapshot }) {
   const toggle = (requestId: string) => setCollapsed((previous) => ({ ...previous, [requestId]: !previous[requestId] }));
   return <div className="pending-requests">
     {approval ? <ApprovalCard key={approval.requestId} approval={approval} pendingCount={state.pending.approvals.length} threadId={threadId} sendShortcut={state.sendShortcut} open={!collapsed[approval.requestId]} onToggle={() => toggle(approval.requestId)} /> : null}
-    {prompt ? <UserInput key={prompt.requestId} prompt={prompt} threadId={threadId} sideChatAvailable={state.threads.find(thread => thread.id === threadId)?.sideChatBlock === undefined} sendShortcut={state.sendShortcut} open={!collapsed[prompt.requestId]} onToggle={() => toggle(prompt.requestId)} /> : null}
+    {prompt && state.fork ? <QuestionCard key={prompt.requestId} state={state} prompt={prompt} threadId={threadId} open={!collapsed[prompt.requestId]} onToggle={() => toggle(prompt.requestId)} /> : prompt ? <UserInput key={prompt.requestId} prompt={prompt} threadId={threadId} sideChatAvailable={state.threads.find(thread => thread.id === threadId)?.sideChatBlock === undefined} sendShortcut={state.sendShortcut} open={!collapsed[prompt.requestId]} onToggle={() => toggle(prompt.requestId)} /> : null}
     {secret ? <SecretRequestCard key={secret.turnItemId} request={secret} threadId={threadId} open={!collapsed[secret.turnItemId]} onToggle={() => toggle(secret.turnItemId)} /> : null}
     {/* The conversation's own requests come first; a child's approval is someone else's turn. */}
     {(state.childRequests ?? []).map((request) => <ChildApprovalCard key={`${request.threadId}:${request.requestId}`} request={request} />)}

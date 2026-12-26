@@ -411,7 +411,7 @@ export class BridgeHandler {
           const base64 = stringParam(params, "base64");
           if (base64.length > Math.ceil(PROVIDER_SEND_TURN_MAX_FILE_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw new Error("Invalid attachment data or file too large.");
           const bytes = Buffer.from(base64, "base64");
-          return { id: message.id, result: await this.hostState.uploadAttachment(stringParam(params, "name"), stringParam(params, "mimeType"), bytes, viewId, params.threadId === undefined ? undefined : id(), params.slotKey === undefined ? undefined : stringParam(params, "slotKey")) };
+          return { id: message.id, result: await this.hostState.uploadAttachment(stringParam(params, "name"), stringParam(params, "mimeType"), bytes, viewId, params.threadId === undefined ? undefined : id(), params.slotKey === undefined ? undefined : stringParam(params, "slotKey"), params.answer === true) };
         }
         case "pickAttachments": {
           const vscode = await import("vscode");
@@ -633,7 +633,11 @@ export class BridgeHandler {
         }
         case "openInTab": {
           const transfer = parseDraftTransfer(params, this.hostState.snapshot(viewId).activeThreadId ?? "new");
-          if (this.viewActions.openInTab) await this.viewActions.openInTab(viewId, transfer);
+          if (this.viewActions.openInTab) {
+            const opened = await this.viewActions.openInTab(viewId, transfer);
+            // The renderer's own card, handed to the renderer of the tab; it never becomes a host action.
+            if (isObject(params.question) && typeof opened === "string") this.registry.postWhenReady(opened, Events.openQuestion, params.question);
+          }
           else await (await import("vscode")).commands.executeCommand("t3-vscode.openExistingChatInTab", viewId);
           break;
         }

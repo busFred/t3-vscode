@@ -34,8 +34,12 @@ export function restoreUnsentAnswers(threadId: string, requestId: string, answer
   if (closedUnanswered.get(threadId)?.has(requestId)) carryUnsentAnswersToDraft(threadId, [requestId]);
 }
 
+const pruned = new Set<(threadId: string, keep: ReadonlySet<string>) => void>();
+/** What else belongs to a question's answer goes with it. */
+export const onAnswersPruned = (listener: (threadId: string, keep: ReadonlySet<string>) => void): void => { pruned.add(listener); };
 /** Drops this conversation's answers for questions that are neither open nor just closed unanswered (answered elsewhere, say). */
 export function pruneQuestionAnswers(threadId: string, keep: ReadonlySet<string>): void {
+  pruned.forEach((listener) => listener(threadId, keep));
   for (const entry of typed.keys()) {
     const [thread, requestId] = JSON.parse(entry) as [string, string];
     if (thread === threadId && !keep.has(requestId)) typed.delete(entry);

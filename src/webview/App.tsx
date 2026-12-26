@@ -26,6 +26,7 @@ import { VisualDialog } from "./components/ChatMedia";
 import { settleDraftAttachments } from "./composerAttachments";
 import { receiveHostState } from "./latestHostState";
 import { maskBroadcastText } from "./broadcastMode";
+import { receiveQuestion, type QuestionTransfer } from "./questionCards";
 import { limitNativeMenu } from "./nativeMenu";
 
 export function App() {
@@ -78,6 +79,7 @@ export function App() {
   useEffect(() => bridge.on(Events.showNavigation, () => setNavigationRequest((value) => value + 1)), []);
   useEffect(() => bridge.on(Events.editScheduledTask, (data) => setTaskRequest(data as ScheduledTaskEditorRequest)), []);
   useEffect(() => bridge.on(Events.showUsage, (data) => setUsageRequest(typeof data === "string" ? { accountKey: data } : {})), []);
+  useEffect(() => bridge.on(Events.openQuestion, (data) => receiveQuestion(data as QuestionTransfer)), []);
   useEffect(() => bridge.on(Events.openInTab, (data) => {
     const draftKey = typeof data === "string" ? data : state?.activeThreadId ?? "new";
     void settleDraftAttachments(draftKey).then(() => run(Methods.openInTab, { draftKey, draft: readDraft(draftKey) }));

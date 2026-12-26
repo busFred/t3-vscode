@@ -1166,7 +1166,7 @@ export class HostState {
   attachmentsAreLocal(viewId = SIDEBAR_VIEW_ID): boolean {
     return !this.remoteTarget(this.attachmentEnvironment(this.requireView(viewId).activeThreadId, viewId));
   }
-  async uploadAttachment(name: string, mimeType: string, bytes: Uint8Array, viewId = SIDEBAR_VIEW_ID, threadId?: string, slotKey?: string): Promise<DraftAttachment> {
+  async uploadAttachment(name: string, mimeType: string, bytes: Uint8Array, viewId = SIDEBAR_VIEW_ID, threadId?: string, slotKey?: string, answer = false): Promise<DraftAttachment> {
     const view = this.requireView(viewId);
     if (!this.client.connected || !this.server) throw new Error("T3 is disconnected. Retry after reconnecting.");
     if (threadId && view.activeThreadId !== threadId) throw new Error("The conversation changed before the file could be attached.");
@@ -1174,7 +1174,8 @@ export class HostState {
     const input = attachmentUploadInput(name, mimeType, bytes.byteLength);
     const draftThreadId = threadId ?? view.activeThreadId ?? "new";
     const environmentId = this.attachmentEnvironment(draftThreadId, viewId)!, target = this.remoteTarget(environmentId);
-    const record = this.composerDrafts.owned(this.draftScope(), draftThreadId, viewId);
+    // A file for a question's answer is no part of the message being written.
+    const record = answer ? undefined : this.composerDrafts.owned(this.draftScope(), draftThreadId, viewId);
     if (record) {
       const key = slotKey ?? randomUUID();
       const file: DraftAttachment = record.draft.attachments?.find(file => file.key === key) ?? { key, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true, contextId: `${input.type === "image" ? "image" : "file"}_${randomUUID()}` };
@@ -3939,7 +3940,8 @@ export class HostState {
       return projectGroups(all.filter((project) => listed.has(project.id)), this.server?.descriptor.environmentId);
     });
     const workspaces = viewId === SIDEBAR_VIEW_ID ? this.workspaces.summaries(this.options.openWorkspaceId?.()) : undefined;
-    return { fork: { window, groups, ...(workspaces ? { workspaces } : {}) } satisfies ForkState };
+    const capabilities = this.configForThread(this.views.get(viewId)?.activeThreadId)?.environment?.capabilities;
+    return { fork: { window, groups, ...(workspaces ? { workspaces } : {}), ...(capabilities?.questionAttachments && capabilities.attachmentUploads ? { answerFiles: true } : {}) } satisfies ForkState };
   }
   private threadList(threads: readonly OrchestrationV2ThreadShell[], now: number) {
     return this.memo("threadList", [threads, this.client.config, this.options.forkFeaturesEnabled?.() === true, this.nextSnooze(threads, now),
