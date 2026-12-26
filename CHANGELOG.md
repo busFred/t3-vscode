@@ -19,7 +19,7 @@ Most of this version is behind **Fork Features** (Settings → Connection), whic
 
 - Working, Input, Approval, Done, Failed and Woke use fixed, solid colors and bolder text. They came from the VS Code theme before, whose green is pale on a light sidebar.
 - The usage box of the status bar looks like T3 Code's: solid bars, and a list in its heading to choose which provider it and the meter show. **Automatic** follows your settings and the active chat again. It no longer names accounts when a provider has several.
-- Bundled T3 Code fork client packages now come from the source of fork 0.1.18.
+- Bundled T3 Code fork client packages now come from v0.1.18-rev.0.
 
 ### With Fork Features on
 
