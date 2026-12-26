@@ -630,7 +630,10 @@ export class WorktreeCoordinator {
       // Hold the same lease as setup in every window; keep branch/thread history.
       await this.environments.remove({ scope, projectRoot, worktreePath: tree.path });
       check();
-      await this.options.client.removeWorktree(projectRoot, tree.path, true);
+      // That can take a while: the folder has to be the same one still, and without anything new in it.
+      if (await realpath((await this.removalDetails(projectId, path)).tree.path) !== checkout) throw new Error("The checkout changed during removal.");
+      check();
+      await this.options.client.removeWorktree(projectRoot, tree.path, false);
     } finally { await release(); }
     await this.refresh();
   }

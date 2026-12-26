@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
@@ -67,7 +67,7 @@ async function fixture(t: { after: (action: () => Promise<void>) => void }) {
       if (state.ambiguousCreate) throw new Error("response lost after creation");
       return { worktree: { path, refName: branch } };
     },
-    removeWorktree: async (_cwd: string, path: string) => { state.removes++; await git(root, "worktree", "remove", "--force", path); },
+    removeWorktree: async (_cwd: string, path: string, force?: boolean) => { assert.equal(force, false, "never forced"); state.removes++; await git(root, "worktree", "remove", path); },
   } as unknown as Partial<WorktreeTransport>;
   const project = { id: "project", title: "Project", workspaceRoot: root, scripts: [] };
   const threads = () => [{ id: "thread", projectId: "project", worktreePath: threadPath, branch: threadBranch, activeRunId: null } as ThreadSummary];
@@ -353,6 +353,15 @@ test("windows merge separate preparation files and retain parallel group metadat
   assert.equal(preparations.length, 2);
   assert(preparations.every(p => p.groupId === "group"));
   assert.deepEqual(preparations.map(p => p.title).sort(), ["Variant one", "Variant two"]);
+});
+
+test("A checkout that changed while its environment was removed stays", async (t) => {
+  for (const change of [(path: string) => writeFile(join(path, "new-work"), "precious"), (path: string) => rename(path, `${path}-aside`)]) {
+    const f = await fixture(t), { path } = await f.coordinator.prepare("project", "thread", { type: "new" }, f.bind);
+    const environments = (f.coordinator as unknown as { environments: { remove: (input: unknown) => Promise<unknown> } }).environments, remove = environments.remove.bind(environments);
+    environments.remove = async (input) => { await remove(input); await change(path); };
+    await assert.rejects(f.coordinator.remove("project", path)); assert.equal(f.state.removes, 0);
+  }
 });
 
 test("removal details allow the owned Python environment but protect unrelated untracked files", async (t) => {
