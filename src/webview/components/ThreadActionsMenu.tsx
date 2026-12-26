@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { GuestShareDialog } from "./GuestShareControls";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlarmClockIcon, ArchiveIcon, ArrowRightLeftIcon, CheckIcon, ChevronRightIcon, CopyIcon, CopyPlusIcon, LinkIcon, MessagesSquareIcon, MailIcon, PencilIcon, PinIcon, RotateCcwIcon, TimerIcon, Trash2Icon, WandSparklesIcon } from "lucide-react";
+import { AlarmClockIcon, ArchiveIcon, ArrowRightLeftIcon, CheckIcon, ChevronRightIcon, CopyIcon, CopyPlusIcon, FolderMinusIcon, LinkIcon, MessagesSquareIcon, MailIcon, PencilIcon, PinIcon, RotateCcwIcon, TimerIcon, Trash2Icon, WandSparklesIcon } from "lucide-react";
 import { resolveSnoozePresets } from "@t3tools/client-runtime/state/thread-settled";
 import type { ThreadSummary } from "../../shared/bridge";
 import { useActions } from "../actions";
@@ -101,6 +101,7 @@ export function ThreadActionsMenu({ thread, workspaceRoot, position, onClose }: 
         { kind: "action", key: `hide:${tag}`, label: `${thread.hiddenThreadTags?.includes(tag) ? "Show" : "Hide"} threads tagged ${tag}`, run: () => choose(thread.hiddenThreadTags?.includes(tag) ? "show-tag" : "hide-tag", tag) },
       ]),
     ] },
+    ...(thread.section?.name ? [{ kind: "action" as const, key: "leave-section", label: "Remove from section", icon: <FolderMinusIcon size={ICON} />, title: `Takes it out of ${thread.section.name}`, run: () => choose("leave-section") }] : []),
     { kind: "separator", key: "edit-separator" },
     { kind: "action", key: "rename", label: "Rename thread", icon: <PencilIcon size={ICON} />, run: () => choose("rename") },
     ...(thread.canRegenerateTitle ? [{ kind: "action" as const, key: "title", label: thread.titleRegenerating ? "Stop regenerating title" : "Regenerate title", icon: <WandSparklesIcon size={ICON} />, run: () => choose(thread.titleRegenerating ? "stop-title-regeneration" : "regenerate-title") }] : []),

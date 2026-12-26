@@ -5,7 +5,7 @@ import { filterThreadListTags } from "../../shared/threadListTags";
 import { compareSessions } from "../../shared/sessionSort";
 import { UserIcon } from "lucide-react";
 import { useDateTimeFormat } from "../timeFormat";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArchiveIcon, CheckIcon, PlusIcon, SearchIcon, MessagesSquareIcon, PinIcon, XIcon, MessageCircleQuestionIcon, CircleDashedIcon, HourglassIcon, LoaderCircleIcon, ChevronRightIcon, CircleXIcon, CircleStopIcon, BotIcon, ArrowDownUpIcon, ServerIcon, WandSparklesIcon, AlarmClockIcon, CircleCheckIcon, TagIcon } from "lucide-react";
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import type { HostStateSnapshot, ThreadSearchMatch, ThreadSummary } from "../../shared/bridge";
@@ -21,7 +21,7 @@ import { SESSION_SORTS } from "../../shared/sessionSort";
 import { ProviderIcon } from "./ProviderIcon";
 import { providerBrand } from "../../shared/usage";
 import { withRemoteSubagents } from "../../shared/remoteSubagents";
-import { sessionShelves, threadIsWorking as working, threadIsWaiting as waiting, waitingSummary, type SessionTreeNode } from "../../shared/sessionTree";
+import { sessionInbox, sessionShelves, threadIsWorking as working, threadIsWaiting as waiting, waitingSummary, type SessionSection, type SessionTreeNode, type WaitingSession } from "../../shared/sessionTree";
 import { sessionActivityLabel } from "../../shared/sessionActivity";
 
 function elapsedLabel(start: string | null | undefined, now: number): string {
@@ -55,20 +55,9 @@ export function ThreadList({ state, onSelect, compact = false }: {
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set());
   const [openedGroups, setOpenedGroups] = useState<ReadonlySet<string>>(new Set());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  // Remote tasks have no local child shell; expanded parents must load their roster to discover them.
-  const watchedKey = useMemo(() => {
-    const parents = new Set(state.threads.filter(thread => !thread.readOnlyHint).map(thread => thread.id));
-    return [...new Set([...expanded].map((key) => key.slice(key.indexOf(":") + 1)))].filter((id) => parents.has(id)).slice(0, 50).join("\n");
-  }, [expanded, state.threads]);
-  const watchedSent = useRef<string | null>(null);
+  /** Sessions with sections start open, so this holds the ones the user closed. */
+  const [closedOwners, setClosedOwners] = useState<ReadonlySet<string>>(new Set());
   const run = useActions();
-  useEffect(() => {
-    if (watchedSent.current === watchedKey) return;
-    watchedSent.current = watchedKey;
-    void run("watchSessions", { threadIds: watchedKey ? watchedKey.split("\n") : [] });
-  }, [watchedKey, run]);
-  // The chat tab's history popover unmounts when closed; its watched sessions must not stay subscribed.
-  useEffect(() => () => { watchedSent.current = null; void run("watchSessions", { threadIds: [] }); }, [run]);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [menu, setMenu] = useState<{ threadId: string; x: number; y: number } | null>(null);
   const [now, setNow] = useState(Date.now);
@@ -83,7 +72,6 @@ export function ThreadList({ state, onSelect, compact = false }: {
   const query = search.trim();
   const hits = useBridgeQuery<ReadonlyArray<ThreadSearchMatch>>("searchThreads", { query }, query.length >= 2 ? `${state.environment?.environmentId}:${state.archiveLoaded}:${state.workspaceRoots.join("\0")}:${query}` : null);
   const sessionThreads = useMemo(() => filterThreadListTags(withRemoteSubagents(state.threads), tagFilter), [state.threads, tagFilter]);
-  const pins = sessionThreads.filter(thread => thread.pinned && thread.relationshipToParent !== "side-chat" && !thread.archived && !thread.readOnlyHint).sort((a, b) => compareSessions(a, b, sort));
   const reorderPin = async (threadId: string, beforeThreadId: string | null) => {
     if (pinBusy) return;
     setPinBusy(true); await run("reorderPins", { threadId, beforeThreadId }); setPinBusy(false); setDraggingPin(null);
@@ -93,7 +81,26 @@ export function ThreadList({ state, onSelect, compact = false }: {
     setStopping(thread.id); await run("stopSubagent", thread.stopSubagent); setStopping(null);
   };
   const matching = useMemo(() => searchThreads(sessionThreads, query, new Set(hits.data?.map((hit) => hit.threadId))), [sessionThreads, query, hits.data]);
-  const { active, snoozed, settled, archived } = useMemo(() => sessionShelves(sessionThreads, matching, sort), [sessionThreads, matching, sort]);
+  // The history picker keeps its flat list; without fork features both give the same shelves.
+  const { needsYou, sections, active, snoozed, settled, archived } = useMemo(() => compact ? { ...sessionShelves(sessionThreads, matching, sort), needsYou: NO_WAITING, sections: NO_SECTIONS } : sessionInbox(sessionThreads, matching, sort, !!query), [sessionThreads, matching, sort, compact, !!query]);
+  // Rows that stand in "Needs you" or in a section have no place among the pins.
+  const placedIds = useMemo(() => new Set([...needsYou.map(({ node }) => node), ...[...sections.values()].flatMap(list => list.flatMap(({ open, settled }) => [...open, ...settled]))].map(node => node.thread.id)), [needsYou, sections]);
+  const pins = sessionThreads.filter(thread => thread.pinned && !placedIds.has(thread.id) && thread.relationshipToParent !== "side-chat" && !thread.archived && !thread.readOnlyHint).sort((a, b) => compareSessions(a, b, sort));
+  if (draggingPin !== null && placedIds.has(draggingPin)) setDraggingPin(null);
+  // Remote tasks have no local child shell; expanded parents must load their roster to discover them.
+  const watchedKey = useMemo(() => {
+    const parents = new Set(state.threads.filter(thread => !thread.readOnlyHint).map(thread => thread.id));
+    const owners = [...sections.keys()].filter((id) => !closedOwners.has(`active:${id}`));
+    return [...new Set([...[...expanded].map((key) => key.slice(key.indexOf(":") + 1)), ...owners])].filter((id) => parents.has(id)).slice(0, 50).join("\n");
+  }, [expanded, sections, closedOwners, state.threads]);
+  const watchedSent = useRef<string | null>(null);
+  useEffect(() => {
+    if (watchedSent.current === watchedKey) return;
+    watchedSent.current = watchedKey;
+    void run("watchSessions", { threadIds: watchedKey ? watchedKey.split("\n") : [] });
+  }, [watchedKey, run]);
+  // The chat tab's history popover unmounts when closed; its watched sessions must not stay subscribed.
+  useEffect(() => () => { watchedSent.current = null; void run("watchSessions", { threadIds: [] }); }, [run]);
   const matchesById = useMemo(() => new Map<string, ThreadSearchMatch>(hits.data?.map(hit => [hit.threadId, hit])), [hits.data]);
   const brandsById = useMemo(() => new Map<string, ReturnType<typeof providerBrand>>(state.providers.map(provider => [provider.instanceId, providerBrand(provider.driver, provider.displayName)])), [state.providers]);
   const tasksByThread = useMemo(() => {
@@ -103,9 +110,11 @@ export function ThreadList({ state, onSelect, compact = false }: {
   }, [state.scheduledTasks?.tasks]);
   const selectRef = useRef(onSelect); selectRef.current = onSelect;
   const openThread = useCallback((threadId: string, preview: boolean) => { if (selectRef.current) selectRef.current(threadId); else void run("openSessionTab", { threadId, preview }); }, [run]);
-  const treeRow = (node: SessionTreeNode, section: string, depth = 0): ReactNode => {
+  const treeRow = (node: SessionTreeNode, section: string, depth = 0, asks?: string): ReactNode => {
     const expansionKey = `${section}:${node.thread.id}`;
-    const open = !!query || expanded.has(expansionKey);
+    const named = depth === 0 ? sections.get(node.thread.id) : undefined;
+    const open = !!query || (named ? !closedOwners.has(expansionKey) : expanded.has(expansionKey));
+    const pinned = node.thread.pinned && !placedIds.has(node.thread.id);
     const tasks = tasksByThread.get(JSON.stringify([node.thread.id, node.thread.projectId])) ?? EMPTY_TASKS;
     const group = (name: string, count: number, children: ReactNode, nested = false, defaultOpen = true, scope = "") => <details className={`session-task-group${nested ? " nested" : ""}`} open={!!query || (defaultOpen ? !collapsedGroups.has(`${expansionKey}:${scope}:${name}`) : openedGroups.has(`${expansionKey}:${scope}:${name}`))} onToggle={(event) => {
       const isOpen = event.currentTarget.open; const key = `${expansionKey}:${scope}:${name}`;
@@ -123,15 +132,19 @@ export function ThreadList({ state, onSelect, compact = false }: {
           : children.length ? children.map(child => treeRow(child, section, depth + 1)) : <p className="empty-list">No subagents.</p>}
       </div>;
     };
+    const sectionRows = ({ name, open, settled }: SessionSection) => <div className="session-tree-children" aria-label={`${name} of ${node.thread.title || "Untitled"}`}>
+      {open.map(member => treeRow(member, section, depth + 1))}
+      {settled.length ? group("Settled", settled.length, <div className="session-tree-children">{settled.map(member => treeRow(member, section, depth + 1))}</div>, true, false, `section:${name}`) : null}
+    </div>;
     return <div className="session-tree-node" key={node.thread.id} data-session-depth={depth}>
-      <div className="session-tree-row" onDragOver={(event) => { if (draggingPin && node.thread.pinned && draggingPin !== node.thread.id) event.preventDefault(); }} onDrop={(event) => { if (!draggingPin || !node.thread.pinned || draggingPin === node.thread.id) return; event.preventDefault(); event.stopPropagation(); void reorderPin(draggingPin, node.thread.id); }}>
-        {!compact && node.thread.pinned && node.thread.relationshipToParent !== "side-chat" && !node.thread.archived && !node.thread.readOnlyHint ? <button className="icon-button pin-grip" aria-label={`Reorder pinned thread ${node.thread.title}`} title="Drag to reorder; use arrow keys to move" disabled={pinBusy} draggable={!pinBusy} onDragStart={(event) => { event.dataTransfer.setData("application/x-t3-pinned-thread", node.thread.id); event.dataTransfer.effectAllowed = "move"; setDraggingPin(node.thread.id); }} onDragEnd={() => setDraggingPin(null)} onKeyDown={(event) => {
+      <div className="session-tree-row" onDragOver={(event) => { if (draggingPin && pinned && draggingPin !== node.thread.id) event.preventDefault(); }} onDrop={(event) => { if (!draggingPin || !pinned || draggingPin === node.thread.id) return; event.preventDefault(); event.stopPropagation(); void reorderPin(draggingPin, node.thread.id); }}>
+        {!compact && pinned && node.thread.relationshipToParent !== "side-chat" && !node.thread.archived && !node.thread.readOnlyHint ? <button className="icon-button pin-grip" aria-label={`Reorder pinned thread ${node.thread.title}`} title="Drag to reorder; use arrow keys to move" disabled={pinBusy} draggable={!pinBusy} onDragStart={(event) => { event.dataTransfer.setData("application/x-t3-pinned-thread", node.thread.id); event.dataTransfer.effectAllowed = "move"; setDraggingPin(node.thread.id); }} onDragEnd={() => setDraggingPin(null)} onKeyDown={(event) => {
           const index = pins.findIndex(thread => thread.id === node.thread.id);
           if (event.key === "ArrowUp" && index > 0) { event.preventDefault(); void reorderPin(node.thread.id, pins[index - 1]!.id); }
           if (event.key === "ArrowDown" && index < pins.length - 1) { event.preventDefault(); void reorderPin(node.thread.id, pins[index + 2]?.id ?? null); }
-        }}><GripVerticalIcon size={12} /></button> : null}{!compact || node.children.length || !state.archiveLoaded ? <button className="session-tree-toggle icon-button" aria-label={`${open ? "Collapse" : "Expand"} ${compact && !sideChats.length ? "subagents" : "session"} of ${node.thread.title || "Untitled"}`} aria-expanded={open} onClick={() => { if (!open && !state.archiveLoaded) void run("loadArchive"); setExpanded((previous) => { const next = new Set(previous); if (next.has(expansionKey)) next.delete(expansionKey); else next.add(expansionKey); return next; }); }}><ChevronRightIcon size={12} className={open ? "rotate-90" : ""} /></button> : <span className="session-tree-spacer" />}<ThreadRow thread={node.thread} match={matchesById.get(node.thread.id)} brand={brandsById.get(node.thread.modelSelection.instanceId) ?? FALLBACK_BRAND} selected={node.thread.id === state.activeThreadId} compact={compact} now={now} selectionOnly={!!onSelect} openThread={openThread} setMenu={setMenu} />{!compact && node.thread.stopSubagent ? <button className="icon-button subagent-stop" aria-label={`Stop subagent ${node.thread.title}`} title="Stop subagent" disabled={stopping !== null} onClick={() => { void stopAgent(node.thread); }}><CircleStopIcon size={13} /></button> : null}</div>
+        }}><GripVerticalIcon size={12} /></button> : null}{!compact || node.children.length || !state.archiveLoaded ? <button className="session-tree-toggle icon-button" aria-label={`${open ? "Collapse" : "Expand"} ${compact && !sideChats.length ? "subagents" : "session"} of ${node.thread.title || "Untitled"}`} aria-expanded={open} onClick={() => { if (!open && !state.archiveLoaded) void run("loadArchive"); (named ? setClosedOwners : setExpanded)((previous) => { const next = new Set(previous); if (next.has(expansionKey)) next.delete(expansionKey); else next.add(expansionKey); return next; }); }}><ChevronRightIcon size={12} className={open ? "rotate-90" : ""} /></button> : <span className="session-tree-spacer" />}<ThreadRow thread={node.thread} match={matchesById.get(node.thread.id)} brand={brandsById.get(node.thread.modelSelection.instanceId) ?? FALLBACK_BRAND} asks={asks} selected={node.thread.id === state.activeThreadId} compact={compact} now={now} selectionOnly={!!onSelect} openThread={openThread} setMenu={setMenu} />{!compact && node.thread.stopSubagent ? <button className="icon-button subagent-stop" aria-label={`Stop subagent ${node.thread.title}`} title="Stop subagent" disabled={stopping !== null} onClick={() => { void stopAgent(node.thread); }}><CircleStopIcon size={13} /></button> : null}</div>
       {open ? compact ? node.children.length ? <div className="session-tree-children" aria-label={`${sideChats.length ? "Related chats" : "Subagents"} of ${node.thread.title || "Untitled"}`}>{node.children.map((child) => treeRow(child, section, depth + 1))}</div> : null
-        : <div className="session-expanded-groups">{sideChats.length ? group("Side chats", sideChats.length, childRows("Side chats", sideChats)) : null}{group("Subagents", subagents.length, childRows("Subagents", subagents))}{group("Scheduled tasks", tasks.length, <ScheduledTaskRows state={state} tasks={tasks} />)}</div> : null}
+        : <div className="session-expanded-groups">{named?.map(entry => <Fragment key={entry.name}>{group(entry.name, entry.open.length, sectionRows(entry), false, true, "section")}</Fragment>)}{sideChats.length ? group("Side chats", sideChats.length, childRows("Side chats", sideChats), false, !named) : null}{group("Subagents", subagents.length, childRows("Subagents", subagents), false, !named)}{group("Scheduled tasks", tasks.length, <ScheduledTaskRows state={state} tasks={tasks} />, false, !named)}</div> : null}
     </div>;
   };
   return <aside className={compact ? "compact-history" : "projects-sidebar dedicated-sessions"} aria-label={compact ? "Conversation history" : "Sessions"}>
@@ -143,10 +156,12 @@ export function ThreadList({ state, onSelect, compact = false }: {
       {compact ? null : <button className="icon-button sidebar-search-add" aria-label="New thread" title="New chat" onClick={() => { void run("newChatTab"); }}><PlusIcon size={15} /></button>}</div>
     {hits.pending ? <p className="search-status" role="status">Searching messages…</p> : hits.error ? <p className="search-status turn-error" role="status">{hits.error}</p> : null}
     <div className="thread-sections"><nav className="session-list" aria-label="Active conversations">
-      {active.map((node) => treeRow(node, "active"))}
+      {/* One keyed list, so a session that starts or stops waiting moves without losing the focus. */}
+      {[...(needsYou.length ? [<h3 className="needs-you-heading" key="needs-you:heading"><span>Needs you</span> <span className="needs-you-count">{needsYou.length}</span></h3>, ...needsYou.map(({ node, asks }) => treeRow(node, "active", 0, asks)),
+        ...(active.length ? [<div className="needs-you-end" role="separator" key="needs-you:end" />] : [])] : []), ...active.map((node) => treeRow(node, "active"))]}
       {draggingPin ? <div className="pin-drop-end" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void reorderPin(draggingPin, null); }}>Move pinned thread to end</div> : null}
       {query && !active.length && !settled.length && !archived.length && !hits.pending && !hits.error ? <p className="empty-list">No matching threads.</p> : null}
-      {!query && !active.length ? <p className="empty-list">No active conversations in this workspace.</p> : null}
+      {!query && !active.length && !needsYou.length ? <p className="empty-list">No active conversations in this workspace.</p> : null}
     </nav>
     <div className="history-shelves">
       {snoozed.length ? <details className="history-shelf" key={`snoozed:${!!query}`} open={query ? true : undefined}><summary><AlarmClockIcon size={13} /><span>Snoozed</span><span className="shelf-count">{snoozed.length}</span></summary><div>{snoozed.map((node) => treeRow(node, "snoozed"))}</div></details> : null}
@@ -161,9 +176,11 @@ export function ThreadList({ state, onSelect, compact = false }: {
 }
 
 const FALLBACK_BRAND = providerBrand("");
+const NO_WAITING: WaitingSession[] = [];
+const NO_SECTIONS: ReadonlyMap<string, ReadonlyArray<SessionSection>> = new Map();
 const EMPTY_TASKS: NonNullable<HostStateSnapshot["scheduledTasks"]>["tasks"] = [];
-const ThreadRow = memo(function ThreadRow({ thread, match, brand, selected, compact, now, selectionOnly, openThread, setMenu }: {
-  thread: ThreadSummary; match: ThreadSearchMatch | undefined; brand: ReturnType<typeof providerBrand>; selected: boolean; compact: boolean; now: number; selectionOnly: boolean;
+const ThreadRow = memo(function ThreadRow({ thread, asks, match, brand, selected, compact, now, selectionOnly, openThread, setMenu }: {
+  thread: ThreadSummary; asks: string | undefined; match: ThreadSearchMatch | undefined; brand: ReturnType<typeof providerBrand>; selected: boolean; compact: boolean; now: number; selectionOnly: boolean;
   openThread: (threadId: string, preview: boolean) => void;
   setMenu: (menu: { threadId: string; x: number; y: number }) => void;
 }) {
@@ -176,7 +193,7 @@ const ThreadRow = memo(function ThreadRow({ thread, match, brand, selected, comp
   const subagents = thread.runningSubagentCount ?? 0;
   const subagentsLabel = subagents > 0 ? `${subagents} subagent${subagents === 1 ? "" : "s"} running` : undefined;
   // What needs the person, most urgent first; a coloured dot marks it beside the title.
-  const sideChatAttention = thread.sideChatAttention ? `Side chat needs ${thread.sideChatAttention}` : undefined;
+  const sideChatAttention = thread.sideChatAttention ? `Side chat needs ${thread.sideChatAttention}` : asks;
   const ownAttention = thread.pendingRuntimeRequest ? thread.pendingRuntimeRequest.kind === "user_input" ? "Input needed" : "Approval needed" : undefined;
   const attention = ownAttention || sideChatAttention ? "input" : isWorking || isWaiting ? null : thread.unseen === "failed" ? "failed" : thread.woke ? "woke" : thread.unseen === "done" ? "done" : null;
   const attentionLabel = { input: "Input needed", failed: "Unread: failed", woke: "Unread: woke from snooze", done: "Unread: finished" };

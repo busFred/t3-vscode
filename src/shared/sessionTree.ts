@@ -47,7 +47,9 @@ export function sessionTree(threads: ReadonlyArray<ThreadSummary>, matches: Read
 
 /** Classify each ordinary conversation once, by its own state, keeping all its children beneath it. */
 export function sessionShelves(threads: ReadonlyArray<ThreadSummary>, matches: ReadonlyArray<ThreadSummary> = threads, sort: SessionSort = "date-desc") {
-  const roots = sessionTree(threads, matches, sort);
+  return shelve(sessionTree(threads, matches, sort));
+}
+function shelve(roots: SessionTreeNode[]) {
   return {
     active: roots.filter(node => !node.thread.archived && !node.thread.settled && !node.thread.snoozedUntil),
     // Snooze only hides an active thread; a settled or archived one keeps its own shelf.
@@ -58,12 +60,99 @@ export function sessionShelves(threads: ReadonlyArray<ThreadSummary>, matches: R
   };
 }
 
+export interface SessionSection {
+  readonly name: string;
+  /** Members at work or asleep, the asleep ones last. */
+  readonly open: ReadonlyArray<SessionTreeNode>;
+  readonly settled: ReadonlyArray<SessionTreeNode>;
+}
+export interface WaitingSession {
+  readonly node: SessionTreeNode;
+  /** What asks, where the session's own row does not already say so. */
+  readonly asks?: string | undefined;
+}
+
+const isAwake = (thread: ThreadSummary) => !thread.archived && !thread.settled && !thread.snoozedUntil;
+const older = (a: ThreadSummary, b: ThreadSummary) => {
+  const order = (a.createdAt ?? "").localeCompare(b.createdAt ?? "") || a.id.localeCompare(b.id);
+  return order <= 0 ? a : b;
+};
+
+/** The session whose section lists each member: the oldest open owner on the member's machine, else the oldest one. */
+function sectionHomes(threads: ReadonlyArray<ThreadSummary>): ReadonlyMap<string, ThreadSummary> {
+  const owners = new Map<string, ThreadSummary[]>(), members: ThreadSummary[] = [], homes = new Map<string, ThreadSummary>();
+  for (const thread of threads) {
+    if (!thread.section || thread.archived || thread.relationshipToParent === "subagent" || thread.relationshipToParent === "side-chat") continue;
+    if (thread.section.name !== undefined) members.push(thread);
+    else if (isAwake(thread)) owners.set(thread.section.key, [...owners.get(thread.section.key) ?? [], thread]);
+  }
+  for (const member of members) {
+    const candidates = owners.get(member.section!.key);
+    if (!candidates) continue;
+    const local = candidates.filter(owner => owner.environmentId === member.environmentId);
+    homes.set(member.id, (local.length ? local : candidates).reduce(older));
+  }
+  return homes;
+}
+
+function askLabel({ thread }: SessionTreeNode, section: string | undefined): string | undefined {
+  const kind = thread.request!.kind;
+  if (section !== undefined) return `${section} needs ${kind === "approval" || kind === "input" ? kind : "you"}`;
+  if (thread.pendingRuntimeRequest || thread.sideChatAttention || kind === "request") return undefined;
+  return kind === "action" ? "Waiting for you" : `Subagent needs ${kind}`;
+}
+
+/**
+ * The shelves with fork features: sessions that wait for the user come first, and members of a section
+ * stand under its owner instead of in the list. Without either field it is `sessionShelves`.
+ */
+export function sessionInbox(threads: ReadonlyArray<ThreadSummary>, matches: ReadonlyArray<ThreadSummary> = threads, sort: SessionSort = "date-desc", searching = false) {
+  const homes = sectionHomes(withRemoteSubagents(threads));
+  let roots = sessionTree(threads, matches, sort);
+  if (searching && homes.size) {
+    const shown = new Set(roots.map(node => node.thread.id));
+    const owners = roots.flatMap(node => { const owner = homes.get(node.thread.id); return owner && !shown.has(owner.id) ? [owner] : []; });
+    if (owners.length) roots = sessionTree(threads, [...matches, ...owners], sort);
+  }
+  const placed = new Map<string, Map<string, SessionTreeNode[]>>();
+  for (const node of roots) {
+    const owner = homes.get(node.thread.id);
+    if (!owner) continue;
+    const names = placed.get(owner.id) ?? new Map<string, SessionTreeNode[]>(), name = node.thread.section!.name!;
+    placed.set(owner.id, names.set(name, [...names.get(name) ?? [], node]));
+  }
+  const sections = new Map<string, ReadonlyArray<SessionSection>>([...placed].map(([owner, names]) => [owner, [...names]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, nodes]) => ({
+      name, settled: nodes.filter(node => node.thread.settled),
+      open: [...nodes.filter(node => isAwake(node.thread)), ...nodes.filter(node => !node.thread.settled && node.thread.snoozedUntil)],
+    }))]));
+  const shelves = shelve(placed.size ? roots.filter(node => !homes.has(node.thread.id)) : roots);
+  const needsYou = searching ? [] : shelves.active.flatMap(node => {
+    const asks = [{ node, section: undefined as string | undefined }, ...(sections.get(node.thread.id) ?? []).flatMap(({ name, open }) => open.filter(member => isAwake(member.thread)).map(member => ({ node: member, section: name })))]
+      .filter(entry => entry.node.thread.request).sort((a, b) => longestWaitFirst(a.node.thread, b.node.thread));
+    return asks[0] ? [{ node, asks: askLabel(asks[0].node, asks[0].section), first: asks[0].node.thread }] : [];
+  }).sort((a, b) => longestWaitFirst(a.first, b.first)).map(({ node, asks }): WaitingSession => ({ node, asks }));
+  const waiting = new Set(needsYou.map(({ node }) => node));
+  return { ...shelves, active: waiting.size ? shelves.active.filter(node => !waiting.has(node)) : shelves.active, needsYou, sections };
+}
+
+/** Sessions that stand still before those that go on; an unknown start comes last. */
+function longestWaitFirst(a: ThreadSummary, b: ThreadSummary): number {
+  const left = a.request!, right = b.request!;
+  return Number(!!left.beside) - Number(!!right.beside) || Number(left.since === null) - Number(right.since === null)
+    || (left.since ?? "").localeCompare(right.since ?? "") || a.id.localeCompare(b.id);
+}
+
 /**
  * The active session after `threadId` in list order, for T3 Code's send-and-next: null past the last
  * one (T3 Code then opens a new conversation instead of wrapping), undefined when it is not an active row.
  */
 export function nextActiveSession(threads: ReadonlyArray<ThreadSummary>, threadId: string, sort: SessionSort = "date-desc"): string | null | undefined {
-  const order = sessionShelves(filterThreadListTags(withRemoteSubagents(threads)), undefined, sort).active.map((node) => node.thread.id);
+  const { needsYou, active, sections } = sessionInbox(filterThreadListTags(withRemoteSubagents(threads)), undefined, sort);
+  // A session's awake section members follow it, as they stand beneath it.
+  const order = [...needsYou.map(({ node }) => node), ...active].flatMap((node) => [node.thread,
+    ...(sections.get(node.thread.id) ?? []).flatMap(({ open }) => open.flatMap(member => isAwake(member.thread) ? [member.thread] : []))]).map(thread => thread.id);
   const index = order.indexOf(threadId);
   return index < 0 ? undefined : order[index + 1] ?? null;
 }

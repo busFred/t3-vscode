@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Needs you**, with **Fork Features** on: open sessions with a question or an approval stand together at the top of Sessions, longest wait first. A session also counts when a side chat, a subagent or a session in one of its sections asks. Sending with "open the next session" follows this order.
+- **Named sections under a session**, with **Fork Features** on: sessions that an agent put in a section, such as "Testing", are listed under the session that owns it instead of loose in the list. **Remove from section** in the session's menu takes one out. The `section:` labels no longer show as tags.
 - **Fixed:** saving a new or changed scheduled task works again. In 0.3.22 every save failed with "Expected JSON value".
 
 ## 0.3.22 — Prerelease
