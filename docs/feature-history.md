@@ -8,7 +8,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, an optional Needs you group and named sections, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | Unreleased |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, optional grouping by project with waiting sessions on top and named sections, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | Unreleased |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.22 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | v0.3.21 |
@@ -18,13 +18,13 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
 | [Conversation search](#conversation-search) | Searches native thread titles and message snippets. | v0.0.1 | v0.1.22 |
 | [Find in session](#find-in-session) | Progressive message-text and full-history occurrence search, persistent filters and collapsible Above/Side results. | v0.1.13 | v0.3.7 |
-| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications and number-key answers. | v0.0.1 | v0.3.22 |
+| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers and question cards with files. | v0.0.1 | Unreleased |
 | [Link requests](#link-requests) | Review or decline requests to link environments. | v0.3.7 | v0.3.7 |
 | [Message navigation rail](#message-navigation-rail) | Previews (with send time) and jumps between exchanges in the current conversation, centred in the whole conversation; earlier pages load at the top. | v0.0.8 | v0.3.15 |
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | Unreleased |
 | [Subagent conversations](#subagent-conversations) | Nested local and remote child conversations in Sessions and Worktrees with a route back to the parent. | v0.0.1 | v0.3.11 |
 | [Untouched chat cleanup](#untouched-chat-cleanup) | Removes untouched root/worktree chats while retaining drafts and setup attempts for retry. | v0.0.8 | v0.2.0 |
-| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; native undo/redo in every chat tab. | v0.0.1 | v0.3.14 |
+| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; native undo/redo in every chat tab. | v0.0.1 | Unreleased |
 | [Context window meter](#context-window-meter) | Ring + percent in the composer toolbar showing live provider usage against the model's context window. | v0.2.2 | v0.2.2 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
 | [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle. | v0.0.6 | v0.3.17 |
@@ -38,7 +38,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
 | [Interactive HTML graphics](#interactive-html-graphics) | Displays T3's inline HTML visualizations and mockups. | v0.0.8 | v0.0.8 |
 | [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors and an expanded preview. | v0.0.8 | v0.0.8 |
-| [Two-column reading](#two-column-reading) | Removed in v0.1.10 after performance feedback. | v0.0.9 | v0.1.10 |
+| [Two-column reading](#two-column-reading) | Removed in v0.1.10 after performance feedback; tried again and left out for the same reason. | v0.0.9 | v0.1.10 |
+| [Workspaces](#workspaces) | T3 Code's workspaces as VS Code windows (fork features). | Unreleased | Unreleased |
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions. | v0.0.8 | v0.0.9 |
 | [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | v0.3.22 |
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.22 |
@@ -70,7 +71,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Markdown composer tools](#markdown-composer-tools) | Literal formatting, selection wrapping, automatic numbering, indentation and undo. | v0.1.13 | v0.1.21 |
 | [Message timestamps](#message-timestamps) | Recorded local date/time beside prompts and run footers; extension-wide Date Format and Time Format settings. | v0.1.22 | v0.3.16 |
 | [Dense transcript spacing](#dense-transcript-spacing) | Compact gaps, one author per run and unobtrusive message actions. | v0.1.13 | v0.1.22 |
-| [Worktree management](#worktree-management) | Machine-grouped checkouts, creation, import, parallel runs, review, selected-file apply and session branch policies. | v0.2.0 | v0.3.10 |
+| [Worktree management](#worktree-management) | Machine-grouped checkouts, creation, import, parallel runs, review, selected-file apply and session branch policies; optionally as a tree. | v0.2.0 | Unreleased |
 | [Worktree environments and settings](#worktree-environments-and-settings) | Service-backed native settings, extension-owned Python environments per checkout and a default session branch policy. | v0.2.0 | v0.3.7 |
 
 ## Sessions and navigation
@@ -101,9 +102,19 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 ### Sessions sidebar
 
-#### Unreleased — "Needs you" and named sections (fork features)
+#### Unreleased — projects, tabs per window and low rows (fork features)
 
-- While `t3-vscode.forkFeatures.enabled` is on, open sessions that wait for the user stand under **Needs you** on top:
+- The snapshot's `fork` field exists only while the setting is on and is the one gate of the new lists. It says whether the
+  window shows no, one or several projects (checkouts of one repository count as one) and how projects group over machines,
+  by T3 Code's rule: a copy without a repository joins the only one of its name, and nothing is guessed.
+- The first tab is named **Projects** while sessions are grouped, else **Sessions**; its id, commands and saved state do not
+  change. Workspaces is hidden in a window with one project, unless a workspace opened it; Worktrees with no folder open.
+- Session rows have two lines (title and details, with the tags in the second), project and tree rows 22 px.
+- Validation: `projectGroups.test.ts`, `workspaces.test.ts`, and `verify-fork-sessions.mjs` in `verify-ui.mjs`.
+
+#### Unreleased — waiting sessions and named sections (fork features)
+
+- While `t3-vscode.forkFeatures.enabled` is on, open sessions that wait for the user stand on top, without a heading:
   first those that stand still, then those whose agent works on beside its question, longest wait first. The rules are
   T3 Code's own. A row says who asks when that is a subagent or a section member. Search shows no such group.
 - Threads tagged `section:<key>/<name>` stand under the session tagged `section:<key>`: the oldest open owner on their
@@ -344,6 +355,19 @@ Task entries open independent editor tabs with the same preview/keep behavior. E
 #### v0.3.0
 
 - Match a remote project to the window by Git repository identity (upstream or origin remote) instead of workspace path, since remote paths differ from local ones. Local matching by canonical path is unchanged.
+
+### Workspaces
+
+#### Unreleased (fork features)
+
+- T3 Code's `workspace.*` entries, read from the local server and the user's other connected machines and written to both.
+- Each opened workspace has a folder in the extension's global storage, named by its id, with a `.code-workspace` file named
+  by its first name. Only the folder list is written, in place, so comments and settings stay; `t3-folders.json` beside it
+  says which folders came from T3 Code. The file never moves, because VS Code keeps a window's state by its path, and
+  folders keep their order, because VS Code restarts extensions when the first one changes.
+- Copying a missing project uses the local server's tracked clone.
+- Validation: `workspaceFile.test.ts`, `workspaceCopies.test.ts`, `workspaces.test.ts`, and `scripts/verify-workspaces.mjs` in real, hidden VS Code, which also
+  checks that VS Code's own menu opens only where it does something.
 
 ### Independent chat views
 
@@ -665,6 +689,14 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation status and notifications
 
+#### Unreleased — question cards (fork features)
+
+- One question at a time; what all questions share is folded from the second one on when that one has a part of its own.
+  Dismissing asks. The card and its page over the chat are one component, so both show the same answer.
+- Files go with the answer through `attachmentsByQuestionId`, which T3 Code has had since `questionAttachments`; cited text
+  goes into the answer as a quotation. Reopening a dismissed question waits for a T3 Code with `questionReopen`.
+- Validation: `verify-fork-question.mjs`.
+
 #### Unreleased — solid status colors
 
 - Session states use the fixed `--status-*` colors, at full strength, with bolder text and icons, in the session list,
@@ -922,6 +954,11 @@ Session resources retain the current History selection for restoration. Opening 
 ## Composer and attachments
 
 ### Compact composer
+
+#### Unreleased — row below the message box (fork features)
+
+- Machine, checkout and branch moved out of the box into a 22 px row below it. The controls are the same components. In a narrow
+  side bar the machine shows its icon and the branch goes first.
 
 #### v0.3.14 — unsent question answers are kept
 
@@ -1662,6 +1699,13 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Interactive HTML graphics
 
+#### Unreleased — larger on demand (fork features)
+
+- A picture or diagram shows larger once the pointer has rested on it for 0.7 s, never above a picture's real size and only
+  if that is clearly larger than in the chat. **Open large** makes a page fill the view as a popover, so its frame is not
+  moved and the page keeps running.
+- Validation: `verify-fork-media.mjs`.
+
 #### v0.0.8
 
 - Decode T3's `html_render` attachment metadata, including responsive display heights.
@@ -1691,6 +1735,13 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Two-column reading
 
+#### Unreleased — message columns tried again, not included
+
+- T3 Code's way was ported: one list with one scroll position in the last column, the rows above it drawn in the columns
+  before. In a chat of 4,000 rows one column cost the same as before, but two took about twice the work of the main thread
+  (scrolling 2.7 s of work became 5.4 s), and 12–39% of the frames came late, on a busy computer without graphics
+  acceleration. The feature stays out until two columns scroll smoothly.
+
 #### v0.0.9
 
 - Flow completed conversation blocks down the left column, then the right column, before the next pair of columns.
@@ -1707,6 +1758,12 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 ## Worktrees
 
 ### Worktree management
+
+#### Unreleased — tree (fork features)
+
+- Projects, machines, checkouts and sessions as rows of 22 px, with today's actions in their menus. **Clean up…** archives the
+  idle sessions of worktrees whose folder is gone and removes Git's record of them; branches stay.
+- Off, the former list is unchanged.
 
 #### v0.3.10
 

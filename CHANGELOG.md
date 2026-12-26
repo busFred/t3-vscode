@@ -4,8 +4,18 @@
 
 **New**
 
-- **Needs you**, with **Fork Features** on: open sessions with a question or an approval stand together at the top of Sessions, longest wait first. A session also counts when a side chat, a subagent or a session in one of its sections asks. Sending with "open the next session" follows this order.
-- **Named sections under a session**, with **Fork Features** on: sessions that an agent put in a section, such as "Testing", are listed under the session that owns it instead of loose in the list. **Remove from section** in the session's menu takes one out. The `section:` labels no longer show as tags.
+With **Fork Features** on:
+
+- **Sessions stand under their project** when no folder or several projects are open, and the tab is then called **Projects**. A project is one row over all your machines, with **+** for a new chat there and, with no folder open, a button that opens its folder. In a window with one project the tab stays **Sessions**, without groups. Rows are as low as in VS Code's own trees.
+- **Sessions that wait for you stand on top**, longest wait first, with a blue band; pinned ones follow. A session also counts when a side chat, a subagent or a session in one of its sections asks. Sending with "open the next session" follows the order you see.
+- **Pinned sessions move by dragging the row**, with Alt+Up and Alt+Down, or with **Move up** and **Move down** in the menu.
+- **Workspaces**: a new tab lists T3 Code's workspaces, and **T3 VSCode: Open Workspace…** opens one from anywhere, in this window or a new one. Projects that are not on this computer can be copied to it first. A workspace that is open follows changes made in T3 Code. Its VS Code settings and folders you added yourself stay, on this computer only.
+- **Worktrees are a tree** of projects, machines, worktrees and their sessions. The actions are in the right-click menu. Worktrees whose folder is gone fold into one row, with **Clean up…**.
+- **VS Code's Cut, Copy and Paste menu** opens only in text fields and on selected text, and **Select All** in a chat takes the conversation, not the whole view.
+- **Question cards** show one question at a time. **Dismiss** is red and asks first. Answers take pasted and dropped pictures and files, and text you cite. **Open large** shows a question as a page over the chat, or in an editor tab from the side bar.
+- **Machine, checkout and branch** stand in a row below the message box.
+- **Larger pictures**: rest the pointer on a picture or diagram to see it larger. Pages have an **Open large** button.
+- **Named sections under a session**: sessions that an agent put in a section, such as "Testing", are listed under the session that owns it instead of loose in the list. **Remove from section** in the session's menu takes one out. The `section:` labels no longer show as tags.
 
 With **Fork Features** on, the thread menu and **Thread Actions** offer what the machine's T3 Code can do. With it off, both stay as they were.
 

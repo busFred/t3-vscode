@@ -93,9 +93,12 @@ Use the sort button beside **+** to order sessions by last activity or title, as
 
 Use a session’s actions menu → **Tags → Add tag…** to add a tag, or remove an existing tag from the same menu. Click the tag icon left of the sort button to filter Sessions: check one or more tags (a session shows when it has any of them) or choose **Clear**. The same menu holds **Hide tagged threads** for each environment with hidden tags, which turns T3's hide setting on or off for that server and therefore also hides those threads in T3's web app. Drag a pinned session’s grip to reorder it, or focus the grip and use the up/down arrow keys.
 
-With **Fork Features: Enabled** on (see [Models](#models)), Sessions has two more groups, as T3 Code's VS Code-like layout does:
+With **Fork Features: Enabled** on (see [Models](#models)), the sidebar is arranged as in T3 Code's VS Code-like layout:
 
-- **Needs you** at the top lists the open sessions that wait for you, longest wait first. A session is there when it, a side chat, a subagent or a session in one of its sections has a question or needs an approval. Sessions whose agent works on beside its question come last. Pinned sessions return to their own place once you answered. Snoozed, settled and archived sessions stay where they are.
+- **The first tab** is called **Projects** when no folder or several projects are open, and lists the sessions under their projects, also in Settled and Archive. With one project open, also as several worktrees of it, it is called **Sessions** and has no groups. A project is one row over all your machines. **+** on its row starts a chat there; with no folder open, the folder button opens it in this window.
+
+- **Sessions that wait for you** stand at the top with a blue band, longest wait first. A session is there when it, a side chat, a subagent or a session in one of its sections has a question or needs an approval. Sessions whose agent works on beside its question come last. Pinned sessions return to their own place once you answered. Snoozed, settled and archived sessions stay where they are.
+- **Pinned sessions** come next. Drag a row to move it, press Alt+Up or Alt+Down on it, or choose **Move up** or **Move down** in its menu.
 - **Named sections**, such as "Testing", list sessions under the session they belong to. Ask an agent to put a session in a section. The session above starts expanded; collapse it to hide them. Settled ones fold under **Settled** in their section. When the session above is settled, snoozed, archived or filtered out, its sessions return to the list. Right-click one and choose **Remove from section** to take it out.
 
 Select a session to open its chat tab. Selecting it again reveals the open tab. Use VS Code's editor groups, group locking and tab/window movement to arrange chat beside your code. The globe opens the current session in your default browser, using localhost for a loopback server so it can reuse your paired browser session. Working sessions show a static icon and elapsed minutes; a session that is only waiting on delegated subagents or other background work shows a calmer, muted "Waiting" badge instead; Input/Approval badges and VS Code notifications highlight sessions needing a response.
@@ -128,7 +131,20 @@ With a folder open, canonical paths and Git repository identity determine which 
 
 The **Tasks** tab also groups this window’s projects by machine, with fold state saved across sidebar reloads. Use the **+** beside the local machine name to create a task there; multi-root windows have a **+** beside each project. Remote groups show “Scheduled tasks are not available for this machine in VS Code”; they have no task controls. Project pickers use the machine name when project names repeat.
 
+### Workspaces
+
+With **Fork Features: Enabled** on, the **Workspaces** tab lists the workspaces of T3 Code: named groups of projects that open together. It is hidden in a window with a single project. **T3 VSCode: Open Workspace…** in the Command Palette works in every window.
+
+- Click a workspace to open it in this window or in a new one. With no folder open, **Open** is the first choice.
+- **1 project missing** means that this computer has no copy of it. VS Code asks before it opens the workspace: tick what to copy, change the folder with the button on the row, and choose **OK**. Nothing is copied without that. A copy that fails can be tried again or skipped.
+- Right-click for **Open**, **Open in New Window**, **Edit** and **Delete**. **Edit** and **+** ask for the name, then for the projects. A project whose machine is away always stays in the workspace. Deleting removes only the grouping.
+- The filter button shows only workspaces that are complete on this computer.
+
+VS Code opens a workspace from a `.code-workspace` file that the extension keeps in its own storage. When the workspace changes in T3 Code, the folders of the open window follow. Settings you write into that file and folders you add in VS Code stay; they are never sent to T3 Code. The window keeps the name the workspace had when you first opened it here.
+
 ## Worktrees
+
+With **Fork Features: Enabled** on, Worktrees is a tree: projects (when several are open), machines (when a project has worktrees on another one), worktrees and their sessions. The main checkout has a folder icon and the name of its branch. The right end of a row shows the number of sessions, or **Working**, **Waiting** or **Done**. Right-click a worktree, or use its **…** button, for a new chat there, a new window, a terminal, **Manage…** (environment, setup log, project actions, review and Git), settings and **Remove…**. **Folder is gone** collects worktrees whose folder was deleted; **Clean up…** in its menu makes Git forget them and archives their sessions, and keeps branches and conversations. The tab is hidden when no folder is open.
 
 Open **Worktrees** beside Sessions and Tasks, or use **Worktree** immediately after the permission mode inside the message box. New conversations can use Root, a new checkout, an existing branch/checkout, or a GitHub pull request. Choose the base branch and model allocations before sending; parallel runs each receive their own checkout.
 
@@ -235,6 +251,8 @@ Shift+Enter always inserts a new line. Whenever Ctrl/Cmd+Enter is the send key, 
 
 ### Answering questions
 
+With **Fork Features: Enabled** on, a card with several questions shows one at a time, with a tab for each. The arrow hides the card, and **Dismiss** asks before it closes the question for good. Paste or drop pictures and files on the answer field. While you are in that field, **Cite** on selected text puts it into the answer. The arrows button opens the question large over the chat, or in an editor tab from the side bar; **Back to the chat** keeps what you typed.
+
 When an agent asks a question, its card appears above the message box. Pick options or type your own answer, then choose **Submit answers**; picking an option only selects it. Number keys **1**–**9** pick that option, as in T3 Code, whenever focus is outside a text field, for example after clicking the card or the conversation. They answer the question you last focused, or the first one with options, which shows the numbers beside its options. In the message box or an answer field, digits stay text. The send shortcut submits a typed answer.
 
 With fork version 0.1.17-rev.4, the card also shows what the agent added to decide by, such as text, pictures or a page, and its replies to what you asked meanwhile.
@@ -266,6 +284,8 @@ Inline references in the message box — files, images and quotes alike — open
 Paste an image into the message box, drag files onto it, or use its paperclip to choose files from anywhere on the local machine. Image thumbnails appear in drafts and sent messages. Paste, drop and file selection insert a stable image/file reference at the cursor so the provider receives its position in the paragraph. Select text before pasting an image to use those words as its description: `![selected words](…)`; pasting without a selection uses the filename. Descriptions are normalized to a single line without link brackets, and a batch uses the selection for its first image. Click an image thumbnail, or Ctrl/Cmd+click its inline reference, for a floating preview. Attachments can be sent without additional text and remain attached through Queue and Steer. T3's attachment limits apply, and a failed upload must be removed and attached again before sending. In **Full access**, as in T3 Code, a file chosen with the paperclip that is over the upload limit is inserted as a link to its local path instead, so the agent can read it from disk. This needs a conversation on this computer's server; on another machine, in other permission modes, or when a managed policy denies Full access, the file is refused as before. Pasted and dropped files carry no local path, so they keep the limit.
 
 ## Reading the transcript
+
+With **Fork Features: Enabled** on, rest the pointer on a picture or diagram to see it larger; Escape, a click or moving away closes it. **Open large** below a page fills the view with it, and the page keeps running.
 
 Conversation spacing stays compact without changing text size or line height. Assistant prose, including early answers and progress updates, remains visible; only typed thoughts and tools fold into timed groups. Each message or steer separates those groups. The active run has one Assistant header and a status-only Working header that pins while scrolling, then disappears when the run finishes.
 
