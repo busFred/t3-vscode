@@ -271,7 +271,7 @@ select, input { color: inherit; background: var(--card); }
 .question-history { border-left: 2px solid var(--input); padding: 6px 12px; margin-bottom: 16px; font-size: 0.75rem; }.question-history p { margin-top: 4px; white-space: pre-line; }
 .notification { padding: 8px 0; font-size: 0.75rem; color: var(--muted-foreground); }
 .composer-area { flex-shrink: 0; padding: 8px 22px 10px; }.composer-column { max-width: 728px; margin: 0 auto; }
-.composer-box { border: 1px solid color-mix(in srgb, var(--foreground) 30%, var(--input)); border-radius: 4px; background: var(--card); padding: 8px; }.composer-box:focus-within { border-color: var(--muted-foreground); }
+.composer-box { --box-line: color-mix(in srgb, var(--foreground) 30%, var(--vscode-input-border, var(--vscode-widget-border, var(--vscode-panel-border, #929292)))); border: 1px solid var(--box-line); border-radius: 4px; background: var(--card); padding: 8px; }.composer-box:focus-within { border-color: var(--muted-foreground); }
 .composer-box textarea { width: 100%; resize: none; outline: none; border: 0; background: transparent; color: var(--foreground); min-height: 47px; max-height: 220px; padding: 1px 4px 5px; font-size: var(--font-size-prompt, 14px); line-height: 1.6; }.composer-box textarea::placeholder { color: var(--muted-foreground); }
 .composer-toolbar { display: flex; align-items: flex-end; gap: 6px; justify-content: space-between; margin-top: 2px; }.composer-controls { display: flex; align-items: center; min-width: 0; gap: 4px; margin-top: 3px; font-size: 0.6875rem; }
 .composer-traits { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }.composer-options-overflow { position: relative; flex-shrink: 0; }.composer-options-overflow summary { list-style: none; }.composer-options-overflow summary::-webkit-details-marker { display: none; }
@@ -752,7 +752,7 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .find-resize { display: flex; justify-content: center; align-items: center; gap: 8px; height: 14px; flex: none; cursor: row-resize; touch-action: none; user-select: none; border-top: 1px solid var(--border); color: var(--muted-foreground); background: var(--background); font-size: .5625rem; }
 .find-resize:hover, .find-resize:focus-visible { color: var(--foreground); background: var(--muted); outline: 1px solid var(--ring); outline-offset: -1px; }
 /* The composer's top-edge grip: the machine list's separator without its rule, inside the box's own border. */
-.composer-resize { display: flex; justify-content: center; align-items: center; height: 7px; margin: -6px -8px 2px; cursor: row-resize; touch-action: none; user-select: none; color: transparent; border-radius: 3px 3px 0 0; }
+.composer-resize { display: flex; justify-content: center; align-items: center; position: absolute; top: 0; left: 0; right: 0; z-index: 1; height: 7px; cursor: row-resize; touch-action: none; user-select: none; color: transparent; border-radius: 3px 3px 0 0; }
 .composer-resize:hover, .composer-resize:focus-visible, .composer-resize[data-dragging] { color: var(--muted-foreground); background: var(--muted); outline: 1px solid var(--ring); outline-offset: -1px; }
 .find-grip { width: 26px; height: 4px; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; }
 .find-context-popover { position: fixed; width: min(280px, calc(100vw - 8px)); max-height: calc(100vh - 8px); overflow: auto; z-index: 70; padding: 10px; border: 1px solid var(--input); border-radius: 4px; background: var(--vscode-editorWidget-background, var(--card)); color: var(--foreground); box-shadow: 0 5px 18px #0003; font-size: .75rem; }
@@ -787,15 +787,16 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .history-picker-hint { flex-shrink: 0; border-top: 1px solid var(--border); padding: 6px 9px; color: var(--muted-foreground); font-size: .625rem; }
 
 /* Permanent source-formatting tools; all composer controls share its border. */
-.composer-formatting { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 0; padding: 0 0 4px; margin: 0 0 5px; border-bottom: 1px solid var(--border); }
-.formatting-group { display: flex; align-items: center; flex: none; border-right: 1px solid var(--border); padding-right: 3px; margin-right: 3px; }
+.composer-formatting { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 0; padding: 6px 8px 3px; margin: -8px -8px 6px; border-bottom: 1px solid var(--box-line); border-radius: 2px 2px 0 0; background: var(--vscode-sideBarTitle-background, var(--vscode-sideBar-background, transparent)); color: var(--vscode-sideBarTitle-foreground, var(--vscode-sideBar-foreground, var(--foreground))); }
+.composer-formatting .icon-button { color: inherit; }
+.formatting-group { display: flex; align-items: center; flex: none; border-right: 1px solid color-mix(in srgb, currentColor 30%, transparent); padding-right: 3px; margin-right: 3px; }
 .formatting-group:last-of-type { border-right: 0; padding-right: 0; margin-right: 0; }
 .composer-formatting .icon-button { width: 23px; height: 24px; }
 .formatting-right { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.list-assist-toggle { border: 1px solid transparent; border-radius: 2px; padding: 4px; font-size: .625rem; color: var(--foreground); background: transparent; white-space: nowrap; }
+.list-assist-toggle { border: 1px solid transparent; border-radius: 2px; padding: 4px; font-size: .625rem; color: inherit; background: transparent; white-space: nowrap; }
 .list-assist-toggle[aria-pressed="true"] { color: var(--vscode-inputOption-activeForeground, var(--primary)); background: var(--vscode-inputOption-activeBackground, var(--muted)); border-color: var(--vscode-inputOption-activeBorder, var(--ring)); }
 /* Hidden entirely until the active thread reports a sized context window (#8144); reserves no space otherwise. */
-.context-meter { display: inline-flex; align-items: center; gap: 3px; font-size: .625rem; color: var(--muted-foreground); cursor: default; }
+.context-meter { display: inline-flex; align-items: center; gap: 3px; margin-right: 2px; font-size: .6875rem; color: var(--muted-foreground); cursor: default; }
 .context-meter[data-band="warning"] { color: var(--warning); }
 .context-meter[data-band="error"] { color: var(--destructive); }
 .context-meter-ring { transform: rotate(-90deg); }
