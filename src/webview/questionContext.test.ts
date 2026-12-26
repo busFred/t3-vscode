@@ -45,5 +45,5 @@ test("No button that can appear on a question card submits it, except Submit ans
   visit(resolve(import.meta.dirname, "components/PendingRequests.tsx"));
   for (const part of ["ChatMedia.tsx", "HtmlVisual.tsx", "MermaidVisual.tsx", "CodeBlock.tsx", "InlineAttachment.tsx", "AssistantCitationLink.tsx"]) assert.ok([...seen].some((file) => file.endsWith(part)), part);
   assert.deepEqual(untyped, []);
-  assert.deepEqual(submits.map((place) => place.split(":")[0]), ["PendingRequests.tsx", "PendingRequests.tsx"], "the question's own Submit and the secret card's Save");
+  assert.deepEqual(submits.map((place) => place.split(":")[0]), ["QuestionCard.tsx", "PendingRequests.tsx", "PendingRequests.tsx"], "the question's own Submit, with and without fork features, and the secret card's Save");
 });
