@@ -1765,6 +1765,11 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
   rail in the same layer as the text.
 - Validation: `columnLayout.test.ts`, `chatColumns.test.ts`, `verify-fork-columns.mjs`; measured next to T3 Code's web app
   with a graphics card and a chat of 4,000 rows.
+- The list sorts its rows in the document half a second after a scroll. Taking a row out reloads a page inside it, so our
+  patch moves it instead, only under `data-several-columns`: with one column the library's own code runs. Until that sort,
+  the document order is not the order on screen, so a check has to read rows by position.
+- The list can move its scroll position after the columns were placed, in the same frame, so they are placed again on its
+  `scrollAdjust`. `verify-fork-columns.mjs` reads what each frame draws, also while text streams in.
 
 #### v0.0.9
 

@@ -671,6 +671,8 @@ export function createTranscriptColumns(onScrollBack: () => void) {
         schedule();
       };
       const stopSizes = nextList.getState().listen("totalSize", retry);
+      // Rows of a new size make the list move its scroll position after this frame's `sync`, and before it is drawn.
+      const stopMoves = nextList.getState().listen("scrollAdjust" as "totalSize", queueSync);
       const doc = node.ownerDocument;
       doc.addEventListener("visibilitychange", retry);
       const stopViewportSize = observeResize(node, queueSync);
@@ -682,6 +684,7 @@ export function createTranscriptColumns(onScrollBack: () => void) {
       node.addEventListener("touchmove", releaseHold, { passive: true });
       return () => {
         stopSizes();
+        stopMoves();
         doc.removeEventListener("visibilitychange", retry);
         watchWheel(false);
         stopViewportSize();
@@ -703,6 +706,8 @@ export function createTranscriptColumns(onScrollBack: () => void) {
       layout.columnCount * Math.max(0, (scrollNode?.clientHeight ?? 0) - SEAM_OVERLAP_PX),
     attachRoot: (element: HTMLElement | null) => {
       root = element;
+      // Only then the list's patch keeps a page running while it sorts its rows.
+      scrollNode?.toggleAttribute("data-several-columns", element !== null);
       if (element) return;
       clipSeamRow(null, 0);
       watchWheel(false);
