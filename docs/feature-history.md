@@ -110,6 +110,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
   leave after 60 days, and at most 300 stay.
 - Search and tag filter show hits on top of that and never write it. A `<details>` reports `toggle` also when a search opened
   it, so the groups listen to the click instead. Open sessions in a closed shelf are not followed on the server.
+- Look, chosen with the app's: the lists' tabs are editor tabs on a gray derived from the side bar's color, and a project's
+  band starts after its arrow. The app's Workspaces band has no counterpart here; Workspaces is a tab.
 - Validation: `keptOpen.test.ts`, `sessionTree.test.ts`, `verify-fork-sessions.mjs` (restart, two windows, up to the waiting
   ones and back, search, filter).
 

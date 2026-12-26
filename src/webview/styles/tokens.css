@@ -887,11 +887,12 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .sidebar-front { overflow: hidden; }
 /* Sessions keep a few rows when the sections above are open and long; those shrink to their titles first. */
 .sidebar-front > .sidebar-manager { min-height: min(96px, 20vh); overflow: hidden; }
-.sidebar-tabs { height: var(--sidebar-band-height); display: flex; flex: none; gap: 3px; border-bottom: 1px solid var(--border); padding: 0 6px; }
-.sidebar-tabs > button { flex: none; padding: 3px 7px; border-bottom: 2px solid transparent; color: var(--muted-foreground); font-size: .75rem; }
-.sidebar-tabs > button:hover { color: var(--foreground); }
-.sidebar-tabs > button[aria-selected="true"] { border-bottom-color: var(--primary); color: var(--foreground); font-weight: 600; }
-.sidebar-tabs small { margin-left: 5px; color: var(--muted-foreground); }
+/* The lists' tabs look like editor tabs, on a gray darker than the side bar. */
+.sidebar-tabs { height: var(--sidebar-band-height); display: flex; flex: none; border-bottom: 1px solid var(--border); background: color-mix(in srgb, #000 15%, var(--sidebar)); }
+.sidebar-tabs > button { flex: none; padding: 3px 10px; border-right: 1px solid var(--vscode-contrastBorder, var(--vscode-tab-border, var(--border))); background: var(--vscode-tab-inactiveBackground, var(--sidebar)); color: var(--vscode-tab-inactiveForeground, var(--muted-foreground)); font-size: .75rem; }
+.sidebar-tabs > button:hover { color: var(--vscode-tab-activeForeground, var(--foreground)); }
+.sidebar-tabs > button[aria-selected="true"] { background: var(--vscode-tab-activeBackground, var(--background)); box-shadow: inset 0 2px var(--vscode-tab-activeBorderTop, var(--ring)); color: var(--vscode-tab-activeForeground, var(--foreground)); font-weight: 600; }
+.sidebar-tabs small { margin-left: 5px; color: inherit; }
 .task-scope-note { margin: 5px 8px; color: var(--muted-foreground); font-size: .6875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scheduled-task-list { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .scheduled-task-list .history-heading { font-size: .6875rem; }
@@ -1133,8 +1134,9 @@ body.vscode-high-contrast :is(.tree-row, .session-tree-row).holds-active, body.v
 .tree-children { margin-left: 9px; padding-left: 5px; border-left: 1px solid var(--vscode-tree-indentGuidesStroke, var(--border)); }
 .tree-children .empty-list, .tree-list .empty-list { margin: 0; padding: 3px 8px; font-size: .75rem; }
 .tree-list { flex: 1; min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
-.project-row { background: color-mix(in srgb, var(--foreground) 9%, transparent); }
-.project-row:hover { background: color-mix(in srgb, var(--foreground) 14%, transparent); }
+/* The band starts after the arrow. */
+.project-row { --band: color-mix(in srgb, var(--foreground) 9%, transparent); background: linear-gradient(var(--band), var(--band)) 17px 0 no-repeat; }
+.project-row:hover { --band: color-mix(in srgb, var(--foreground) 14%, transparent); }
 body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project-row { background: none; border-block: 1px solid var(--vscode-contrastBorder, var(--border)); }
 .low-rows .session-tree-row { grid-template-columns: 17px minmax(0, 1fr); }
 .low-rows .session-list > .session-tree-node:first-child > .session-tree-row, .low-rows .project-row + .session-tree-node > .session-tree-row { border-top: 0; }

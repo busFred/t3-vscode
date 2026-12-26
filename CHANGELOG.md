@@ -9,6 +9,7 @@
 - **An option and your own words in a question are one answer.** Picking an option no longer clears what you typed, and typing no longer clears the option. **Alt+1** to **Alt+9** pick an option while you type.
 - **A question waits while you write.** Over a draft it comes as a closed row with **Answer** and opens only when you choose it. Closing it brings you back to your message, with the cursor where it was. Several waiting questions each have a row.
 - An answered question has a filled green mark in its tab.
+- The tabs of the session manager (Projects, Tasks and the others) look like editor tabs on a darker gray row. With Fork Features on, the gray band of a project starts after its arrow.
 - The buttons above the message box have a row in the color of the side bar's title. Context usage stands beside **Send**.
 - Fixed: when a question closed without an answer while you wrote a message, its words joined the message and the cursor jumped to the end. The cursor now stays.
 - A closed session with the open chat inside has a light gray row, so you see where you are.
