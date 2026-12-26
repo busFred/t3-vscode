@@ -135,7 +135,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault(); const next = (index + (event.key === "ArrowRight" ? 1 : questions.length - 1)) % questions.length;
     show(next); event.currentTarget.querySelectorAll<HTMLElement>("button")[next]?.focus();
-  }}>{questions.map((entry, at) => <button type="button" role="tab" key={entry.id} aria-selected={at === index} tabIndex={at === index ? 0 : -1} aria-label={touched(entry) ? `${entry.header || `Question ${at + 1}`}, answered` : undefined} onClick={(event) => { show(at); if (event.detail) requestAnimationFrame(focusAnswer); }}>{touched(entry) ? <CheckIcon size={13} /> : null}{entry.header || `Question ${at + 1}`}</button>)}</div>;
+  }}>{questions.map((entry, at) => <button type="button" role="tab" key={entry.id} aria-selected={at === index} tabIndex={at === index ? 0 : -1} aria-label={touched(entry) ? `${entry.header || `Question ${at + 1}`}, answered` : undefined} onClick={(event) => { show(at); if (event.detail) requestAnimationFrame(focusAnswer); }}>{touched(entry) ? <span className="question-answered" aria-hidden="true"><CheckIcon size={9} /></span> : null}{entry.header || `Question ${at + 1}`}</button>)}</div>;
   const drop = takesText ? {
     onDragOver: (event: DragEvent) => { if (!event.dataTransfer.types.includes("Files")) return; event.preventDefault(); event.stopPropagation(); if (!dropping) setDropping(true); },
     onDragLeave: (event: DragEvent<HTMLElement>) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDropping(false); },

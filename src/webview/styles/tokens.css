@@ -45,7 +45,7 @@
   /* Owner decision: session states use these fixed, solid colors. Never take them from the VS Code theme, whose
      green is pale (contrast 1.4 on a gray sidebar), and never draw them see-through. */
   --status-active: #4d94ff;
-  --status-done: #22c55e;
+  --status-done: #22c55e; --status-done-fill: #15803d;
   --status-failed: #ff5c5c;
   --status-woke: #ffa500;
   --sidebar: var(--vscode-sideBar-background, #fafafa);
@@ -61,7 +61,7 @@
 }
 body.vscode-light, body.vscode-high-contrast-light {
   --status-active: #0b4fc4;
-  --status-done: #00692a;
+  --status-done: #00692a; --status-done-fill: #00692a;
   --status-failed: #b01414;
   --status-woke: #8a4300;
 }
@@ -1167,7 +1167,7 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-tabs { display: flex; min-width: 0; overflow-x: auto; border-bottom: 1px solid var(--border); }
 .question-tabs > button { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted-foreground); font-size: .8125rem; }
 .question-tabs > button[aria-selected="true"] { border-bottom-color: var(--primary); color: var(--foreground); font-weight: 600; }
-.question-tabs svg { color: var(--status-done); stroke-width: 3; }
+.question-answered { flex: none; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--status-done-fill); color: #fff; forced-color-adjust: none; } .question-answered svg { stroke-width: 4; }
 .question-card > .question-tabs { margin: 2px 0 8px; }
 .question-shared { margin: 8px 0; border-top: 1px solid var(--border); padding-top: 6px; }
 .question-shared > summary { cursor: pointer; font-weight: 600; }

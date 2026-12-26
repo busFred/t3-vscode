@@ -50,6 +50,7 @@ export async function verifyForkQuestion(page, evidence) {
   assert.equal(await card.locator('fieldset').count(), 1);
   assert.match(await card.innerText(), /Own part of the first question\.[^]*Shared: all of it/);
   await card.getByRole('radio', { name: 'Same list' }).check(); await tab('Workspaces, answered').waitFor();
+  assert.deepEqual(await card.locator('.question-answered').evaluateAll(marks => marks.map(mark => [getComputedStyle(mark).color, getComputedStyle(mark).borderRadius, /^rgb\(/.test(getComputedStyle(mark).backgroundColor) && getComputedStyle(mark).opacity])), [['rgb(255, 255, 255)', '50%', '1']], 'A filled mark, never see-through');
   await card.getByRole('button', { name: 'Next' }).click();
   await card.getByText('Own part of the second question.').waitFor();
   assert.equal(await card.getByText('Own part of the first question.').count(), 0);
