@@ -1,39 +1,51 @@
 # Changelog
 
-## Unreleased
+## 0.3.23 — Prerelease
 
-**New**
+Most of this version is behind **Fork Features** (Settings → Connection), which is off unless you turned it on. With it off, lists, question cards, message box and chats stay as they were in 0.3.22, apart from the section "For everyone".
 
-With **Fork Features** on:
-
-- **Sessions stand under their project** when no folder or several projects are open, and the tab is then called **Projects**. A project is one row over all your machines, with **+** for a new chat there and, with no folder open, a button that opens its folder. In a window with one project the tab stays **Sessions**, without groups. Rows are as low as in VS Code's own trees.
-- **Sessions that wait for you stand on top**, longest wait first, with a blue band; pinned ones follow. A session also counts when a side chat, a subagent or a session in one of its sections asks. Sending with "open the next session" follows the order you see.
-- **Pinned sessions move by dragging the row**, with Alt+Up and Alt+Down, or with **Move up** and **Move down** in the menu.
-- **Workspaces**: a new tab lists T3 Code's workspaces, and **T3 VSCode: Open Workspace…** opens one from anywhere, in this window or a new one. Projects that are not on this computer can be copied to it first. A workspace that is open follows changes made in T3 Code. Its VS Code settings and folders you added yourself stay, on this computer only.
-- **Worktrees are a tree** of projects, machines, worktrees and their sessions. The actions are in the right-click menu. Worktrees whose folder is gone fold into one row.
-- **VS Code's Cut, Copy and Paste menu** opens only in text fields and on selected text, and **Select All** in a chat takes the conversation, not the whole view.
-- **Question cards** show one question at a time. **Dismiss** is red and asks first. Answers take pasted and dropped pictures and files, and text you cite. **Open large** shows a question as a page over the chat, or in an editor tab from the side bar. What you wrote stays with the question over a reload, a move to another place and a dismissal; files stay until the window closes or reloads, and are uploaded only when you submit. If it closes unsent, a line under it offers to copy or delete your text; on T3 Code servers that can, **Answer after all** brings the question back with all of it.
-- **Machine, checkout and branch** stand in a row below the message box.
-- **Message columns**: read a chat in two or more columns in a wide tab, with your own line width. One column stays the default; the choice is per tab, and **Use for all chats** makes it the default.
-- **Names of accounts** given in T3 Code show in the usage box, the status bar and its list.
-- **Larger pictures**: rest the pointer on a picture or diagram to see it larger. Pages have an **Open large** button.
-- **Named sections under a session**: sessions that an agent put in a section, such as "Testing", are listed under the session that owns it instead of loose in the list. **Remove from section** in the session's menu takes one out. The `section:` labels no longer show as tags.
-
-With **Fork Features** on, the thread menu and **Thread Actions** offer what the machine's T3 Code can do. With it off, both stay as they were.
-
-- **Turn into a session**: a side chat becomes an ordinary session. Its open tab and its draft stay.
-- **Continue on another machine…** now also for chats in a project, not only No project chats. If the other machine cannot tell which project the chat belongs to, you choose it.
-- **Move to a new worktree…** and **Move back to the project folder** for a chat that has already started. You are told first when uncommitted edits stay behind.
+### For everyone, also with Fork Features off
 
 **Fixed**
 
 - Saving a new or changed scheduled task works again. In 0.3.22 every save failed with "Expected JSON value".
+- A chat that is on two of your machines no longer mixes them up. When the machine it is open on goes away, the other one's own messages load first, and an answer never goes to the wrong machine.
+- A file waiting in a message box is not uploaded by itself to another machine that has the same chat. The message box asks you to attach it again.
+- Removing a worktree is never forced any more. It looks for new edits once more right before the folder goes, and stops if there are some.
 - The usage box no longer flickers while agents work. It was drawn anew at every state change, also when nothing in it had changed.
+- An old tool output that T3 Code has deleted says so, instead of offering to load it again.
 
 **Changed**
 
 - Working, Input, Approval, Done, Failed and Woke use fixed, solid colors and bolder text. They came from the VS Code theme before, whose green is pale on a light sidebar.
 - The usage box of the status bar looks like T3 Code's: solid bars, and a list in its heading to choose which provider it and the meter show. **Automatic** follows your settings and the active chat again. It no longer names accounts when a provider has several.
+- Bundled T3 Code fork client packages now come from the source of fork 0.1.18.
+
+### With Fork Features on
+
+**Lists**
+
+- **Sessions stand under their project** when no folder or several projects are open, and the tab is then called **Projects**. A project is one row over all your machines, with **+** for a new chat there and, with no folder open, a button that opens its folder. In a window with one project the tab stays **Sessions**, without groups. Rows are as low as in VS Code's own trees.
+- **Sessions that wait for you stand on top**, longest wait first, with a blue band; pinned ones follow. A session also counts when a side chat, a subagent or a session in one of its sections asks. Sending with "open the next session" follows the order you see.
+- **Pinned sessions move by dragging the row**, with Alt+Up and Alt+Down, or with **Move up** and **Move down** in the menu.
+- **Named sections under a session**: sessions that an agent put in a section, such as "Testing", are listed under the session that owns it instead of loose in the list. **Remove from section** in the session's menu takes one out. The `section:` labels no longer show as tags.
+- **Workspaces**: a new tab lists T3 Code's workspaces, and **T3 VSCode: Open Workspace…** opens one from anywhere, in this window or a new one. Projects that are not on this computer can be copied to it first. A workspace that is open follows changes made in T3 Code. Its VS Code settings and folders you added yourself stay, on this computer only.
+- **Worktrees are a tree** of projects, machines, worktrees and their sessions. The actions are in the right-click menu. Worktrees whose folder is gone fold into one row.
+- **Names of accounts** given in T3 Code show in the usage box, the status bar and its list.
+
+**Chats**
+
+- **Question cards** show one question at a time. **Dismiss** is red and asks first. Answers take pasted and dropped pictures and files, and text you cite. **Open large** shows a question as a page over the chat, or in an editor tab from the side bar. What you wrote stays with the question over a reload, a move to another place and a dismissal; files stay until the window closes or reloads, and are uploaded only when you submit. If you change the same answer in two places, the second one says so and keeps what you typed. If it closes unsent, a line under it offers to copy or delete your text; on T3 Code servers that can, **Answer after all** brings the question back with all of it.
+- **Message columns**: read a chat in two or more columns in a wide tab, with your own line width. One column stays the default; the choice is per tab, and **Use for all chats** makes it the default.
+- **Machine, checkout and branch** stand in a row below the message box.
+- **Larger pictures**: rest the pointer on a picture or diagram to see it larger. Pages have an **Open large** button.
+- **VS Code's Cut, Copy and Paste menu** opens only in text fields and on selected text, and **Select All** in a chat takes the conversation, not the whole view.
+
+**Actions of a chat**, in its menu and in **Thread Actions**, where the machine's T3 Code can do them
+
+- **Turn into a session**: a side chat becomes an ordinary session. Its open tab and its draft stay.
+- **Continue on another machine…** now also for chats in a project, not only No project chats. If the other machine cannot tell which project the chat belongs to, you choose it.
+- **Move to a new worktree…** and **Move back to the project folder** for a chat that has already started. You are told first when uncommitted edits stay behind.
 
 ## 0.3.22 — Prerelease
 
