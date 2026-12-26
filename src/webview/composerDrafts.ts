@@ -116,6 +116,10 @@ export function discardRendererSideChatDraft(key: string): void {
   saveVersions.set(key, (saveVersions.get(key) ?? 0) + 1);
   drafts.delete(key); notify(key);
 }
+/** A draft from elsewhere as the message box shows it, never with a picture's link: a label for each picture it has, the words of one that is gone. */
+const asShown = (draft: ComposerDraft): ComposerDraft => { const { text, attachments } = toShortText(draft.text, draft.attachments); return { ...draft, text, ...(draft.attachments ? { attachments } : {}) }; };
+/** A message that was taken back, or the draft of a chat that moved here. */
+export function initializeDraft(key: string, draft: ComposerDraft): void { const shown = asShown(draft); updateDraft(key, () => shown); }
 export function clearDraft(key: string): void { selections.delete(key); outsideCursor.delete(key); pictureNumbers.delete(key); updateDraft(key, () => EMPTY); }
 interface DraftRecovery { readonly ready: boolean; readonly recovered: boolean; readonly error?: string }
 const RESTORING: DraftRecovery = { ready: false, recovered: false };
@@ -178,9 +182,9 @@ function restore(key: string): Promise<void> {
       drafts.set(key, { ...current, attachments: (current.attachments ?? []).map(file => file.pending ? { ...(saved.draft.attachments?.find(next => next.key === file.key) ?? file), ...draftFields(file) } : file) });
     } else {
       const pending = mutations.get(key) ?? []; mutations.delete(key);
-      const short = toShortText(saved.draft.text, saved.draft.attachments), restored = { ...saved.draft, text: short.text, ...(saved.draft.attachments ? { attachments: short.attachments } : {}) };
+      const restored = asShown(saved.draft);
       drafts.set(key, pending.reduce((draft, update) => update(draft), restored));
-      if (!selections.has(key) && saved.selection) selections.set(key, short.text === saved.draft.text ? saved.selection : { start: short.text.length, end: short.text.length });
+      if (!selections.has(key) && saved.selection) selections.set(key, restored.text === saved.draft.text ? saved.selection : { start: restored.text.length, end: restored.text.length });
       recovery.set(key, { ready: true, recovered: !!(saved.draft.text || saved.draft.attachments?.length) });
       if (pending.length) persist(key);
     }

@@ -15,7 +15,7 @@ import { StatusView } from "./components/StatusView";
 import { DEFAULT_APPEARANCE } from "../shared/appearance";
 import type { InsertReferenceEvent } from "../shared/composerContext";
 import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
-import { addEditorReference, deferSidebarReference, discardRendererSideChatDraft, queueSideChatReference, readDraft, updateDraft } from "./composerDrafts";
+import { addEditorReference, deferSidebarReference, discardRendererSideChatDraft, initializeDraft, queueSideChatReference, readDraft } from "./composerDrafts";
 import type { DraftTransfer } from "../shared/viewDraft";
 import { SidebarView } from "./components/SidebarView";
 import { ServerSetup } from "./components/ServerSetup";
@@ -103,7 +103,7 @@ export function App() {
     });
     const offDraft = bridge.on(Events.initializeDraft, (data) => {
       const transfer = data as DraftTransfer;
-      updateDraft(transfer.draftKey, () => transfer.draft);
+      initializeDraft(transfer.draftKey, transfer.draft);
     });
     let notified = false;
     // A real focus always reports: hiding the view clears the host's keyboard focus without a blur here.

@@ -108,6 +108,11 @@ export async function verifyPictureLabels(page, evidence) {
   assert.ok(!(await edit.inputValue()).includes('t3-context')); await edit.press('Control+Home'); await edit.pressSequentially('First: '); await page.getByRole('button', { name: 'Save queued message' }).click();
   await page.waitForFunction(() => window.__requests.some(({ method, params }) => method === 'queueAction' && params.action === 'edit' && params.text.startsWith('First: The gap next to the ![close button](t3-context://v1/image/image_1_')));
   assert.ok(!(await page.locator('body').innerText()).includes('t3-context'));
+  // A message that was taken back comes without a link: words for a picture that is gone, the label for one that is there.
+  const back = attachments => page.evaluate(attachments => { const key = window.__state.activeThreadId ?? 'new'; window.postMessage({ event: 'initializeDraft', data: { draftKey: key, draft: { text: 'Look at ![the button](t3-context://v1/image/image_1_old) again, [doc](t3-context://v1/file/file_x).', contexts: [], ...(attachments ? { attachments } : {}) } } }); }, attachments);
+  await back(); await text('Look at the button again, [doc](t3-context://v1/file/file_x).');
+  await back([{ key: 'old', contextId: 'image_1_old', name: 'image.png', mimeType: 'image/png', sizeBytes: 67 }]); await text('Look at [Image 1: the button] again, [doc](t3-context://v1/file/file_x).'); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 1);
+  await back(); await message.fill('');
   await page.evaluate(original => { delete window.__pick; window.__replace({ ...original, queue: original.queue, fork: original.fork }); }, original); await page.setViewportSize(viewport);
   console.log('PASS: picture labels: marked words from a drop, the paperclip and a paste; colors exactly behind the text at six zooms and sizes; the small window; undo, replace, remove and hand edits; sent, queued and edited messages without links.');
 }

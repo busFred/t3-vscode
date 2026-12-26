@@ -1287,6 +1287,8 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - Text that comes in from outside a view (an editor reference, Add to main chat) sets `outsideCursor`, and only that starts
   `keepCursor`. A new way in is protected as soon as it sets it. Add to main chat was not; the undo gate holds VS Code's own
   focus call back to prove it, and counts a part without a result as failed.
+- Every draft that comes into the box from elsewhere (Rewind, a chat moved to another tab, a saved draft) goes through
+  `asShown` in `composerDrafts.ts`, so no picture's link gets in.
 - `references.ts` has the one list of everything in a draft that works only whole. Marked text with any of it stays as it is.
 - Owner's decision (2026-12-26): a label is plain characters on the clipboard. Copy, cut and paste are the browser's own unless
   a quote, a reply or a file is in the selection, and even then labels are only text. Carrying pictures along, as versions up to

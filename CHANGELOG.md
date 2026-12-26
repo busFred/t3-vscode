@@ -13,6 +13,7 @@
 - Buttons in the message box and on questions are plain, as **Send** is. **Dismiss** stays red.
 - The tabs of the session manager (Projects, Tasks and the others) look like editor tabs on a darker gray row. With Fork Features on, the gray band of a project starts after its arrow.
 - The buttons above the message box have a row in the color of the side bar's title. Context usage stands at the left below the text, after the model and the permission mode.
+- **Rewind** brings your message back without the links behind its pictures: their words stay as text.
 - Fixed: after **Add to main chat** the cursor could be missing from the message box when VS Code showed the main chat late.
 - Fixed: when a question closed without an answer while you wrote a message, its words joined the message and the cursor jumped to the end. The cursor now stays.
 - A closed session with the open chat inside has a light gray row, so you see where you are.
