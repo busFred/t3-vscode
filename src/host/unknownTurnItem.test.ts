@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as Schema from "effect/Schema";
 import * as DateTime from "effect/DateTime";
-import { OrchestrationV2ThreadStreamItem, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { OrchestrationV2ThreadStreamItem, OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 
 // T3 0.1.5+ skips turn items of unknown types (snapshots and history drop them; live events
 // become `unknown-event` so the cursor still advances). The extension adopts that behavior.

@@ -1,5 +1,5 @@
 /** Host-only minting: credentials never cross the webview bridge. */
-import { mcpClientScopes, AuthMcpClientAccess } from "@t3tools/contracts";
+import { mcpClientScopes, AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import { makeEnvironmentHttpApiGroupClient } from "@t3tools/client-runtime/rpc/http";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";

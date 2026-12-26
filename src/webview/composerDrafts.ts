@@ -5,7 +5,7 @@ import { bridge } from "./bridge-client";
 import type { ComposerContext } from "../shared/composerContext";
 import type { ViewDraft } from "../shared/viewDraft";
 import { insertFileReference, insertResponseReply, insertSideChatReference, type FileReference } from "../shared/composerContext";
-import type { ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts";
+import type { ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import type { TextSelection } from "../shared/composerAttachments";
 
 export interface ComposerDraft extends ViewDraft { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext> }

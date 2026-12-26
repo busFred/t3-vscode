@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SERVER_SETTINGS, ServerSettingsPatch, type EverywhereSettings } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, ServerSettingsPatch } from "@t3tools/contracts/settings";
+import { type EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
 import { mergeEverywhere } from "@t3tools/shared/everywhereSettings";
 import * as Schema from "effect/Schema";
 import { v2Project, v2ThreadShell } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";

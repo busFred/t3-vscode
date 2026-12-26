@@ -1,6 +1,6 @@
 import type { HostPhase } from "./bridge.js";
 import type { PeerLinksState } from "./peerLinks.js";
-import { AuthSettingsWriteScope } from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 
 /**
  * Whether a session's granted scopes allow saving server settings; a pairing recorded without scopes is left to the server.

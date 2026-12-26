@@ -2,9 +2,9 @@ import {
   type AuthCreateAppInviteInput,
   type AuthMcpClientAccess,
   type AuthSessionLifetime,
-  type EnvironmentId,
   MAX_APP_INVITE_TTL_MILLIS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
 import type * as DateTime from "effect/DateTime";
 import * as Result from "effect/Result";

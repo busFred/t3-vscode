@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { getProviderAttachmentLimitError, type AttachmentCreateUploadUrlInput } from "@t3tools/contracts";
+import { getProviderAttachmentLimitError } from "@t3tools/contracts/chatAttachment";
+import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import { attachmentUploadInput, insertAttachmentReferences, insertLocalFilePaths, type TextSelection, type DraftAttachment, type AttachmentInsertionOptions } from "../shared/composerAttachments";
 import { planComposerPaste, type ComposerClipboardPayload } from "../shared/composerClipboard";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";

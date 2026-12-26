@@ -1,4 +1,4 @@
-import { isManagedSettingPath } from "@t3tools/contracts";
+import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import { useState } from "react";
 import { ArrowLeftIcon, PlusIcon } from "lucide-react";
 import type { HostStateSnapshot } from "../../shared/bridge";

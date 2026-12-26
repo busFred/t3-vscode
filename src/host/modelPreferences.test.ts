@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SERVER_SETTINGS, machineEntryKey, ProviderInstanceId, type ServerSettingsPatch, type ServerConfig } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettingsPatch } from "@t3tools/contracts/settings";
+import { machineEntryKey } from "@t3tools/contracts/everywhereSettings";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ServerConfig } from "@t3tools/contracts/server";
 import { FakeTransport, harness, provider, viewsHarness } from "./testing/fakeTransport.js";
 import { settleEverywhere } from "@t3tools/shared/everywhereSettings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";

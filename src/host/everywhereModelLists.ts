@@ -1,4 +1,6 @@
-import type { EverywhereSettings, ProviderInstanceId, ServerSettings, ServerSettingsPatch } from "@t3tools/contracts";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings, ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { mergeModelOrder } from "@t3tools/client-runtime/state/shared-settings";
 import { accountSettingKey, applyAccountSetting, readAccountSetting, type AccountSettingName } from "@t3tools/shared/everywhereAccounts";
 import { everywhereKey, keepOwnValues, mergeEverywhere, readDefault, readServerSetting, setEverywhereEntry, valueOnMachine } from "@t3tools/shared/everywhereSettings";

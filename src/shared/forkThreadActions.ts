@@ -2,7 +2,8 @@
  * Thread actions that need Fork Features. Unlike `forkFeatures.ts` these go by what the thread's
  * server says it can do, not by its version, so the setting plus the capability decides.
  */
-import { linkOriginIsFenced, type ExecutionEnvironmentCapabilities, type OrchestrationV2ThreadShell } from "@t3tools/contracts";
+import { linkOriginIsFenced, type OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { type ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
 import { shellRuntime, threadRuntimeCanArchive, threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 

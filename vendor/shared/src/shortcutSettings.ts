@@ -1,4 +1,5 @@
-import { type ExecutionEnvironmentDescriptor, KeybindingCommand } from "@t3tools/contracts";
+import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import * as Schema from "effect/Schema";
 
 export type ShortcutOs = ExecutionEnvironmentDescriptor["platform"]["os"];

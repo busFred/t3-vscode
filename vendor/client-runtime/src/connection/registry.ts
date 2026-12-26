@@ -1,8 +1,6 @@
 import { routineSpan } from "@t3tools/shared/routineSpan";
 import { msg } from "gt-i18n";
-import { translatableDetail } from "../errors/translatable.ts";
-import { EnvironmentId } from "@t3tools/contracts";
-import { autoAddedVia } from "../linkedEnvironmentAutoAdd.ts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -15,7 +13,7 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-
+import { translatableDetail } from "../errors/translatable.ts";
 import * as ClientCapabilities from "../platform/capabilities.ts";
 import {
   type ConnectionCatalogEntry,
@@ -30,14 +28,14 @@ import {
 import * as ConnectionCredentialStore from "./credentialStore.ts";
 import * as ConnectionProfileStore from "./profileStore.ts";
 import * as Connectivity from "./connectivity.ts";
-import type {
-  ConnectionAttemptError,
-  ConnectionTarget,
-  NetworkStatus,
-  PersistedConnectionTarget,
-  SupervisorConnectionState,
+import {
+  type ConnectionAttemptError,
+  type ConnectionTarget,
+  type NetworkStatus,
+  type PersistedConnectionTarget,
+  type SupervisorConnectionState,
+  ConnectionBlockedError,
 } from "./model.ts";
-import { ConnectionBlockedError } from "./model.ts";
 import * as Persistence from "../platform/persistence.ts";
 import * as EnvironmentSupervisor from "./supervisor.ts";
 import * as ConnectionDriver from "./driver.ts";
@@ -62,6 +60,7 @@ import {
   upsertRoute,
   type ReportedEndpoint,
 } from "./routes.ts";
+import { autoAddedVia } from "../linkedEnvironmentAutoAdd.ts";
 
 const isSshConnectionProfile = Schema.is(SshConnectionProfile);
 
@@ -546,6 +545,7 @@ export const make = Effect.gen(function* () {
     },
   ) =>
     Stream.suspend(() => {
+      // Only removal resets; a replacement supervisor for the same environment keeps cached state.
       // Stays set until `onRemoved` finishes so a rapid re-add that interrupts a pending reset
       // still runs `onRemoved` before starting the replacement supervisor's stream.
       let hadSupervisor = false;
@@ -568,7 +568,7 @@ export const make = Effect.gen(function* () {
           (previous, current) => Option.getOrNull(previous) === Option.getOrNull(current),
         ),
         Stream.switchMap((current) => {
-          if (hadSupervisor) needsReset = true;
+          if (hadSupervisor && Option.isNone(current)) needsReset = true;
           hadSupervisor = Option.isSome(current);
           const reset =
             needsReset && options?.onRemoved !== undefined

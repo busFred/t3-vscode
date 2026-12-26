@@ -1,20 +1,17 @@
-import { scopedProjectKey, scopeProjectRef } from "../environment/scoped.ts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   repositoryGroupingDisplayNameOf,
   repositoryGroupingKeyOf,
-  type EnvironmentId,
   type ScopedProjectRef,
-  type SidebarProjectGroupingMode,
-} from "@t3tools/contracts";
-import type { ClientSettings } from "@t3tools/contracts/settings";
-
+} from "@t3tools/contracts/environment";
+import type { SidebarProjectGroupingMode, ClientSettings } from "@t3tools/contracts/settings";
+import { isUncPath } from "@t3tools/shared/path";
+import { mSource, msg, type M } from "gt-i18n";
+import { everywhereProjectKey } from "@t3tools/shared/everywhereSettings";
+import { scopedProjectKey, scopeProjectRef } from "../environment/scoped.ts";
 import type { EnvironmentProject } from "./models.ts";
 import { normalizeProjectPathForComparison, preferredPathSeparator } from "./projects.ts";
-import { mSource, msg } from "gt-i18n";
-import type { M } from "gt-i18n";
-
-/** The English title the server gives a new scratch project; shown translated. */
-export const SCRATCH_PROJECT_TITLE = "No project";
+import { scratchProjectDefaultLabel } from "./scratchProjectTitle.ts";
 
 const SCRATCH_PROJECT_SCOPE_KEY = "\0no-project";
 
@@ -55,7 +52,13 @@ function deriveRepositoryRelativeProjectPath(
   }
 
   const normalizedProjectPath = normalizeProjectPathForComparison(project.workspaceRoot);
-  const normalizedRootPath = normalizeProjectPathForComparison(rootPath);
+  // Git for Windows reports UNC roots as `//server/share`; fold that to the backslash form only
+  // for a UNC project path, so POSIX `//` roots and incomplete `//host` roots stay as-is.
+  const normalizedRootPath = normalizeProjectPathForComparison(
+    isUncPath(normalizedProjectPath) && /^\/\/[^/\\]+\/[^/\\]+/.test(rootPath)
+      ? `\\\\${rootPath.slice(2)}`
+      : rootPath,
+  );
   if (normalizedProjectPath.length === 0 || normalizedRootPath.length === 0) {
     return null;
   }
@@ -92,6 +95,14 @@ export function selectGroupDefaultProject<
   return projects.find(isRepositoryRootProject) ?? projects[0];
 }
 
+/** The copies of a group that a new thread may start in: one without the repository only alone. */
+export function workingGroupCopies<TProject extends Pick<EnvironmentProject, "repositoryIdentity">>(
+  projects: ReadonlyArray<TProject>,
+): ReadonlyArray<TProject> {
+  const working = projects.filter((project) => project.repositoryIdentity != null);
+  return working.length > 0 ? working : projects;
+}
+
 /**
  * The members a group's icon falls back to, in order, when its representative has no icon.
  * A repository root often has none while a project nested in it does.
@@ -109,6 +120,16 @@ export function groupIconFallbacks<
  * The members whose icons a checkout's rows fall back to, in the order its group's own row tries
  * them: the representative first, then the rest, never the checkout itself.
  */
+/** Whether two fallback lists name the same projects in order, so a rebuilt list need not re-render. */
+export function sameProjects<TProject>(
+  left: ReadonlyArray<TProject> | undefined,
+  right: ReadonlyArray<TProject> | undefined,
+) {
+  if (left === right) return true;
+  if (left === undefined || right === undefined || left.length !== right.length) return false;
+  return left.every((project, index) => project === right[index]);
+}
+
 export function memberIconFallbacks<
   TProject extends Pick<EnvironmentProject, "environmentId" | "id">,
 >(
@@ -283,6 +304,28 @@ export function isSubfolderOfRepositoryGroup(
   );
 }
 
+/** Each checkout's name in a thread row: its group's, except a subfolder, which keeps its own title. */
+export function projectDisplayNamesByKey(
+  projects: ReadonlyArray<EnvironmentProject>,
+  groups: ReadonlyArray<Pick<ProjectGroup, "key" | "label" | "memberProjectRefs">>,
+): ReadonlyMap<string, string> {
+  const projectByKey = new Map(
+    projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
+  );
+  return new Map(
+    groups.flatMap((group) =>
+      group.memberProjectRefs.map((ref) => {
+        const key = `${ref.environmentId}:${ref.projectId}` as const;
+        const project = projectByKey.get(key);
+        return [
+          key,
+          project && isSubfolderOfRepositoryGroup(group.key, project) ? project.title : group.label,
+        ] as const;
+      }),
+    ),
+  );
+}
+
 function singleGroupRenameTitle(
   groupKey: string,
   members: ReadonlyArray<
@@ -313,6 +356,16 @@ export function deriveProjectGroupLabel(input: {
   if (renamedTitle !== null) {
     return renamedTitle;
   }
+  // A subfolder group is named for its folder, never for the repository around it.
+  if (
+    input.members.some(
+      ({ repositoryIdentity }) =>
+        repositoryIdentity != null &&
+        input.groupKey.startsWith(`${repositoryGroupingKeyOf(repositoryIdentity)}::`),
+    )
+  ) {
+    return input.representative.title;
+  }
   const sharedTitles = uniqueNonEmptyValues(input.members.map((member) => member.title));
   const sharedDisplayNames = uniqueNonEmptyValues(
     input.members.map((member) =>
@@ -340,7 +393,7 @@ export function deriveProjectGroupLabel(input: {
   }
 
   // A whole-repository group is named for the repository, not one member's folder:
-  // clones can disagree on its casing. A subfolder group keeps its own title.
+  // clones can disagree on its casing.
   const representativeIdentity = input.representative.repositoryIdentity;
   if (
     representativeIdentity &&
@@ -456,11 +509,145 @@ function selectProjectIdentitySource<TProject extends EnvironmentProject>(
   return freshestIdentifiedProject ?? winner;
 }
 
+/** Something that may be one project to the user: a listed one, or an entry of a workspace. */
+export interface ProjectNameCandidate {
+  readonly id: string;
+  /** Null without a repository, also when its folder is gone and nobody can tell any more. */
+  readonly repository: string | null;
+  readonly names: ReadonlyArray<string>;
+  /** Where a listed one is, to see two different folders of one name on one machine. */
+  readonly places: ReadonlyArray<{ readonly machine: string; readonly folder: string }>;
+}
+
+const lastPathSegment = (name: string) => name.slice(name.lastIndexOf("/") + 1);
+const foldProjectName = (name: string) => name.trim().toLowerCase();
+
+export function projectNameCandidate(
+  id: string,
+  project: Pick<
+    EnvironmentProject,
+    "environmentId" | "id" | "title" | "workspaceRoot" | "repositoryIdentity"
+  > & { readonly archivedAt?: EnvironmentProject["archivedAt"] | undefined },
+): ProjectNameCandidate {
+  const identity = project.repositoryIdentity;
+  const places =
+    project.archivedAt == null
+      ? [{ machine: project.environmentId, folder: derivePhysicalProjectKey(project) }]
+      : [];
+  if (identity == null) return { id, repository: null, names: [project.title], places };
+  const key = everywhereProjectKey({ ...project, projectId: project.id });
+  // A folder inside a repository doesn't name it.
+  const isSubfolder =
+    everywhereProjectKey({ ...project, projectId: project.id, workspaceRoot: "" }) !== key;
+  const fullName = repositoryGroupingDisplayNameOf(identity);
+  return {
+    id,
+    repository: key,
+    names: isSubfolder
+      ? []
+      : [
+          project.title,
+          ...(identity.name === undefined ? [] : [identity.name]),
+          ...(fullName === undefined ? [] : [lastPathSegment(fullName)]),
+        ],
+    places,
+  };
+}
+
+/**
+ * Which of these are one project to the user. Copies of a repository share its key. One without a
+ * repository, such as a project whose folder is gone, goes by its name: with the only repository
+ * of that name, otherwise with the other folders of that name on other machines. Where a name
+ * could mean two things, nothing is guessed.
+ */
+export function matchProjectsByName(
+  candidates: ReadonlyArray<ProjectNameCandidate>,
+): ReadonlyMap<string, string> {
+  const repositoriesByName = new Map<string, Set<string>>();
+  const foldersByName = new Map<string, ProjectNameCandidate[]>();
+  for (const candidate of candidates) {
+    for (const name of candidate.names.map(foldProjectName)) {
+      if (candidate.repository === null) {
+        foldersByName.set(name, [...(foldersByName.get(name) ?? []), candidate]);
+      } else {
+        const known = repositoriesByName.get(name) ?? new Set();
+        repositoriesByName.set(name, known.add(candidate.repository));
+      }
+    }
+  }
+  const result = new Map<string, string>();
+  for (const { id, repository } of candidates) {
+    if (repository !== null) result.set(id, repository);
+  }
+  for (const [name, folders] of foldersByName) {
+    const repositories = repositoriesByName.get(name);
+    const folderByMachine = new Map<string, string>();
+    const isClear = folders.every(({ places }) =>
+      places.every(({ machine, folder }) => {
+        const known = folderByMachine.get(machine) ?? folder;
+        folderByMachine.set(machine, known);
+        return known === folder;
+      }),
+    );
+    for (const { id } of folders) {
+      result.set(
+        id,
+        repositories?.size === 1 ? [...repositories][0]! : isClear ? `name/${name}` : id,
+      );
+    }
+  }
+  return result;
+}
+
 interface ResolvedPhysicalProject<TProject extends EnvironmentProject> {
   readonly physicalProjectKey: string;
   readonly winner: TProject;
   readonly identitySource: TProject;
   readonly logicalKey: string;
+  /** It has no repository and stands with one of its name, for which it never speaks. */
+  readonly joinsRepository: boolean;
+}
+
+/** The group of each copy without a repository that is one project with others, by physical key. */
+function joinCopiesByName(
+  resolved: ReadonlyMap<string, ResolvedPhysicalProject<EnvironmentProject>>,
+  settings: ProjectGroupingSettings,
+): ReadonlyMap<string, { readonly logicalKey: string; readonly joinsRepository: boolean }> {
+  const joined = new Map<string, { logicalKey: string; joinsRepository: boolean }>();
+  const entries = [...resolved.values()].filter(({ winner }) => !winner.isScratch);
+  if (entries.every(({ identitySource }) => identitySource.repositoryIdentity != null))
+    return joined;
+  const same = matchProjectsByName(
+    entries.map(({ physicalProjectKey, winner, identitySource }) =>
+      projectNameCandidate(physicalProjectKey, {
+        ...winner,
+        repositoryIdentity: identitySource.repositoryIdentity,
+      }),
+    ),
+  );
+  const open = entries.filter(
+    ({ winner }) =>
+      winner.archivedAt == null && resolveProjectGroupingMode(winner, settings) !== "separate",
+  );
+  for (const entry of open) {
+    if (entry.identitySource.repositoryIdentity != null) continue;
+    const peers = open.filter(
+      (other) => same.get(other.physicalProjectKey) === same.get(entry.physicalProjectKey),
+    );
+    const repository = peers.find((peer) => peer.identitySource.repositoryIdentity != null);
+    if (repository) {
+      joined.set(entry.physicalProjectKey, {
+        logicalKey: repository.logicalKey,
+        joinsRepository: true,
+      });
+    } else if (peers.length > 1) {
+      joined.set(entry.physicalProjectKey, {
+        logicalKey: peers.map((peer) => peer.logicalKey).sort()[0]!,
+        joinsRepository: false,
+      });
+    }
+  }
+  return joined;
 }
 
 function resolvePhysicalProjects<TProject extends EnvironmentProject>(
@@ -489,7 +676,13 @@ function resolvePhysicalProjects<TProject extends EnvironmentProject>(
       groupingMode: resolveProjectGroupingMode(winner, settings),
       groupScratchProjects,
     });
-    resolved.set(physicalProjectKey, { physicalProjectKey, winner, identitySource, logicalKey });
+    resolved.set(physicalProjectKey, {
+      physicalProjectKey,
+      winner,
+      identitySource,
+      logicalKey,
+      joinsRepository: false,
+    });
   }
   return resolved;
 }
@@ -508,19 +701,32 @@ function memberWithResolvedIdentity<TProject extends EnvironmentProject>(
 export function buildProjectGroups<TProject extends EnvironmentProject>(
   input: {
     readonly projects: ReadonlyArray<TProject>;
+    /** Every project the names are judged by, when `projects` are only some of them. */
+    readonly knownProjects?: ReadonlyArray<TProject> | undefined;
     readonly settings: ProjectGroupingSettings;
     readonly preferredEnvironmentId?: EnvironmentId | null;
     readonly groupScratchProjects?: boolean;
   },
   resolve: M = mSource,
 ): ReadonlyArray<ProjectGroup<TProject>> {
-  const resolvedPhysicalProjects = resolvePhysicalProjects(
-    input.projects,
+  const resolveAll = (projects: ReadonlyArray<TProject>) =>
+    resolvePhysicalProjects(projects, input.settings, input.groupScratchProjects ?? false);
+  const resolvedPhysicalProjects = resolveAll(input.projects);
+  const joined = joinCopiesByName(
+    input.knownProjects
+      ? resolveAll([...input.projects, ...input.knownProjects])
+      : resolvedPhysicalProjects,
     input.settings,
-    input.groupScratchProjects ?? false,
   );
+  for (const [key, join] of joined) {
+    const entry = resolvedPhysicalProjects.get(key);
+    if (entry) resolvedPhysicalProjects.set(key, { ...entry, ...join });
+  }
   const groupedMembers = new Map<string, ResolvedPhysicalProject<TProject>[]>();
-  for (const entry of resolvedPhysicalProjects.values()) {
+  // The copies that joined a repository come last, so they move neither its row nor its name.
+  for (const entry of [...resolvedPhysicalProjects.values()].sort(
+    (left, right) => Number(left.joinsRepository) - Number(right.joinsRepository),
+  )) {
     const existing = groupedMembers.get(entry.logicalKey);
     if (existing) {
       existing.push(entry);
@@ -558,7 +764,9 @@ export function buildProjectGroups<TProject extends EnvironmentProject>(
         project: winner,
       }),
     );
-    const projects = entries.map((entry) => entry.winner);
+    const named = entries.filter((entry) => !entry.joinsRepository);
+    const own = named.length > 0 ? named : entries;
+    const projects = own.map((entry) => entry.winner);
     const pickableProjects = projects.filter(isPickableProjectMember);
     const candidates = pickableProjects.length > 0 ? pickableProjects : projects;
     const representative =
@@ -570,26 +778,50 @@ export function buildProjectGroups<TProject extends EnvironmentProject>(
     return {
       key,
       label:
-        representative.isScratch &&
-        (input.groupScratchProjects ||
-          representative.hasCustomTitle !== true ||
-          representative.title === SCRATCH_PROJECT_TITLE)
+        (input.groupScratchProjects && representative.isScratch
           ? resolve(msg("No project"))
-          : members.length > 1
-            ? deriveProjectGroupLabel({
-                groupKey: key,
-                representative,
-                members: entries.map(memberWithResolvedIdentity),
-              })
-            : representative.title,
+          : scratchProjectDefaultLabel(representative, resolve)) ??
+        (own.length > 1
+          ? deriveProjectGroupLabel({
+              groupKey: key,
+              representative,
+              members: own.map(memberWithResolvedIdentity),
+            })
+          : representative.title),
       representative,
       members,
       memberProjectRefs: projectRefsByLogicalKey.get(key) ?? [],
-      pinned: members.some((member) => member.project.pinnedAt != null),
+      pinned: entries.some((entry) => entry.winner.pinnedAt != null),
       archived: pickableProjects.length === 0,
     };
   });
   return disambiguateRepositoryGroupLabels(groups);
+}
+
+type ProjectGroupOrder = ReadonlyArray<{
+  readonly memberProjectRefs: ReadonlyArray<ScopedProjectRef>;
+  readonly pinned: boolean;
+  readonly archived: boolean;
+}>;
+
+/** Whether two group orders rank every project the same, for atoms that recompute on each shell update. */
+export function sameProjectGroupOrder(previous: ProjectGroupOrder, next: ProjectGroupOrder) {
+  return (
+    previous.length === next.length &&
+    previous.every((group, index) => {
+      const other = next[index]!;
+      return (
+        group.pinned === other.pinned &&
+        group.archived === other.archived &&
+        group.memberProjectRefs.length === other.memberProjectRefs.length &&
+        group.memberProjectRefs.every(
+          (ref, member) =>
+            ref.environmentId === other.memberProjectRefs[member]!.environmentId &&
+            ref.projectId === other.memberProjectRefs[member]!.projectId,
+        )
+      );
+    })
+  );
 }
 
 export function sortProjectsByGroupOrder<

@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as Schema from "effect/Schema";
 import * as DateTime from "effect/DateTime";
-import { OrchestrationV2ThreadProjection, OrchestrationV2DomainEvent, OrchestrationV2ThreadShell, PROVIDER_WORKSPACE_SNAPSHOT_TTL_MS } from "@t3tools/contracts";
+import { OrchestrationV2ThreadProjection, OrchestrationV2DomainEvent, OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { PROVIDER_WORKSPACE_SNAPSHOT_TTL_MS } from "@t3tools/contracts/server";
 import { harness, viewsHarness } from "./testing/fakeTransport.js";
 
 const projectionWith = (base: OrchestrationV2ThreadProjection, fields: object) => Schema.decodeUnknownSync(OrchestrationV2ThreadProjection)({ ...Schema.encodeSync(OrchestrationV2ThreadProjection)(base), ...fields });

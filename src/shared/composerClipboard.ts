@@ -1,4 +1,5 @@
-import { ComposerContextId, type AttachmentCreateUploadUrlInput } from "@t3tools/contracts";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
+import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import { collectComposerContextReferences, formatComposerContextReference, replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { attachmentUploadInput, insertComposerReferenceText, type DraftAttachment, type TextSelection } from "./composerAttachments.js";
 import { fileReferenceOccurrences, type ComposerContext, type FileReference } from "./composerContext.js";

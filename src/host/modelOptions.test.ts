@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { FakeTransport, harness, provider } from "./testing/fakeTransport.js";
 import type { FavoriteModel } from "../shared/bridge.js";
 

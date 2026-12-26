@@ -1,5 +1,8 @@
 /** Deterministic typed transport for host, bridge and browser regression verification; no real server calls. */
-import { OrchestrationV2Command, ProviderInstanceId, ThreadId, ProjectId, TurnItemId, type OrchestrationV2TurnItem, type OrchestrationV2ShellStreamItem, type OrchestrationV2ThreadStreamItem, type OrchestrationV2ArchivedShellSnapshot, type ServerProvider } from "@t3tools/contracts";
+import { OrchestrationV2Command, type OrchestrationV2TurnItem, type OrchestrationV2ShellStreamItem, type OrchestrationV2ThreadStreamItem, type OrchestrationV2ArchivedShellSnapshot } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ThreadId, ProjectId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import * as Schema from "effect/Schema";
 import * as DateTime from "effect/DateTime";
 import { v2Now, v2Project, v2ThreadShell, v2Projection, v2ShellSnapshot } from "../../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
@@ -26,7 +29,7 @@ export class FakeTransport implements HostTransport {
   guestShareRequests: string[] = [];
   createGuestShare: HostTransport["createGuestShare"] = async (id) => {
     this.guestShareRequests.push(id);
-    const { ThreadGuestShare } = await import("@t3tools/contracts");
+    const { ThreadGuestShare } = await import("@t3tools/contracts/guestShare");
     const share = Schema.decodeUnknownSync(ThreadGuestShare)({ id: "guest-share", host: "guest.invalid", createdAt: "2026-11-01T00:00:00Z", expiresAt: "2099-11-02T00:00:00Z", guestName: null, messages: [] });
     return { url: "https://guest.invalid/guest#credential", share };
   };
@@ -75,7 +78,7 @@ export class FakeTransport implements HostTransport {
     this.scheduledHandler = handler; handler(this.scheduledTasks); return async () => { this.scheduledHandler = null; };
   };
   upsertScheduledTask: HostTransport["upsertScheduledTask"] = async (input) => {
-    const { ScheduledTask, ScheduledTaskUpsertInput } = await import("@t3tools/contracts");
+    const { ScheduledTask, ScheduledTaskUpsertInput } = await import("@t3tools/contracts/scheduledTask");
     const payload = Schema.decodeUnknownSync(ScheduledTaskUpsertInput)(input); wire(ScheduledTaskUpsertInput)(payload);
     const previous = this.scheduledTasks.find((task) => task.id === payload.id);
     if (payload.requireExisting && !previous) throw new Error("Task deleted.");

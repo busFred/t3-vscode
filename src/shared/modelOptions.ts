@@ -1,4 +1,5 @@
-import type { ServerProviderModel, SelectProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
+import type { SelectProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
 import { getProviderOptionCurrentValue, getProviderOptionDescriptors } from "@t3tools/shared/model";
 import type { ModelSelection } from "./bridge.js";
 

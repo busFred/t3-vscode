@@ -1,4 +1,4 @@
-import { ThreadTag } from "@t3tools/contracts";
+import { ThreadTag } from "@t3tools/contracts/threadTags";
 import * as Schema from "effect/Schema";
 import { GuestShareDialog } from "./GuestShareControls";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";

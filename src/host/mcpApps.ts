@@ -1,4 +1,4 @@
-import { McpAppCallToolInput, McpAppToolInfoInput, McpAppReadResourceInput, McpAppUpdateModelContextInput } from "@t3tools/contracts";
+import { McpAppCallToolInput, McpAppToolInfoInput, McpAppReadResourceInput, McpAppUpdateModelContextInput } from "@t3tools/contracts/mcpApps";
 import { mcpResourceBytes } from "@t3tools/client-runtime/mcp-apps";
 import type { McpAppReference } from "@t3tools/shared/mcpApp";
 import * as Schema from "effect/Schema";

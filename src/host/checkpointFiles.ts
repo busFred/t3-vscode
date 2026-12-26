@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { ReviewDiffFileContentsInput, ReviewDiffFileContentsResult } from "@t3tools/contracts";
+import type { ReviewDiffFileContentsInput, ReviewDiffFileContentsResult } from "@t3tools/contracts/review";
 
 const run = promisify(execFile);
 function requireCheckpointRef(ref: string | null): asserts ref is string {

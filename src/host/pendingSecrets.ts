@@ -1,5 +1,5 @@
 import * as DateTime from "effect/DateTime";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import type { PendingSecretRequest } from "../shared/bridge.js";
 
 /**

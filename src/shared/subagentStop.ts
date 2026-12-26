@@ -1,4 +1,4 @@
-import type { OrchestrationV2Subagent, OrchestrationV2ThreadShell } from "@t3tools/contracts";
+import type { OrchestrationV2Subagent, OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 /** Matches the web relationship control, including a child's later follow-up run. */

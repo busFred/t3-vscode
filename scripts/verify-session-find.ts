@@ -1,7 +1,7 @@
 /** Exercise occurrence navigation, persistent filters and real responsive geometry; no provider calls. */
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
-import { TurnItemId } from "@t3tools/contracts";
+import { TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type { HostState } from "../src/host/hostState.js";
 import { publishText, type FakeTransport } from "../src/host/testing/fakeTransport.js";
 

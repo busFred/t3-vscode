@@ -1,5 +1,5 @@
 import type { AssistantCitation } from "../../shared/messageCitations.js";
-import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH } from "@t3tools/contracts";
+import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH } from "@t3tools/contracts/assistantCitations";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AssistantCitationSourceAnchor } from "./t3/assistantTextSelection";
 import { quoteDisplayText } from "../../shared/assistantQuoteText";

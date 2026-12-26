@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import * as Schema from "effect/Schema";
-import { OrchestrationV2CheckpointJson, OrchestrationV2CheckpointScopeJson, OrchestrationV2RunJson, OrchestrationV2TurnItemJson } from "@t3tools/contracts";
+import { OrchestrationV2CheckpointJson, OrchestrationV2CheckpointScopeJson, OrchestrationV2RunJson, OrchestrationV2TurnItemJson } from "@t3tools/contracts/orchestrationV2";
 import { HostState } from "../src/host/hostState.js";
 import { T3Client } from "../src/host/t3Client.js";
 import { captureTurnBaseline, turnBaselineRef } from "../src/host/turnBaseline.js";

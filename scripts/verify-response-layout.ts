@@ -1,7 +1,8 @@
 /** Typed fixture turns exercise display grouping without contacting a provider. */
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
-import { MessageId, TurnItemId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { MessageId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import type { HostState } from "../src/host/hostState.js";
 import type { FakeTransport } from "../src/host/testing/fakeTransport.js";

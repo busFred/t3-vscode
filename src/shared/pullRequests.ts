@@ -1,4 +1,6 @@
-import type { PullRequestSummary, PullRequestDetail, PullRequestChecks, PullRequestChangeBreakdown, PullRequestReviewGuideResult, SourceControlSignInPrompt, SourceControlSignInResult, SourceControlAppAccess } from "@t3tools/contracts";
+import type { PullRequestSummary, PullRequestDetail, PullRequestChecks, PullRequestChangeBreakdown } from "@t3tools/contracts/pullRequest";
+import type { PullRequestReviewGuideResult } from "@t3tools/contracts/pullRequestReviewGuide";
+import type { SourceControlSignInPrompt, SourceControlSignInResult, SourceControlAppAccess } from "@t3tools/contracts/sourceControl";
 import { resolveThreadCurrentPullRequestLink, threadPullRequestsOf, visibleThreadPullRequests } from "@t3tools/client-runtime/thread-pull-requests";
 import { sourceControlClients, UNKNOWN_SOURCE_CONTROL_CLIENT } from "@t3tools/client-runtime/source-control-clients";
 import type { ThreadSummary } from "./bridge.js";

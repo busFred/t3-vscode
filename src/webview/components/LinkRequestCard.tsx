@@ -1,7 +1,8 @@
 import { useLinkRequestPeers } from "../peerLinks";
 import { peerChoiceAnswer, peerAccessLabels } from "../../shared/peerLinks";
 import { useEffect, useRef, useState } from "react";
-import { EnvironmentId, ThreadId, TurnItemId, type AuthMcpClientAccess } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { type AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import { linkRequestInitialMachine, rankMachinesByHint, linkRequestAnswerInput, linkRequestDefaultAccess, linkRequestDisplay, linkRequestTargetName } from "@t3tools/client-runtime/link-request";
 import type { TranscriptItem, WireTurnItem } from "../../shared/bridge";
 import { useActions } from "../actions";

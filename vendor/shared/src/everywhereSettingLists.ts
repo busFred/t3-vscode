@@ -1,4 +1,4 @@
-import type { ServerSettings } from "@t3tools/contracts";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 
 /**
@@ -62,9 +62,7 @@ export const SERVER_SETTING_TRAVEL = {
   automaticGitFetchInterval: "shared",
   providerHealthRefreshInterval: "shared",
   keepAwakeWhileAgentsWork: "shared",
-  mcpGatewayEnabled: "power",
   enableDeviceSupport: "power",
-  simlockDeviceHostsEnabled: "power",
   workflowsEnabled: "power",
   workflowSkippedRunsKept: "power",
   ghqCloneLayout: "shared",
@@ -73,6 +71,7 @@ export const SERVER_SETTING_TRAVEL = {
   "storageCleanup.browserArtifactsAfterDays": "power",
   "storageCleanup.logsAfterDays": "power",
   speechPostProcessingModelSelection: "shared",
+  deleteOldToolCalls: "power",
   threadGroupsEnabled: "power",
   backgroundCompactionEnabled: "shared",
   agentFeedback: "power",
@@ -117,6 +116,9 @@ export const SERVER_SETTING_TRAVEL = {
   allowLinkedAgents: "here",
   guestSharingEnabled: "here",
   observability: "here",
+  // Consent. Each app passes its own choice on by the rules in `telemetryFleet.logic.ts`.
+  telemetryTier: "here",
+  telemetryTierUpdatedAt: "here",
   // Sign-ins, secrets and programs.
   cloudSpeechCredentials: "here",
   providerInstances: "here",
@@ -126,6 +128,7 @@ export const SERVER_SETTING_TRAVEL = {
   textGenerators: "here",
   secretProviders: "here",
   mcpServers: "here",
+  eagerMcpServers: "here",
   codexMcpToolApprovals: "here",
   dismissedMcpSignIns: "here",
   disabledAgentMcpServers: "here",
@@ -166,6 +169,7 @@ export const CLIENT_SETTING_TRAVEL = {
   notifyFinishedVolume: "shared",
   notifySoundsEvenLoudness: "shared",
   inAppNotificationsEnabled: "shared",
+  hostRequestNotificationsEnabled: "shared",
   diffColorScheme: "shared",
   layoutMode: "shared",
   chatWidth: "shared",
@@ -271,6 +275,13 @@ export const CLIENT_SETTING_TRAVEL = {
   githubStarPromptDismissed: "here",
   labsWarningAccepted: "here",
   language: "here",
+  telemetryTier: "here",
+  telemetryTierUpdatedAt: "here",
+  // `closeWindowBehavior` carries it, as "tray".
+  keepRunningInTray: "here",
+  // T3 Code's own layout only, or replaced by an alert of its own.
+  fileLinkOpenTarget: "here",
+  notificationsOnlyWhenNeeded: "here",
   favorites: "here",
   providerModelPreferences: "here",
   voiceMicrophone: "here",

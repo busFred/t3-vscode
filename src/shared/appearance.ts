@@ -1,9 +1,5 @@
 /** T3's font-size preferences and bounds, shared by the host and renderer. */
-import {
-  DEFAULT_INTERFACE_FONT_SIZE, MIN_INTERFACE_FONT_SIZE, MAX_INTERFACE_FONT_SIZE,
-  DEFAULT_PROMPT_FONT_SIZE, MIN_PROMPT_FONT_SIZE, MAX_PROMPT_FONT_SIZE,
-  DEFAULT_CODE_FONT_SIZE, MIN_CODE_FONT_SIZE, MAX_CODE_FONT_SIZE,
-} from "@t3tools/contracts";
+import { DEFAULT_INTERFACE_FONT_SIZE, MIN_INTERFACE_FONT_SIZE, MAX_INTERFACE_FONT_SIZE, DEFAULT_PROMPT_FONT_SIZE, MIN_PROMPT_FONT_SIZE, MAX_PROMPT_FONT_SIZE, DEFAULT_CODE_FONT_SIZE, MIN_CODE_FONT_SIZE, MAX_CODE_FONT_SIZE } from "@t3tools/contracts/settings";
 
 export interface AppearanceSettings {
   readonly fontSizeInterface: number;

@@ -1,7 +1,8 @@
 import { peerLinksDenial, peerReachableUrls } from "../shared/peerLinks.js";
 import { mintPeerPairingCode } from "./peerPairingCode.js";
 import { bootstrapDpopSession, recordAuth, recordKey } from "./environmentAuth.js";
-import { AuthMcpClientAccess, ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contracts";
+import { AuthMcpClientAccess } from "@t3tools/contracts/auth";
+import { ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
 /** Commands that pair, enable, disable and remove remote T3 environments. */
 import * as vscode from "vscode";
@@ -18,7 +19,7 @@ export function registerEnvironmentCommands(input: {
   /** Set while T3 Code's own Machines page adds and removes machines: nothing here offers to. */
   readonly managedInT3Code?: () => boolean;
   readonly signIn?: (environmentId: string) => Promise<boolean>;
-  readonly linkedMachines?: () => ReadonlyArray<Pick<import("@t3tools/contracts").PeerLinkSummary, "environmentId" | "label" | "urls">>;
+  readonly linkedMachines?: () => ReadonlyArray<Pick<import("@t3tools/contracts/peerLink").PeerLinkSummary, "environmentId" | "label" | "urls">>;
 }): { readonly addMachine: (input: unknown) => Promise<void>; readonly environmentAction: (action: string, environmentId?: string) => Promise<void>; readonly clearRecoveredIgnores: () => void; readonly disposables: vscode.Disposable[] } {
   const { catalog, client } = input;
   // Machines that renew sessions get one bound to this computer's key; older machines keep 30-day bearer pairings.

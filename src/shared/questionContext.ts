@@ -1,4 +1,4 @@
-import type { OrchestrationV2QuestionContextPart, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2QuestionContextPart, OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 
 type QuestionItem = Pick<Extract<OrchestrationV2TurnItem, { readonly type: "user_input_request" }>, "context" | "replies" | "questions">;
 

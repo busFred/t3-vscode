@@ -1,4 +1,4 @@
-import type { OrchestrationV2ThreadProjection, OrchestrationV2ThreadHistoryPage, OrchestrationV2SearchThreadResult } from "@t3tools/contracts";
+import type { OrchestrationV2ThreadProjection, OrchestrationV2ThreadHistoryPage, OrchestrationV2SearchThreadResult } from "@t3tools/contracts/orchestrationV2";
 import { searchableMessageSegments, searchablePlanSegments } from "@t3tools/shared/threadFindText";
 import { findThreadSearchOccurrences } from "@t3tools/shared/threadSearch";
 import type { TranscriptItem } from "../shared/bridge.js";

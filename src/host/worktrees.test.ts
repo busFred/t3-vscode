@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { test } from "node:test";
 import * as Schema from "effect/Schema";
-import { ServerSettings } from "@t3tools/contracts";
+import { ServerSettings } from "@t3tools/contracts/settings";
 import type { ThreadSummary } from "../shared/bridge";
 import { WorktreeCoordinator, parseWorktreeChoice, type WorktreeTransport } from "./worktrees";
 import type { EnvironmentCommand, EnvironmentRunner } from "./worktreeEnvironment";

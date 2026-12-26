@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { ProjectId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { v2Now, v2Project, v2ThreadShell } from "../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { SIDEBAR_VIEW_ID } from "../src/host/hostState.js";
 import { FakeTransport, harness, publishText } from "../src/host/testing/fakeTransport.js";

@@ -3,7 +3,8 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { readCliShimRuntime, readCliShimTarget, renderCliShim } from "./desktopCliShim.ts";
 import * as HostProcess from "./HostProcess.ts";
 

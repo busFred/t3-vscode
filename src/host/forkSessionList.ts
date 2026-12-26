@@ -1,4 +1,6 @@
-import { threadSectionOf, withoutSectionTags, type EnvironmentId, type OrchestrationV2ThreadShell } from "@t3tools/contracts";
+import { threadSectionOf, withoutSectionTags } from "@t3tools/contracts/threadTags";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import { resolveThreadRequest, worksBesideQuestion } from "@t3tools/client-runtime/state/thread-status";
 import { pendingSubagentRequestsByThread, subagentRequest } from "@t3tools/client-runtime/state/threads";

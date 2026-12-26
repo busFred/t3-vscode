@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as Schema from "effect/Schema";
-import { OrchestrationV2AppThread, OrchestrationV2ThreadShell, OrchestrationV2ThreadStreamItem } from "@t3tools/contracts";
+import { OrchestrationV2AppThread, OrchestrationV2ThreadShell, OrchestrationV2ThreadStreamItem } from "@t3tools/contracts/orchestrationV2";
 import { viewsHarness } from "./testing/fakeTransport.js";
 
 // T3 0.1.11 links issues to threads: `thread.issue-synced` events carry the updated thread, and

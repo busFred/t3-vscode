@@ -1,4 +1,5 @@
-import { EverywhereSettings, isWorkspaceEntry, type ServerConfig } from "@t3tools/contracts";
+import { EverywhereSettings, isWorkspaceEntry } from "@t3tools/contracts/everywhereSettings";
+import { type ServerConfig } from "@t3tools/contracts/server";
 import { mergeEverywhere, newerEntries } from "@t3tools/shared/everywhereSettings";
 import { changeWorkspace, readWorkspaceRecords, removeWorkspace, writeWorkspace, type WorkspaceRecord } from "@t3tools/shared/workspaces";
 import * as Schema from "effect/Schema";

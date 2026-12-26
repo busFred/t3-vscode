@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
-import { AssistantCitation, ChatAttachment, ComposerContextId, ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts";
+import { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { ComposerContextId, ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import type { ComposerContext } from "./composerContext.js";
 import { isObject } from "./bridge.js";
 import type { DraftAttachment } from "./composerAttachments.js";

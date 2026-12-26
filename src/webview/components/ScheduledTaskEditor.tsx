@@ -1,12 +1,12 @@
-import { managedCapabilityDenial, isManagedDriverAllowed } from "@t3tools/contracts";
+import { managedCapabilityDenial, isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import { emptyWebhookFilterDraft, parseWebhookFilterDrafts, webhookFilterDrafts, WEBHOOK_FILTER_OPS, type WebhookFilterDraft } from "@t3tools/client-runtime/scheduled-task-webhook";
 import { bridge } from "../bridge-client";
-import type { ScheduledTaskWebhookDelivery, ScheduledTaskWebhookDeliverySummary } from "@t3tools/contracts";
+import type { ScheduledTaskWebhookDelivery, ScheduledTaskWebhookDeliverySummary } from "@t3tools/contracts/scheduledTask";
 import { useDateTimeFormat } from "../timeFormat";
 import { useCallback, useRef, useState } from "react";
 import { ArrowLeftIcon, ChevronDownIcon } from "lucide-react";
 import type { HostStateSnapshot, ModelSelection } from "../../shared/bridge";
-import type { ScheduledTask } from "@t3tools/contracts";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { newTaskModel, supportedSchedule, taskModelWithSpeed, type ScheduledTaskEditorRequest, type ScheduledTaskView } from "../../shared/scheduledTasks";
 import { effortDescriptor, effortOptionLabel, isPremiumSpeed, selectionWithSpeed, speedChoiceLabel, speedControl } from "../../shared/modelOptions";
 import { ModelPicker } from "./ModelPicker";

@@ -1,4 +1,4 @@
-import { ScheduledTask } from "@t3tools/contracts";
+import { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import * as Schema from "effect/Schema";
 import { v2ThreadShell } from "../../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 

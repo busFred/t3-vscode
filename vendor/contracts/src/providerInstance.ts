@@ -109,6 +109,14 @@ export const ProviderInstanceMutation = Schema.Union([
     operation: Schema.Literal("remove"),
     instanceId: ProviderInstanceId,
   }),
+  /** Only the name, onto what is saved now. Older servers refuse it: see `providerInstanceRename`. */
+  Schema.Struct({
+    operation: Schema.Literal("rename"),
+    instanceId: ProviderInstanceId,
+    /** Names a built-in agent that has nothing saved yet. */
+    driver: Schema.optionalKey(ProviderDriverKind),
+    displayName: Schema.NullOr(TrimmedNonEmptyString),
+  }),
 ]);
 export type ProviderInstanceMutation = typeof ProviderInstanceMutation.Type;
 

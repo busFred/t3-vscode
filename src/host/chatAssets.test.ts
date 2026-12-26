@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { viewsHarness, publishText } from "./testing/fakeTransport.js";
-import { ThreadId, TurnItemId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 
 test("Chat assets authorize only references from the selected workspace conversation", async (t) => {
   const { host, client } = await viewsHarness(); t.after(() => host.dispose());

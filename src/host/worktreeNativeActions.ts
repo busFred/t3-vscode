@@ -1,6 +1,6 @@
 import type { WorktreeCoordinator } from './worktrees';
 import type { TurnDiff, TurnDiffFile } from './turnDiff';
-import type { ReviewDiffFileContentsResult } from '@t3tools/contracts';
+import type { ReviewDiffFileContentsResult } from '@t3tools/contracts/review';
 
 export interface WorktreeNativePort {
   confirm(message: string, detail: string, action: string): PromiseLike<boolean>;

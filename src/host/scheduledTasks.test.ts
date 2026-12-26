@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ScheduledTaskUpsertInput } from "@t3tools/contracts";
+import { ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
 import * as Schema from "effect/Schema";
 import { FakeTransport, harness, provider, server } from "./testing/fakeTransport.js";
 import { scheduledTaskFixture } from "./testing/scheduledTaskFixture.js";

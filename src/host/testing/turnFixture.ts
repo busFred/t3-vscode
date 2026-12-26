@@ -1,4 +1,5 @@
-import { CheckpointId, CheckpointRef, CheckpointScopeId, MessageId, NodeId, RunId, ThreadId, TurnItemId, type OrchestrationV2Checkpoint, type OrchestrationV2ThreadProjection, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { CheckpointId, CheckpointRef, CheckpointScopeId, MessageId, NodeId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2Checkpoint, type OrchestrationV2ThreadProjection, type OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { v2Now, v2Projection } from "../../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import type { FakeTransport } from "./fakeTransport.js";
 

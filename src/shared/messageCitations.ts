@@ -1,5 +1,5 @@
 /** Keep existing assistant links compatible while preserving user authorship in local quotes. */
-import { ASSISTANT_CITATION_MAX_TEXT_LENGTH, ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation as ContractCitation } from "@t3tools/contracts";
+import { ASSISTANT_CITATION_MAX_TEXT_LENGTH, ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation as ContractCitation } from "@t3tools/contracts/assistantCitations";
 import { formatAssistantCitationHref, parseAssistantCitationHref as parseBase, withAssistantCitationComment as withComment } from "@t3tools/shared/assistantCitations";
 const MAX_HREF_LENGTH = 9 * (ASSISTANT_CITATION_MAX_TEXT_LENGTH + ASSISTANT_CITATION_MAX_COMMENT_LENGTH) + 16_000 + "&author=user".length;
 const CITATION_LINK = new RegExp(String.raw`\[(?:Assistant|User) quote\]\((t3-citation:\/\/v1\/[^\s)]{1,${MAX_HREF_LENGTH}})\)`, "g");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import type { ThreadSummary } from "./bridge.js";
 import { contextIsReferenced, insertSideChatReference, removeContextReference, sideChatRecordsForMessage } from "./composerContext.js";

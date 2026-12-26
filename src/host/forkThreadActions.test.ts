@@ -1,6 +1,6 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { ProjectId } from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { v2Project } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";
 import type { HandoffChoice } from "./hostState.js";

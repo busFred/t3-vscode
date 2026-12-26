@@ -2,7 +2,7 @@
 import * as vscode from "vscode";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { HostState } from "../src/host/hostState.js";
 import { credentials, FakeTransport, server, viewsHarness } from "../src/host/testing/fakeTransport.js";
 import { scheduledTaskFixture } from "../src/host/testing/scheduledTaskFixture.js";

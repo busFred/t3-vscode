@@ -2,7 +2,8 @@
  * One row per project over all machines, and what a workspace holds of them. The rules are T3 Code's
  * (`apps/web/src/workspaces` there), so both show the same projects and save the same entries.
  */
-import { repositoryGroupingDisplayNameOf, type EnvironmentId, type ProjectId, type RepositoryIdentity } from "@t3tools/contracts";
+import { repositoryGroupingDisplayNameOf, type RepositoryIdentity } from "@t3tools/contracts/environment";
+import { type EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
 import { derivePhysicalProjectKey, isRepositoryRootProject } from "@t3tools/client-runtime/state/project-grouping";
 import { everywhereProjectKey } from "@t3tools/shared/everywhereSettings";
 import type { WorkspaceEntryChange, WorkspaceProjectRecord, WorkspaceRecord } from "@t3tools/shared/workspaces";

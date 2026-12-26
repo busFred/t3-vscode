@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ThreadGuestShare, type ServerSettings, type ServerConfig } from "@t3tools/contracts";
+import { ThreadGuestShare } from "@t3tools/contracts/guestShare";
+import { type ServerSettings } from "@t3tools/contracts/settings";
+import { type ServerConfig } from "@t3tools/contracts/server";
 import * as Schema from "effect/Schema";
 import { harness, FakeTransport } from "./testing/fakeTransport.js";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";

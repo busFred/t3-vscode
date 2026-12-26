@@ -1,7 +1,7 @@
 // pnpm exec tsx scripts/bench-transcript.ts
 import assert from "node:assert/strict";
 import * as Schema from "effect/Schema";
-import { OrchestrationV2RuntimeRequest, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { OrchestrationV2RuntimeRequest, OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { v2Now } from "../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { BridgeHandler, WebviewRegistry } from "../src/host/bridge.js";
 import { SIDEBAR_VIEW_ID } from "../src/host/hostState.js";

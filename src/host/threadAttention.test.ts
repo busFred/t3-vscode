@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as DateTime from "effect/DateTime";
-import { DEFAULT_SERVER_SETTINGS, ProjectId, RunId, ThreadId } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";
 import { viewsHarness, type FakeTransport } from "./testing/fakeTransport.js";
 

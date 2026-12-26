@@ -3,10 +3,10 @@ import * as Result from "effect/Result";
 import { linkWithMintedCode } from "./linkBatch.ts";
 import type {
   PeerLinkCreateInput,
-  EnvironmentId,
   PeerLinkName,
   PeerLinkSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/peerLink";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import type { ConnectionCatalogEntry } from "./connection/catalog.ts";

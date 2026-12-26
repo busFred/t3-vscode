@@ -76,7 +76,7 @@ console.log("total frames:", n);
 
 // Send a message on the latest thread and watch for turn items.
 const { randomUUID } = await import("node:crypto");
-const { ORCHESTRATION_V2_WS_METHODS } = await import("@t3tools/contracts");
+const { ORCHESTRATION_V2_WS_METHODS } = await import("@t3tools/contracts/orchestrationV2");
 const sendTarget = latest.id;
 await client.subscribeThread(sendTarget, (item) => {
   const it = item as any;

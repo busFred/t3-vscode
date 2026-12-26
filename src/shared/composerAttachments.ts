@@ -1,4 +1,6 @@
-import { ComposerContextId, isProviderSendTurnSupportedImageMimeType, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES, PROVIDER_SEND_TURN_MAX_FILE_BYTES, type OrchestrationMessageContext, type ChatAttachment, type AttachmentCreateUploadUrlInput } from "@t3tools/contracts";
+import { ComposerContextId, type OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
+import { isProviderSendTurnSupportedImageMimeType, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES, PROVIDER_SEND_TURN_MAX_FILE_BYTES, type ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import { mediaMimeType } from "@t3tools/shared/mediaPreview";
 import { collectComposerContextReferences, formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";

@@ -1,4 +1,5 @@
-import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { collectLimitAccounts, collectLimitPools, remainingPercent, type LimitAccount, type LimitPoolWindow, type LimitPresentations } from "@t3tools/shared/usageLimits";
 import { collectLimitNotices } from "@t3tools/shared/usageLimitsCopy";
 import type { HostStateSnapshot } from "./bridge.js";

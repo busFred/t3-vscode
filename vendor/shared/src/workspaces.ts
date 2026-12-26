@@ -1,10 +1,9 @@
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   type EverywhereSettings,
   MAX_WORKSPACE_ENTRIES,
   parseWorkspaceEntryKey,
-  ProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/everywhereSettings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

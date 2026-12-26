@@ -13,7 +13,8 @@ import { DEFAULT_APPEARANCE, type AppearanceSettings } from "../src/shared/appea
 import type { ModelPickerPreferences } from "../src/shared/modelPreferences.js";
 import type { SendShortcut } from "../src/shared/sendShortcut.js";
 import { nextActiveSession } from "../src/shared/sessionTree.js";
-import { ProviderInstanceId, ProviderDriverKind, EnvironmentId, MessageId, RunId, ThreadId, ProjectId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts";
+import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { EnvironmentId, MessageId, RunId, ThreadId, ProjectId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import { v2Now } from "../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { collectAssistantCitations, serializeAssistantCitation } from "@t3tools/shared/assistantCitations";

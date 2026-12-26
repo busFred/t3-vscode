@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { peerChoiceAnswer, peerReachableUrls, type PeerMachine } from "./peerLinks.js";
 const item = { id: TurnItemId.make("request"), threadId: ThreadId.make("thread") };
 const machine: PeerMachine = { environmentId: "build", label: "Build machine", urls: ["https://build.example", "http://build.lan:3773"], paired: true, linked: false };

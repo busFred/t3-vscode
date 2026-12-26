@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { TranscriptItem, WireTurnItem } from "./bridge.js";
 import { messageExchanges, exchangeAtRow, exchangeAtPointer, exchangeTimeLabel, resolveMessageNavigation } from "./messageNavigation.js";
-import { EnvironmentId, ThreadId, MessageId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, MessageId } from "@t3tools/contracts/baseSchemas";
 import { serializeAssistantCitation } from "./messageCitations.js";
 import { finalResponseCheckpoints, transcriptRows, workSummary } from "./transcriptRows.js";
 const row = (key: string, type: string, text = key): TranscriptItem => ({ key, sourceThreadId: "thread", toolLabel: null, output: null, needsDetail: false,

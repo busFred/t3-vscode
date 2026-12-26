@@ -51,7 +51,7 @@
 +export const ScheduledTaskUpsertInput = Schema.StructWithRest(Schema.Struct({
    id: Schema.optional(ScheduledTaskId),
 @@ -298,3 +299,3 @@
-   creationSource: Schema.optional(OrchestrationV2CreationSource),
+   createdFrom: Schema.optional(OrchestrationV2ThreadReference),
 -});
 +}), [Schema.Record(Schema.String, Schema.Unknown)]);
  export type ScheduledTaskUpsertInput = typeof ScheduledTaskUpsertInput.Type;
@@ -109,3 +109,11 @@
 -  lastRunQueued: ScheduledTask.fields.lastRunQueued,
 +  lastRunQueued: ScheduledTask.schema.fields.lastRunQueued,
    webhookUrl: Schema.optional(Schema.String).annotate({
+--- a/shared/src/relayJwt.ts
++++ b/shared/src/relayJwt.ts
+@@ -1,3 +1,5 @@
++// @ts-nocheck
++// Extension adapter: T3 Code patches Effect to know ML-DSA keys. The extension makes and reads no relay tokens.
+ import * as CryptoError from "effect/crypto/CryptoError";
+ import type * as Digest from "effect/crypto/Digest";
+ import type * as Signature from "effect/crypto/Signature";

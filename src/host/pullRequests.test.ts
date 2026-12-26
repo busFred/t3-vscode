@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PullRequestUnavailableError } from "@t3tools/contracts";
+import { PullRequestUnavailableError } from "@t3tools/contracts/pullRequest";
 import * as Effect from "effect/Effect";
 import { T3Client } from "./t3Client.js";
 import { harness, FakeTransport } from "./testing/fakeTransport.js";

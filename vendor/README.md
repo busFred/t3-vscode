@@ -54,6 +54,12 @@ reader; `src/types/koffi.d.ts` stands in for the devDependency the sync drops.
 To sync an upstream sync branch that no fork release tag reaches, pass its upstream version:
 `node scripts/sync-vendor.mjs <checkout> <commit> 0.1.17`.
 The vendored 0.1.17 copy comes from the released tag: `node scripts/sync-vendor.mjs <checkout> v0.1.17-rev.0`.
+0.1.18 removed the entry point `@t3tools/contracts`, so every import names its module, such as
+`@t3tools/contracts/orchestrationV2`. It added the closure packages `provider-copilot` and
+`source-control-bitbucket-data-center`, moved Effect to 4.2.2 and `gt-i18n` to 12.0.0, and uses
+`Map.groupBy` in a module the extension does not import, hence `ES2024.Collection` in `tsconfig.json`.
+T3 Code patches Effect with ML-DSA keys for relay tokens, which the extension neither makes nor reads;
+an adapter leaves that one file unchecked.
 `scripts/vendor-closure.mjs` computes that file set; its only external
 dependency is Effect. Their package.json files are trimmed to package identity, the reached `exports`
 and the dependencies those files import.

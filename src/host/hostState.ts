@@ -1,11 +1,13 @@
 import "../shared/sourceText.js";
 import { repositoryProjectLabels } from "../shared/projectNames.js";
 import { connectionFailure, type ConnectionLog } from "./connectionLog.js";
-import { AuthMcpClientAccess } from "@t3tools/contracts";
+import { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import { conversationPullRequests, pullRequestHost, pullRequestOperations, type PullRequestOperation } from "../shared/pullRequests.js";
 import { PEER_LINK_REFRESH_MS, peerLinksDenial, peerReachableUrls, type PeerLinksState } from "../shared/peerLinks.js";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
-import { ThreadTag, sectionTagChanges, clampManagedRuntimeMode, isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial, managedCapabilityDenial, pendingGuestMessageCount, type ThreadGuestShare } from "@t3tools/contracts";
+import { ThreadTag, sectionTagChanges } from "@t3tools/contracts/threadTags";
+import { clampManagedRuntimeMode, isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial, managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
+import { pendingGuestMessageCount, type ThreadGuestShare } from "@t3tools/contracts/guestShare";
 import { hiddenThreadKeys } from "@t3tools/client-runtime/state/thread-tag-filter";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { planPinnedReorder, sortPinnedThreadsByOrderKey } from "@t3tools/client-runtime/state/thread-sort";
@@ -21,7 +23,7 @@ import { messageContextWithSideChats, messageContextWithReplies, RESPONSE_OPENIN
 import { NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION, RESPONSE_REPLY_MINIMUM_SERVER_VERSION, noProjectMoveSupported, responseRepliesSupported } from "../shared/serverVersion.js";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import type { OrchestrationMessageContext, ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts";
+import type { OrchestrationMessageContext, ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { resolveDateFormat, resolveTimeFormat, type DateFormat, type TimeFormat } from "../shared/timeFormat.js";
 import { ComposerDraftStore, type StoredComposerDraft } from "./composerDraftStore.js";
 import type { ViewDraft } from "../shared/viewDraft.js";
@@ -33,13 +35,13 @@ import { readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
-import {
-  ScheduledTaskUpsertInput, type ScheduledTask, OrchestrationV2TurnItemJson, ModelSelection as ModelSelectionSchema, type ChatAttachment, getProviderAttachmentLimitError,
-  ProviderApprovalDecision, ProviderInteractionMode, RuntimeMode, isProviderWorkspaceSnapshotCurrent, isProviderNativeSubagentThread,
-  type OrchestrationV2ShellSnapshot, type OrchestrationV2ShellStreamItem,
-  type OrchestrationV2ThreadProjection, type OrchestrationV2ThreadStreamItem,
-  type OrchestrationV2TurnItem, type OrchestrationV2ThreadShell, type OrchestrationV2Checkpoint, type ServerConfig, type AssetResource, type AttachmentCreateUploadUrlInput, type OrchestrationV2ArchivedShellSnapshot,
-} from "@t3tools/contracts";
+import { ScheduledTaskUpsertInput, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import { OrchestrationV2TurnItemJson, isProviderNativeSubagentThread, type OrchestrationV2ShellSnapshot, type OrchestrationV2ShellStreamItem, type OrchestrationV2ThreadProjection, type OrchestrationV2ThreadStreamItem, type OrchestrationV2TurnItem, type OrchestrationV2ThreadShell, type OrchestrationV2Checkpoint, type OrchestrationV2ArchivedShellSnapshot } from "@t3tools/contracts/orchestrationV2";
+import { ModelSelection as ModelSelectionSchema } from "@t3tools/contracts/modelSelection";
+import { type ChatAttachment, getProviderAttachmentLimitError } from "@t3tools/contracts/chatAttachment";
+import { ProviderApprovalDecision, ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { isProviderWorkspaceSnapshotCurrent, type ServerConfig } from "@t3tools/contracts/server";
+import { type AssetResource, type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import { restoreAttribution, restoreDryRun, restoreExecute, execGit, nodeIo } from "./checkpointRestore.js";
 import * as ShellState from "@t3tools/client-runtime/state/shell";
 import { availableScratchWorkspaceRoot, getAddProjectInitialQuery, getCloneDestinationPath, getCloneDirectoryName } from "@t3tools/client-runtime/operations/projects";
@@ -90,7 +92,7 @@ import type { CredentialStore } from "./sessionStore.js";
 import type { T3Client, Subscription } from "./t3Client.js";
 import type { MultiEnvironmentClient } from "./multiEnvironmentClient.js";
 import { DEFAULT_APPEARANCE, resolveAppearance, type AppearanceSettings } from "../shared/appearance.js";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import { canSnooze, effectiveSnoozed, threadWokeAt, isThreadWokeUnseen } from "@t3tools/client-runtime/state/thread-settled";
@@ -117,10 +119,11 @@ import { WorkspaceStore } from "./workspaceStore.js";
 import { followClone, type LocalCloneProgress } from "./localClone.js";
 import { filterModelPreferencesPatch, mergeModelOrder } from "@t3tools/client-runtime/state/shared-settings";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
-import { ProviderInstanceId, type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { defaultProviderModelPreference, getProviderModelPreference, orderedProviderModels, type ModelPickerPreferences } from "../shared/modelPreferences.js";
 
-export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduledTasks" | "subscribeScheduledTasks" | "upsertScheduledTask" | "setScheduledTaskEnabled" | "runScheduledTask" | "rotateWebhookToken" | "listWebhookDeliveries" | "getWebhookDelivery" | "connected" | "onClose" | "onConfig" | "connect" | "disconnect" | "snapshotShell" | "subscribeShell" | "subscribeThread" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "createProject" | "ensureScratchProject" | "getHistory" | "getTurnItem" | "snapshotArchive" | "searchThreads" | "searchPaths" | "refreshProviders" | "captureTurnBaseline" | "findTurnBaseline" | "getSavedTurnDiff" | "getDiffFileContents" | "forceStopThread" | "answerLinkRequest" | "createGuestShare" | "searchThreadStream" | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext"> & Partial<Pick<T3Client, "subscribePromptSuggestion" | "updateSettings">> & Partial<Pick<T3Client, "linkPeer" | "unlinkPeer" | "threadHandoffOptions" | "threadHandoffStart">> & Partial<Pick<MultiEnvironmentClient, "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & { adoptThreadHandoff?: (environmentId: string, threadId: string) => Promise<void> } & { storePastedSecret?: (threadId: string, value: string, environmentId?: string) => Promise<string> } & Partial<Pick<T3Client, "launchThread">> & { mintPeerPairingCodeOn?: (environmentId: string, access: import("@t3tools/contracts").AuthMcpClientAccess) => Promise<string> } & { listPeerLinks?: (threadId?: string) => ReturnType<T3Client["listPeerLinks"]> } & Partial<WorktreeTransport> & { readonly config: Pick<ServerConfig, "providers" | "scratchWorkspaceRoot" | "usageLimitSources"> & Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy" | "directEndpoints" | "pastedSecretFiles">> | null }
+export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduledTasks" | "subscribeScheduledTasks" | "upsertScheduledTask" | "setScheduledTaskEnabled" | "runScheduledTask" | "rotateWebhookToken" | "listWebhookDeliveries" | "getWebhookDelivery" | "connected" | "onClose" | "onConfig" | "connect" | "disconnect" | "snapshotShell" | "subscribeShell" | "subscribeThread" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "createProject" | "ensureScratchProject" | "getHistory" | "getTurnItem" | "snapshotArchive" | "searchThreads" | "searchPaths" | "refreshProviders" | "captureTurnBaseline" | "findTurnBaseline" | "getSavedTurnDiff" | "getDiffFileContents" | "forceStopThread" | "answerLinkRequest" | "createGuestShare" | "searchThreadStream" | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext"> & Partial<Pick<T3Client, "subscribePromptSuggestion" | "updateSettings">> & Partial<Pick<T3Client, "linkPeer" | "unlinkPeer" | "threadHandoffOptions" | "threadHandoffStart">> & Partial<Pick<MultiEnvironmentClient, "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & { adoptThreadHandoff?: (environmentId: string, threadId: string) => Promise<void> } & { storePastedSecret?: (threadId: string, value: string, environmentId?: string) => Promise<string> } & Partial<Pick<T3Client, "launchThread">> & { mintPeerPairingCodeOn?: (environmentId: string, access: import("@t3tools/contracts/auth").AuthMcpClientAccess) => Promise<string> } & { listPeerLinks?: (threadId?: string) => ReturnType<T3Client["listPeerLinks"]> } & Partial<WorktreeTransport> & { readonly config: Pick<ServerConfig, "providers" | "scratchWorkspaceRoot" | "usageLimitSources"> & Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy" | "directEndpoints" | "pastedSecretFiles">> | null }
   // Remote environments: assets and attachments live on the server that owns the conversation.
   & { createAssetUrl(resource: AssetResource, threadId?: string): ReturnType<T3Client["createAssetUrl"]>;
     uploadAttachment(input: AttachmentCreateUploadUrlInput, bytes: Uint8Array, environmentId?: string): ReturnType<T3Client["uploadAttachment"]>;
@@ -2952,7 +2955,7 @@ export class HostState {
     if (denial) throw new Error(denial);
     if (!this.client.linkPeer) throw new Error("Linked environments are unavailable.");
     try {
-      const value = input as { environmentId?: string; pairingCode?: string; access: import("@t3tools/contracts").AuthMcpClientAccess };
+      const value = input as { environmentId?: string; pairingCode?: string; access: import("@t3tools/contracts/auth").AuthMcpClientAccess };
       if (value.environmentId && !value.pairingCode) {
         const machine = this.peerLinksSnapshot().machines.find(machine => machine.environmentId === value.environmentId && machine.paired);
         if (!machine || !machine.urls[0] || !this.client.mintPeerPairingCodeOn) throw new Error("Unavailable machine");
@@ -2971,7 +2974,7 @@ export class HostState {
     await this.refreshPeerLinks();
   }
   /** Pairing codes go straight to the peer RPC; inherited/resolved requests cannot be answered here. */
-  answerLinkRequest(input: import("@t3tools/contracts").PeerLinkRequestAnswerInput): Promise<void> {
+  answerLinkRequest(input: import("@t3tools/contracts/peerLink").PeerLinkRequestAnswerInput): Promise<void> {
     return this.enqueue(async () => {
       this.requireThread(input.threadId);
       const row = this.threads.get(input.threadId)?.projection?.visibleTurnItems.find(row => row.item.id === input.turnItemId);

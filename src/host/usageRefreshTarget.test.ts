@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RunId } from "@t3tools/contracts";
+import { RunId } from "@t3tools/contracts/baseSchemas";
 import { viewsHarness, provider } from "./testing/fakeTransport.js";
 import { turnFixture } from "./testing/turnFixture.js";
 

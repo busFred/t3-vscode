@@ -14,7 +14,7 @@ import { ChatView } from "./components/ChatView";
 import { StatusView } from "./components/StatusView";
 import { DEFAULT_APPEARANCE } from "../shared/appearance";
 import type { InsertReferenceEvent } from "../shared/composerContext";
-import type { ThreadContextRecord } from "@t3tools/contracts";
+import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { addEditorReference, deferSidebarReference, discardRendererSideChatDraft, queueSideChatReference, readDraft, updateDraft } from "./composerDrafts";
 import type { DraftTransfer } from "../shared/viewDraft";
 import { SidebarView } from "./components/SidebarView";

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { parseSearchFilters, findSessionMatches, searchableFields, type SessionSearchOptions } from "./sessionSearch.js";
 import { sessionSearchPreview } from "./sessionSearchPresentation.js";
 import { quoteDisplayText, renderedMessageText } from "./assistantQuoteText.js";

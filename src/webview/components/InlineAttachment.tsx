@@ -1,5 +1,5 @@
 import { ImageIcon, FileIcon } from "lucide-react";
-import type { ChatAttachment } from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ChatAssetSource } from "../../shared/chatVisuals";
 import { openVisual, useChatAsset } from "./ChatMedia";
 import { useActions } from "../actions";

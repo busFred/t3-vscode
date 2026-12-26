@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { insertAttachmentReferences, attachmentMessageContext, attachmentByteLimit, canInsertLocalFilePaths, insertLocalFilePaths } from "./composerAttachments.js";
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts/chatAttachment";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 
 test("Pasted images use selected prose as their description and deliver it with the owned attachment", () => {

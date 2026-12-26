@@ -1,4 +1,7 @@
-import { EnvironmentId, managedCapabilityDenial, type AuthMcpClientAccess, type ServerConfig } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
+import { type AuthMcpClientAccess } from "@t3tools/contracts/auth";
+import { type ServerConfig } from "@t3tools/contracts/server";
 import { linkRequestAnswerInput, type LinkRequestItem } from "@t3tools/client-runtime/link-request";
 import { parseSemver } from "@t3tools/shared/semver";
 

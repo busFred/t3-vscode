@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
-import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { HostState } from "../src/host/hostState.js";
 import type { FakeTransport } from "../src/host/testing/fakeTransport.js";
 import { scheduledTaskFixture } from "../src/host/testing/scheduledTaskFixture.js";

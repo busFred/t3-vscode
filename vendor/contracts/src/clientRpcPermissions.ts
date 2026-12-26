@@ -34,6 +34,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Restarts the server, as an update does.
   [WS_METHODS.serverReclaimDatabaseSpace]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverCheckOtlpEndpoint]: AuthSettingsWriteScope,
+  [WS_METHODS.serverSetTelemetryTier]: AuthSettingsWriteScope,
   [WS_METHODS.serverCheckSecretSource]: AuthSettingsWriteScope,
   // The agent's commands can read the stored key, as they can read what a sent message names.
   [WS_METHODS.secretsStorePasted]: AuthOrchestrationOperateScope,
@@ -110,6 +111,11 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.agentFilesRemove]: AuthTerminalOperateScope,
   [WS_METHODS.agentFilesLinkRepository]: AuthTerminalOperateScope,
   [WS_METHODS.agentFilesUnlinkRepository]: AuthTerminalOperateScope,
+  // Commits and pushes as the user, whose Git then runs the repository's hooks.
+  [WS_METHODS.agentFilesCheckSend]: AuthTerminalOperateScope,
+  [WS_METHODS.agentFilesSend]: AuthTerminalOperateScope,
+  // Replaces the skills agents run with here.
+  [WS_METHODS.agentFilesUpdatePlugins]: AuthTerminalOperateScope,
   // The server runs this file: saving it is running code there, as a terminal does.
   [WS_METHODS.workflowsSaveDefinition]: AuthTerminalOperateScope,
   [WS_METHODS.workflowsDeleteDefinition]: AuthTerminalOperateScope,

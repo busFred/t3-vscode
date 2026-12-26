@@ -4,10 +4,10 @@ import { connectionFailure, pairedMachine, type ConnectionLog } from "./connecti
  * The local connection keeps its existing lifecycle; remotes connect independently,
  * contribute their shells to one merged list, and receive every command addressed to their threads.
  */
-import type {
-  AssetResource, AttachmentCreateUploadUrlInput, OrchestrationV2ShellSnapshot, OrchestrationV2ShellStreamItem, ServerConfig,
-} from "@t3tools/contracts";
-import { ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contracts";
+import type { AssetResource, AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
+import type { OrchestrationV2ShellSnapshot, OrchestrationV2ShellStreamItem } from "@t3tools/contracts/orchestrationV2";
+import type { ServerConfig } from "@t3tools/contracts/server";
+import { ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contracts/environment";
 import * as ShellState from "@t3tools/client-runtime/state/shell";
 import { T3Client, type Subscription } from "./t3Client.js";
 import type { DiscoveredServer } from "./serverDiscovery.js";
@@ -593,13 +593,13 @@ export class MultiEnvironmentClient {
 
   // ---- Local-only operations: project setup, checkouts, settings, schedules ----
   listPeerLinkNames() { return this.primary.listPeerLinkNames(); }
-  pairLinkedClient(environmentId: import("@t3tools/contracts").EnvironmentId) { return this.primary.pairLinkedClient(environmentId); }
+  pairLinkedClient(environmentId: import("@t3tools/contracts/baseSchemas").EnvironmentId) { return this.primary.pairLinkedClient(environmentId); }
   listPeerLinks(threadId?: string) {
     const client = threadId ? this.forThread(threadId) : this.primary;
     if (!client.listPeerLinks) throw new Error("Linked environments are unavailable.");
     return client.listPeerLinks();
   }
-  async mintPeerPairingCodeOn(environmentId: string, access: import("@t3tools/contracts").AuthMcpClientAccess): Promise<string> {
+  async mintPeerPairingCodeOn(environmentId: string, access: import("@t3tools/contracts/auth").AuthMcpClientAccess): Promise<string> {
     const target = this.forEnvironment(environmentId);
     if (!target.mintPeerPairingCode) throw new Error("Cannot create a code there. Paste a code instead.");
     return target.mintPeerPairingCode(access);

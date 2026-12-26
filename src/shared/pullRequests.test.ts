@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ProjectId, type ThreadPullRequestLink } from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { conversationPullRequests, currentPullRequest, pullRequestLabel, pullRequestHost, signInRequired } from "./pullRequests.js";
 const link = (extra: Partial<ThreadPullRequestLink> = {}): ThreadPullRequestLink => ({ host: "github.com", repository: "owner/repo", number: 12, url: "https://github.com/owner/repo/pull/12", source: "manual", linkedAt: "2026-11-01T00:00:00Z", snapshot: null, stack: null, ...extra });
 test("Conversation PRs use upstream legacy conversion and explicit unlink semantics", () => {

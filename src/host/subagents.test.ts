@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EnvironmentId, ProviderDriverKind, NodeId, ProviderInstanceId, ThreadId, TurnItemId, type OrchestrationV2Subagent, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { EnvironmentId, NodeId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type OrchestrationV2Subagent, type OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { viewsHarness, publishText } from "./testing/fakeTransport.js";
 import { SIDEBAR_VIEW_ID } from "./hostState.js";
 import { v2Now, v2Projection } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";

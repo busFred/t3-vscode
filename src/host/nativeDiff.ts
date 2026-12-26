@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import * as vscode from "vscode";
 import * as nativeUi from "./nativeUi.js";
-import type { ReviewDiffFileContentsResult } from "@t3tools/contracts";
+import type { ReviewDiffFileContentsResult } from "@t3tools/contracts/review";
 import type { TurnDiff, TurnDiffFile } from "./turnDiff.js";
 
 /** Readonly virtual files keep turn diffs independent of HEAD and later disk edits. */

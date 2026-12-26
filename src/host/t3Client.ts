@@ -8,19 +8,27 @@ import { peerLinksDenial } from "../shared/peerLinks.js";
 import { captureTurnBaseline, findTurnBaseline } from "./turnBaseline.js";
 /** Transport adapter over T3's vendored contracts and Effect RPC client. */
 import { randomUUID } from "node:crypto";
-import {
-  PullRequestRef, SourceControlSignInInput, SourceControlAppAccessInput,
-  GuestShareCreateInput, OrchestrationV2ForceStopThreadInput, EnvironmentId, CommandId, ProjectId, ThreadId, TurnItemId, OrchestrationV2Command, ScheduledTaskId, ScheduledTaskWebhookDeliveryId, ScheduledTaskUpsertInput, type ScheduledTask,
-  OrchestrationV2ThreadLaunchInput, VcsCreateWorktreeInput, VcsListRefsInput, GitPreparePullRequestThreadInput, GitRunStackedActionInput, ServerSettingsPatch, type WorktreeSetupStreamEvent,
-  ORCHESTRATION_V2_WS_METHODS as V2, WS_METHODS,
-  McpAppCallToolInput, McpAppToolInfoInput, McpAppReadResourceInput, McpAppUpdateModelContextInput,
-  PeerLinkCreateInput, PeerLinkRemoveInput, PeerLinkRequestAnswerInput, SecretRequestAnswerInput, SecretStorePastedInput, SecretRequestError, EnvironmentAuthorizationError,
-  ORCHESTRATION_PROTOCOL_HEADER, ORCHESTRATION_PROTOCOL_VERSION_TEXT,
-  type OrchestrationV2ShellSnapshot, type OrchestrationV2ShellStreamItem,
-  type OrchestrationV2ThreadStreamItem, type ServerConfig, type OrchestrationV2SearchThreadResult,
-  type ReviewDiffFileContentsInput, ProviderInstanceId, type AssetResource, type AttachmentCreateUploadUrlInput, ChatAttachment, type OrchestrationV2PromptSuggestion,
-  ProjectCloneStartInput, type ProjectCloneListEvent,
-} from "@t3tools/contracts";
+import { PullRequestRef } from "@t3tools/contracts/pullRequest";
+import { SourceControlSignInInput, SourceControlAppAccessInput } from "@t3tools/contracts/sourceControl";
+import { GuestShareCreateInput } from "@t3tools/contracts/guestShare";
+import { OrchestrationV2ForceStopThreadInput, OrchestrationV2Command, OrchestrationV2ThreadLaunchInput, ORCHESTRATION_V2_WS_METHODS as V2, type OrchestrationV2ShellSnapshot, type OrchestrationV2ShellStreamItem, type OrchestrationV2ThreadStreamItem, type OrchestrationV2SearchThreadResult, type OrchestrationV2PromptSuggestion } from "@t3tools/contracts/orchestrationV2";
+import { EnvironmentId, CommandId, ProjectId, ThreadId, TurnItemId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import { ScheduledTaskWebhookDeliveryId, ScheduledTaskUpsertInput, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import { VcsCreateWorktreeInput, VcsListRefsInput, GitPreparePullRequestThreadInput, GitRunStackedActionInput } from "@t3tools/contracts/git";
+import { ServerSettingsPatch } from "@t3tools/contracts/settings";
+import { type WorktreeSetupStreamEvent } from "@t3tools/contracts/worktreeSetup";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { McpAppCallToolInput, McpAppToolInfoInput, McpAppReadResourceInput, McpAppUpdateModelContextInput } from "@t3tools/contracts/mcpApps";
+import { PeerLinkCreateInput, PeerLinkRemoveInput, PeerLinkRequestAnswerInput } from "@t3tools/contracts/peerLink";
+import { SecretRequestAnswerInput, SecretStorePastedInput, SecretRequestError } from "@t3tools/contracts/secretRequest";
+import { EnvironmentAuthorizationError } from "@t3tools/contracts/auth";
+import { ORCHESTRATION_PROTOCOL_HEADER, ORCHESTRATION_PROTOCOL_VERSION_TEXT } from "@t3tools/contracts/environment";
+import { type ServerConfig } from "@t3tools/contracts/server";
+import { type ReviewDiffFileContentsInput } from "@t3tools/contracts/review";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type AssetResource, type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
+import { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { ProjectCloneStartInput, type ProjectCloneListEvent } from "@t3tools/contracts/projectClone";
 import * as RemoteAuth from "@t3tools/client-runtime/authorization";
 import * as Rpc from "@t3tools/client-runtime/rpc/session";
 import { makeEnvironmentHttpApiGroupClient } from "@t3tools/client-runtime/rpc/http";
@@ -279,7 +287,7 @@ export class T3Client {
     return this.run(this.requireSession().client[WS_METHODS.peerLinksNames]({}).pipe(
       Effect.mapError(() => new Error("Could not load linked environment names."))));
   }
-  async pairLinkedClient(environmentId: import("@t3tools/contracts").EnvironmentId) {
+  async pairLinkedClient(environmentId: import("@t3tools/contracts/baseSchemas").EnvironmentId) {
     this.requirePeerLinks();
     try { return await this.run(this.requireSession().client[WS_METHODS.peerLinksPairClient]({ environmentId })); }
     catch { throw new Error("Could not pair with the linked environment."); }
@@ -294,7 +302,7 @@ export class T3Client {
     } catch { throw new Error("Could not link the machine. Check its address and pairing code."); }
   }
   /** Minted with the user's own session on the machine being linked to; only the linking (local) side gates on its link setting and policy. */
-  async mintPeerPairingCode(access: import("@t3tools/contracts").AuthMcpClientAccess): Promise<string> {
+  async mintPeerPairingCode(access: import("@t3tools/contracts/auth").AuthMcpClientAccess): Promise<string> {
     this.requireSession();
     if (!this.server || !this.auth) throw new Error("That machine is disconnected.");
     return mintPeerPairingCode(this.server.origin, this.auth, access);

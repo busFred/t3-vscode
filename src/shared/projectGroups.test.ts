@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EnvironmentId, ProjectId, type RepositoryIdentity } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type RepositoryIdentity } from "@t3tools/contracts/environment";
 import { projectGroups, sessionsTabName, sidebarTabs, type ForkState } from "./projectGroups.js";
 import { projectChanges, projectRows, type MachineProject } from "./workspaceProjects.js";
 import { activeOrder, groupByProject, nextActiveSession, sessionInbox } from "./sessionTree.js";

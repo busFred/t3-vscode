@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ThreadId, TurnItemId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { viewsHarness, publishText, FakeTransport } from "./testing/fakeTransport.js";
 import { clearMcpAppSessionApprovals, relayMcpAppRequest, type McpAppDecision, type McpAppNativePort, type McpAppTransport } from "./mcpApps.js";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";

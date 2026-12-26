@@ -1,5 +1,5 @@
 import type { AssistantCitation } from "./messageCitations.js";
-import { ComposerContextId, ResponseContextRecord, type OrchestrationMessageContext, type ThreadContextRecord } from "@t3tools/contracts";
+import { ComposerContextId, ResponseContextRecord, type OrchestrationMessageContext, type ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import * as Schema from "effect/Schema";
 import { collectAssistantCitations, serializeAssistantCitation } from "./messageCitations.js";
 import { collectComposerContextReferences, formatComposerContextReference, replaceComposerContextReferences, sanitizeComposerContextLabel, toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";

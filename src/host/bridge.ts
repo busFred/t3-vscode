@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
-import { PeerLinkRequestAnswerInput, ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts";
+import { PeerLinkRequestAnswerInput } from "@t3tools/contracts/peerLink";
+import { ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { parseWorktreeChoice } from "./worktrees.js";
 import { runWorktreeNativeAction, type WorktreeNativePort } from "./worktreeNativeActions.js";
 import type { ScheduledTaskEditorRequest } from "../shared/scheduledTasks.js";
@@ -10,13 +11,13 @@ import { Events, isObject, paramsObject, stringParam, validateRpcMessage, type B
 import { SIDEBAR_VIEW_ID, type HandoffChoice, type HostState } from "./hostState.js";
 import { resolveChatFileLink } from "./fileLinks.js";
 import type { TurnDiff, TurnDiffFile } from "./turnDiff.js";
-import type { ReviewDiffFileContentsResult } from "@t3tools/contracts";
+import type { ReviewDiffFileContentsResult } from "@t3tools/contracts/review";
 import { parseDraftTransfer, type DraftTransfer } from "../shared/viewDraft.js";
 import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { imageFileName, parseImageBytes } from "./imageFiles.js";
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
 import { attachmentByteLimit } from "../shared/composerAttachments.js";
 import { searchPreferencePatch } from "../shared/sessionSearchPresentation.js";
 import { parseCustomSnooze } from "../shared/threadAttention.js";

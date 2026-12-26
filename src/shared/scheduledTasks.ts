@@ -1,4 +1,5 @@
-import { ScheduledTaskUpsertSchedule, type ScheduledTask, type ServerProvider } from "@t3tools/contracts";
+import { ScheduledTaskUpsertSchedule, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import * as Schema from "effect/Schema";
 import type { ModelSelection } from "./bridge.js";
 import { effortDescriptor, withStandardSpeed } from "./modelOptions.js";

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ThreadId, ProjectId, RuntimeRequestId, NodeId, ProviderSessionId } from "@t3tools/contracts";
+import { ThreadId, ProjectId, RuntimeRequestId, NodeId, ProviderSessionId } from "@t3tools/contracts/baseSchemas";
 import { v2Now, v2Project, v2Projection } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { HostState, SIDEBAR_VIEW_ID, type HostTransport } from "./hostState.js";
 import { FakeTransport, harness, provider, server, credentials, viewsHarness, publishText } from "./testing/fakeTransport.js";

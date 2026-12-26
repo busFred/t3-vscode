@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EnvironmentId, ThreadId, MessageId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, MessageId } from "@t3tools/contracts/baseSchemas";
 import { parseAssistantCitationHref, collectAssistantCitations, serializeAssistantCitation, withAssistantCitationComment, type AssistantCitation } from "./messageCitations.js";
 import { formatComposerMessage } from "./composerContext.js";
 import { renderedMessageText, stripRenderedAssistantQuotes } from "./assistantQuoteText.js";

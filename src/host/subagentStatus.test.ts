@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as DateTime from "effect/DateTime";
-import { NodeId, ProviderInstanceId, ThreadId, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import { NodeId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import { v2Now, v2Projection } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { viewsHarness, FakeTransport } from "./testing/fakeTransport.js";
 import { HostState } from "./hostState.js";

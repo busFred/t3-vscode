@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SERVER_SETTINGS, EnvironmentId, NodeId, ProviderDriverKind, ProviderInstanceId, RunId, ThreadId, type OrchestrationV2Subagent } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { EnvironmentId, NodeId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
 import { viewsHarness } from "./testing/fakeTransport.js";
 import { activityFixture, publishActivity } from "./testing/activityFixture.js";
 import { v2Now, v2Projection } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";

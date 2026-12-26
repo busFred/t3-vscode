@@ -2,7 +2,7 @@ import { ChatMedia } from "./ChatMedia";
 import type { ChatAsset } from "../../shared/chatVisuals";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { GuestShareCreateResult } from "@t3tools/contracts";
+import type { GuestShareCreateResult } from "@t3tools/contracts/guestShare";
 import type { ThreadSummary } from "../../shared/bridge";
 import { bridge } from "../bridge-client";
 import { useActions } from "../actions";

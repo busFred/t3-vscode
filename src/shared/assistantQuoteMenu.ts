@@ -1,4 +1,4 @@
-import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts";
+import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
 
 /** Quoting opens the optional-comment editor for either message author. */
 export const QUOTE_ACTION_LABEL = "Quote";

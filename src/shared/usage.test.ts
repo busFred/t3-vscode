@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { usageHoverKey, usageHoverMarkdown } from "./usageHover.js";
 import { maskSensitiveText } from "./broadcastText.js";
 import { harness, provider } from "../host/testing/fakeTransport.js";

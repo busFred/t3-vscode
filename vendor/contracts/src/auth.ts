@@ -377,6 +377,19 @@ export const DESKTOP_APP_SESSION_SUBJECTS: ReadonlyArray<string> = [
   DESKTOP_BOOTSTRAP_SESSION_SUBJECT,
   DESKTOP_SERVICE_SESSION_SUBJECT,
 ];
+/** Subjects of the apps a person uses. No command may give one of these to a session it issues. */
+export const APP_SESSION_SUBJECTS: ReadonlyArray<string> = [
+  ...DESKTOP_APP_SESSION_SUBJECTS,
+  CLOUD_CONNECT_SESSION_SUBJECT,
+  // Every client signed in with a pairing code or an app invite, on this version and older ones.
+  "one-time-token",
+  // The address a server prints at its start, opened in a browser.
+  "administrative-bootstrap",
+  // Browsers of a development server.
+  "reusable-dev-token",
+  "reusable-dev-token-child",
+];
+
 /** Sessions that keep their own lifetimes, so renewing one is refused. */
 export const NON_RENEWABLE_SESSION_SUBJECTS: ReadonlyArray<string> = [
   ...DESKTOP_APP_SESSION_SUBJECTS,

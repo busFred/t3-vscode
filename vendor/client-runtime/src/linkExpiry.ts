@@ -1,10 +1,10 @@
 import {
   type AuthRenewClientSessionInput,
   type AuthSessionLifetime,
-  type EnvironmentId,
   MCP_CLIENT_SESSION_SUBJECT,
-  type PeerLinkSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import * as Result from "effect/Result";
 
 /**

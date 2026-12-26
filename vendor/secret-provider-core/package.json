@@ -3,13 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./shared/definition": {
-      "types": "./src/shared/definition.ts",
-      "import": "./src/shared/definition.ts"
-    }
+    "./shared/definition": "./src/shared/definition.ts"
   },
   "dependencies": {
     "@t3tools/contracts": "workspace:*",
-    "effect": "4.2.0"
+    "effect": "4.2.2"
   }
 }

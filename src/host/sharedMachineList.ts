@@ -1,4 +1,6 @@
-import { EnvironmentId, type PeerLinkName, type ServerConfig } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type PeerLinkName } from "@t3tools/contracts/peerLink";
+import { type ServerConfig } from "@t3tools/contracts/server";
 import { BearerConnectionProfile, BearerConnectionTarget, type ConnectionCatalogEntry } from "@t3tools/client-runtime/connection";
 import { autoAddedVia, createLinkedEnvironmentAutoAdder } from "@t3tools/client-runtime/linked-environment-auto-add";
 import { connectLinkedEnvironment, type LinkedEnvironmentConnection } from "@t3tools/client-runtime/linked-thread";

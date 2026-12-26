@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import * as nativeUi from "./nativeUi.js";
-import type { AuthMcpClientAccess } from "@t3tools/contracts";
+import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { HostStateSnapshot } from "../shared/bridge.js";
 import { machinePickerRow, mergeMachines, type MachineAction, type MachineRow } from "../shared/machines.js";
 import { PEER_LINK_REFRESH_MS, peerAccessLabels } from "../shared/peerLinks.js";

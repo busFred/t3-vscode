@@ -1,16 +1,12 @@
 import type { DateFormat, TimeFormat } from "./timeFormat.js";
 /** UI intents only. T3 credentials, RPCs, projections and subscriptions stay in the host. */
-import type {
-  ThreadGuestShare,
-  OrchestrationV2TurnItemJson,
-  OrchestrationV2ThreadShell,
-  ProviderInteractionMode,
-  RuntimeMode,
-  ServerProvider,
-  UsageLimitSourceSnapshots,
-  OrchestrationThreadSearchMatch,
-  ThreadSection,
-} from "@t3tools/contracts";
+import type { ThreadGuestShare } from "@t3tools/contracts/guestShare";
+import type { OrchestrationV2TurnItemJson, OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsageLimits";
+import type { OrchestrationThreadSearchMatch } from "@t3tools/contracts/threadSearch";
+import type { ThreadSection } from "@t3tools/contracts/threadTags";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import type { AppearanceSettings } from "./appearance.js";
 import type { MessageNavigationPlacement } from "./messageNavigation.js";
@@ -241,7 +237,7 @@ export interface ComposerSuggestion {
   readonly value: string;
   /** Absolute `file://` URL for path suggestions, so the renderer can bind one as a file reference. */
   readonly uri?: string;
-  readonly threadContext?: import("@t3tools/contracts").ThreadContextRecord;
+  readonly threadContext?: import("@t3tools/contracts/composerContext").ThreadContextRecord;
 }
 export interface ConversationQueue {
   readonly activeRunId: string | null;
@@ -346,8 +342,8 @@ export interface HostStateSnapshot {
   readonly usagePanelAccounts?: import("./usage.js").AccountsDisplay;
   readonly notice?: string;
   readonly connectionSetup?: ConnectionSetup;
-  readonly managedPolicy?: import("@t3tools/contracts").ManagedPolicySummary | undefined;
-  readonly localManagedPolicy?: import("@t3tools/contracts").ManagedPolicySummary;
+  readonly managedPolicy?: import("@t3tools/contracts/managedPolicy").ManagedPolicySummary | undefined;
+  readonly localManagedPolicy?: import("@t3tools/contracts/managedPolicy").ManagedPolicySummary;
   readonly environment?: { readonly environmentId: string; readonly label: string; readonly serverVersion?: string };
   /** Server version of the machine the active conversation runs on (local or paired remote), for features that machine's server must support. */
   readonly conversationServerVersion?: string;

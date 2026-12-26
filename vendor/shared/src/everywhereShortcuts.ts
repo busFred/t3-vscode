@@ -1,6 +1,6 @@
+import { canonicalizeJson } from "@t3tools/contracts/canonicalDigest";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
 import {
-  canonicalizeJson,
-  type EverywhereSettings,
   KeybindingCommand,
   type KeybindingRule,
   type KeybindingShortcut,
@@ -9,7 +9,7 @@ import {
   type KeybindingWhenNode,
   MAX_KEYBINDINGS_COUNT,
   type ResolvedKeybindingRule,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/keybindings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

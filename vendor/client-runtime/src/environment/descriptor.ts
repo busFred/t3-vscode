@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { FetchHttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { environmentEndpointUrl } from "./endpoint.ts";
 import {

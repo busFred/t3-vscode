@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ProjectId, ThreadId, type OrchestrationV2ShellSnapshot, type OrchestrationV2ShellStreamItem } from "@t3tools/contracts";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ShellSnapshot, type OrchestrationV2ShellStreamItem } from "@t3tools/contracts/orchestrationV2";
 import { v2Project, v2ThreadShell, v2ShellSnapshot } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { MultiEnvironmentClient } from "./multiEnvironmentClient.js";
 import type { RemoteEnvironmentRecord } from "./environmentCatalog.js";

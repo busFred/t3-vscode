@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ProjectId, ThreadId } from "@t3tools/contracts";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { viewsHarness } from "./testing/fakeTransport.js";
 import { searchThreads } from "../shared/composerSuggestions.js";
 

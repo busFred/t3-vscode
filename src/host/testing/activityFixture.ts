@@ -1,4 +1,5 @@
-import { MessageId, NodeId, PlanId, ProviderThreadId, RunAttemptId, RunId, ThreadId, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import { MessageId, NodeId, PlanId, ProviderThreadId, RunAttemptId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import { v2Now } from "../../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { turnFixture } from "./turnFixture.js";
 import type { FakeTransport } from "./fakeTransport.js";

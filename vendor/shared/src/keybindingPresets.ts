@@ -1,4 +1,4 @@
-import type { KeybindingPreset, KeybindingRule } from "@t3tools/contracts";
+import type { KeybindingPreset, KeybindingRule } from "@t3tools/contracts/keybindings";
 
 import {
   compileResolvedKeybindingRule,

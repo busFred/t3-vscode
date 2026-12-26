@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OrchestrationV2TurnItemJson, TurnItemId } from "@t3tools/contracts";
+import { OrchestrationV2TurnItemJson } from "@t3tools/contracts/orchestrationV2";
+import { TurnItemId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { SessionSearchJob } from "./sessionSearch.js";
 import { viewsHarness, publishText } from "./testing/fakeTransport.js";
@@ -155,7 +156,7 @@ test("A refreshed stream ignores delayed history failures and stops late subscri
   const row = (await client.getThreadProjection("first")).visibleTurnItems[0]!;
   const job = new SessionSearchJob("first", { ...options, scope: "text", sources: ["user", "assistant"] }, () => {});
   t.after(() => job.cancel());
-  const handlers: Array<(result: import("@t3tools/contracts").OrchestrationV2SearchThreadResult) => void> = [];
+  const handlers: Array<(result: import("@t3tools/contracts/orchestrationV2").OrchestrationV2SearchThreadResult) => void> = [];
   let rejectHistory!: (cause: Error) => void, releaseFirst!: (stop: () => Promise<void>) => void;
   let firstStops = 0, secondStops = 0;
   const starting = job.stream([row], "older", {

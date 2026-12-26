@@ -1,7 +1,8 @@
 /** Streaming rows, late media and late change cards must never draw over each other in the virtualized transcript. */
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
-import { MessageId, RunId, TurnItemId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { MessageId, RunId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import type { HostState } from "../src/host/hostState.js";
 import type { FakeTransport } from "../src/host/testing/fakeTransport.js";

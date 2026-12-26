@@ -3,17 +3,11 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./client": {
-      "types": "./src/client.ts",
-      "import": "./src/client.ts"
-    },
-    "./modelShortName": {
-      "types": "./src/modelShortName.ts",
-      "import": "./src/modelShortName.ts"
-    }
+    "./client": "./src/client.ts",
+    "./modelShortName": "./src/modelShortName.ts"
   },
   "dependencies": {
     "@t3tools/contracts": "workspace:*",
-    "effect": "4.2.0"
+    "effect": "4.2.2"
   }
 }

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ProviderSessionId, ProviderThreadId, RunId, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import { ProviderSessionId, ProviderThreadId, RunId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";
 import { FakeWebview } from "./testing/fakeWebview.js";
 import { FakeTransport, harness, viewsHarness, publishText } from "./testing/fakeTransport.js";

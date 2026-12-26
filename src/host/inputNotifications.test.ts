@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RuntimeRequestId } from "@t3tools/contracts";
+import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { v2Now } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { viewsHarness } from "./testing/fakeTransport.js";
 import { InputNotificationTracker } from "./inputNotifications.js";

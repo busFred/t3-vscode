@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as Schema from "effect/Schema";
-import { OrchestrationV2TurnItem, OrchestrationV2RuntimeRequest, PeerLinkRequestAnswerInput, ThreadId } from "@t3tools/contracts";
+import { OrchestrationV2TurnItem, OrchestrationV2RuntimeRequest } from "@t3tools/contracts/orchestrationV2";
+import { PeerLinkRequestAnswerInput } from "@t3tools/contracts/peerLink";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-requests";
 import { resolvePendingUserInputAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { linkRequestAnswerInput, linkRequestDisplay } from "@t3tools/client-runtime/link-request";

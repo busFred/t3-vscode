@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts";
+import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
 import { assistantQuoteMenuItems, clampMenuPosition, QUOTE_TOO_LONG_LABEL } from "./assistantQuoteMenu.js";
 
 test("The selection menu offers copy and a single Quote action for optional comments", () => {

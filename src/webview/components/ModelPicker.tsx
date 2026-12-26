@@ -1,4 +1,4 @@
-import { isManagedDriverAllowed, managedPolicyDeniedMessage } from "@t3tools/contracts";
+import { isManagedDriverAllowed, managedPolicyDeniedMessage } from "@t3tools/contracts/managedPolicy";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GripVerticalIcon, CheckIcon, StarIcon } from "lucide-react";

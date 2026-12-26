@@ -9,7 +9,8 @@ import type { Page } from "playwright-core";
 import type { HostState } from "../src/host/hostState.js";
 import { publishText, type FakeTransport } from "../src/host/testing/fakeTransport.js";
 import * as Schema from "effect/Schema";
-import { OrchestrationV2RuntimeRequest, OrchestrationV2TurnItem, RunId } from "@t3tools/contracts";
+import { OrchestrationV2RuntimeRequest, OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import { RunId } from "@t3tools/contracts/baseSchemas";
 import { v2Now } from "../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 
 export async function verifyComposerUndo(page: Page, host: HostState, client: FakeTransport, viewId: string, selectAssistantText: (page: Page, text: string) => Promise<unknown>, sideChat?: Page) {
@@ -221,7 +222,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
 
   // T3 0.1.17: one key pasted while the agent asks for a secret fills that request's empty field
   // instead of the draft, even where the server cannot store pasted keys itself.
-  const held = (host as unknown as { threads: Map<string, { projection: import("@t3tools/contracts").OrchestrationV2ThreadProjection; sequence: number }> }).threads.get(threadId)!;
+  const held = (host as unknown as { threads: Map<string, { projection: import("@t3tools/contracts/orchestrationV2").OrchestrationV2ThreadProjection; sequence: number }> }).threads.get(threadId)!;
   const { projection: beforeSecret, sequence: secretSequence } = held;
   const secretItem = Schema.decodeUnknownSync(OrchestrationV2TurnItem)({ id: "undo-secret", threadId, runId: null, nodeId: null, providerThreadId: null, providerTurnId: null, nativeItemRef: null, parentItemId: null,
     ordinal: 100_000, status: "completed", title: null, startedAt: v2Now, completedAt: null, updatedAt: v2Now, type: "secret_request", label: "Verify token", reason: "Isolated verification", secretStatus: "pending" });

@@ -1,4 +1,8 @@
-import { type EverywhereSettings, machineEntryKey, parseMachineEntryKey } from "@t3tools/contracts";
+import {
+  type EverywhereSettings,
+  machineEntryKey,
+  parseMachineEntryKey,
+} from "@t3tools/contracts/everywhereSettings";
 import type * as Schema from "effect/Schema";
 
 import { setEverywhereEntry } from "./everywhereSettings.ts";

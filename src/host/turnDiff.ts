@@ -1,5 +1,6 @@
 /** Resolve immutable, adjacent-turn snapshots using T3's persisted checkpoint metadata. */
-import type { OrchestrationV2ThreadProjection, ReviewDiffFileContentsInput } from "@t3tools/contracts";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import type { ReviewDiffFileContentsInput } from "@t3tools/contracts/review";
 import { parsePatchFiles } from "@pierre/diffs";
 import { unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import { indexBy } from "./projectionIndex.js";

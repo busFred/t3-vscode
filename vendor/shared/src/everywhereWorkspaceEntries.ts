@@ -1,4 +1,7 @@
-import { type EverywhereSettings, parseWorkspaceEntryKey } from "@t3tools/contracts";
+import {
+  type EverywhereSettings,
+  parseWorkspaceEntryKey,
+} from "@t3tools/contracts/everywhereSettings";
 
 /**
  * How long a removed member stays known as removed. A computer that was off longer than this may

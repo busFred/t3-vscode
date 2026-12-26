@@ -1,7 +1,5 @@
-import { THEME_CSS_MAX_LENGTH } from "@t3tools/contracts";
-import { mSource, msg } from "gt-i18n";
-import type { M } from "gt-i18n";
-
+import { THEME_CSS_MAX_LENGTH } from "@t3tools/contracts/server";
+import { mSource, msg, type M } from "gt-i18n";
 import {
   createVividThemeColors,
   getDefaultThemeColors,
@@ -16,6 +14,8 @@ import {
   type ThemeColors,
   type ThemeDefinition,
   type ThemeSyntax,
+  THEME_WORKBENCH_COLORS,
+  type ThemeWorkbench,
 } from "./themePalettes.ts";
 
 export const THEME_FILE_VERSION = 1 as const;
@@ -35,6 +35,7 @@ export type ThemeFile = Readonly<{
   managed?: boolean;
   css?: string;
   syntax?: ThemeDefinition["syntax"];
+  workbench?: ThemeDefinition["workbench"];
 }>;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -88,6 +89,25 @@ export function parseThemeSyntax(value: unknown): ThemeDefinition["syntax"] {
     if (Object.keys(parsed).length > 0) syntax[appearance] = parsed;
   }
   return Object.keys(syntax).length > 0 ? syntax : undefined;
+}
+
+export function parseThemeWorkbench(value: unknown): ThemeDefinition["workbench"] {
+  if (!isRecord(value)) return undefined;
+  const workbench: Partial<Record<ThemeAppearance, ThemeWorkbench>> = {};
+  for (const appearance of ["light", "dark"] as const) {
+    const colors = value[appearance];
+    if (!isRecord(colors)) continue;
+    const parsed = Object.fromEntries(
+      Object.entries(colors).filter(
+        ([name, color]) =>
+          Object.hasOwn(THEME_WORKBENCH_COLORS, name) &&
+          typeof color === "string" &&
+          /^#[0-9a-f]{6}$/i.test(color),
+      ),
+    ) as ThemeWorkbench;
+    if (Object.keys(parsed).length > 0) workbench[appearance] = parsed;
+  }
+  return Object.keys(workbench).length > 0 ? workbench : undefined;
 }
 
 export function isReservedThemeId(themeId: string): boolean {
@@ -259,6 +279,7 @@ export function parseThemeFile(value: unknown, resolve: M = mSource): ThemeDefin
     }
   }
   const syntax = parseThemeSyntax(value.syntax);
+  const workbench = parseThemeWorkbench(value.workbench);
 
   return {
     id,
@@ -267,6 +288,7 @@ export function parseThemeFile(value: unknown, resolve: M = mSource): ThemeDefin
     colors: { ...fallback, ...overrides },
     ...(Object.keys(variants).length > 0 ? { variants } : {}),
     ...(syntax ? { syntax } : {}),
+    ...(workbench ? { workbench } : {}),
     ...(collection ? { collection } : {}),
     ...(value.managed === true ? { managed: true } : {}),
     ...(value.css ? { css: value.css } : {}),
@@ -289,6 +311,7 @@ export function renameTheme(
       ...(theme.managed ? { managed: true } : {}),
       ...(theme.css ? { css: theme.css } : {}),
       ...(theme.syntax ? { syntax: theme.syntax } : {}),
+      ...(theme.workbench ? { workbench: theme.workbench } : {}),
     },
     resolve,
   );

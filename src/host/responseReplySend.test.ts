@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RunId } from "@t3tools/contracts";
+import { RunId } from "@t3tools/contracts/baseSchemas";
 import { viewsHarness, publishText } from "./testing/fakeTransport.js";
 import { responseContextRecord } from "../shared/composerContext.js";
 

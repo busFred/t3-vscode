@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { contextUsageBand, contextUsagePercent, contextUsageTooltip, formatContextUsageTokens, latestContextUsage } from "./contextUsage.js";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 const turn = (id: string, fields: Record<string, unknown> = {}) => ({ id, providerThreadId: "pt", nodeId: "node", runAttemptId: null, nativeTurnRef: null, ordinal: 1, status: "completed", startedAt: null, completedAt: null, ...fields });

@@ -1,5 +1,5 @@
 import type { McpAppCallToolResult, McpAppHost } from "@t3tools/client-runtime/mcp-apps";
-import type { McpAppToolInfo, McpAppReadResourceResult } from "@t3tools/contracts";
+import type { McpAppToolInfo, McpAppReadResourceResult } from "@t3tools/contracts/mcpApps";
 
 /** Explicit app intents; source and conversation identities are validated by the host. */
 export interface McpAppRequests {

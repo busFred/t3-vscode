@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ProviderDriverKind, type ServerConfig } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { type ServerConfig } from "@t3tools/contracts/server";
 import { FakeTransport, harness, provider } from "./testing/fakeTransport.js";
 import { scheduledTaskFixture } from "./testing/scheduledTaskFixture.js";
 import { taskEditVersion } from "../shared/scheduledTasks.js";

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CheckpointId, CheckpointScopeId } from "@t3tools/contracts";
+import { CheckpointId, CheckpointScopeId } from "@t3tools/contracts/baseSchemas";
 import { viewsHarness } from "./testing/fakeTransport.js";
 import { turnFixture, publishTurn, turnPatch } from "./testing/turnFixture.js";
 import { turnCheckpointRange, turnDiffFiles } from "./turnDiff.js";

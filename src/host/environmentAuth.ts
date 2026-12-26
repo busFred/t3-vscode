@@ -4,7 +4,7 @@
  * proof from that key renews it. The session stays in place on the server, so renewing never
  * disturbs open sockets or other windows. A session left unused for 30 days, or revoked, must pair again.
  */
-import { AuthAccessTokenType } from "@t3tools/contracts";
+import { AuthAccessTokenType } from "@t3tools/contracts/auth";
 import * as RemoteAuth from "@t3tools/client-runtime/authorization";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";

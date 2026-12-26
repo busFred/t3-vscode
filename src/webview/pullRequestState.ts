@@ -1,4 +1,4 @@
-import type { SourceControlSignInPrompt } from "@t3tools/contracts";
+import type { SourceControlSignInPrompt } from "@t3tools/contracts/sourceControl";
 import type { PullRequestOperation, PullRequestResponse, PullRequestResponses } from "../shared/pullRequests.js";
 
 export type PullRequestRequester = <K extends PullRequestOperation>(operation: K) => Promise<PullRequestResponse<K>>;
