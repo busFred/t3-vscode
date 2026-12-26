@@ -4,6 +4,7 @@ import { verifyForkColumns } from "./verify-fork-columns.mjs";
 import { verifyForkMedia } from "./verify-fork-media.mjs";
 import { verifyForkComposer } from "./verify-fork-composer.mjs";
 import { verifyPictureLabels } from "./verify-picture-labels.mjs";
+import { verifyQuestionWhileWriting } from "./verify-question-while-writing.mjs";
 import { verifyForkQuestion } from "./verify-fork-question.mjs";
 import { answerStore } from "./answerFixture.mjs";
 /** Browser verification of the actual built webview, using deterministic host snapshots. */
@@ -1262,6 +1263,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   const surface = await main.evaluate(() => { const { surface } = document.body.dataset; document.body.dataset.surface = "panel"; window.__replace({}); return surface; });
   await verifyForkComposer(main, evidence);
   await verifyPictureLabels(main, evidence);
+  await verifyQuestionWhileWriting(main, evidence);
   await verifyForkQuestion(main, evidence);
   await verifyForkMedia(main, evidence);
   await verifyForkColumns(main, evidence);

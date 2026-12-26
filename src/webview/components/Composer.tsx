@@ -255,10 +255,15 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       if (mode === "keep-focus" || (mode === "borrow-focus" && !document.hasFocus())) return;
       input.focus({ preventScroll: mode === "borrow-focus" }); if (document.activeElement !== input) return;
     }
-    const edit = textReplacement(previous, next);
+    const edit = textReplacement(previous, next), { selectionStart, selectionEnd } = input;
     editing.current = true;
     insertNatively(input, edit.start, edit.end, edit.text);
     editing.current = false;
+    // Text that comes in by itself while the user is writing leaves the cursor where they write.
+    if (mode === "borrow-focus" && !borrowing) {
+      const kept = (at: number) => at <= edit.start ? at : Math.max(edit.start, at - edit.end + edit.start) + edit.text.length;
+      input.setSelectionRange(kept(selectionStart), kept(selectionEnd));
+    }
     if (giveBackTo?.isConnected) giveBackTo.focus({ preventScroll: true }); else if (borrowing) input.blur();
   }, []);
   // Draft recovery can finish before React commits the restored value and clears readOnly.
