@@ -3,6 +3,7 @@ import test from "node:test";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { buildComposerClipboard, parseComposerClipboardHtml, planComposerPaste } from "./composerClipboard.js";
+import { toWireText } from "./pictureLabels.js";
 import { insertAttachmentReferences, type DraftAttachment } from "./composerAttachments.js";
 import type { AssistantQuoteContext, FileReference } from "./composerContext.js";
 
@@ -63,8 +64,8 @@ test("Pasting into another draft recreates the image with a fresh id and keeps t
   const payload = parseComposerClipboardHtml(clip.html)!;
   const draft = { text: "Before  after", contexts: [], attachments: [] };
   const plan = planComposerPaste(payload, draft, { start: 7, end: 7 }, counter());
-  const references = collectComposerContextReferences(plan.text);
-  assert.equal(plan.text.replace(/!\[[^\]]*]\([^)]*\)/g, "#"), "Before one # two # after");
+  assert.equal(plan.text, "Before one [Image 1: described] two [Image 1: again] after");
+  const references = collectComposerContextReferences(toWireText(plan.text, plan.attachments));
   assert.deepEqual(references.map((reference) => reference.label), ["described", "again"]);
   assert.equal(references[0]!.contextId, references[1]!.contextId); assert.notEqual(references[0]!.contextId, "image_a");
   assert.deepEqual(plan.attachments.map((file) => [file.contextId, file.pending, file.previewUrl, file.name]), [[references[0]!.contextId, true, PNG, "shot.png"]]);
@@ -83,10 +84,10 @@ test("Copy then paste in the same draft mints a second attachment; cut then past
   const clip = copy(text, [original], [], { start: 0, end: ref("image_a").length })!;
   const payload = parseComposerClipboardHtml(clip.html)!;
   const copied = planComposerPaste(payload, { text, contexts: [], attachments: [original] }, { start: text.length, end: text.length }, counter());
-  assert.equal(copied.uploads.length, 1); assert.equal(new Set(collectComposerContextReferences(copied.text).map((reference) => reference.contextId)).size, 2);
+  assert.equal(copied.uploads.length, 1); assert.equal(new Set(collectComposerContextReferences(toWireText(copied.text, [...copied.present, ...copied.attachments])).map((reference) => reference.contextId)).size, 2);
   const cut = planComposerPaste(payload, { text: " tail", contexts: [], attachments: [original] }, { start: 5, end: 5 }, counter());
   assert.equal(cut.uploads.length, 0); assert.equal(cut.attachments.length, 0);
-  assert.equal(cut.text, ` tail${ref("image_a")}`);
+  assert.equal(cut.text, " tail[Image 1: shot.png]"); assert.equal(toWireText(cut.text, cut.present), ` tail${ref("image_a")}`);
 });
 test("Quotes keep their id in a new draft, get a fresh one when it is in use, and file tokens never hijack another file", () => {
   const payload = parseComposerClipboardHtml(copy("[❝1 Hello](t3-context://v1/assistant-quote/quote_a) @a.ts", [], [quote, file])!.html, NONCE)!;
@@ -113,7 +114,7 @@ test("Pasting replaces the selected text and never splits a reference in the des
   const text = `keep ${ref("image_b", "old")} end`;
   const inside = text.indexOf("old");
   const plan = planComposerPaste(payload, { text, contexts: [], attachments: [] }, { start: inside, end: inside }, counter());
-  assert.deepEqual(collectComposerContextReferences(plan.text).map((reference) => reference.label), ["old", "new"]);
+  assert.deepEqual(collectComposerContextReferences(toWireText(plan.text, plan.attachments)).map((reference) => reference.label), ["old", "new"]);
 });
 
 test("A payload without this session's nonce pastes only visible text and images, never hidden file or quote contexts", () => {

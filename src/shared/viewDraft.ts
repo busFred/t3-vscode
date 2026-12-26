@@ -39,7 +39,10 @@ export function parseDraftTransfer(raw: unknown, expectedKey: string, allowPendi
       ...(typeof value.previewUrl === "string" ? { previewUrl: value.previewUrl } : {}),
       ...(value.attachment ? { attachment: Schema.decodeUnknownSync(ChatAttachment)(value.attachment) } : {}),
       ...(typeof value.environmentId === "string" ? { environmentId: value.environmentId } : {}),
-      ...(typeof value.error === "string" ? { error: value.error } : {}) };
+      ...(typeof value.error === "string" ? { error: value.error } : {}),
+      ...(Number.isSafeInteger(value.number) && Number(value.number) > 0 && Number(value.number) < 1000 ? { number: Number(value.number) } : {}),
+      ...(Array.isArray(value.words) && value.words.every((words) => typeof words === "string") ? { words: value.words.slice(-20) as string[] } : {}),
+      ...(value.aside === true ? { aside: true } : {}) };
   });
   return { draftKey: expectedKey, draft: { text: raw.draft.text, contexts, ...(parsed ? { attachments: parsed } : {}), ...(typeof raw.draft.environmentId === "string" ? { environmentId: raw.draft.environmentId } : {}) } };
 }

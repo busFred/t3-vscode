@@ -2,6 +2,8 @@ import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { keepCursor } from "../keepCursor";
 import { isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import { ImageCaptionEditor } from "./ImageCaptionEditor";
+import { ComposerMarks, labelAtPoint } from "./ComposerMarks";
+import { cleanWords, labelShapes, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, toWireText, withWords } from "../../shared/pictureLabels";
 import { bridge } from "../bridge-client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon, FolderIcon, XIcon, FileIcon, ImageIcon, WandSparklesIcon, ZapIcon, ReplyIcon, MessagesSquareIcon } from "lucide-react";
@@ -35,7 +37,7 @@ import { writeComposerClipboard } from "../composerClipboard";
 import { canInsertLocalFilePaths, type DraftAttachment, type TextSelection } from "../../shared/composerAttachments";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { openVisual } from "./ChatMedia";
-import { formatComposerContextReference, collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { collectAssistantCitations } from "../../shared/messageCitations.js";
 import { changesListStructure, continueMarkdownList, formatMarkdown, indentMarkdown, protectMarkdownSelection, renumberMarkdownList, textReplacement, wrapMarkdownSelection, type MarkdownEdit, type MarkdownFormat } from "../../shared/composerEditing";
 import { useComposerPreferences } from "../composerPreferences";
@@ -68,6 +70,8 @@ function localPathTarget(state: HostStateSnapshot) {
 const DROPPED_PATHS = "Files over the upload limit were not added: the chat moved to another machine or left Full access.";
 const openModifier = isMac ? "Cmd" : "Ctrl";
 /** Native editing commands keep a programmatic change in the focused input's own undo stack; `setRangeText` is the last resort and does not. */
+const DESCRIBED = { useSelectedTextAsImageDescription: true };
+const chipWords = (file: DraftAttachment) => file.number === undefined ? file.name : file.words?.at(-1) || "Picture";
 function insertNatively(input: HTMLTextAreaElement, start: number, end: number, value: string): void {
   const before = input.value; input.setSelectionRange(start, end);
   if (!document.execCommand(value ? "insertText" : "delete", false, value) && input.value === before) input.setRangeText(value, start, end, "end");
@@ -77,7 +81,12 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const [editingPreferences, setEditingPreferences] = useComposerPreferences();
   const onSelectionChange = useCallback((selection: TextSelection) => { rememberDraftSelection(draftKey, selection); notifySelection(selection); }, [draftKey, notifySelection]);
   const recovery = useDraftRecovery(draftKey);
-  const { text, contexts, attachments = [] } = useComposerDraft(draftKey);
+  const draft = useComposerDraft(draftKey), { text, contexts } = draft;
+  const labels = useMemo(() => pictureLabels(text, draft.attachments), [text, draft.attachments]);
+  const attachments = useMemo(() => liveAttachments(text, draft.attachments), [text, draft.attachments]);
+  const message = () => formatComposerMessage(toWireText(text, attachments), contexts);
+  /** What an edit takes whole: a label of any kind. */
+  const wholeRanges = () => [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...labelShapes(text), ...fileReferenceOccurrences(text, contexts)];
   const keys = usePendingKeys(draftKey);
   const savedKeyNames = keys.length ? pastedSecretReferenceFiles(text).map((ref) => ref.name) : [];
   const [securingKeys, setSecuringKeys] = useState(false);
@@ -86,7 +95,9 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const pasteAsTextUntil = useRef(0);
   const visibleContexts = contexts.map((context, index) => ({ context, index })).filter(({ context }) => contextIsReferenced(text, context));
   const quoteNumbers = useMemo(() => assistantQuoteNumbers(text, contexts), [text, contexts]);
-  const [captionReference, setCaptionReference] = useState<{ reference: ReturnType<typeof collectComposerContextReferences>[number]; src?: string | undefined } | null>(null);
+  const marks = useRef<HTMLDivElement>(null), pressedAt = useRef<{ x: number; y: number } | null>(null);
+  const [caption, setCaption] = useState<{ readonly key: string; readonly start: number; readonly words: string; readonly anchor: DOMRect } | null>(null);
+  const captionFile = caption ? attachments.find((file) => file.key === caption.key) : undefined;
   const [peekDismissed, setPeekDismissed] = useState<string | null>(null);
   const touched = useRef(false);
   const markTouched = () => {
@@ -131,7 +142,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     mounted.current = false;
     const picked = pickedFiles.current; pickedFiles.current = null;
     // Never paths here: whatever owns the draft next may be another machine or mode.
-    if (picked) { addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, undefined, []); if (picked.paths.length) reportDroppedPaths(); }
+    if (picked) { addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, DESCRIBED, []); if (picked.paths.length) reportDroppedPaths(); }
   }; }, []);
   useEffect(() => {
     const picked = pickedFiles.current;
@@ -140,7 +151,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     requestAnimationFrame(() => {
       const paths = picked.paths.length && pathsStillPlaceable(picked) ? picked.paths : [];
       if (picked.paths.length && !paths.length) reportDroppedPaths();
-      const cursor = addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, undefined, paths);
+      const cursor = addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, DESCRIBED, paths);
       if (cursor !== undefined) { setCursor(cursor); placeCursor(cursor); }
       setPlacingPicked(false);
     });
@@ -257,7 +268,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (editable) return registerDraftTextEditor(draftKey, editText);
   }, [draftKey, editText, editable]);
   const applyFormat = (format: MarkdownFormat) => {
-    const protectedSelection = protectMarkdownSelection(text, inputSelection(), [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...fileReferenceOccurrences(text, contexts)]);
+    const protectedSelection = protectMarkdownSelection(text, inputSelection(), wholeRanges());
     applyEdit(formatMarkdown(text, protectedSelection, format));
   };
   const trigger = detectComposerTrigger(text, cursor);
@@ -429,10 +440,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     && suggested.runId !== dismissedSuggestionRun && suggested.text.trim() ? suggested : null;
   const send = async (intent: "send" | "alternate" | "next" = "send") => {
     if (keys.length && !disabled) { setAttachmentError(pendingKeysBlock(keys, savedKeyNames)); textarea.current?.focus(); return; }
-    if ((!formatComposerMessage(text, contexts) && !attachments.length) || disabled || setupBlocked || !selection || picking || placingPicked) return;
+    if ((!message() && !attachments.length) || disabled || setupBlocked || !selection || picking || placingPicked) return;
     setBusy(true);
     // T3 0.1.17 `/fork`: a new chat from the last completed reply, through the Response forks path.
-    if (thread && !attachments.length && isForkComposerCommand(formatComposerMessage(text, contexts))) {
+    if (thread && !attachments.length && isForkComposerCommand(message())) {
       const forked = await run("forkLatest", { threadId: thread.id });
       // Consume only the command: whatever was added while forking stays in the draft.
       const after = readDraft(draftKey);
@@ -458,8 +469,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     // composer state), and the wait is now up to 30s rather than one round trip. Sending the text
     // captured before the wait and then clearing the draft would discard that reference silently.
     const draft = readDraft(draftKey);
-    const settled = draft.attachments ?? [];
-    const value = formatComposerMessage(draft.text, draft.contexts ?? contexts);
+    const settled = liveAttachments(draft.text, draft.attachments);
+    const value = formatComposerMessage(toWireText(draft.text, settled), draft.contexts ?? contexts);
     const unusable = settled.filter((file) => file.pending || !file.attachment);
     if (unusable.length) {
       // Never send a message that silently drops the files it refers to.
@@ -511,13 +522,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     applyEdit(edit);
     updatePendingKeys(owner, (current) => current.filter((key) => !inserted.includes(key)));
   };
-  const addFiles = (files: ReadonlyArray<File>, useSelectedTextAsImageDescription = false) => {
+  const addFiles = (files: ReadonlyArray<File>) => {
     if (disabled || !files.length) return;
     markTouched(); setAttachmentError(null);
     const selection = { start: textarea.current?.selectionStart ?? text.length, end: textarea.current?.selectionEnd ?? text.length };
     void pasteAttachments(draftKey, files, state.activeThreadId, selection, (cursor) => {
       setCursor(cursor); placeCursor(cursor);
-    }, { useSelectedTextAsImageDescription }).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause)));
+    }, DESCRIBED).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause)));
   };
   const pasteClipboard = (payload: ComposerClipboardPayload) => {
     if (disabled) return;
@@ -529,7 +540,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   // A selection holding references is copied with what backs them; anything else is left to the browser.
   const copySelection = (event: React.ClipboardEvent<HTMLTextAreaElement>, cut: boolean) => {
     const input = event.currentTarget;
-    const clip = buildComposerClipboard({ text: input.value, contexts, attachments }, { start: input.selectionStart, end: input.selectionEnd }, state.clipboardNonce);
+    const clip = buildComposerClipboard({ text: input.value, contexts, attachments: draft.attachments ?? [] }, { start: input.selectionStart, end: input.selectionEnd }, state.clipboardNonce);
     if (!clip || !writeComposerClipboard(event.nativeEvent, clip)) return;
     if (cut) applyEdit({ start: clip.range.start, end: clip.range.end, text: "", selection: { start: clip.range.start, end: clip.range.start } });
   };
@@ -550,7 +561,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         if (mounted.current) { pickedFiles.current = { draftKey, attachments: result.attachments, paths, selection, destination }; setPlacingPicked(true); }
         // This composer is gone (a reconnect or thread switch remounted it), so nothing here can re-check the draft's
         // machine and permissions; the uploaded files still go to the draft, the local paths do not.
-        else { addDraftAttachments(draftKey, result.attachments, selection, undefined, []); if (paths.length) reportDroppedPaths(); }
+        else { addDraftAttachments(draftKey, result.attachments, selection, DESCRIBED, []); if (paths.length) reportDroppedPaths(); }
       }
       showPickerError(result.errors.join("\n"));
     })).catch((cause) => showPickerError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); textarea.current?.focus(); });
@@ -574,9 +585,39 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       const context = contexts[index];
       if (context?.type === "assistant") { onEditCitation(context.citation, index); return true; }
     }
-    const file = reference?.kind === "image" ? attachments.find((file) => file.contextId === reference.contextId) : undefined;
-    if (file && reference) { setCaptionReference({ reference, src: file.previewUrl }); return true; }
-    return false;
+    const label = labels.find((label) => label.start <= position && position < label.end);
+    return label ? openCaption(label.start) : false;
+  };
+  const openCaption = (start: number): boolean => {
+    const label = labels.find((label) => label.start === start), node = marks.current?.querySelector(`[data-label-at="${start}"]`);
+    if (!label || !node || disabled || picking) return false;
+    setCaption({ key: label.file.key, start, words: label.words, anchor: node.getBoundingClientRect() }); return true;
+  };
+  const closeCaption = () => { setCaption(null); textarea.current?.focus(); };
+  /** New words for one label, as one step of the field's own undo. The picture learns them first, so the label is its own at once. */
+  const renamePicture = (at: { readonly key: string; readonly start: number }, value: string): void => {
+    const words = cleanWords(value), current = readDraft(draftKey), label = pictureLabels(current.text, current.attachments).find((label) => label.start === at.start && label.file.key === at.key);
+    if (!label || label.words === words) return;
+    updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((file) => file.key === at.key ? withWords(file, words) : file) }));
+    const next = pictureLabel(label.file.number!, words), end = label.start + next.length;
+    applyEdit({ start: label.start, end: label.end, text: next, selection: { start: end, end } });
+  };
+  /** The label stays as it is, so there is nothing in the text to undo; words that were only the old file's name go with it. */
+  const replacePicture = async (at: NonNullable<typeof caption>, value: string): Promise<void> => {
+    setAttachmentError(null);
+    try {
+      const result = await trackAttachmentWork(draftKey, bridge.request<{ attachments: DraftAttachment[]; errors: string[] }>("pickAttachments", { picture: true }, 10 * 60_000));
+      const next = result.attachments[0];
+      if (result.errors.length) setAttachmentError(result.errors.join("\n"));
+      if (!next?.attachment) return;
+      const old = readDraft(draftKey).attachments?.find((file) => file.key === at.key);
+      if (!old) { await bridge.request("releaseAttachment", { attachmentId: next.attachment.id }); return; }
+      const named = at.words === namedWords(old.name) && value === at.words, words = named ? namedWords(next.name) : value;
+      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((file) => file.key === at.key ? { ...next, key: next.key, ...(file.number === undefined ? {} : { number: file.number, contextId: pictureId(file.number) }), ...(file.words ? { words: file.words } : {}) } : file) }));
+      if (old.attachment) void bridge.request("releaseAttachment", { attachmentId: old.attachment.id }).catch(() => undefined);
+      setCaption((open) => open?.key === at.key ? { ...open, key: next.key, words } : open);
+      if (named) renamePicture({ key: next.key, start: at.start }, words);
+    } catch (cause) { setAttachmentError(cause instanceof Error ? cause.message : String(cause)); }
   };
   // Effort, speed and Ultracode belong to the chosen model, so they live in the model picker (a
   // Reasoning column and its footer) rather than as three more selects in the composer row.
@@ -647,7 +688,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         onRemove={removeKey} onPlain={pastePlainKey} onRename={renameKey} onReplace={replaceKey} /> : null}
       {attachments.length || visibleContexts.length ? <div className="composer-chips" role="group" aria-label="Message attachments and references">
         {attachments.map((file) => {
-          const lead = <>{file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : file.mimeType.startsWith("image/") ? <ImageIcon size={12} /> : <FileIcon size={12} />}<span className="attachment-name">{file.name}</span></>;
+          const lead = <>{file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : file.mimeType.startsWith("image/") ? <ImageIcon size={12} /> : <FileIcon size={12} />}{file.number === undefined ? null : <span className="picture-number" aria-hidden="true">{file.number}</span>}<span className="attachment-name">{chipWords(file)}</span></>;
           return <div className={`composer-chip composer-attachment${file.error ? " attachment-failed" : ""}`} key={file.key} data-peek={peekDismissed === file.key ? "off" : undefined} title={`${file.name} · ${formatAttachmentSize(file.sizeBytes, undefined, "en")}${file.error ? `\n${file.error}` : ""}`}
             onKeyDown={(event) => { if (event.key === "Escape" && file.previewUrl) setPeekDismissed(file.key); }} onMouseLeave={() => setPeekDismissed(null)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPeekDismissed(null); }}>
             {file.previewUrl ? <button className="attachment-preview" aria-label={`Preview ${file.name}`} onClick={() => openVisual({ title: file.name, src: file.previewUrl! })}>{lead}</button> : <span className="attachment-preview">{lead}</span>}
@@ -674,8 +715,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         </div>)}
       </div> : null}
       {attachmentError ? <div className="composer-attachment-error" role="alert">{attachmentError}</div> : null}
-      <textarea ref={textarea} data-opening={opening || undefined} value={text} placeholder={running ? "Send a follow-up…" : "Ask anything, or describe a task…"} aria-label="Message" title={shortcutHint} aria-description={`${openModifier}+click a file reference to open its source, an image reference to preview it or a quote reference to edit its comment; Alt+Enter opens the reference at the cursor. A plain click only moves the caret, so a reference can be edited by hand.`} disabled={inputDisabled || picking} readOnly={inFlight || restoring} rows={2}
+      <div className="composer-field"><textarea ref={textarea} data-opening={opening || undefined} value={text} placeholder={running ? "Send a follow-up…" : "Ask anything, or describe a task…"} aria-label="Message" title={shortcutHint} aria-description={`${openModifier}+click a file reference to open its source, an image reference to describe it or a quote reference to edit its comment; Alt+Enter opens the reference at the cursor. A click on an image label opens its description; elsewhere a plain click only moves the caret, so a reference can be edited by hand.`} disabled={inputDisabled || picking} readOnly={inFlight || restoring} rows={2}
         onBlur={(event) => onSelectionChange({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd })}
+        onMouseDown={(event) => { pressedAt.current = { x: event.clientX, y: event.clientY }; }}
+        onMouseMove={(event) => { event.currentTarget.style.cursor = labels.length && labelAtPoint(marks.current, event.clientX, event.clientY) !== undefined ? "pointer" : ""; }}
         onClick={(event) => {
           // Opening a reference moves the focus away, so the caret it was opened from is remembered here rather than on blur.
           onSelectionChange({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd });
@@ -683,6 +726,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           // A plain click only places the caret, so a path can be retyped by hand — a file the suggestion
           // list will never offer, such as one that is gitignored. Ctrl/Cmd+click opens it instead.
           if (event.ctrlKey || event.metaKey) activateInlineReference(event.currentTarget.selectionStart);
+          else if (!event.shiftKey && !event.altKey && pressedAt.current && Math.hypot(event.clientX - pressedAt.current.x, event.clientY - pressedAt.current.y) < 4) {
+            const start = labelAtPoint(marks.current, event.clientX, event.clientY);
+            if (start !== undefined) openCaption(start);
+          }
         }}
         onCopy={(event) => copySelection(event, false)} onCut={(event) => copySelection(event, true)}
         onPaste={(event) => {
@@ -691,7 +738,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           const payload = html.includes("data-t3-composer=") ? parseComposerClipboardHtml(html, state.clipboardNonce) : undefined;
           if (payload) { event.preventDefault(); pasteClipboard(payload); return; }
           const files = event.clipboardData.files.length ? [...event.clipboardData.files] : [...event.clipboardData.items].map((item) => item.kind === "file" ? item.getAsFile() : null).filter((file): file is File => file !== null);
-          if (files.length) { event.preventDefault(); addFiles(files, true); return; }
+          if (files.length) { event.preventDefault(); addFiles(files); return; }
           const asText = Date.now() < pasteAsTextUntil.current; pasteAsTextUntil.current = 0;
           const pasted = !asText && !disabled && !picking
             ? pastedKeyEdit(event.clipboardData.getData("text/plain"), { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }) : null;
@@ -734,7 +781,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           const edit = event.key === "Tab" ? indentMarkdown(text, selection, event.shiftKey)
             : intent === "newline" && editingPreferences.listAssist ? continueMarkdownList(text, selection) : null;
           if (edit) { event.preventDefault(); applyEdit(edit, true); return; }
-          const protectedSelection = protectMarkdownSelection(text, selection, [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...fileReferenceOccurrences(text, contexts)]);
+          const protectedSelection = protectMarkdownSelection(text, selection, wholeRanges());
           const wrapped = wrapMarkdownSelection(text, protectedSelection, event.key);
           if (wrapped) { event.preventDefault(); applyEdit(wrapped); return; }
         }
@@ -744,6 +791,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         if (intent === "sendQueuedNow") { event.preventDefault(); sendHeadNow.current?.(event.repeat); return; }
         if (intent === "send" || intent === "alternate" || intent === "next") { event.preventDefault(); void send(intent); }
       }} />
+        {/* After the field, whose element it needs when it starts. */}
+        <ComposerMarks text={text} labels={labels} field={textarea} layer={marks} /></div>
       {!selection && !draftMachineAway(state) ? <div className="composer-hint">No models available. Configure a provider in T3 Code.</div> : null}
       {/* The project is fixed by the window's folder or the chosen machine; the chip appears only with several folders, or none. */}
       {!thread && !state.draft.environmentId && state.workspaceRoots.length !== 1 ? <div className="composer-project"><button className="project-trigger" aria-label="Choose project" title={state.draft.workspaceRoot ?? projectLabel} disabled={busy || state.workspaceRoots.length === 1 || !!state.draft.environmentId} onClick={() => {
@@ -771,14 +820,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       </div>
     </div>
     {state.fork ? <ComposerRow state={state} disabled={busy || state.sending} locked={thread?.providerNativeSubagent === true}><ColumnsControl /></ComposerRow> : null}
-    {captionReference ? <ImageCaptionEditor label={captionReference.reference.label} src={captionReference.src} onClose={() => { setCaptionReference(null); textarea.current?.focus(); }} onSave={label => {
-      const old = captionReference.reference;
-      const current = collectComposerContextReferences(text).find(ref => ref.start === old.start && ref.contextId === old.contextId && ref.kind === "image");
-      if (current) {
-        const replacement = formatComposerContextReference({ ...current, label });
-        applyEdit({ start: current.start, end: current.end, text: replacement, selection: { start: current.start + replacement.length, end: current.start + replacement.length } });
-      }
-      setCaptionReference(null); textarea.current?.focus();
-    }} /> : null}
+    {caption && captionFile ? <ImageCaptionEditor words={caption.words} name={captionFile.name} src={captionFile.previewUrl} anchor={caption.anchor} onClose={closeCaption}
+      onSave={(words) => { renamePicture(caption, words); closeCaption(); }} onReplace={(words) => replacePicture(caption, words)}
+      onRemove={() => { closeCaption(); void removeDraftAttachment(draftKey, caption.key).catch((cause) => setAttachmentError(String(cause))); }} /> : null}
   </div></div>;
 }

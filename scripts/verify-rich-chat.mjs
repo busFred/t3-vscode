@@ -112,8 +112,8 @@ export async function verifyRichChat({ home, evidence, workbench, sidebar, findW
     console.log('Native paste:', await panel.evaluate('window.__pasteSeen'));
     await panel.wait('document.querySelector(".composer-attachment img") && !document.querySelector(".send-button").disabled');
     await panel.wait('document.querySelector(".composer-attachment img").naturalWidth > 0');
-    assert.match(await panel.evaluate('document.querySelector("textarea").value'), /Compare here!\[[^\]]+\]\(t3-context:\/\/v1\/image\/[^)]+\) then explain/);
-    await panel.evaluate(`(() => {const input=document.querySelector('textarea'),cursor=input.value.indexOf('t3-context://')+10;input.setSelectionRange(cursor,cursor);input.dispatchEvent(new MouseEvent('click',{bubbles:true}));})()`);
+    assert.match(await panel.evaluate('document.querySelector("textarea").value'), /Compare here\[Image \d+(?:: [^\]]+)?\] then explain/);
+    await panel.evaluate(`(() => {const input=document.querySelector('textarea'),cursor=input.value.indexOf('[Image ')+3;input.setSelectionRange(cursor,cursor);input.dispatchEvent(new MouseEvent('click',{bubbles:true}));})()`);
     await panel.wait('document.querySelector(".visual-expanded img")');
     await panel.evaluate(`document.querySelector('[aria-label="Close preview"]').click()`);
     await panel.evaluate(`document.querySelector('[aria-label="Attach files"]').click()`);

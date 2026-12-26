@@ -1,5 +1,6 @@
 import { htmlVisual } from "./chatVisuals.js";
 import { renderedMessageText } from "./assistantQuoteText.js";
+import { searchablePictureText, sentPicturesByFile } from "./pictureLabels.js";
 import type { TranscriptItem } from "./bridge.js";
 
 export const SEARCH_SOURCES = ["user", "assistant", "tools", "thought", "files", "other"] as const;
@@ -16,7 +17,14 @@ export function searchPattern(options: SessionSearchOptions): RegExp {
 export function searchableFields(row: TranscriptItem, scope: SessionSearchOptions["scope"]): ReadonlyArray<{ field: string; text: string }> {
   const item = row.item;
   if (item.type === "assistant_message") return [{ field: "text", text: item.text }];
-  if (item.type === "user_message") return [{ field: "text", text: renderedMessageText(item.text) }, ...(scope === "text" ? [] : item.attachments.map((attachment, index) => ({ field: `attachment:${index}`, text: attachment.name })))];
+  if (item.type === "user_message") {
+    const pictures = sentPicturesByFile(item.text, item.context);
+    // A picture's words stand under it, and its file name in the hint; both find it.
+    return [{ field: "text", text: searchablePictureText(renderedMessageText(item.text)) }, ...(scope === "text" ? [] : item.attachments.flatMap((attachment, index) => {
+      const words = pictures.get(attachment.id)?.words;
+      return [{ field: `attachment:${index}`, text: words || attachment.name }, ...(words && words !== attachment.name ? [{ field: `attachment-name:${index}`, text: attachment.name }] : [])];
+    }))];
+  }
   if (scope === "text" && item.type === "proposed_plan") return [{ field: "text", text: item.markdown }];
   if (scope !== "all") return [];
   switch (item.type) {

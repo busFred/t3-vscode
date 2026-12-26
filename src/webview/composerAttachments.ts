@@ -4,8 +4,9 @@ import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import { attachmentUploadInput, insertAttachmentReferences, insertLocalFilePaths, type TextSelection, type DraftAttachment, type AttachmentInsertionOptions } from "../shared/composerAttachments";
 import { planComposerPaste, type ComposerClipboardPayload } from "../shared/composerClipboard";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import { isPicture, liveAttachments, namedWords, pictureId, pictureLabels, withWords } from "../shared/pictureLabels";
 import { bridge } from "./bridge-client";
-import { readDraft, updateDraft } from "./composerDrafts";
+import { readDraft, takePictureNumber, updateDraft } from "./composerDrafts";
 
 const pending = new Map<string, Set<Promise<unknown>>>();
 const workListeners = new Set<() => void>();
@@ -35,7 +36,11 @@ export async function settleDraftAttachmentsWithin(draftKey: string, timeoutMs: 
 }
 /** `localPaths` are files too large to upload, inserted as local file links ahead of the references, in the same edit. */
 export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray<DraftAttachment>, selection?: TextSelection, options?: AttachmentInsertionOptions, localPaths: ReadonlyArray<string> = []): number | undefined {
-  const added = attachments.map((file) => ({ ...file, contextId: file.contextId ?? `${file.mimeType.startsWith("image/") ? "image" : "file"}_${crypto.randomUUID()}` }));
+  const numbered = attachments.map((file) => {
+    if (!isPicture(file)) return { ...file, contextId: file.contextId ?? `file_${crypto.randomUUID()}` };
+    const number = takePictureNumber(draftKey);
+    return withWords({ ...file, number, contextId: pictureId(number) }, namedWords(file.name));
+  });
   let cursor: number | undefined;
   // A paste, drop or picked file all insert their reference as a direct result of the action that produced it, so
   // taking focus (if the textarea does not already have it, e.g. a drop while focus was elsewhere, or a file picked
@@ -43,22 +48,26 @@ export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray
   updateDraft(draftKey, (draft) => {
     const placed = selection && localPaths.length ? insertLocalFilePaths(draft.text, localPaths, selection) : undefined;
     const at = placed ? { start: placed.cursor, end: placed.cursor } : selection;
-    const inserted = at && added.length ? insertAttachmentReferences(placed?.text ?? draft.text, added, at, options) : placed;
+    const placedFiles = at && numbered.length ? insertAttachmentReferences(placed?.text ?? draft.text, numbered, at, options, draft.attachments) : undefined, inserted = placedFiles ?? placed;
     cursor = inserted?.cursor;
-    return { ...draft, ...(inserted ? { text: inserted.text } : {}), attachments: [...(draft.attachments ?? []), ...added] };
+    return { ...draft, ...(inserted ? { text: inserted.text } : {}), attachments: [...(draft.attachments ?? []).map((file) => file.key === placedFiles?.replaced ? { ...file, aside: true } : file), ...(placedFiles?.files ?? numbered)] };
   }, "take-focus");
   return cursor;
 }
+const withoutPicture = (text: string, file: DraftAttachment): string => pictureLabels(text, [file]).reverse().reduce((rest, { start, end }) => rest.slice(0, start) + rest.slice(end), text);
+/** What the draft says about a file; an upload's answer says nothing about it. */
+const ownOf = ({ contextId, number, words, aside }: DraftAttachment) => ({ ...(contextId ? { contextId } : {}), ...(number === undefined ? {} : { number }), ...(words ? { words } : {}), ...(aside ? { aside } : {}) });
+const wordsOf = (file: DraftAttachment | undefined) => ({ ...(file?.number === undefined ? {} : { number: file.number }), ...(file?.words ? { words: file.words } : {}) });
 export async function removeDraftAttachment(draftKey: string, key: string): Promise<void> {
   const attachment = readDraft(draftKey).attachments?.find((file) => file.key === key);
-  updateDraft(draftKey, (draft) => ({ ...draft, text: attachment?.contextId ? replaceComposerContextReferences(draft.text, (ref) => ref.contextId === attachment.contextId ? "" : ref.source) : draft.text, attachments: (draft.attachments ?? []).filter((file) => file.key !== key) }), "keep-focus");
+  updateDraft(draftKey, (draft) => ({ ...draft, text: attachment?.contextId ? withoutPicture(replaceComposerContextReferences(draft.text, (ref) => ref.contextId === attachment.contextId ? "" : ref.source), attachment) : draft.text, attachments: (draft.attachments ?? []).filter((file) => file.key !== key) }), "keep-focus");
   if (attachment?.attachment) await bridge.request("releaseAttachment", { attachmentId: attachment.attachment.id });
 }
 const dataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
   const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error(`Could not read '${file.name}'.`)); reader.readAsDataURL(file);
 });
 interface UploadSlot { readonly key: string; readonly input: AttachmentCreateUploadUrlInput; readonly encode: () => Promise<string> }
-const existingTypes = (draftKey: string) => (readDraft(draftKey).attachments ?? []).map((file) => ({ ...file, type: file.attachment?.type ?? (file.mimeType.startsWith("image/") ? "image" : "file") }));
+const existingTypes = (draftKey: string) => liveAttachments(readDraft(draftKey).text, readDraft(draftKey).attachments).map((file) => ({ ...file, type: file.attachment?.type ?? (file.mimeType.startsWith("image/") ? "image" : "file") }));
 async function uploadSlots(draftKey: string, slots: ReadonlyArray<UploadSlot>, threadId?: string): Promise<void> {
   for (const { key, input, encode } of slots) {
     try {
@@ -67,7 +76,7 @@ async function uploadSlots(draftKey: string, slots: ReadonlyArray<UploadSlot>, t
       if (!readDraft(draftKey).attachments?.some((attachment) => attachment.key === key)) continue;
       const ready = await bridge.request<DraftAttachment>("uploadAttachment", { slotKey: key, name: input.name, mimeType: input.mimeType, base64: encoded.slice(encoded.indexOf(",") + 1), ...(threadId ? { threadId } : {}) }, 6 * 60_000);
       if (!readDraft(draftKey).attachments?.some((attachment) => attachment.key === key)) { if (ready.attachment) await bridge.request("releaseAttachment", { attachmentId: ready.attachment.id }); continue; }
-      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...ready, key, ...(attachment.contextId ? { contextId: attachment.contextId } : {}) } : attachment) }));
+      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...ready, key, ...ownOf(attachment) } : attachment) }));
     } catch (cause) {
       updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...attachment, pending: false, error: cause instanceof Error ? cause.message : String(cause) } : attachment) }));
     }
@@ -94,11 +103,11 @@ export function pasteComposerClipboard(draftKey: string, payload: ComposerClipbo
     // Rich clipboard references (quotes/files as well as images) use the same native paste transaction.
     await new Promise<void>(resolve => setTimeout(resolve, 0));
     const draft = readDraft(draftKey);
-    let plan = planComposerPaste(payload, draft, selection, () => crypto.randomUUID());
+    let plan = planComposerPaste(payload, draft, selection, () => crypto.randomUUID(), true, () => takePictureNumber(draftKey));
     const error = plan.uploads.length ? getProviderAttachmentLimitError([...existingTypes(draftKey), ...plan.uploads.map(({ input }) => ({ ...input, type: input.type ?? "image" }))]) : undefined;
     if (error) plan = planComposerPaste(payload, draft, selection, () => crypto.randomUUID(), false);
     // Like a typed paste, the insertion takes focus so the textarea's own undo history records it.
-    updateDraft(draftKey, (current) => ({ ...current, text: plan.text, contexts: plan.contexts, attachments: [...(current.attachments ?? []), ...plan.attachments] }), "take-focus");
+    updateDraft(draftKey, (current) => ({ ...current, text: plan.text, contexts: plan.contexts, attachments: [...(current.attachments ?? []).map((file) => ({ ...file, ...wordsOf(plan.present.find((entry) => entry.key === file.key)) })), ...plan.attachments] }), "take-focus");
     onInsert?.(plan.cursor);
     await uploadSlots(draftKey, plan.uploads.map(({ key, input, dataUrl: source }) => ({ key, input, encode: async () => source })), threadId);
     if (error) throw new Error(error);

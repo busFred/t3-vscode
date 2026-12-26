@@ -80,8 +80,8 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   }, png);
   await page.getByRole("button", { name: "Preview clipboard.png", exact: true }).waitFor();
   const pasted = await message.inputValue();
-  assert.match(pasted, /^Compare here!\[clipboard\.png\]\(t3-context:\/\/v1\/image\/image_[a-z0-9_-]+\) then explain\.$/);
-  await caretAt(pasted.indexOf(")") + 1);
+  assert.match(pasted, /^Compare here\[Image \d+: clipboard\.png\] then explain\.$/);
+  await caretAt(pasted.indexOf("]") + 1);
   await message.press("Control+z"); await expected("Compare here then explain.");
   await message.press("Control+y"); await expected(pasted);
   await message.press("Control+z"); await expected("Compare here then explain.");

@@ -1,23 +1,45 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { openVisual } from "./ChatMedia";
 
-export function ImageCaptionEditor({ label, src, onSave, onClose }: { label: string; src?: string | undefined; onSave: (label: string) => void; onClose: () => void }) {
-  const [caption, setCaption] = useState(label); const input = useRef<HTMLTextAreaElement>(null);
+/** A small window at a picture's label: its words, another picture for it, or neither. */
+export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace, onRemove, onClose }: {
+  words: string; name: string; src?: string | undefined; anchor: { readonly left: number; readonly top: number; readonly bottom: number };
+  onSave: (words: string) => void; onReplace: (words: string) => Promise<void>; onRemove: () => void; onClose: () => void;
+}) {
+  const [caption, setCaption] = useState(words), [replacing, setReplacing] = useState(false);
+  const input = useRef<HTMLInputElement>(null), panel = useRef<HTMLDivElement>(null);
   useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
-  return <div className="image-caption-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="citation-comment image-caption-editor" role="dialog" aria-modal="true" aria-label="Edit image caption" onKeyDown={event => {
+  // Another picture may bring other words with it.
+  useEffect(() => setCaption(words), [words]);
+  useLayoutEffect(() => {
+    const place = () => {
+      const node = panel.current; if (!node) return;
+      const { width, height } = node.getBoundingClientRect(), below = anchor.bottom + 8;
+      node.style.left = `${Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8))}px`;
+      node.style.top = `${Math.max(8, below + height <= window.innerHeight - 8 ? below : anchor.top - height - 8)}px`;
+    };
+    place(); window.addEventListener("resize", place); return () => window.removeEventListener("resize", place);
+  }, [anchor]);
+  return <div className="image-caption-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !replacing) onClose(); }}>
+    <div ref={panel} className="image-caption-editor" role="dialog" aria-modal="true" aria-label="Picture description" onKeyDown={event => {
       event.stopPropagation(); if (event.nativeEvent.isComposing) return;
-      if (event.key === "Escape") { event.preventDefault(); onClose(); }
-      if (event.key === "Enter" && !event.shiftKey && event.target === input.current) { event.preventDefault(); onSave(caption); }
+      if (event.key === "Escape") { event.preventDefault(); if (!replacing) onClose(); }
+      if (event.key === "Enter" && event.target === input.current && !replacing) { event.preventDefault(); onSave(caption); }
       if (event.key === "Tab") {
-        const targets = [...event.currentTarget.querySelectorAll<HTMLElement>('textarea,button')]; const first = targets[0], last = targets.at(-1);
+        const targets = [...event.currentTarget.querySelectorAll<HTMLElement>("input,button:not(:disabled)")]; const first = targets[0], last = targets.at(-1);
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }
     }}>
-      {src ? <button className="image-caption-preview" aria-label="Preview image" onClick={() => openVisual({ title: caption || label, src })}><img src={src} alt={caption} /></button> : null}
-      <label>Image caption<textarea ref={input} aria-label="Image caption" value={caption} rows={3} maxLength={2000} onChange={event => setCaption(event.target.value)} /></label>
-      <div className="citation-comment-actions"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => onSave(caption)}>Save</button></div>
+      {src ? <button className="image-caption-preview" aria-label="Preview image" title={name} onClick={() => openVisual({ title: caption || name, src })}><img src={src} alt="" /></button> : null}
+      <div className="image-caption-fields">
+        <label>Description<input ref={input} type="text" value={caption} maxLength={200} onChange={event => setCaption(event.target.value)} /></label>
+        <div className="image-caption-actions">
+          <button className="btn" disabled={replacing} title="You can also mark the label in the text and paste another picture over it; the words stay." onClick={() => { setReplacing(true); void onReplace(caption).finally(() => { setReplacing(false); input.current?.focus(); }); }}>Replace picture…</button>
+          <button className="btn" disabled={replacing} onClick={onRemove}>Remove</button>
+          <button className="btn primary" disabled={replacing} onClick={() => onSave(caption)}>Save</button>
+        </div>
+      </div>
     </div>
   </div>;
 }

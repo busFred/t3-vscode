@@ -23,6 +23,7 @@ import { ReplyIcon, MessagesSquareIcon } from "lucide-react";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import * as Schema from "effect/Schema";
 import { InlineAttachment } from "./InlineAttachment";
+import { sentPictures, shownWords } from "../../shared/pictureLabels";
 import { previewEquation } from "./EquationPreview";
 import { splitMarkdownBlocks } from "../markdownBlocks";
 import { remarkEnableLeadingWhitespace, remarkKeepLeadingWhitespace } from "../../../vendor/shared/src/markdownLeadingWhitespace.ts";
@@ -36,7 +37,7 @@ const sanitizeSchema = { ...defaultSchema, tagNames: [...(defaultSchema.tagNames
  * copy another (for example a line that looks commented out but copies as a live command).
  */
 const userSanitizeSchema = { ...sanitizeSchema, attributes: { ...sanitizeSchema.attributes, span: [...(defaultSchema.attributes?.span ?? []), "dataLeadingWhitespace"] } };
-type MarkdownScope = { readonly threadId: string; readonly assetSource: ChatAssetSource | undefined; readonly streaming: boolean; readonly inlineAttachment: (href: string | undefined) => ReactNode };
+type MarkdownScope = { readonly threadId: string; readonly assetSource: ChatAssetSource | undefined; readonly streaming: boolean; readonly inlineAttachment: (href: string | undefined, label?: string) => ReactNode };
 const MarkdownScopeContext = createContext<MarkdownScope>({ threadId: "", assetSource: undefined, streaming: false, inlineAttachment: () => null });
 // Element overrides must keep stable component identities. Recreating them on every
 // render remounts media/diagrams, whose brief loading placeholders were measured by
@@ -55,7 +56,7 @@ const components: Components = {
   },
   img: function MarkdownImage({ alt, src }) {
     const { threadId, assetSource, inlineAttachment } = useContext(MarkdownScopeContext);
-    return src?.startsWith("t3-context:") ? inlineAttachment(src) ?? <span>{alt || "Image"}</span> : src ? <ChatMedia src={src} alt={alt || "Image"} threadId={threadId} source={assetSource} /> : <span>{alt}</span>;
+    return src?.startsWith("t3-context:") ? inlineAttachment(src, alt) ?? <span>{alt || "Image"}</span> : src ? <ChatMedia src={src} alt={alt || "Image"} threadId={threadId} source={assetSource} /> : <span>{alt}</span>;
   },
   video: function MarkdownVideo({ src }) { const { threadId, assetSource } = useContext(MarkdownScopeContext); return src ? <ChatMedia src={src} alt="Video" kind="video" threadId={threadId} source={assetSource} /> : null; },
   audio: function MarkdownAudio({ src }) { const { threadId, assetSource } = useContext(MarkdownScopeContext); return src ? <ChatMedia src={src} alt="Audio" kind="audio" threadId={threadId} source={assetSource} /> : null; },
@@ -78,14 +79,15 @@ export const ChatMarkdown = memo(function ChatMarkdown({ text, threadId, source,
 }) {
   const parsedContext = useMemo(() => { try { return context ? Schema.decodeUnknownSync(OrchestrationMessageContext)(context) : undefined; } catch { return undefined; } }, [context]);
   const citationNumbers = useMemo(() => { const numbers = new Map<string, number>(); for (const { citation } of collectAssistantCitations(text)) { const key = citationKey(citation); if (!numbers.has(key)) numbers.set(key, numbers.size + 1); } return numbers; }, [text]);
-  const inlineAttachment = useCallback((href: string | undefined) => {
+  const pictures = useMemo(() => sentPictures(text), [text]);
+  const inlineAttachment = useCallback((href: string | undefined, label?: string) => {
     const reference = href ? parseComposerContextHref(href) : null;
     const record = reference ? parsedContext?.records.find((record) => record.contextId === reference.contextId && record.kind === reference.kind) : undefined;
     const attachment = record && "attachmentId" in record && typeof record.attachmentId === "string" ? attachments.find((attachment) => attachment.id === record.attachmentId) : undefined;
     if (record?.kind === "thread" && "threadId" in record) return <SideChatReference record={record as ThreadContextRecord} />;
     if (record?.kind === "response" && "citation" in record) return <ResponseReplyReference record={record as ResponseContextRecord} />;
-    return attachment ? <InlineAttachment attachment={attachment} threadId={threadId} source={assetSource} /> : null;
-  }, [parsedContext, attachments, threadId, assetSource]);
+    return attachment ? <InlineAttachment attachment={attachment} threadId={threadId} source={assetSource} {...(reference?.kind === "image" ? { number: pictures.get(reference.contextId)?.number, words: shownWords(label ?? "", attachment.name) } : {})} /> : null;
+  }, [pictures, parsedContext, attachments, threadId, assetSource]);
   const scope = useMemo(() => ({ threadId, assetSource, streaming, inlineAttachment }), [threadId, assetSource, streaming, inlineAttachment]);
   const blocks = useMemo(() => splitMarkdownBlocks(normalizeMathMarkdown(text)), [text]);
   const liveTail = blocks[blocks.length - 1] ?? "";

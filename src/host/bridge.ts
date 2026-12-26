@@ -416,7 +416,7 @@ export class BridgeHandler {
         }
         case "pickAttachments": {
           const vscode = await import("vscode");
-          const files = await vscode.window.showOpenDialog({ title: "Attach files to T3 VSCode", openLabel: "Attach", canSelectFiles: true, canSelectFolders: false, canSelectMany: true });
+          const files = await vscode.window.showOpenDialog({ title: "Attach files to T3 VSCode", openLabel: "Attach", canSelectFiles: true, canSelectFolders: false, canSelectMany: true, ...(params.picture === true ? { title: "Replace picture", openLabel: "Replace", canSelectMany: false, filters: { Pictures: ["png", "jpg", "jpeg", "gif", "webp"] } } : {}) });
           const attachments = []; const errors: string[] = []; const paths: string[] = [];
           const threadId = this.hostState.snapshot(viewId).activeThreadId;
           // The composer asks for this only in Full access; the host checks that and the conversation's machine itself.

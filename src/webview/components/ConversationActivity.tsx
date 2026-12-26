@@ -4,6 +4,7 @@ import { waitingSummary } from "../../shared/sessionTree";
 import type { HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { useDateTimeFormat } from "../timeFormat";
+import { editableText, readableText } from "../../shared/pictureLabels";
 import { keepsTypedKeys } from "../../shared/questionShortcuts";
 import { sendQueuedNowKeys } from "../../shared/sendShortcut";
 
@@ -13,7 +14,7 @@ const sendNowKeys = sendQueuedNowKeys(isMac);
 /** `sendHeadNow` receives Send now for the first queued message, so the composer's shortcut shares this list's guard. */
 export function ConversationActivity({ state, sendHeadNow: composerSendHead }: { readonly state: HostStateSnapshot; readonly sendHeadNow?: MutableRefObject<((repeat: boolean) => void) | null> }) {
   const run = useActions(); const { dateTime } = useDateTimeFormat();
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string; restore: (edited: string) => string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [queueOpen, setQueueOpen] = useState(true);
@@ -69,9 +70,9 @@ export function ConversationActivity({ state, sendHeadNow: composerSendHead }: {
             if (event.key === "ArrowUp" && index > 0) { event.preventDefault(); void action("reorder", entry.runId, { beforeRunId: queue.entries[index - 1]!.runId }); }
             if (event.key === "ArrowDown" && index < queue.entries.length - 1) { event.preventDefault(); void action("reorder", entry.runId, { beforeRunId: queue.entries[index + 2]?.runId ?? null }); }
           }}><GripVerticalIcon size={13} /></button>
-          {editing?.id === entry.runId ? <div className="queue-editor"><textarea aria-label="Edit queued message" value={editing.text} disabled={busy === entry.runId} onChange={(event) => setEditing({ ...editing, text: event.target.value })} /><div><button className="btn" onClick={() => setEditing(null)}>Cancel</button><button className="btn primary" disabled={busy !== null || !editing.text.trim()} onClick={() => { void action("edit", entry.runId, { text: editing.text }).then((ok) => { if (ok) setEditing(null); }); }}>Save queued message</button></div></div>
-            : <><span className="queued-preview" title={`${entry.text}${entry.attachmentNames.length ? `\n${entry.attachmentNames.join(", ")}` : ""}`}>{entry.attachmentNames.length ? <small>{entry.attachmentNames.length} attachment{entry.attachmentNames.length > 1 ? "s" : ""} · </small> : null}{entry.text}</span>
-              <button className="icon-button" aria-label="Edit queued message" disabled={busy !== null} onClick={() => setEditing({ id: entry.runId, text: entry.text })}><PencilIcon size={13} /></button>
+          {editing?.id === entry.runId ? <div className="queue-editor"><textarea aria-label="Edit queued message" value={editing.text} disabled={busy === entry.runId} onChange={(event) => setEditing({ ...editing, text: event.target.value })} /><div><button className="btn" onClick={() => setEditing(null)}>Cancel</button><button className="btn primary" disabled={busy !== null || !editing.text.trim()} onClick={() => { void action("edit", entry.runId, { text: editing.restore(editing.text) }).then((ok) => { if (ok) setEditing(null); }); }}>Save queued message</button></div></div>
+            : <><span className="queued-preview" title={`${readableText(entry.text)}${entry.attachmentNames.length ? `\n${entry.attachmentNames.join(", ")}` : ""}`}>{entry.attachmentNames.length ? <small>{entry.attachmentNames.length} attachment{entry.attachmentNames.length > 1 ? "s" : ""} · </small> : null}{readableText(entry.text)}</span>
+              <button className="icon-button" aria-label="Edit queued message" disabled={busy !== null} onClick={() => setEditing({ id: entry.runId, ...editableText(entry.text) })}><PencilIcon size={13} /></button>
               {queue.canSendNow || queue.canSteer ? <button className="queue-steer" aria-label="Send queued message now" title={`${queue.canSendNow ? "Start a turn with this message" : "Send into the current turn"}${entry === head ? " (Ctrl+Enter)" : ""}`} aria-keyshortcuts={entry === head ? `Control+Enter ${isMac ? "Meta" : "Control"}+Shift+Enter` : undefined} disabled={busy !== null} onClick={() => { void action(queue.canSendNow ? "start" : "steer", entry.runId); }}><CornerUpRightIcon size={13} /><span>Send now</span>{entry === head ? <span className="queue-keys" aria-hidden="true">{sendNowKeys.map((part) => <kbd key={part}>{part}</kbd>)}</span> : null}</button> : null}
               <button className="icon-button" aria-label="Cancel queued message" disabled={busy !== null} onClick={() => { void action("cancel", entry.runId); }}><XIcon size={13} /></button></>}
         </div>)}

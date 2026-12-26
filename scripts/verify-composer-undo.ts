@@ -119,7 +119,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.getByRole("button", { name: "Preview picked.png", exact: true }).waitFor();
   await page.unroute("**/rpc*");
   const attached = await message.inputValue();
-  assert.match(attached, /^Before !\[picked\.png\]\(t3-context:\/\/v1\/image\/image_[a-z0-9_-]+\)attach\.$/, attached);
+  assert.match(attached, /^Before \[Image \d+: picked\.png\]attach\.$/, attached);
   await focused(); await caretAt(attached.indexOf(")") + 1);
   // Undoing the text leaves the chip itself orphaned (it tracks `attachments`, not the textarea's undo stack),
   // same as an existing pasted image; removing it explicitly below is the user's own cleanup step, not implied by undo.
@@ -152,7 +152,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.unroute("**/rpc*");
   assert.equal(typeof (pickRequests[0] as { localPathFallback?: unknown } | undefined)?.localPathFallback, "boolean", "the picker says whether a too-large file may become its path");
   const withPath = await message.inputValue();
-  assert.match(withPath, /^Read \[big capture\.iso\]\(\/tmp\/big%20capture\.iso\) !\[picked\.png\]\(t3-context:\/\/v1\/image\/image_[a-z0-9_-]+\)then attach\.$/, withPath);
+  assert.match(withPath, /^Read \[big capture\.iso\]\(\/tmp\/big%20capture\.iso\) \[Image \d+: picked\.png\]then attach\.$/, withPath);
   await focused();
   await message.press("Control+z"); await expected("Read then attach.");
   await message.press("Control+y"); await expected(withPath);
@@ -194,7 +194,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   });
   await page.getByRole("button", { name: "Preview picked.png", exact: true }).waitFor();
   const replaced = await message.inputValue();
-  assert.match(replaced, /^Read!\[picked\.png\]\(t3-context:\/\/v1\/image\/image_[a-z0-9_-]+\) then attach\.$/, `a replaced composer adds the upload but not the path: ${replaced}`);
+  assert.match(replaced, /^Read\[Image \d+: picked\.png\] then attach\.$/, `a replaced composer adds the upload but not the path: ${replaced}`);
   await page.getByRole("alert").filter({ hasText: "Files over the upload limit were not added" }).waitFor();
   await page.getByRole("button", { name: "Dismiss error", exact: true }).click();
   await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();

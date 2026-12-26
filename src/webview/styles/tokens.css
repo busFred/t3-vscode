@@ -367,6 +367,14 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .citation-source-notice { position: absolute; top: 6px; left: 12px; right: 12px; z-index: 3; border: 1px solid var(--border); background: var(--card); color: var(--muted-foreground); border-radius: 6px; padding: 8px; font-size: 0.75rem; }
 
 .composer-box { position: relative; }
+/* The colors behind the message box's text: everything that shapes a line must equal the text field's own. */
+.composer-field { position: relative; display: flex; }
+.composer-field textarea { position: relative; z-index: 1; }
+.composer-marks { position: absolute; top: 0; left: 0; overflow: hidden; pointer-events: none; padding: 1px 4px 5px; font-size: var(--font-size-prompt, 14px); line-height: 1.6; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; user-select: none; }
+.picture-mark, .markdown-mark { border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.picture-mark { background: color-mix(in srgb, var(--vscode-focusBorder, #0066bf) 22%, var(--vscode-input-background, var(--card))); box-shadow: 0 0 0 1px color-mix(in srgb, var(--vscode-focusBorder, #0066bf) 60%, var(--vscode-input-background, var(--card))); }
+.markdown-mark { background: color-mix(in srgb, var(--foreground) 14%, transparent); }
+.picture-number { flex: none; display: inline-block; min-width: 1.35em; padding: 0 .25em; border-radius: 2px; text-align: center; font-size: .9em; line-height: 1.4; font-variant-numeric: tabular-nums; background: var(--foreground); color: var(--background); }
 .conversation-activity { border: 1px solid var(--input); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--card); margin: 0 4px; font-size: 0.6875rem; }
 .conversation-activity > section + section { border-top: 1px solid var(--border); }
 .activity-summary { display: flex; align-items: center; gap: 7px; width: 100%; padding: 7px 9px; background: transparent; color: var(--foreground); border: 0; text-align: left; }
@@ -675,7 +683,9 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .user-bubble .attachments { margin: 0 0 8px; }
 .attachment-thumbnail { display: flex; flex-direction: column; width: 96px; max-width: 100%; gap: 3px; }
 .attachment-thumbnail .chat-media { display: block; width: 96px; height: 72px; object-fit: cover; border-radius: 6px; }
-.attachment-thumbnail > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-thumbnail { position: relative; }
+.attachment-thumbnail > .picture-number { position: absolute; top: 2px; left: 2px; z-index: 1; }
+.attachment-thumbnail > span:not(.picture-number) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-main[hidden] { display: none; }
 .session-tree-row { display: grid; grid-template-columns: 16px minmax(0, 1fr); min-width: 0; border-top: 1px solid var(--list-separator); }
 .session-list > .session-tree-node:first-child > .session-tree-row { border-top: 0; }
@@ -949,11 +959,16 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 
 .task-editor-panel { display:flex; flex:1; min-height:0; max-width:820px; width:100%; margin:0 auto; }
 
-.image-caption-backdrop { position:fixed; inset:0; z-index:121; display:flex; align-items:center; justify-content:center; background:#0003; }
-.image-caption-editor { position:relative; inset:auto; max-height:calc(100vh - 24px); overflow:auto; }
-.image-caption-preview { display:block; border:0; background:transparent; padding:0; width:100%; cursor:zoom-in; }
-.image-caption-preview img { display:block; max-width:100%; max-height:220px; margin:0 auto 10px; object-fit:contain; }
-.image-caption-editor label { display:block; }
+.image-caption-backdrop { position: fixed; inset: 0; z-index: 121; }
+.image-caption-editor { position: fixed; display: flex; flex-wrap: wrap; gap: 12px; width: min(28rem, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 12px; border: 1px solid var(--box-line, var(--input)); border-radius: 4px; background: var(--vscode-editorWidget-background, var(--card)); color: var(--foreground); box-shadow: 0 5px 18px #0003; }
+.image-caption-preview { flex: none; width: 112px; height: 88px; padding: 0; border: 1px solid var(--input); background: var(--card); cursor: zoom-in; }
+.image-caption-preview img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.image-caption-fields { flex: 1 1 15rem; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+.image-caption-editor label { display: block; font-size: .75rem; }
+.image-caption-editor input { display: block; width: 100%; margin-top: 4px; padding: 5px 7px; border: 1px solid var(--input); border-radius: 2px; background: var(--vscode-input-background, var(--card)); color: var(--vscode-input-foreground, var(--foreground)); font-size: .8125rem; }
+.image-caption-editor input:focus { outline: 1px solid var(--ring); outline-offset: -1px; }
+.image-caption-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.image-caption-actions .primary { margin-left: auto; }
 
 /* Full image preview must appear above the caption editor that opened it. */
 body:has(.image-caption-editor) .visual-expanded { z-index: 130; }

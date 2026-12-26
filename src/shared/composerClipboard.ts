@@ -4,6 +4,7 @@ import { collectComposerContextReferences, formatComposerContextReference, repla
 import { attachmentUploadInput, insertComposerReferenceText, type DraftAttachment, type TextSelection } from "./composerAttachments.js";
 import { fileReferenceOccurrences, type ComposerContext, type FileReference } from "./composerContext.js";
 import { collectAssistantCitations } from "./messageCitations.js";
+import { labelShapes, nextPictureNumber, toShortText, toWireText } from "./pictureLabels.js";
 import { parseDraftTransfer } from "./viewDraft.js";
 
 /**
@@ -24,6 +25,8 @@ export interface ComposerPastePlan {
   readonly text: string;
   readonly cursor: number;
   readonly contexts: ReadonlyArray<ComposerContext>;
+  /** The draft's own files; one that was cut and comes back may have learned words. */
+  readonly present: ReadonlyArray<DraftAttachment>;
   /** New pending slots, each with a matching entry in `uploads`. */
   readonly attachments: ReadonlyArray<DraftAttachment>;
   readonly uploads: ReadonlyArray<{ readonly key: string; readonly input: AttachmentCreateUploadUrlInput; readonly dataUrl: string }>;
@@ -47,7 +50,7 @@ function imageData(dataUrl: string | undefined): { mimeType: string; sizeBytes: 
 }
 const wholeReferences = (text: string, selection: TextSelection): TextSelection => {
   let { start, end } = selection;
-  for (const reference of [...collectComposerContextReferences(text), ...collectAssistantCitations(text)]) {
+  for (const reference of [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...labelShapes(text)]) {
     if (reference.start < selection.start && selection.start < reference.end) start = reference.start;
     if (reference.start < selection.end && selection.end < reference.end) end = reference.end;
   }
@@ -59,7 +62,8 @@ const wholeReferences = (text: string, selection: TextSelection): TextSelection 
 export function buildComposerClipboard(draft: ClipboardDraft, selection: TextSelection, nonce?: string): ComposerClipboard | undefined {
   if (selection.start >= selection.end) return undefined;
   const range = wholeReferences(draft.text, { start: Math.max(0, selection.start), end: Math.min(draft.text.length, selection.end) });
-  const text = draft.text.slice(range.start, range.end), references = collectComposerContextReferences(text), files = fileReferenceOccurrences(text, draft.contexts);
+  // A copy carries the wire form: it is read in other drafts, where a number means another picture.
+  const text = toWireText(draft.text.slice(range.start, range.end), draft.attachments), references = collectComposerContextReferences(text), files = fileReferenceOccurrences(text, draft.contexts);
   if (!references.length && !files.length) return undefined;
   const backed = (id: string) => draft.attachments?.find((file) => file.contextId === id && file.mimeType.startsWith("image/") && imageData(file.previewUrl));
   let html = "", at = 0;
@@ -106,8 +110,8 @@ export function parseComposerClipboardHtml(html: string, trustedNonce?: string):
  * own chip); one whose backing is still in the draft unreferenced (it was just cut) takes that back instead of re-uploading.
  * What cannot be backed (a file without bytes, or `attach` off) falls back to its label.
  */
-export function planComposerPaste(payload: ComposerClipboardPayload, draft: ClipboardDraft, selection: TextSelection, newId: () => string, attach = true): ComposerPastePlan {
-  const rest = draft.text.slice(0, selection.start) + draft.text.slice(selection.end);
+export function planComposerPaste(payload: ComposerClipboardPayload, draft: ClipboardDraft, selection: TextSelection, newId: () => string, attach = true, nextNumber?: () => number): ComposerPastePlan {
+  const rest = toWireText(draft.text.slice(0, selection.start) + draft.text.slice(selection.end), draft.attachments);
   const used = new Set<string>(collectComposerContextReferences(rest).map((reference) => reference.contextId));
   const contexts = [...draft.contexts], attachments: DraftAttachment[] = [], uploads: Array<ComposerPastePlan["uploads"][number]> = [];
   const taken = (id: string) => used.has(id) || contexts.some((context) => context.type === "assistant" && context.contextId === id) || [...(draft.attachments ?? []), ...attachments].some((file) => file.contextId === id);
@@ -136,8 +140,9 @@ export function planComposerPaste(payload: ComposerClipboardPayload, draft: Clip
       try {
         if (file && data) {
           const input = attachmentUploadInput(file.name, data.mimeType, data.sizeBytes), key = newId();
-          result = fresh("image");
-          attachments.push({ key, contextId: result, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, previewUrl: file.previewUrl!, pending: true });
+          const number = nextNumber?.() ?? nextPictureNumber([...(draft.attachments ?? []), ...attachments]);
+          result = fresh(`image_${number}`, 12);
+          attachments.push({ key, number, contextId: result, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, previewUrl: file.previewUrl!, pending: true });
           uploads.push({ key, input, dataUrl: file.previewUrl! });
         }
       } catch { result = null; }
@@ -155,5 +160,6 @@ export function planComposerPaste(payload: ComposerClipboardPayload, draft: Clip
     if (!owner) contexts.push(context);
     else if (!sameFile(owner, context)) { const { inlineText: _token, ...chip } = context; contexts.push(chip); }
   }
-  return { ...insertComposerReferenceText(draft.text, pasted, selection), contexts, attachments, uploads };
+  const own = draft.attachments?.length ?? 0, short = toShortText(pasted, [...(draft.attachments ?? []), ...attachments]);
+  return { ...insertComposerReferenceText(draft.text, short.text, selection), contexts, present: short.attachments.slice(0, own), attachments: short.attachments.slice(own), uploads };
 }

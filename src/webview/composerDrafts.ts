@@ -7,12 +7,16 @@ import type { ViewDraft } from "../shared/viewDraft";
 import { insertFileReference, insertResponseReply, insertSideChatReference, type FileReference } from "../shared/composerContext";
 import type { ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import type { TextSelection } from "../shared/composerAttachments";
+import { nextPictureNumber, toShortText } from "../shared/pictureLabels";
 
 export interface ComposerDraft extends ViewDraft { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext> }
 const EMPTY: ComposerDraft = { text: "", contexts: [] };
 const drafts = new Map<string, ComposerDraft>();
 const selections = new Map<string, TextSelection>();
 const editorFocus = new Map<string, number>();
+/** The highest picture number a draft gave out here. A removed picture's is not given again: an undo can bring its label back. */
+const pictureNumbers = new Map<string, number>();
+export function takePictureNumber(key: string): number { const number = nextPictureNumber(readDraft(key).attachments, pictureNumbers.get(key)); pictureNumbers.set(key, number); return number; }
 const listeners = new Map<string, Set<() => void>>();
 export const readDraft = (key: string): ComposerDraft => drafts.get(key) ?? EMPTY;
 export const readDraftSelection = (key: string): TextSelection | undefined => selections.get(key);
@@ -110,7 +114,7 @@ export function discardRendererSideChatDraft(key: string): void {
   saveVersions.set(key, (saveVersions.get(key) ?? 0) + 1);
   drafts.delete(key); notify(key);
 }
-export function clearDraft(key: string): void { selections.delete(key); editorFocus.delete(key); updateDraft(key, () => EMPTY); }
+export function clearDraft(key: string): void { selections.delete(key); editorFocus.delete(key); pictureNumbers.delete(key); updateDraft(key, () => EMPTY); }
 interface DraftRecovery { readonly ready: boolean; readonly recovered: boolean; readonly error?: string }
 const RESTORING: DraftRecovery = { ready: false, recovered: false };
 const recovery = new Map<string, DraftRecovery>();
@@ -133,7 +137,7 @@ export async function finishDraftSaves(): Promise<void> {
 /** A sidebar webview is reused. Even two unbound drafts named "new" belong to different host views. */
 export function resetDraftCache(): void {
   generation++;
-  drafts.clear(); recovery.clear(); selections.clear(); editorFocus.clear();
+  drafts.clear(); recovery.clear(); selections.clear(); editorFocus.clear(); pictureNumbers.clear();
   restores.clear(); mutations.clear(); failedSaves.clear(); saveVersions.clear();
   pendingReferences.clear(); sideChatInsertions.clear();
 }
@@ -172,8 +176,9 @@ function restore(key: string): Promise<void> {
       drafts.set(key, { ...current, attachments: (current.attachments ?? []).map(file => file.pending ? saved.draft.attachments?.find(next => next.key === file.key) ?? file : file) });
     } else {
       const pending = mutations.get(key) ?? []; mutations.delete(key);
-      drafts.set(key, pending.reduce((draft, update) => update(draft), saved.draft));
-      if (!selections.has(key) && saved.selection) selections.set(key, saved.selection);
+      const short = toShortText(saved.draft.text, saved.draft.attachments), restored = { ...saved.draft, text: short.text, ...(saved.draft.attachments ? { attachments: short.attachments } : {}) };
+      drafts.set(key, pending.reduce((draft, update) => update(draft), restored));
+      if (!selections.has(key) && saved.selection) selections.set(key, short.text === saved.draft.text ? saved.selection : { start: short.text.length, end: short.text.length });
       recovery.set(key, { ready: true, recovered: !!(saved.draft.text || saved.draft.attachments?.length) });
       if (pending.length) persist(key);
     }

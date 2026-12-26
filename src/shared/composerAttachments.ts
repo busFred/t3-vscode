@@ -5,6 +5,7 @@ import { mediaMimeType } from "@t3tools/shared/mediaPreview";
 import { collectComposerContextReferences, formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { collectAssistantCitations } from "./messageCitations.js";
+import { isPicture, labelShapes, namedWords, cleanWords, pictureLabel, pictureLabels, withWords } from "./pictureLabels.js";
 import * as Schema from "effect/Schema";
 
 export interface DraftAttachment {
@@ -18,6 +19,12 @@ export interface DraftAttachment {
   readonly environmentId?: string;
   readonly pending?: boolean;
   readonly error?: string;
+  /** A picture's number in this draft, which its label names it by; it is never given to another one. */
+  readonly number?: number;
+  /** Every words its label ever had, the present ones last: an undo can bring any of them back. */
+  readonly words?: ReadonlyArray<string>;
+  /** Another picture took its place. It is only there while an undo shows its label. */
+  readonly aside?: boolean;
 }
 export interface AttachmentReference { readonly contextId: string; readonly attachmentId: string }
 export interface TextSelection { readonly start: number; readonly end: number }
@@ -25,7 +32,7 @@ export interface AttachmentInsertionOptions { readonly useSelectedTextAsImageDes
 export function insertComposerReferenceText(text: string, referenceText: string, selection: TextSelection) {
   let start = Math.max(0, Math.min(text.length, selection.start));
   let end = Math.max(start, Math.min(text.length, selection.end));
-  const existing = [...collectComposerContextReferences(text), ...collectAssistantCitations(text)];
+  const existing = [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...labelShapes(text)];
   if (start === end) {
     const inside = existing.find((reference) => reference.start < start && start < reference.end);
     if (inside) start = end = inside.end;
@@ -37,20 +44,29 @@ export function insertComposerReferenceText(text: string, referenceText: string,
   }
   return { text: text.slice(0, start) + referenceText + text.slice(end), cursor: start + referenceText.length };
 }
-export function insertAttachmentReferences(text: string, attachments: ReadonlyArray<DraftAttachment>, selection: TextSelection, options: AttachmentInsertionOptions = {}) {
+/**
+ * Puts new files into the text. The words marked there become the first picture's; a marked label gives its words to the picture that takes
+ * its place. `present` are the draft's own files.
+ */
+export function insertAttachmentReferences(text: string, attachments: ReadonlyArray<DraftAttachment>, selection: TextSelection, options: AttachmentInsertionOptions = {}, present: ReadonlyArray<DraftAttachment> = []) {
   const start = Math.max(0, Math.min(text.length, selection.start));
   const end = Math.max(start, Math.min(text.length, selection.end));
+  const marked = text.slice(start, end), trimmed = marked.trim(), at = start + marked.indexOf(trimmed);
+  const replaced = trimmed ? pictureLabels(text, present).find((label) => label.start === at && label.end === at + trimmed.length) : undefined;
   // Existing context links remain whole tokens, rather than becoming another image's description.
-  const overlapsReference = [...collectComposerContextReferences(text), ...collectAssistantCitations(text)]
-    .some((reference) => reference.start < end && start < reference.end);
-  let description = options.useSelectedTextAsImageDescription && !overlapsReference ? text.slice(start, end).trim() : "";
-  const references = attachments.filter((file) => file.contextId).map((file) => {
-    const kind = file.mimeType.startsWith("image/") ? "image" : "file";
-    const label = kind === "image" && description ? description : file.name;
-    if (kind === "image") description = "";
-    return formatComposerContextReference({ kind, contextId: ComposerContextId.make(file.contextId!), label });
-  }).join(" ");
-  return insertComposerReferenceText(text, references, selection);
+  const overlapsReference = [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...labelShapes(text)].some((reference) => reference.start < end && start < reference.end);
+  // The old picture's own name was no word of the user's, so it does not stay.
+  let words = replaced ? replaced.words === namedWords(replaced.file.name) ? "" : replaced.words : options.useSelectedTextAsImageDescription && !overlapsReference ? cleanWords(trimmed) : "";
+  let took = false;
+  const named = attachments.map((file) => {
+    if (!isPicture(file)) return { file, label: file.name };
+    const own = words || namedWords(file.name); words = ""; took = true;
+    return { file: file.number === undefined ? file : withWords(file, own), label: file.number === undefined ? own || file.name : pictureLabel(file.number, own) };
+  });
+  const files = named.map(({ file }) => file);
+  const references = named.filter(({ file }) => file.contextId).map(({ file, label }) => isPicture(file) && file.number !== undefined ? label
+    : formatComposerContextReference({ kind: isPicture(file) ? "image" : "file", contextId: ComposerContextId.make(file.contextId!), label })).join(" ");
+  return { ...insertComposerReferenceText(text, references, selection), files, ...(replaced && took ? { replaced: replaced.file.key } : {}) };
 }
 /** Bind inline positions to host-owned uploads, rather than trusting filenames from the renderer. */
 export function attachmentMessageContext(text: string, attachments: ReadonlyArray<ChatAttachment>, bindings: ReadonlyArray<AttachmentReference>): OrchestrationMessageContext | undefined {

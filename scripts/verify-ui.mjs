@@ -3,6 +3,7 @@ import { verifyForkSessions } from "./verify-fork-sessions.mjs";
 import { verifyForkColumns } from "./verify-fork-columns.mjs";
 import { verifyForkMedia } from "./verify-fork-media.mjs";
 import { verifyForkComposer } from "./verify-fork-composer.mjs";
+import { verifyPictureLabels } from "./verify-picture-labels.mjs";
 import { verifyForkQuestion } from "./verify-fork-question.mjs";
 import { answerStore } from "./answerFixture.mjs";
 /** Browser verification of the actual built webview, using deterministic host snapshots. */
@@ -90,7 +91,7 @@ function mockBridge() {
     if (request.method === "searchThreads") { setTimeout(() => window.postMessage({ id: request.id, result: [] }, '*'), 0); return; }
     if (request.method === "saveComposerDraft") { window.__drafts[params.draftKey] = params; window.postMessage({ id: request.id, result: true }, '*'); return; }
     if (request.method === "uploadAttachment") { const image = { key: 'pasted-upload', name: params.name, mimeType: params.mimeType, sizeBytes: atob(params.base64).length, previewUrl: `data:${params.mimeType};base64,${params.base64}`, environmentId: 'fixture', attachment: { type: 'image', id: 'pending-pasted', name: params.name, mimeType: params.mimeType, sizeBytes: atob(params.base64).length } }; setTimeout(() => window.postMessage({ id: request.id, result: image }, '*'), window.__uploadDelayMs ?? 50); return; }
-    if (request.method === "pickAttachments") { const file = { key: 'picked-upload', name: 'outside-workspace.txt', mimeType: 'text/plain', sizeBytes: 3, environmentId: 'fixture', attachment: { type: 'file', id: 'pending-picked', name: 'outside-workspace.txt', mimeType: 'text/plain', sizeBytes: 3 } }; window.postMessage({ id: request.id, result: { attachments: [file], errors: [] } }, '*'); return; }
+    if (request.method === "pickAttachments") { const file = { key: 'picked-upload', name: 'outside-workspace.txt', mimeType: 'text/plain', sizeBytes: 3, environmentId: 'fixture', attachment: { type: 'file', id: 'pending-picked', name: 'outside-workspace.txt', mimeType: 'text/plain', sizeBytes: 3 } }; window.postMessage({ id: request.id, result: { attachments: [window.__pick ?? file], errors: [] } }, '*'); return; }
     if (request.method === "chatAsset") { setTimeout(() => window.postMessage({ id: request.id, result: { url: `${location.origin}/${params.reference.kind === "media" || params.reference.kind === "attachment" || params.reference.kind === "tool-output-image" ? "image.svg" : "visual.html"}`, expiresAt: Date.now() + 3_600_000 } }, "*"), 0); return; }
     if (["selectThread", "openSessionTab"].includes(request.method)) window.__replace({ activeThreadId: params.threadId });
     if (request.method === "setModel") window.__replace(params.threadId
@@ -773,27 +774,35 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   }, png);
   await page.getByRole('button', { name: 'Preview clipboard.png', exact: true }).waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll('.composer-attachment img')].some(image => image.complete && image.naturalWidth > 0));
-  assert.match(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), /^Compare here!\[clipboard\.png\]\(t3-context:\/\/v1\/image\/image_[a-z0-9_-]+\) then explain\.$/);
+  assert.match(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), /^Compare here\[Image \d+: clipboard\.png\] then explain\.$/);
   // Regression guard: undo removes a pasted image reference as one native step, and redo restores it.
   const pastedText = await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue();
   await page.getByRole('textbox', { name: 'Message', exact: true }).press('Control+z');
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value === 'Compare here then explain.', null, { timeout: 3000 }).catch(async () => { throw new Error(`Ctrl+Z after pasting an image left ${JSON.stringify(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue())}`); });
   await page.getByRole('textbox', { name: 'Message', exact: true }).press('Control+y');
   await page.waitForFunction(value => document.querySelector('textarea[aria-label="Message"]').value === value, pastedText, { timeout: 3000 });
-  // A plain click only moves the caret, so an image reference can be retyped by hand; Ctrl+click edits its caption.
-  await page.getByRole('textbox', { name: 'Message', exact: true }).evaluate(element => { element.setSelectionRange(30, 30); element.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+  // A click beside a label, or a drag over it, only moves the caret or marks text; a click on it opens its description, and so does Ctrl+click.
+  const label = page.locator('.picture-mark'), captionWindow = page.getByRole('dialog', { name: 'Picture description', exact: true });
+  const spot = await label.boundingBox(), middle = spot.y + spot.height / 2;
+  await page.mouse.click(spot.x - 12, middle); await page.mouse.click(spot.x + 1, middle); await page.mouse.click(spot.x + spot.width + 12, middle);
+  await page.mouse.move(spot.x + 8, middle); await page.mouse.down(); await page.mouse.move(spot.x + 60, middle, { steps: 4 }); await page.mouse.up();
+  assert.ok(await page.getByRole('textbox', { name: 'Message', exact: true }).evaluate(input => input.selectionEnd > input.selectionStart), 'A drag marks text');
+  assert.equal(await captionWindow.count(), 0, 'Neither a click beside the label nor a drag opens its window');
+  await page.mouse.click(spot.x + 40, middle); await captionWindow.waitFor(); await page.keyboard.press('Escape'); await captionWindow.waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Message');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).evaluate(element => { element.setSelectionRange(20, 20); element.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
   assert.equal(await page.getByRole('dialog', { name: 'clipboard.png', exact: true }).count(), 0, 'A plain click must not open the image preview');
-  await page.getByRole('textbox', { name: 'Message', exact: true }).evaluate(element => { element.setSelectionRange(30, 30); element.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })); });
-  const caption = page.getByRole('dialog', { name: 'Edit image caption', exact: true });
+  await page.getByRole('textbox', { name: 'Message', exact: true }).evaluate(element => { element.setSelectionRange(20, 20); element.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })); });
+  const caption = page.getByRole('dialog', { name: 'Picture description', exact: true });
   await caption.waitFor();
   await caption.getByRole('button', { name: 'Preview image', exact: true }).click();
   await page.getByRole('dialog', { name: 'clipboard.png', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Close preview', exact: true }).click();
   await caption.waitFor();
   const beforeCaption = await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue();
-  await caption.getByRole('textbox', { name: 'Image caption', exact: true }).fill('Training chart');
+  await caption.getByRole('textbox', { name: 'Description', exact: true }).fill('Training chart');
   await caption.getByRole('button', { name: 'Save', exact: true }).click();
-  assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), beforeCaption.replace('[clipboard.png]', '[Training chart]'));
+  assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), beforeCaption.replace(': clipboard.png]', ': Training chart]'));
   await page.getByRole('textbox', { name: 'Message', exact: true }).press('Control+z');
   assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), beforeCaption, 'Caption edit is one native undo step');
   await page.getByRole('textbox', { name: 'Message', exact: true }).evaluate(input => input.setSelectionRange(input.value.length, input.value.length));
@@ -811,14 +820,14 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
     const transfer = new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(bytes), c => c.charCodeAt(0))], 'clipboard.png', { type: 'image/png' }));
     element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
   }, png);
-  await page.waitForFunction(() => document.querySelector('textarea').value.includes('![this result](t3-context://v1/image/'));
+  await page.waitForFunction(() => /\[Image \d+: this result\]/.test(document.querySelector('textarea').value));
   // The caret must already sit after the reference, before the next paint. Asserting only the final
   // text would also pass if it were never restored, because Control+End moves to the end anyway.
-  assert.equal(await page.evaluate(() => { const input = document.querySelector('textarea'); return input.selectionStart === input.value.indexOf(')', input.value.indexOf('![this result](')) + 1; }), true, 'Pasting leaves the caret after the inserted reference');
+  assert.equal(await page.evaluate(() => { const input = document.querySelector('textarea'); return input.selectionStart === input.value.indexOf(']', input.value.search(/\[Image \d+: this result/)) + 1; }), true, 'Pasting leaves the caret after the inserted reference');
   await page.getByRole('textbox', { name: 'Message', exact: true }).press('Control+End');
   await page.getByRole('textbox', { name: 'Message', exact: true }).pressSequentially(' More context.');
   await page.waitForFunction(() => !document.querySelector('.composer-attachment .attachment-state')?.textContent.includes('Uploading'));
-  assert.match(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), /^Compare !\[this result\]\(t3-context:\/\/v1\/image\/image_[a-z0-9_-]+\), then explain\. More context\.$/);
+  assert.match(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), /^Compare \[Image \d+: this result\], then explain\. More context\.$/);
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
   await page.waitForFunction(() => window.__requests.some(request => request.method === 'sendMessage' && request.params.text.includes('![this result]') && request.params.attachmentIds?.includes('pending-pasted')));
   await page.waitForFunction(() => !document.querySelector('.composer-attachment'));
@@ -1252,6 +1261,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   console.log("PASS: side-chat tab and inherited fold, side-chat slash menu, Add to main chat and @ mention undo/redo, sent reference, and Sessions grouping and approval badge.");
   const surface = await main.evaluate(() => { const { surface } = document.body.dataset; document.body.dataset.surface = "panel"; window.__replace({}); return surface; });
   await verifyForkComposer(main, evidence);
+  await verifyPictureLabels(main, evidence);
   await verifyForkQuestion(main, evidence);
   await verifyForkMedia(main, evidence);
   await verifyForkColumns(main, evidence);
