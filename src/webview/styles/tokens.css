@@ -374,7 +374,7 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 /* The colors behind the message box's text: everything that shapes a line must equal the text field's own. */
 .composer-field { position: relative; display: flex; }
 .composer-field textarea { position: relative; z-index: 1; }
-.composer-marks { position: absolute; top: 0; left: 0; overflow: hidden; pointer-events: none; padding: 1px 4px 5px; font-size: var(--font-size-prompt, 14px); line-height: 1.6; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; user-select: none; }
+.composer-marks { position: absolute; top: 0; left: 0; max-width: 100%; max-height: 100%; overflow: hidden; pointer-events: none; padding: 1px 4px 5px; font-size: var(--font-size-prompt, 14px); line-height: 1.6; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; user-select: none; }
 .picture-mark, .markdown-mark { border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .picture-mark { background: var(--picture-number); box-shadow: 0 0 0 1px var(--picture-edge); }
 .markdown-mark { background: color-mix(in srgb, var(--foreground) 14%, transparent); }
