@@ -540,14 +540,14 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const pasteClipboard = (payload: ComposerClipboardPayload) => {
     if (disabled) return;
     markTouched(); setAttachmentError(null);
-    void pasteComposerClipboard(draftKey, payload, state.activeThreadId, inputSelection(), (cursor) => {
+    void pasteComposerClipboard(draftKey, payload, inputSelection(), (cursor) => {
       setCursor(cursor); placeCursor(cursor);
     }).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause)));
   };
   // A selection holding references is copied with what backs them; anything else is left to the browser.
   const copySelection = (event: React.ClipboardEvent<HTMLTextAreaElement>, cut: boolean) => {
     const input = event.currentTarget;
-    const clip = buildComposerClipboard({ text: input.value, contexts, attachments: draft.attachments ?? [] }, { start: input.selectionStart, end: input.selectionEnd }, state.clipboardNonce);
+    const clip = buildComposerClipboard({ text: input.value, contexts }, { start: input.selectionStart, end: input.selectionEnd }, state.clipboardNonce);
     if (!clip || !writeComposerClipboard(event.nativeEvent, clip)) return;
     if (cut) applyEdit({ start: clip.range.start, end: clip.range.end, text: "", selection: { start: clip.range.start, end: clip.range.start } });
   };
@@ -741,7 +741,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         }}
         onCopy={(event) => copySelection(event, false)} onCut={(event) => copySelection(event, true)}
         onPaste={(event) => {
-          // Our own HTML carries the references, so it wins over the bitmap a single copied image also puts on the clipboard.
+          // Our own HTML carries quotes, replies and files.
           const html = event.clipboardData.types.includes("text/html") ? event.clipboardData.getData("text/html") : "";
           const payload = html.includes("data-t3-composer=") ? parseComposerClipboardHtml(html, state.clipboardNonce) : undefined;
           if (payload) { event.preventDefault(); pasteClipboard(payload); return; }

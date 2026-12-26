@@ -1,4 +1,4 @@
-/** Copy/cut/paste of composer references between two tabs and out to other apps, with the real clipboard of a headless Chromium. */
+/** Copy, cut and paste of picture labels in and between two tabs, and Copy image, with the real clipboard of a headless Chromium. */
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import type { FakeTransport } from "../src/host/testing/fakeTransport.js";
@@ -6,8 +6,6 @@ import type { FakeTransport } from "../src/host/testing/fakeTransport.js";
 export async function verifyComposerClipboard(page: Page, other: Page, client: FakeTransport) {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const message = (target: Page) => target.getByRole("textbox", { name: "Message", exact: true });
-  const refs = /\[(Image \d+): ([^\]]+)\]/g;
-  const read = async (target: Page) => [...(await message(target).inputValue()).matchAll(refs)].map((match) => ({ id: match[1]!, label: match[2]! }));
   const settled = (target: Page, count: number) => target.waitForFunction((expected) => document.querySelectorAll(".composer-attachment").length === expected && ![...document.querySelectorAll(".attachment-state")].some((state) => state.textContent === "Uploading…"), count);
   const select = (target: Page, start: number, end: number) => message(target).evaluate((element: HTMLTextAreaElement, [from, to]) => { element.focus(); element.setSelectionRange(from!, to!); }, [start, end]);
   const clipboard = async (target: Page): Promise<Record<string, string>> => {
@@ -33,54 +31,31 @@ export async function verifyComposerClipboard(page: Page, other: Page, client: F
     element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
   });
   await settled(page, 1);
-  const source = await message(page).inputValue(), [original] = await read(page);
-  assert.ok(original); assert.match(source, /^Look \[Image \d+: shot\.png\] here\.$/);
+  const source = await message(page).inputValue(); assert.match(source, /^Look \[Image \d+: shot\.png\] here\.$/);
+  const at = source.indexOf("["), end = source.indexOf("]") + 1, label = source.slice(at, end);
+  const shows = (target: Page, text: string) => target.waitForFunction((wanted) => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement).value === wanted, text, { timeout: 5000 });
+  const colored = (target: Page, count: number) => target.waitForFunction((wanted) => document.querySelectorAll(".picture-mark").length === wanted, count, { timeout: 5000 });
 
-  // Text and image together: HTML carries both, plain text is readable, no bitmap.
-  await select(page, 0, source.length); await page.keyboard.press("Control+c");
-  const mixed = await clipboard(page);
-  assert.equal(mixed["text/plain"], "Look shot.png here.");
-  assert.ok(mixed["text/html"]!.includes("<img") && mixed["text/html"]!.includes("data:image/png;base64,") && !mixed["text/html"]!.includes("t3-context://"), mixed["text/html"]);
-  assert.equal(mixed["image/png"], undefined);
-  await other.bringToFront(); await message(other).fill("Start | end"); await select(other, 6, 6);
-  await other.keyboard.press("Control+v");
-  await other.waitForFunction(() => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement).value.includes("[Image "));
-  await settled(other, 1);
-  const pasted = await message(other).inputValue(), [moved] = await read(other);
-  assert.match(pasted, /^Start Look \[Image \d+: shot\.png\] here\.\| end$/, pasted);
-  assert.deepEqual(moved, { id: "Image 1", label: "shot.png" }, "the first picture of its own draft");
-  await other.getByRole("button", { name: "Preview shot.png", exact: true }).waitFor();
-  assert.equal(client.uploads.length, baseline + 2, "the paste re-uploads the image for the receiving conversation");
-  await message(other).fill(""); await other.getByRole("button", { name: "Remove shot.png", exact: true }).click(); await settled(other, 0);
-
-  // Only the image selected: the bitmap goes out as well, and a paste still recreates the reference.
-  const at = source.indexOf("[Image"), end = source.indexOf("]", at) + 1;
-  await page.bringToFront(); await select(page, at, end); await page.keyboard.press("Control+c");
-  // The bitmap arrives through the async clipboard API, a moment after the synchronous formats.
-  let single = await clipboard(page);
-  for (let attempt = 0; attempt < 30 && !single["image/png"]; attempt++) { await page.waitForTimeout(100); single = await clipboard(page); }
-  assert.equal(single["text/plain"], "shot.png"); assert.ok(Number(single["image/png"]) > 0); assert.ok(single["text/html"]!.includes("<img"));
-  await other.bringToFront(); await message(other).focus(); await other.keyboard.press("Control+v");
-  await other.getByRole("button", { name: "Preview shot.png", exact: true }).waitFor(); await settled(other, 1);
-  assert.match(await message(other).inputValue(), /^\[Image \d+: shot\.png\]/);
-  await message(other).fill(""); await other.getByRole("button", { name: "Remove shot.png", exact: true }).click(); await settled(other, 0);
-
-  // Cut then paste in the same tab takes the original attachment back instead of uploading another.
-  await page.bringToFront(); await select(page, at, end); await page.keyboard.press("Control+x");
-  assert.equal(await message(page).inputValue(), "Look  here.");
-  await settled(page, 1);
-  const uploads = client.uploads.length;
-  await select(page, 5, 5); await page.keyboard.press("Control+v");
-  await page.waitForFunction(() => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement).value.includes("[Image "));
-  assert.deepEqual(await read(page), [original]); await settled(page, 1); assert.equal(client.uploads.length, uploads);
-  // Copy then paste adds a second, independent attachment.
-  await select(page, at, end); await page.keyboard.press("Control+c"); await select(page, source.length, source.length); await page.keyboard.press("Control+v");
-  await settled(page, 2);
-  const twice = await read(page); assert.equal(twice.length, 2); assert.notEqual(twice[0]!.id, twice[1]!.id);
+  // A label is copied as its characters and nothing else.
+  await select(page, at, end); await page.keyboard.press("Control+c");
+  assert.deepEqual(await clipboard(page), { "text/plain": label });
+  // Another chat has no such picture, so there it is text.
+  await other.bringToFront(); await message(other).fill("Start | end"); await select(other, 6, 6); await other.keyboard.press("Control+v");
+  await shows(other, `Start ${label}| end`); await settled(other, 0); await colored(other, 0);
+  // Cut and pasted back in its own chat it is the same picture again, each a step of the field's own undo.
+  await page.bringToFront(); await select(page, at, end); await page.keyboard.press("Control+x"); await shows(page, "Look  here."); await settled(page, 1);
+  await page.keyboard.press("Control+v"); await shows(page, source); await colored(page, 1); await settled(page, 1); assert.equal(client.uploads.length, baseline + 1);
+  await page.keyboard.press("Control+z"); await shows(page, "Look  here."); await page.keyboard.press("Control+z"); await shows(page, source); await colored(page, 1);
+  // The picture itself is copied in its preview, from where it can be pasted anywhere, also into another chat.
+  await page.getByRole("button", { name: "Preview shot.png", exact: true }).click(); await page.getByRole("toolbar", { name: "Image tools" }).getByRole("button", { name: "Copy image", exact: true }).click();
+  let image = await clipboard(page); for (let attempt = 0; attempt < 30 && !image["image/png"]; attempt++) { await page.waitForTimeout(100); image = await clipboard(page); }
+  assert.deepEqual(Object.keys(image), ["image/png"]); assert.ok(Number(image["image/png"]) > 0); await page.getByRole("button", { name: "Close preview", exact: true }).click();
+  await other.bringToFront(); await message(other).fill("here "); await message(other).press("Control+End"); await other.keyboard.press("Control+v"); await settled(other, 1); await shows(other, "here [Image 1]"); assert.equal(client.uploads.length, baseline + 2);
+  await other.locator(".remove-attachment").click(); await settled(other, 0); await page.bringToFront();
 
   // Plain text from outside still pastes natively, and so does a pasted file.
   await message(page).fill(""); await message(page).focus();
-  // The copy above writes HTML and a PNG asynchronously; under load that write can land after this one, so keep writing
+  // The copy above writes a PNG asynchronously; under load that write can land after this one, so keep writing
   // until the clipboard holds only this plain text.
   await page.waitForFunction(async () => {
     await navigator.clipboard.writeText("from **elsewhere**\nline two"); await new Promise((resolve) => setTimeout(resolve, 150));
@@ -89,8 +64,8 @@ export async function verifyComposerClipboard(page: Page, other: Page, client: F
   }, undefined, { polling: 300, timeout: 10_000 });
   await page.keyboard.press("Control+v");
   assert.equal(await message(page).inputValue(), "from **elsewhere**\nline two");
-  for (const label of ["shot.png", "shot.png"]) await page.getByRole("button", { name: `Remove ${label}`, exact: true }).first().click();
+  await page.getByRole("button", { name: "Remove shot.png", exact: true }).click();
   await settled(page, 0);
   await message(page).fill(drafts[0]!); await message(other).fill(drafts[1]!);
-  console.log("PASS: copying references puts readable text, HTML with embedded images and (for a lone image) a PNG on the clipboard; another tab recreates the attachment with a fresh id, cut/paste reuses it, and plain text still pastes natively.");
+  console.log("PASS: a copied label is its characters and nothing else, text in another chat and the same picture again in its own, with one undo step each; Copy image in the preview copies the picture; plain text pastes natively.");
 }

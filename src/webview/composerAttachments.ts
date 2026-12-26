@@ -102,20 +102,14 @@ export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, t
     await uploadSlots(draftKey, files.map((file, index) => ({ key: added[index]!.key, input: inputs[index]!, encode: () => dataUrl(file) })), threadId);
   })());
 }
-/** Pastes what a copy in another composer (or this one) carried. Over the attachment limit the text still lands, with the images as their names. */
-export function pasteComposerClipboard(draftKey: string, payload: ComposerClipboardPayload, threadId: string | undefined, selection: TextSelection, onInsert?: (cursor: number) => void): Promise<void> {
+/** Pastes the quotes, replies and files that a copy in another composer (or this one) carried. */
+export function pasteComposerClipboard(draftKey: string, payload: ComposerClipboardPayload, selection: TextSelection, onInsert?: (cursor: number) => void): Promise<void> {
   return trackAttachmentWork(draftKey, (async () => {
-    // Rich clipboard references (quotes/files as well as images) use the same native paste transaction.
+    // The same native paste transaction as for files.
     await new Promise<void>(resolve => setTimeout(resolve, 0));
-    const draft = readDraft(draftKey);
-    let plan = planComposerPaste(payload, draft, selection, () => crypto.randomUUID(), true, () => takePictureNumber(draftKey));
-    const error = plan.uploads.length ? getProviderAttachmentLimitError([...existingTypes(draftKey), ...plan.uploads.map(({ input }) => ({ ...input, type: input.type ?? "image" }))]) : undefined;
-    if (error) plan = planComposerPaste(payload, draft, selection, () => crypto.randomUUID(), false);
+    const plan = planComposerPaste(payload, readDraft(draftKey), selection, () => crypto.randomUUID());
     // Like a typed paste, the insertion takes focus so the textarea's own undo history records it.
-    updateDraft(draftKey, (current) => ({ ...current, text: plan.text, contexts: plan.contexts, attachments: [...(current.attachments ?? []).map((file) => ({ ...(plan.present.find((entry) => entry.key === file.key) ? { ...file, ...draftFields(plan.present.find((entry) => entry.key === file.key)!) } : file), ...(file.key === plan.replaced ? { aside: true } : {}) })), ...plan.attachments] }), "take-focus");
-    forgetReplaced(draftKey);
+    updateDraft(draftKey, (current) => ({ ...current, text: plan.text, contexts: plan.contexts }), "take-focus");
     onInsert?.(plan.cursor);
-    await uploadSlots(draftKey, plan.uploads.map(({ key, input, dataUrl: source }) => ({ key, input, encode: async () => source })), threadId);
-    if (error) throw new Error(error);
   })());
 }

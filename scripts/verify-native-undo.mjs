@@ -243,6 +243,22 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
     try { await reset(view, before); await insert(); return await roundTrip(view, label, before); }
     catch (error) { failures.push(error); console.error(error.message); }
   };
+  // Last, because it takes the image off the clipboard that the scenarios before it paste.
+  const cutLabel = async (view, label) => {
+    // A label is cut and pasted by the browser: one step each, and it is the same picture again.
+    try {
+      const png = (await readFile(join(home, 'clipboard-fixture.png'))).toString('base64'); await reset(view);
+      await view.evaluate(`(() => { const input=document.querySelector('${message}'); input.setSelectionRange(7,16); const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}),c=>c.charCodeAt(0))],'undo-cut.png',{type:'image/png'})); input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
+      await view.wait(`document.querySelector('button[aria-label="Remove undo-cut.png"]') && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
+      const labelled = await value(view), without = 'Before  after.'; assert.match(labelled, /^Before \[Image \d+: insertion\] after\.$/);
+      await view.evaluate(`(() => { const input=document.querySelector('${message}'); input.focus(); input.setSelectionRange(7,input.value.indexOf(']')+1); })()`);
+      await workbench.keyboard.press('Control+x'); await expected(view, without); await workbench.keyboard.press('Control+v'); await expected(view, labelled);
+      await view.wait(`document.querySelectorAll('.picture-mark').length === 1 && document.querySelectorAll('.composer-attachment').length === 1`, 5_000);
+      for (const text of [without, labelled, baseline]) { await workbench.keyboard.press('Control+z'); await expected(view, text); }
+      for (const text of [labelled, without, labelled]) { await workbench.keyboard.press('Control+y'); await expected(view, text); }
+      console.log(`PASS: ${label}: a cut and pasted label is one undo step each and the same picture`);
+    } catch (error) { failures.push(error); console.error(`${label}: cut and paste of a label: ${error.message}`); }
+  };
   const insertions = async (view, label) => {
     await writeFile(join(home, 'workspace/undo-reference.ts'), 'const undoReference = 1;\n');
     await scenario(view, `${label}: image paste/upload`, async () => {
@@ -383,6 +399,7 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
   await new Promise((resolve) => setTimeout(resolve, 2000));
   await typeAndUndo(existing, 'existing session (preview tab)');
   await insertions(existing, 'session custom-editor tab');
+  await cutLabel(existing, 'session custom-editor tab');
   if (failures.length) throw new AggregateError(failures, 'Native insertion undo regressions');
 
   // Close the last chat tab so Ctrl+K must reveal T3 Chat and restore this session's draft.

@@ -2,8 +2,8 @@
  * The rule for all of this: what the user typed or marked never changes and never goes. Only a label that matches a picture of the draft is
  * a label; everything else is text.
  *
- * In the message box a picture stands as `[Image 2: words]`; its wire form, a Markdown link with an id, is made when it is sent, copied or
- * shown elsewhere. The number names the picture for as long as the draft lives, so undo, redo, cut and paste and equal words all find it.
+ * In the message box a picture stands as `[Image 2: words]`; its wire form, a Markdown link with an id, is made when it is sent.
+ * On the clipboard it is the characters it is. The number names the picture for as long as the draft lives, so undo, redo, cut and paste and equal words all find it.
  * A label whose words the picture never had was edited by hand: it is ordinary text then.
  */
 import { ComposerContextId } from "@t3tools/contracts/composerContext";
@@ -60,7 +60,7 @@ export function afterMarked(text: string, selection: TextSelection, present: Rea
 export interface PicturePlace extends TextSelection { readonly gap: string; readonly words?: string; readonly replaced?: DraftAttachment }
 /**
  * Where a picture goes: in the place of the one marked label, whose words it takes if they are the user's; in the place of marked words, as its
- * description; else after what is marked. `describes`: the picture has no words of the user's yet.
+ * description; else after what is marked.
  */
 export function picturePlace(text: string, selection: TextSelection, present: ReadonlyArray<DraftAttachment> = [], describes = true): PicturePlace {
   const marked = text.slice(selection.start, selection.end), trimmed = marked.trim(), start = selection.start + marked.indexOf(trimmed), end = start + trimmed.length;
@@ -95,7 +95,7 @@ export function toSentMessage(text: string, attachments: ReadonlyArray<DraftAtta
 }
 /** The text once a picture is gone: words the user gave it stay as text; its file's name goes with it. */
 export const withoutPicture = (text: string, file: DraftAttachment): string => pictureLabels(text, [file]).reverse().reduce((rest, { start, end, words }) => rest.slice(0, start) + (isGiven(file, words) ? words : "") + rest.slice(end), text);
-/** A draft from an earlier version, or a pasted part of one: its pictures get numbers and their labels. */
+/** A draft from an earlier version: its pictures get numbers and their labels. */
 export function toShortText(text: string, attachments: ReadonlyArray<DraftAttachment> = [], used = 0): { readonly text: string; readonly attachments: ReadonlyArray<DraftAttachment> } {
   let files = attachments;
   const update = (key: string, change: (file: DraftAttachment) => DraftAttachment) => { files = files.map((file) => file.key === key ? change(file) : file); };
@@ -144,14 +144,14 @@ export function inPictureOrder<File extends { readonly id: string; readonly type
 export function readableText(text: string): string {
   if (!text.includes("](t3-c")) return text;
   const pictures = sentPictures(text);
-  return assistantCitationsToPlainText(replaceComposerContextReferences(text, (reference) => { const picture = pictures.get(reference.contextId); return picture ? pictureLabel(picture.number, picture.words) : reference.label; }));
+  return assistantCitationsToPlainText(replaceComposerContextReferences(text, (reference) => { const picture = pictures.get(reference.contextId); return picture ? pictureLabel(picture.number, reference.label) : reference.label; }));
 }
 /** A picture's words are searched with the picture, not in the text, where a button shows them; other links by their label. */
 export const searchablePictureText = (text: string): string => replaceComposerContextReferences(text, (reference) => reference.kind === "image" ? "" : reference.label);
 /** The same for a text field: `restore` puts the links back where their labels still stand. Equal labels are taken in their order. */
 export function editableText(source: string): { readonly text: string; readonly restore: (edited: string) => string } {
   const pictures = sentPictures(source), tokens: Array<{ label: string; source: string }> = [];
-  const parts = [...collectComposerContextReferences(source).map(({ start, end, contextId, label }) => { const picture = pictures.get(contextId); return { start, end, label: picture ? pictureLabel(picture.number, picture.words) : `[${label}]` }; }),
+  const parts = [...collectComposerContextReferences(source).map(({ start, end, contextId, label }) => { const picture = pictures.get(contextId); return { start, end, label: picture ? pictureLabel(picture.number, label) : `[${label}]` }; }),
     ...collectAssistantCitations(source).map(({ start, end, citation }) => ({ start, end, label: `[❝ ${sanitizeComposerContextLabel((citation.comment || citation.text).slice(0, 60), "assistant-quote")}]` }))].sort((a, b) => a.start - b.start);
   let text = "", at = 0;
   for (const part of parts) { text += source.slice(at, part.start) + part.label; tokens.push({ label: part.label, source: source.slice(part.start, part.end) }); at = part.end; }

@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { insertAttachmentReferences, type DraftAttachment } from "./composerAttachments.js";
-import { buildComposerClipboard, parseComposerClipboardHtml, planComposerPaste } from "./composerClipboard.js";
 import { cleanWords, editableText, fitsLabel, forgottenPictures, inPictureOrder, isGiven, liveAttachments, namedWords, pictureLabels, readableText, renumberSent, sentPictures, toShortText, toSentMessage, toWireText, withoutPicture, withWords } from "./pictureLabels.js";
 import { markdownMarks } from "./markdownMarks.js";
 import { parseDraftTransfer } from "./viewDraft.js";
@@ -47,17 +46,6 @@ test("A new file never lands inside a label", () => {
   const files = [picture(1, "a.png", { words: ["one two"] })], text = "x [Image 1: one two] y";
   assert.equal(insertAttachmentReferences(text, [picture(2)], { start: 9, end: 9 }, described, files).text.includes("[Image 1: one two]"), true);
 });
-test("A label that was cut comes back as the same picture, and in another draft as a new one", () => {
-  const files = [picture(3, "a.png", { words: ["plot"] })], text = "x [Image 3: plot] y";
-  const clip = buildComposerClipboard({ text, contexts: [], attachments: files }, { start: 5, end: 8 })!;
-  assert.deepEqual(clip.range, { start: 2, end: 17 }); assert.equal(clip.plain, "plot"); assert.equal(clip.image?.name, "a.png");
-  const payload = parseComposerClipboardHtml(clip.html)!; let id = 0;
-  const back = planComposerPaste(payload, { text: "x  y", contexts: [], attachments: files }, { start: 2, end: 2 }, () => `id${++id}`);
-  assert.equal(back.text, text); assert.equal(back.attachments.length, 0);
-  const second = planComposerPaste(payload, { text, contexts: [], attachments: files }, { start: 0, end: 0 }, () => `id${++id}`);
-  assert.equal(second.text, "[Image 4: plot]x [Image 3: plot] y"); assert.equal(second.attachments[0]!.number, 4);
-  assert.equal(planComposerPaste(payload, { text: "", contexts: [], attachments: [] }, { start: 0, end: 0 }, () => `id${++id}`).text, "[Image 1: plot]");
-});
 test("A draft from an earlier version opens with labels and sends what it would have sent", () => {
   const old = { key: "k", contextId: "image_old", name: "image.png", mimeType: "image/png", sizeBytes: 3 }, text = "a ![the plot](t3-context://v1/image/image_old) b ![gone](t3-context://v1/image/image_none)";
   const short = toShortText(text, [old, { ...old, key: "l", contextId: "image_other", name: "b.png" }]);
@@ -83,6 +71,11 @@ test("A queued message is edited as labels, and each still standing gets its lin
   assert.equal(edit.restore(edit.text), text);
   assert.equal(edit.restore("[Image 2: a] first, then [Image 1: b]"), `${link(2, "a")} first, then [Image 1: b]`);
   assert.equal(edit.restore("no pictures"), "no pictures");
+});
+test("Two labels of one queued picture keep their own words, and each gets its own link back", () => {
+  const text = `see ${link(1, "axis")} and ${link(1, "legend")}`, edit = editableText(text);
+  assert.equal(readableText(text), "see [Image 1: axis] and [Image 1: legend]"); assert.equal(edit.text, readableText(text)); assert.equal(edit.restore(edit.text), text);
+  assert.equal(edit.restore("[Image 1: legend], not [Image 1: axis]"), `${link(1, "legend")}, not ${link(1, "axis")}`);
 });
 test("Only what formats is a mark, never the inside of a label", () => {
   const marked = (text: string, taken: ReadonlyArray<{ start: number; end: number }> = []) => markdownMarks(text, taken).map(({ start, end }) => `${start}:${text.slice(start, end)}`);
@@ -110,25 +103,13 @@ test("A removed picture leaves the user's words, not its file's name", () => {
   assert.equal(withoutPicture("see [Image 2: the axis], [Image 2: a.png] and [Image 1: x]", file), "see the axis,  and [Image 1: x]");
   assert.equal(withoutPicture("see [Image 2] here", picture(2, "image.png", { words: [""] })), "see  here");
 });
-test("Words that only look like ours stay the user's: over cut and paste, and in a draft from an earlier version", () => {
+test("Words that only look like ours stay the user's, also in a draft from an earlier version", () => {
   for (const words of ["image", "Picture", "Picture 8"]) {
-    const { text, files } = insertAttachmentReferences(`see ${words}!`, [picture(1)], { start: 4, end: 4 + words.length }, described); let id = 0;
-    assert.equal(text, `see [Image 1: ${words}]!`);
-    const cut = buildComposerClipboard({ text, contexts: [], attachments: files }, { start: 4, end: text.length - 1 })!, payload = parseComposerClipboardHtml(cut.html)!;
-    assert.equal(planComposerPaste(payload, { text: "see !", contexts: [], attachments: files }, { start: 4, end: 4 }, () => `id${++id}`).text, text);
-    assert.equal(planComposerPaste(payload, { text: "", contexts: [], attachments: [] }, { start: 0, end: 0 }, () => `id${++id}`).text, `[Image 1: ${words}]`);
+    const { text, files } = insertAttachmentReferences(`see ${words}!`, [picture(1)], { start: 4, end: 4 + words.length }, described);
+    assert.equal(text, `see [Image 1: ${words}]!`); assert.equal(withoutPicture(text, files[0]!), `see ${words}!`);
     const old = { key: "k", contextId: "image_old", name: "image.png", mimeType: "image/png", sizeBytes: 3 };
     const restored = toShortText(`a ![${words}](t3-context://v1/image/image_old)`, [old]); assert.equal(restored.text, `a [Image 1: ${words}]`); assert.equal(withoutPicture(restored.text, restored.attachments[0]!), `a ${words}`);
   }
-  const unnamed = insertAttachmentReferences("", [picture(1)], { start: 0, end: 0 }), clip = buildComposerClipboard({ text: unnamed.text, contexts: [], attachments: unnamed.files }, { start: 0, end: unnamed.text.length })!;
-  assert.equal(planComposerPaste(parseComposerClipboardHtml(clip.html)!, { text: "", contexts: [], attachments: [] }, { start: 0, end: 0 }, () => "id").text, "[Image 1]", "and a picture without words gets none");
-});
-test("A copied picture pasted over a marked label takes its words and its place", () => {
-  const files = [withWords(picture(1), "axis", true), withWords(picture(2), "legend", true)], text = "see [Image 1: axis] and [Image 2: legend]"; let id = 0;
-  const payload = parseComposerClipboardHtml(buildComposerClipboard({ text, contexts: [], attachments: files }, { start: 24, end: text.length })!.html)!;
-  const plan = planComposerPaste(payload, { text, contexts: [], attachments: files }, { start: 4, end: 19 }, () => `id${++id}`);
-  assert.equal(plan.text, "see [Image 3: axis] and [Image 2: legend]"); assert.equal(plan.replaced, "key1");
-  assert.equal(planComposerPaste(payload, { text: "see it now", contexts: [], attachments: files }, { start: 4, end: 6 }, () => `id${++id}`).text, "see it [Image 2: legend] now", "marked text and given words both stay");
 });
 test("Marked text that no label can hold stays as it is, with the picture after it", () => {
   for (const marked of ["a".repeat(201), "two\nlines", "foo[1]\\bar", "two  spaces"]) {
@@ -139,11 +120,8 @@ test("Marked text that no label can hold stays as it is, with the picture after 
   assert.equal(insertAttachmentReferences("read this", [file], { start: 5, end: 9 }, described).text, "read this [a.pdf](t3-context://v1/file/file_1)");
   assert.equal(insertAttachmentReferences("read  this  ", [picture(1)], { start: 4, end: 12 }, described).text, "read  [Image 1: this]  ");
 });
-test("A label edited by hand is text: a paste goes inside it and takes nothing", () => {
-  const files = [withWords(picture(1), "close", true)], text = "[Image 1: clo] x"; let id = 0;
-  assert.equal(insertAttachmentReferences(text, [picture(2)], { start: 5, end: 5 }, described, files).text, "[Imag[Image 2]e 1: clo] x");
-  const payload = { text: "Q", contexts: [], attachments: [] };
-  assert.equal(planComposerPaste(payload, { text, contexts: [], attachments: files }, { start: 1, end: 6 }, () => `id${++id}`).text, "[Q 1: clo] x");
+test("A label edited by hand is text: a file goes inside it and takes nothing", () => {
+  assert.equal(insertAttachmentReferences("[Image 1: clo] x", [picture(2)], { start: 5, end: 5 }, described, [withWords(picture(1), "close", true)]).text, "[Imag[Image 2]e 1: clo] x");
 });
 test("A queued message edited to another order is numbered anew, in the text, its records and its files", () => {
   const record = (n: number, attachmentId: string) => ({ kind: "image", contextId: `image_${n}_a`, attachmentId }), context = { version: 1, records: [record(1, "x"), { kind: "thread", contextId: "thread_1" }, record(2, "y")] };
@@ -156,35 +134,6 @@ test("Only the last ten replaced pictures are kept", () => {
   assert.deepEqual(forgottenPictures("[Image 2: w1]", files).map(({ number }) => number), [1, 3, 4]); assert.equal(cleanWords("a [b]"), "a b");
 });
 const given = (number: number, words: string, extra: Partial<DraftAttachment> = {}) => withWords(picture(number, "image.png", extra), words, true);
-const copied = (text: string, files: ReadonlyArray<DraftAttachment>, start = 0, end = text.length) => parseComposerClipboardHtml(buildComposerClipboard({ text, contexts: [], attachments: files }, { start, end })!.html)!;
-const pasted = (payload: ReturnType<typeof copied>, text: string, marked: [number, number], files: ReadonlyArray<DraftAttachment> = [], attach = true) => { let id = 0; return planComposerPaste(payload, { text, contexts: [], attachments: files }, { start: marked[0], end: marked[1] }, () => `id${++id}`, attach); };
-test("A paste of pictures alone keeps every space around them, and what is marked", () => {
-  const files = [given(1, "axis"), given(2, "صورة الزر")], text = " \r\n [Image 1: axis]\n\n\t[Image 2: صورة الزر]  ", payload = copied(text, files);
-  assert.equal(pasted(payload, "a👩‍💻b", [1, 6]).text, `a👩‍💻  \r\n [Image 1: axis]\n\n\t[Image 2: صورة الزر]  b`);
-  assert.equal(pasted(payload, "ab", [1, 1]).text, `a${text}b`);
-  const unnamed = copied(" [Image 1]\n", [withWords(picture(1), "")]);
-  assert.equal(pasted(unnamed, "see the axis now", [4, 12]).text, "see  [Image 1: the axis]\n now", "marked words describe a picture that has none");
-  assert.equal(pasted(payload, "see [Image 7: old] now", [4, 18], [given(7, "old")]).text, "see  \r\n [Image 8: old]\n\n\t[Image 9: صورة الزر]   now");
-});
-test("With other text it is an ordinary paste, which replaces what is marked and nothing else", () => {
-  const payload = copied("  see [Image 1: axis] \r\n", [given(1, "axis")]);
-  assert.equal(pasted(payload, "one two three", [4, 7]).text, "one   see [Image 1: axis] \r\n three");
-});
-test("Pictures there is no room for leave their words and replace nothing", () => {
-  const plan = pasted(copied("[Image 1: axis] ", [given(1, "axis")]), "see this now", [4, 8], [], false);
-  assert.equal(plan.text, "see this axis  now"); assert.equal(plan.attachments.length, 0);
-  assert.equal(pasted(copied("[Image 1: axis]", [given(1, "axis")]), "[Image 2: old]", [0, 14], [given(2, "old")], false).text, "[Image 2: old] axis");
-});
-test("The clipboard holds what is seen in the marked part, and nothing that was deleted", () => {
-  const secret = withWords(given(1, "my password"), "axis", true), files = [secret, given(2, "other picture"), given(3, "replaced", { aside: true })], clip = buildComposerClipboard({ text: "[Image 1: axis] [Image 2: other picture]", contexts: [], attachments: files }, { start: 0, end: 15 })!;
-  const raw = Buffer.from(/data-t3-composer="([^"]+)"/.exec(clip.html)![1]!, "base64").toString();
-  for (const hidden of ["my password", "other picture", "replaced", "given", "aside"]) assert.equal(`${raw}${clip.html}${clip.plain}`.includes(hidden), false, hidden);
-  assert.deepEqual(JSON.parse(raw).attachments.map((file: { words: string[] }) => file.words), [["axis"]]);
-});
-test("A cleared description stays cleared over copying, here and in another draft", () => {
-  const file = withWords(withWords(picture(1, "chart.png"), "axis", true), "", true), payload = copied("[Image 1]", [file]);
-  assert.equal(pasted(payload, "", [0, 0]).text, "[Image 1]"); assert.equal(pasted(payload, "", [0, 0], [file]).text, "[Image 1]");
-});
 test("A file added inside a label goes behind it", () => {
   const files = [given(1, "axis")], file = { key: "f", contextId: "file_1", name: "a.pdf", mimeType: "application/pdf", sizeBytes: 1 };
   assert.equal(insertAttachmentReferences("[Image 1: axis] x", [file], { start: 5, end: 5 }, described, files).text, "[Image 1: axis][a.pdf](t3-context://v1/file/file_1) x");

@@ -1284,8 +1284,10 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - The rule: text the user typed or marked never changes and never goes. Only a label that matches a picture of the draft is a
   label. `given` records which words are the user's, so no text is guessed to be ours. `draftModel.test.ts`
   compares the whole text after random edits, pastes, cuts, undo, removal and sending with a small model written from the rules.
-- Pictures copied without other text go through the same function as pictures from outside; a copy with text is an ordinary
-  paste. The clipboard holds only what is seen in the marked part, never earlier descriptions.
+- Owner's decision (2026-12-26): a label is plain characters on the clipboard. Copy, cut and paste are the browser's own unless
+  a quote, a reply or a file is in the selection, and even then labels are only text. Carrying pictures along, as versions up to
+  0.3.23 did, needed rules for every mix of pictures, words and marked text, and kept losing words in rare cases. **Copy
+  image** in the preview takes the picture. What older versions put on the clipboard is read without its pictures.
 - The message box holds `[Image 1: words]`; `pictureLabels.ts` makes the link from it when the message is sent or copied.
   A label is the picture's as long as the picture once had these words, so undo and redo need no rewriting of the text.
   Any other words are the user's own text, and the picture stays in the strip.
