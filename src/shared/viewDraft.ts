@@ -5,6 +5,7 @@ import { ComposerContextId, ResponseContextRecord, ThreadContextRecord } from "@
 import type { ComposerContext } from "./composerContext.js";
 import { isObject } from "./bridge.js";
 import type { DraftAttachment } from "./composerAttachments.js";
+import { MAX_DRAFT_FILES } from "./pictureLabels.js";
 
 export interface ViewDraft {
   readonly text: string; readonly contexts: ReadonlyArray<ComposerContext>; readonly attachments?: ReadonlyArray<DraftAttachment>;
@@ -30,7 +31,7 @@ export function parseDraftTransfer(raw: unknown, expectedKey: string, allowPendi
     return context as unknown as ComposerContext;
   });
   const attachments = raw.draft.attachments;
-  if (attachments !== undefined && (!Array.isArray(attachments) || attachments.length > 100)) throw new Error("Invalid draft attachments.");
+  if (attachments !== undefined && (!Array.isArray(attachments) || attachments.length > MAX_DRAFT_FILES)) throw new Error("Invalid draft attachments.");
   const parsed = attachments?.map((value): DraftAttachment => {
     if (!isObject(value) || typeof value.key !== "string" || typeof value.name !== "string" || typeof value.mimeType !== "string" || !Number.isSafeInteger(value.sizeBytes) || Number(value.sizeBytes) < 1 || value.pending && !allowPending) throw new Error("Wait for attachments to finish uploading before opening this chat.");
     if (value.previewUrl !== undefined && (typeof value.previewUrl !== "string" || value.previewUrl.length > 14_000_000 || !/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/.test(value.previewUrl))) throw new Error("Invalid attachment preview.");

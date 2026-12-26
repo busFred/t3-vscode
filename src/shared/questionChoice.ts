@@ -2,6 +2,7 @@
  * An option and own words live together: picking never touches the text, typing never clears the option, and both are sent.
  * T3's own helpers let one replace the other, so they are only used for what stands alone.
  */
+import { getQuestionAnswerText } from "@t3tools/shared/questionAnswers";
 import { normalizeSelectedOptionValues, resolvePendingUserInputAnswer, type PendingUserInputAnswer, type PendingUserInputDraftAnswer, type PendingUserInputQuestion } from "@t3tools/client-runtime/state/pending-user-input";
 
 export const isOptionPicked = (question: PendingUserInputQuestion, draft: PendingUserInputDraftAnswer | undefined, value: string): boolean =>
@@ -34,8 +35,13 @@ export function answerToSend(question: PendingUserInputQuestion, draft: PendingU
   if (question.multiSelect) return chosen === null && question.required && question.minSelections !== undefined ? null : [...picked, words];
   return `${byLabel ? question.options.find((option) => option.value === picked[0])?.label ?? picked[0]! : picked[0]!}\n\n${words}`;
 }
-/** An answer as a person reads it: labels of the picked options, then the words. */
+/**
+ * An answer as a person reads it: labels of the picked options, then the words. Newer servers got an option's value, older ones its label, and
+ * the history does not say which. Where that leaves two readings, as when one option's label is another's value, the text stands as it was sent.
+ */
 export function readableAnswer(options: PendingUserInputQuestion["options"], answer: string): string {
-  const option = options.filter(({ label, value }) => answer === (value ?? label) || answer.startsWith(`${value ?? label}\n\n`)).sort((a, b) => (b.value ?? b.label).length - (a.value ?? a.label).length)[0];
-  return option ? option.label + answer.slice((option.value ?? option.label).length) : answer;
+  const read = (name: (option: PendingUserInputQuestion["options"][number]) => string) => options.filter((option) => answer === name(option) || answer.startsWith(`${name(option)}\n\n`)).map((option) => option.label + answer.slice(name(option).length));
+  const readings = new Set([...read(({ label, value }) => value ?? label), ...read(({ label }) => label)]);
+  return readings.size === 1 ? [...readings][0]! : answer;
 }
+export const shownAnswer = (options: PendingUserInputQuestion["options"], answer: unknown): string => Array.isArray(answer) ? answer.map((entry) => shownAnswer(options, entry)).join(", ") : readableAnswer(options, getQuestionAnswerText(answer));

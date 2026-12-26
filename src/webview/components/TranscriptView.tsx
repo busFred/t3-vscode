@@ -1,5 +1,5 @@
 import { readableText, sentPicturesByFile } from "../../shared/pictureLabels";
-import { readableAnswer } from "../../shared/questionChoice";
+import { shownAnswer } from "../../shared/questionChoice";
 import { openWhenItComes } from "../questionPlaces";
 import { savedAnchor } from "../chatPresentation";
 import { holdsAnything } from "../../shared/heldAnswers";
@@ -23,7 +23,6 @@ import { useActions } from "../actions";
 import { ModelNamesContext, useModelName } from "../modelNames";
 import { describeModelSwitch } from "../../shared/modelSwitch";
 import { toolOutputImages } from "@t3tools/shared/toolOutput";
-import { getQuestionAnswerText } from "@t3tools/shared/questionAnswers";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { shouldFocusCitedSource } from "../citationFocus";
 import { WorkLogBlock, WorkLogButton, WorkLogDetails } from "./t3/WorkLog";
@@ -263,7 +262,7 @@ const TurnContent = memo(function TurnContent({ row, threadId, environmentId, as
     case "user_input_request": {
       const unsent = row.sourceThreadId === threadId && item.status !== "pending" && item.status !== "waiting" ? <UnsentAnswer item={item} threadId={threadId} /> : null;
       if (reopens && row.sourceThreadId === threadId && isClosedQuestion(item) && (reopens === "all" || answering?.held[firstRequestId(item.requestId)])) return <><ClosedQuestion item={item} threadId={threadId} />{unsent}</>;
-      return <><section className="question-history">{item.questions.map((question) => <div key={question.id}><strong>{question.question}</strong>{item.questionAnswer?.answers[question.id] !== undefined ? <p>{readableAnswer(question.options, getQuestionAnswerText(item.questionAnswer.answers[question.id], question))}</p> : <p className="subtle">{item.status === "pending" || item.status === "waiting" ? "Answer below to continue." : item.status}</p>}</div>)}</section>{unsent}</>;
+      return <><section className="question-history">{item.questions.map((question) => <div key={question.id}><strong>{question.question}</strong>{item.questionAnswer?.answers[question.id] !== undefined ? <p>{shownAnswer(question.options, item.questionAnswer.answers[question.id])}</p> : <p className="subtle">{item.status === "pending" || item.status === "waiting" ? "Answer below to continue." : item.status}</p>}</div>)}</section>{unsent}</>;
     }
     case "link_request": return <LinkRequestCard key={item.id} item={item} visibility={row.visibility ?? (row.sourceThreadId === threadId ? "local" : "inherited")} />;
     case "secret_request": return <TimelineSystemDivider icon={KeyRoundIcon} label={item.label} detail={

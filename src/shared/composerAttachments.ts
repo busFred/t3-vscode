@@ -5,7 +5,7 @@ import { mediaMimeType } from "@t3tools/shared/mediaPreview";
 import { collectComposerContextReferences, formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { collectAssistantCitations } from "./messageCitations.js";
-import { isPicture, namedWords, pictureLabel, pictureLabels, picturePlace, withWords } from "./pictureLabels.js";
+import { afterMarked, isGiven, isPicture, namedWords, pictureLabel, pictureLabels, picturePlace, withWords } from "./pictureLabels.js";
 import * as Schema from "effect/Schema";
 
 export interface DraftAttachment {
@@ -56,19 +56,25 @@ export function insertComposerReferenceText(text: string, referenceText: string,
   return { text: text.slice(0, start) + referenceText + text.slice(end), cursor: start + referenceText.length };
 }
 /**
- * Puts new files into the text, where `picturePlace` says; without a picture among them, after what is marked. `present` are the draft's own files.
+ * Puts files into the text: new ones, and pictures copied in T3. `picturePlace` says where; without a picture among them they go after what is
+ * marked. `present` are the draft's own files, `spaces` what stands before, between and after the new ones.
  */
-export function insertAttachmentReferences(text: string, attachments: ReadonlyArray<DraftAttachment>, selection: TextSelection, options: AttachmentInsertionOptions = {}, present: ReadonlyArray<DraftAttachment> = []) {
-  const place = picturePlace(text, selection, attachments.some(isPicture) ? present : [], !!options.useSelectedTextAsImageDescription && attachments.some(isPicture));
-  let { words, given } = place;
-  const named = attachments.map((file) => {
-    if (!isPicture(file)) return { file, label: file.name };
-    const own = words || namedWords(file.name), mine = given; words = ""; given = false;
-    return { file: file.number === undefined ? file : withWords(file, own, mine), label: file.number === undefined ? own || file.name : pictureLabel(file.number, own) };
+export function insertAttachmentReferences(text: string, attachments: ReadonlyArray<DraftAttachment>, selection: TextSelection, options: AttachmentInsertionOptions = {}, present: ReadonlyArray<DraftAttachment> = [], spaces?: ReadonlyArray<string>) {
+  const start = Math.max(0, Math.min(text.length, selection.start)), marked = { start, end: Math.max(start, Math.min(text.length, selection.end)) };
+  const lastWords = (file: DraftAttachment) => file.words?.at(-1) ?? namedWords(file.name), first = attachments.find(isPicture);
+  const place = first ? picturePlace(text, marked, present, !!options.useSelectedTextAsImageDescription && !isGiven(first, lastWords(first))) : afterMarked(text, marked, present);
+  const files = new Map<string, DraftAttachment>();
+  const references = attachments.map((file) => {
+    if (!isPicture(file)) { files.set(file.key, file); return formatComposerContextReference({ kind: "file", contextId: ComposerContextId.make(file.contextId!), label: file.name }); }
+    const taken = file === first ? place.words : undefined, words = taken ?? lastWords(file), earlier = files.get(file.key);
+    // Of a new picture only what its label says here is a name of it.
+    const { words: _words, given: _given, ...fresh } = file, known = earlier ?? present.find((own) => own.key === file.key);
+    files.set(file.key, withWords({ ...fresh, ...(known?.words ? { words: known.words } : {}), ...(known?.given ? { given: known.given } : {}) }, words, taken !== undefined || isGiven(file, words)));
+    return file.number === undefined ? formatComposerContextReference({ kind: "image", contextId: ComposerContextId.make(file.contextId!), label: words || file.name }) : pictureLabel(file.number, words);
   });
-  const references = place.gap + named.filter(({ file }) => file.contextId).map(({ file, label }) => isPicture(file) && file.number !== undefined ? label
-    : formatComposerContextReference({ kind: isPicture(file) ? "image" : "file", contextId: ComposerContextId.make(file.contextId!), label })).join(" ");
-  return { text: text.slice(0, place.start) + references + text.slice(place.end), cursor: place.start + references.length, files: named.map(({ file }) => file), ...(place.replaced ? { replaced: place.replaced.key } : {}) };
+  const inserted = place.gap + (spaces?.[0] ?? "") + references.map((reference, index) => reference + (spaces ? spaces[index + 1] : index < references.length - 1 ? " " : "")).join("");
+  const replaced = place.replaced && !files.has(place.replaced.key) ? { replaced: place.replaced.key } : {};
+  return { text: text.slice(0, place.start) + inserted + text.slice(place.end), cursor: place.start + inserted.length, files: [...files.values()], ...replaced };
 }
 /** Bind inline positions to host-owned uploads, rather than trusting filenames from the renderer. */
 export function attachmentMessageContext(text: string, attachments: ReadonlyArray<ChatAttachment>, bindings: ReadonlyArray<AttachmentReference>): OrchestrationMessageContext | undefined {

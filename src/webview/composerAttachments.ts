@@ -39,7 +39,7 @@ export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray
   const numbered = attachments.map((file) => {
     if (!isPicture(file)) return { ...file, contextId: file.contextId ?? `file_${crypto.randomUUID()}` };
     const number = takePictureNumber(draftKey);
-    return withWords({ ...file, number, contextId: pictureId(number) }, namedWords(file.name));
+    const picture = { ...file, number, contextId: pictureId(number) }; return selection ? picture : withWords(picture, namedWords(file.name));
   });
   let cursor: number | undefined;
   // A paste, drop or picked file all insert their reference as a direct result of the action that produced it, so

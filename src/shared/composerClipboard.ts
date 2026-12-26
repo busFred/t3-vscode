@@ -1,10 +1,10 @@
 import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import { collectComposerContextReferences, formatComposerContextReference, replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { aroundLabels, attachmentUploadInput, insertComposerReferenceText, type DraftAttachment, type TextSelection } from "./composerAttachments.js";
+import { attachmentUploadInput, insertAttachmentReferences, insertComposerReferenceText, type DraftAttachment, type TextSelection } from "./composerAttachments.js";
 import { fileReferenceOccurrences, type ComposerContext, type FileReference } from "./composerContext.js";
 import { collectAssistantCitations } from "./messageCitations.js";
-import { draftFields, isGiven, nextPictureNumber, pictureLabel, pictureLabels, picturePlace, toShortText, toWireText, withWords } from "./pictureLabels.js";
+import { afterMarked, isGiven, nextPictureNumber, pictureLabel, pictureLabels, toShortText, toWireText, withWords } from "./pictureLabels.js";
 import { parseDraftTransfer } from "./viewDraft.js";
 
 /**
@@ -64,8 +64,9 @@ const wholeReferences = ({ text, attachments }: ClipboardDraft, selection: TextS
 export function buildComposerClipboard(draft: ClipboardDraft, selection: TextSelection, nonce?: string): ComposerClipboard | undefined {
   if (selection.start >= selection.end) return undefined;
   const range = wholeReferences(draft, { start: Math.max(0, selection.start), end: Math.min(draft.text.length, selection.end) });
-  // A copy carries the wire form: it is read in other drafts, where a number means another picture.
-  const text = toWireText(draft.text.slice(range.start, range.end), draft.attachments), references = collectComposerContextReferences(text), files = fileReferenceOccurrences(text, draft.contexts);
+  // Other programs read links by their words. T3 gets the text as it is seen, and of a picture what is seen: not what it was called before.
+  const seen = draft.text.slice(range.start, range.end), labels = pictureLabels(draft.text, draft.attachments).filter((label) => range.start <= label.start && label.end <= range.end);
+  const text = toWireText(seen, draft.attachments), references = collectComposerContextReferences(text), files = fileReferenceOccurrences(text, draft.contexts);
   if (!references.length && !files.length) return undefined;
   const backed = (id: string) => draft.attachments?.find((file) => file.contextId === id && file.mimeType.startsWith("image/") && imageData(file.previewUrl));
   let html = "", at = 0;
@@ -76,9 +77,9 @@ export function buildComposerClipboard(draft: ClipboardDraft, selection: TextSel
   }
   html = (html + escapeHtml(text.slice(at))).replace(/\n/g, "<br>");
   const ids = new Set<string>(references.map((reference) => reference.contextId));
-  const payload = { v: 1, ...(nonce ? { nonce } : {}), text,
+  const payload = { v: 1, ...(nonce ? { nonce } : {}), text: seen,
     contexts: [...draft.contexts.filter((context) => context.type === "assistant" ? !!context.contextId && ids.has(context.contextId) : (context.type === "response" || context.type === "thread") && ids.has(context.record.contextId)), ...new Set(files.map((match) => match.context))],
-    attachments: [...ids].flatMap((id) => { const file = backed(id); return file ? [{ key: file.key, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes, ...(({ aside: _, ...fields }) => fields)(draftFields(file)), contextId: id }] : []; }) };
+    attachments: [...ids].flatMap((id) => { const file = backed(id); return file ? [{ key: file.key, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes, contextId: id, ...(file.number === undefined ? {} : { number: file.number, words: [...new Set(labels.flatMap((label) => label.file === file ? [label.words] : []))] }) }] : []; }) };
   const only = references.length === 1 && references[0]!.source === text.trim() ? backed(references[0]!.contextId) : undefined;
   return { range, plain: replaceComposerContextReferences(text, (reference) => reference.label),
     html: `<span data-t3-composer="${encode(JSON.stringify(payload))}" style="white-space:pre-wrap">${html}</span>`,
@@ -108,54 +109,64 @@ export function parseComposerClipboardHtml(html: string, trustedNonce?: string):
 }
 
 /**
- * Lands a payload in a draft. A reference gets a fresh id when its own is still referenced there (a second copy needs its
- * own chip); one whose backing is still in the draft unreferenced (it was just cut) takes that back instead of re-uploading.
- * What cannot be backed (a file without bytes, or `attach` off) falls back to its label.
+ * Lands a payload in a draft, exactly as it was copied; only the pictures' numbers are new. Nothing but pictures and white space goes in as
+ * pictures from outside do. With other text it is an ordinary paste, which replaces what is marked.
+ *
+ * A picture or quote that is still named in the draft gets a second copy with its own id; one that is there unnamed (it was just cut) is taken
+ * back instead of uploaded again. What cannot be backed (a file without bytes, or `attach` off) stays as its words.
  */
 export function planComposerPaste(payload: ComposerClipboardPayload, draft: ClipboardDraft, selection: TextSelection, newId: () => string, attach = true, nextNumber?: () => number): ComposerPastePlan {
-  selection = aroundLabels(draft, selection);
-  const rest = toWireText(draft.text.slice(0, selection.start) + draft.text.slice(selection.end), draft.attachments);
-  const used = new Set<string>(collectComposerContextReferences(rest).map((reference) => reference.contextId));
-  const contexts = [...draft.contexts], attachments: DraftAttachment[] = [], uploads: Array<ComposerPastePlan["uploads"][number]> = [];
-  const taken = (id: string) => used.has(id) || contexts.some((context) => context.type === "assistant" && context.contextId === id) || [...(draft.attachments ?? []), ...attachments].some((file) => file.contextId === id);
+  const present = draft.attachments ?? [], { text: copied, attachments: theirs } = toShortText(payload.text, payload.attachments), labels = pictureLabels(copied, theirs);
+  const upload = (file: DraftAttachment) => { const data = imageData(file.previewUrl); try { return data && attachmentUploadInput(file.name, data.mimeType, data.sizeBytes); } catch { return undefined; } };
+  const pieces = labels.map((label, index) => copied.slice(labels[index - 1]?.end ?? 0, label.start)); pieces.push(copied.slice(labels.at(-1)?.end ?? 0));
+  const only = labels.length > 0 && pieces.every((piece) => !piece.trim()), marked = draft.text.slice(selection.start, selection.end), over = pictureLabels(draft.text, present).find((label) => label.start === selection.start + marked.indexOf(marked.trim()) && draft.text.slice(label.start, label.end) === marked.trim());
+  const asPictures = only && labels.every(({ file }) => present.some((own) => own.contextId === file.contextId) || attach && upload(file));
+  // What goes away is no longer named.
+  const gone = !only ? selection : asPictures && attach && over ? over : { start: 0, end: 0 };
+  const used = new Set<string>(collectComposerContextReferences(toWireText(draft.text.slice(0, gone.start) + draft.text.slice(gone.end), present)).map((reference) => reference.contextId));
+  const contexts = [...draft.contexts], uploads: Array<ComposerPastePlan["uploads"][number]> = [], added: DraftAttachment[] = [];
+  const taken = (id: string) => used.has(id) || contexts.some((context) => context.type === "assistant" && context.contextId === id) || [...present, ...added].some((file) => file.contextId === id);
   // Short ids keep the text readable; a collision falls back to the whole uuid.
-  const fresh = (prefix: string, size?: number) => { const id = newId().replaceAll("-", ""); return taken(`${prefix}_${id.slice(0, size)}`) ? `${prefix}_${id}` : `${prefix}_${id.slice(0, size)}`; };
-  const resolved = new Map<string, string | null>();
-  const resolve = (reference: ReturnType<typeof collectComposerContextReferences>[number]): string | null => {
-    const id = reference.contextId, known = resolved.get(id); if (known !== undefined) return known;
-    let result: string | null = null;
-    if (reference.kind === "response" || reference.kind === "thread") {
-      // A reply's id names its response, so a second copy shares the one record rather than taking a fresh id.
-      const context = payload.contexts.find((item) => (item.type === "response" || item.type === "thread") && item.type === reference.kind && item.record.contextId === id);
-      if (context?.type === "response" || context?.type === "thread") {
-        result = id;
-        if (!contexts.some((item) => (item.type === "response" || item.type === "thread") && item.type === reference.kind && item.record.contextId === id)) contexts.push(context);
-      }
-    } else if (reference.kind === "assistant-quote") {
-      const context = payload.contexts.find((item) => item.type === "assistant" && item.contextId === id), existing = draft.contexts.some((item) => item.type === "assistant" && item.contextId === id);
-      if (context?.type === "assistant") {
-        result = existing && used.has(id) ? fresh("quote", 12) : id;
-        if (!existing || result !== id) contexts.push({ ...context, contextId: result });
-      }
-    } else if (draft.attachments?.some((file) => file.contextId === id && !file.error) && !used.has(id)) result = id;
-    else {
-      const file = reference.kind === "image" && attach ? payload.attachments.find((item) => item.contextId === id) : undefined, data = imageData(file?.previewUrl);
-      try {
-        if (file && data) {
-          const input = attachmentUploadInput(file.name, data.mimeType, data.sizeBytes), key = newId();
-          const number = nextNumber?.() ?? nextPictureNumber([...(draft.attachments ?? []), ...attachments]);
-          result = fresh(`image_${number}`, 12);
-          attachments.push({ key, number, ...(file.words ? { words: file.words } : {}), ...(file.given ? { given: file.given } : {}), contextId: result, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, previewUrl: file.previewUrl!, pending: true });
-          uploads.push({ key, input, dataUrl: file.previewUrl! });
-        }
-      } catch { result = null; }
+  const fresh = (prefix: string) => { const id = newId().replaceAll("-", ""); return taken(`${prefix}_${id.slice(0, 12)}`) ? `${prefix}_${id}` : `${prefix}_${id.slice(0, 12)}`; };
+  const pictures = new Map<string, DraftAttachment | undefined>();
+  const pictureOf = (file: DraftAttachment): DraftAttachment | undefined => {
+    if (pictures.has(file.key)) return pictures.get(file.key);
+    const own = present.find((entry) => entry.contextId === file.contextId && !entry.error), input = attach ? upload(file) : undefined;
+    let result = own && !used.has(own.contextId!) ? { ...own, number: own.number ?? nextNumber?.() ?? nextPictureNumber(present) } : undefined;
+    if (!result && input) {
+      const key = newId(), number = nextNumber?.() ?? nextPictureNumber([...present, ...added]);
+      result = { key, number, contextId: fresh(`image_${number}`), name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, previewUrl: file.previewUrl!, pending: true };
+      added.push(result); uploads.push({ key, input, dataUrl: file.previewUrl! });
     }
-    resolved.set(id, result); return result;
+    pictures.set(file.key, result); return result;
   };
-  const pasted = replaceComposerContextReferences(payload.text, (reference) => {
-    const id = resolve(reference);
-    return id === null ? reference.label : formatComposerContextReference({ kind: reference.kind, contextId: ComposerContextId.make(id), label: reference.label });
+  /** The draft knows whose words its own picture has; other words are the user's. */
+  const called = labels.map(({ file, words }) => { const own = present.find((entry) => entry.contextId === file.contextId && entry.words?.includes(words)), picture = pictureOf(file); return picture && withWords(picture, words, own ? isGiven(own, words) : true); });
+  const merge = (files: ReadonlyArray<DraftAttachment>) => { const all = [...present, ...added].map((file) => files.find(({ key }) => key === file.key) ?? file); return { present: all.slice(0, present.length), attachments: all.slice(present.length) }; };
+  if (only && called.every((file) => file !== undefined)) {
+    const { files, ...inserted } = insertAttachmentReferences(draft.text, called, selection, { useSelectedTextAsImageDescription: true }, present, pieces);
+    return { ...inserted, contexts, uploads, ...merge(files) };
+  }
+  const links = new Map<string, string | null>();
+  const linked = (text: string) => replaceComposerContextReferences(text, (reference) => {
+    if (!links.has(reference.contextId)) links.set(reference.contextId, linkOf(reference));
+    const id = links.get(reference.contextId)!; return id === null ? reference.source.slice(reference.source.indexOf("[") + 1, reference.source.lastIndexOf("](")) : id === reference.contextId ? reference.source : formatComposerContextReference({ kind: reference.kind, contextId: ComposerContextId.make(id), label: reference.label });
   });
+  const linkOf = ({ kind, contextId: id }: ReturnType<typeof collectComposerContextReferences>[number]): string | null => {
+    if (kind === "response" || kind === "thread") {
+      // A reply's id names its response, so a second copy shares the one record rather than taking a fresh id.
+      const same = (item: ComposerContext) => (item.type === "response" || item.type === "thread") && item.type === kind && item.record.contextId === id, context = payload.contexts.find(same);
+      if (context && !contexts.some(same)) contexts.push(context); return context ? id : null;
+    }
+    if (kind === "assistant-quote") {
+      const context = payload.contexts.find((item) => item.type === "assistant" && item.contextId === id), existing = draft.contexts.some((item) => item.type === "assistant" && item.contextId === id);
+      if (context?.type !== "assistant") return null;
+      const result = existing && used.has(id) ? fresh("quote") : id; if (!existing || result !== id) contexts.push({ ...context, contextId: result }); return result;
+    }
+    // Several links may name one file.
+    return present.some((file) => file.contextId === id && !file.error) ? id : null;
+  };
+  const text = labels.reduce((result, { words }, index) => { const file = called[index]; return `${result}${file ? pictureLabel(file.number!, words) : words || "Picture"}${linked(pieces[index + 1]!)}`; }, linked(pieces[0]!));
   // An `@` token binds to a context by its text, so a token the draft already owns for another file loses its binding rather than hijack that one.
   const sameFile = (a: FileReference, b: FileReference) => a.uri === b.uri && JSON.stringify(a.range) === JSON.stringify(b.range);
   for (const { context } of fileReferenceOccurrences(payload.text, payload.contexts)) {
@@ -163,16 +174,8 @@ export function planComposerPaste(payload: ComposerClipboardPayload, draft: Clip
     if (!owner) contexts.push(context);
     else if (!sameFile(owner, context)) { const { inlineText: _token, ...chip } = context; contexts.push(chip); }
   }
-  const own = draft.attachments?.length ?? 0;
-  let { text: short, attachments: files } = toShortText(pasted, [...(draft.attachments ?? []), ...attachments]), at = selection, replaced: string | undefined;
-  // One picture alone takes a marked label's place, or marked words as its description, as an image from elsewhere does.
-  const [label, ...more] = pictureLabels(short, files);
-  if (label && !more.length && label.end - label.start === short.trim().length) {
-    const place = picturePlace(draft.text, selection, draft.attachments, !isGiven(label.file, label.words));
-    const words = place.words || label.words, given = place.given || isGiven(label.file, label.words);
-    files = files.map((file) => file.key === label.file.key ? withWords(file, words, given) : file);
-    short = place.gap + pictureLabel(label.file.number!, words); at = place;
-    if (place.replaced && place.replaced.key !== label.file.key) replaced = place.replaced.key;
-  }
-  return { ...insertComposerReferenceText(draft.text, short, at), contexts, present: files.slice(0, own), attachments: files.slice(own), uploads, ...(replaced ? { replaced } : {}) };
+  const files = new Map<string, DraftAttachment>();
+  called.forEach((file, index) => { if (file) files.set(file.key, withWords(files.get(file.key) ?? file, labels[index]!.words, isGiven(file, labels[index]!.words))); });
+  const at = only ? afterMarked(draft.text, selection, present) : { ...selection, gap: "" };
+  return { ...insertComposerReferenceText(draft.text, at.gap + text, at), contexts, uploads, ...merge([...files.values()]) };
 }

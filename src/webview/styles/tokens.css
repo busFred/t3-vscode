@@ -974,6 +974,7 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .image-caption-editor label { display: block; font-size: .75rem; }
 .image-caption-editor input { display: block; width: 100%; margin-top: 4px; padding: 5px 7px; border: 1px solid var(--input); border-radius: 2px; background: var(--vscode-input-background, var(--card)); color: var(--vscode-input-foreground, var(--foreground)); font-size: .8125rem; }
 .image-caption-editor input:focus { outline: 1px solid var(--ring); outline-offset: -1px; }
+.image-caption-error { margin: 0; color: var(--destructive); font-size: .75rem; }
 .image-caption-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .image-caption-actions .primary { margin-left: auto; }
 

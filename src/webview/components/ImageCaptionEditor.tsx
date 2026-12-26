@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { fitsLabel } from "../../shared/pictureLabels";
 import { openVisual } from "./ChatMedia";
 
 /** A small window at a picture's label: its words, another picture for it, or neither. */
@@ -6,7 +7,7 @@ export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace
   words: string; name: string; src?: string | undefined; anchor: { readonly left: number; readonly top: number; readonly bottom: number };
   onSave: (words: string) => void; onReplace: (words: string) => Promise<void>; onRemove: () => void; onClose: () => void;
 }) {
-  const [caption, setCaption] = useState(words), [replacing, setReplacing] = useState(false);
+  const [caption, setCaption] = useState(words), [replacing, setReplacing] = useState(false), fits = !caption.trim() || fitsLabel(caption.trim());
   const input = useRef<HTMLInputElement>(null), panel = useRef<HTMLDivElement>(null);
   useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
   // Another picture may bring other words with it.
@@ -24,7 +25,7 @@ export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace
     <div ref={panel} className="image-caption-editor" role="dialog" aria-modal="true" aria-label="Picture description" onKeyDown={event => {
       event.stopPropagation(); if (event.nativeEvent.isComposing) return;
       if (event.key === "Escape") { event.preventDefault(); if (!replacing) onClose(); }
-      if (event.key === "Enter" && event.target === input.current && !replacing) { event.preventDefault(); onSave(caption); }
+      if (event.key === "Enter" && event.target === input.current && !replacing) { event.preventDefault(); if (fits) onSave(caption); }
       if (event.key === "Tab") {
         const targets = [...event.currentTarget.querySelectorAll<HTMLElement>("input,button:not(:disabled)")]; const first = targets[0], last = targets.at(-1);
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
@@ -33,11 +34,12 @@ export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace
     }}>
       {src ? <button className="image-caption-preview" aria-label="Preview image" title={name} onClick={() => openVisual({ title: caption || name, src })}><img src={src} alt="" /></button> : null}
       <div className="image-caption-fields">
-        <label>Description<input ref={input} type="text" value={caption} maxLength={200} onChange={event => setCaption(event.target.value.replace(/[[\]\\]/g, ""))} /></label>
+        <label>Description<input ref={input} type="text" value={caption} maxLength={200} onChange={event => setCaption(event.target.value)} aria-invalid={!fits || undefined} aria-describedby={fits ? undefined : "image-caption-error"} /></label>
+        {fits ? null : <p id="image-caption-error" className="image-caption-error" role="alert">A description can't have brackets, backslashes or double spaces.</p>}
         <div className="image-caption-actions">
           <button className="btn" disabled={replacing} title="You can also mark the label in the text and paste another picture over it; the words stay." onClick={() => { setReplacing(true); void onReplace(caption).finally(() => { setReplacing(false); input.current?.focus(); }); }}>Replace picture…</button>
           <button className="btn" disabled={replacing} onClick={onRemove}>Remove</button>
-          <button className="btn primary" disabled={replacing} onClick={() => onSave(caption)}>Save</button>
+          <button className="btn primary" disabled={replacing || !fits} onClick={() => onSave(caption)}>Save</button>
         </div>
       </div>
     </div>

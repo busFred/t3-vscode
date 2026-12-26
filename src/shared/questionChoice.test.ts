@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerToSend, readableAnswer, isOptionPicked, pickOption, typeWords } from "./questionChoice.js";
+import { answerToSend, readableAnswer, shownAnswer, isOptionPicked, pickOption, typeWords } from "./questionChoice.js";
 
 const options = [{ label: "Left side", value: "left" }, { label: "Right side", value: "right" }], one = { id: "q", options }, many = { ...one, multiSelect: true };
 
@@ -34,4 +34,10 @@ test("For a server that takes option and words as one text the option goes out b
   const draft = { selectedOptionValues: ["left"], customAnswer: "for buttons" };
   assert.equal(answerToSend(one, draft, true), "Left side\n\nfor buttons"); assert.equal(answerToSend(one, draft), "left\n\nfor buttons");
   assert.deepEqual(answerToSend(many, draft, true), ["left", "for buttons"]); assert.equal(answerToSend(one, { selectedOptionValues: ["left"] }, true), "left");
+});
+
+test("Where a label is another option's value the history shows the answer as it was sent", () => {
+  const mixed = [{ label: "Blue", value: "Red" }, { label: "Red", value: "r" }];
+  assert.equal(readableAnswer(mixed, "Red"), "Red"); assert.equal(readableAnswer(mixed, "Red\n\nplease"), "Red\n\nplease"); assert.equal(readableAnswer(mixed, "r\n\nplease"), "Red\n\nplease"); assert.equal(readableAnswer(mixed, "Blue"), "Blue");
+  assert.equal(shownAnswer(options, ["left", "own words"]), "Left side, own words"); assert.equal(shownAnswer(options, { answers: ["left"] }), "Left side"); assert.equal(shownAnswer(mixed, ["Red", "r"]), "Red, Red");
 });

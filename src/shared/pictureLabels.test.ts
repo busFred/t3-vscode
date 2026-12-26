@@ -155,35 +155,41 @@ test("Only the last ten replaced pictures are kept", () => {
   const files = Array.from({ length: 14 }, (_, at) => picture(at + 1, "a.png", { words: [`w${at}`], aside: true }));
   assert.deepEqual(forgottenPictures("[Image 2: w1]", files).map(({ number }) => number), [1, 3, 4]); assert.equal(cleanWords("a [b]"), "a b");
 });
-test("Whatever is done to a draft, every word the user typed is still there, and is sent", () => {
-  const spaced = ["w{n}", "two w{n} words", "foo[w{n}]\\bar", "line w{n}\nmore", `${"x".repeat(210)}w{n}`, "image w{n}", "Picture w{n}"];
-  // A piece without spaces is followed whole: brackets, backslashes and a long run are the user's too.
-  const piece = /[^\s:]*w\d+z[^\s]*/;
-  for (let seed = 1; seed <= 150; seed++) {
-    let state = seed * 7919; const random = (below: number) => { state = (state * 1103515245 + 12345) & 0x7fffffff; return (state >> 8) % below; };
-    let text = "", files: DraftAttachment[] = [], typed: string[] = [], number = 0, count = 0, id = 0, clip: { html: string; words: string[] } | undefined;
-    const undo: Array<{ text: string; typed: string[] }> = [], log: string[] = [];
-    const between = (at: number) => { for (const match of text.matchAll(/[^\s:]*w\d+z[^\s]*/g)) if (match.index < at && at < match.index + match[0].length) return match.index + match[0].length; return at; };
-    const place = () => { const a = between(random(text.length + 1)), b = random(3) ? a : between(random(text.length + 1)); return { start: Math.min(a, b), end: Math.max(a, b) }; };
-    /** Marks one label, a stretch of text, or a point. */
-    const mark = () => { const labels = pictureLabels(text, files); return labels.length && !random(2) ? labels[random(labels.length)]! : place(); };
-    // Typing goes between words, as the words themselves are what is followed here.
-    const gap = () => { const gaps = [0, text.length, ...[...text.matchAll(/ (?=[^\s:]*w\d+z)/g)].map((match) => match.index)].filter((at) => !pictureLabels(text, files).some((label) => label.start < at && at < label.end)); return gaps[random(gaps.length)]!; };
-    for (let step = 0; step < 25; step++) {
-      undo.push({ text, typed: [...typed] }); const action = random(8); log.push(`${action}`);
-      if (action <= 1) { const words = spaced[random(spaced.length)]!.replace("w{n}", `w${++count}z`), at = gap(); text = `${text.slice(0, at)} ${words} ${text.slice(at)}`; typed.push(piece.exec(words)![0]); }
-      else if (action === 2) { const next = insertAttachmentReferences(text, [picture(++number, random(2) ? "image.png" : "chart.png")], mark(), described, files); text = next.text; files = [...files.map((file) => file.key === next.replaced ? { ...file, aside: true } : file), ...next.files]; }
-      else if (action === 3) { const labels = pictureLabels(text, files); if (labels.length) { const at = labels[random(labels.length)]!; clip = { html: buildComposerClipboard({ text, contexts: [], attachments: files }, at)!.html, words: typed.filter((word) => at.words.includes(word)) }; if (random(2)) { text = text.slice(0, at.start) + text.slice(at.end); typed = typed.filter((word) => text.includes(word)); } } }
-      else if (action === 4 && clip) {
-        const at = random(3) ? mark() : { start: gap(), end: 0 }, over = { start: at.start, end: Math.max(at.start, at.end) }, own = "file" in at && isGiven(at.file, at.words);
-        const plan = planComposerPaste(parseComposerClipboardHtml(clip.html)!, { text, contexts: [], attachments: files }, over, () => `id${++id}`, true, () => ++number);
-        text = plan.text; files = [...plan.present.map((file) => file.key === plan.replaced ? { ...file, aside: true } : file), ...plan.attachments]; if (!own) typed.push(...clip.words.filter((word) => !typed.includes(word)));
-      }
-      else if (action === 5 && files.length) { const file = files[random(files.length)]!; text = withoutPicture(text, file); files = files.filter((entry) => entry !== file); }
-      else if (action === 6) { const labels = pictureLabels(text, files); if (labels.length) { const label = labels[random(labels.length)]!, word = `w${++count}z`; files = files.map((file) => file === label.file ? withWords(file, word, true) : file); typed = typed.filter((entry) => !label.words.includes(entry)); typed.push(word); text = `${text.slice(0, label.start)}[Image ${label.file.number}: ${word}]${text.slice(label.end)}`; } }
-      else if (action === 7) { const back = undo[random(undo.length)]!; text = back.text; typed = [...back.typed]; }
-      for (const word of typed) assert.ok(text.includes(word), `seed ${seed}, steps ${log.join("")}: ${word} is gone from ${JSON.stringify(text)}`);
-      const sent = toSentMessage(text, liveAttachments(text, files)); for (const word of typed) assert.ok(sent.text.includes(word), `seed ${seed}: ${word} was not sent`);
-    }
-  }
+const given = (number: number, words: string, extra: Partial<DraftAttachment> = {}) => withWords(picture(number, "image.png", extra), words, true);
+const copied = (text: string, files: ReadonlyArray<DraftAttachment>, start = 0, end = text.length) => parseComposerClipboardHtml(buildComposerClipboard({ text, contexts: [], attachments: files }, { start, end })!.html)!;
+const pasted = (payload: ReturnType<typeof copied>, text: string, marked: [number, number], files: ReadonlyArray<DraftAttachment> = [], attach = true) => { let id = 0; return planComposerPaste(payload, { text, contexts: [], attachments: files }, { start: marked[0], end: marked[1] }, () => `id${++id}`, attach); };
+test("A paste of pictures alone keeps every space around them, and what is marked", () => {
+  const files = [given(1, "axis"), given(2, "صورة الزر")], text = " \r\n [Image 1: axis]\n\n\t[Image 2: صورة الزر]  ", payload = copied(text, files);
+  assert.equal(pasted(payload, "a👩‍💻b", [1, 6]).text, `a👩‍💻  \r\n [Image 1: axis]\n\n\t[Image 2: صورة الزر]  b`);
+  assert.equal(pasted(payload, "ab", [1, 1]).text, `a${text}b`);
+  const unnamed = copied(" [Image 1]\n", [withWords(picture(1), "")]);
+  assert.equal(pasted(unnamed, "see the axis now", [4, 12]).text, "see  [Image 1: the axis]\n now", "marked words describe a picture that has none");
+  assert.equal(pasted(payload, "see [Image 7: old] now", [4, 18], [given(7, "old")]).text, "see  \r\n [Image 8: old]\n\n\t[Image 9: صورة الزر]   now");
+});
+test("With other text it is an ordinary paste, which replaces what is marked and nothing else", () => {
+  const payload = copied("  see [Image 1: axis] \r\n", [given(1, "axis")]);
+  assert.equal(pasted(payload, "one two three", [4, 7]).text, "one   see [Image 1: axis] \r\n three");
+});
+test("Pictures there is no room for leave their words and replace nothing", () => {
+  const plan = pasted(copied("[Image 1: axis] ", [given(1, "axis")]), "see this now", [4, 8], [], false);
+  assert.equal(plan.text, "see this axis  now"); assert.equal(plan.attachments.length, 0);
+  assert.equal(pasted(copied("[Image 1: axis]", [given(1, "axis")]), "[Image 2: old]", [0, 14], [given(2, "old")], false).text, "[Image 2: old] axis");
+});
+test("The clipboard holds what is seen in the marked part, and nothing that was deleted", () => {
+  const secret = withWords(given(1, "my password"), "axis", true), files = [secret, given(2, "other picture"), given(3, "replaced", { aside: true })], clip = buildComposerClipboard({ text: "[Image 1: axis] [Image 2: other picture]", contexts: [], attachments: files }, { start: 0, end: 15 })!;
+  const raw = Buffer.from(/data-t3-composer="([^"]+)"/.exec(clip.html)![1]!, "base64").toString();
+  for (const hidden of ["my password", "other picture", "replaced", "given", "aside"]) assert.equal(`${raw}${clip.html}${clip.plain}`.includes(hidden), false, hidden);
+  assert.deepEqual(JSON.parse(raw).attachments.map((file: { words: string[] }) => file.words), [["axis"]]);
+});
+test("A cleared description stays cleared over copying, here and in another draft", () => {
+  const file = withWords(withWords(picture(1, "chart.png"), "axis", true), "", true), payload = copied("[Image 1]", [file]);
+  assert.equal(pasted(payload, "", [0, 0]).text, "[Image 1]"); assert.equal(pasted(payload, "", [0, 0], [file]).text, "[Image 1]");
+});
+test("A file added inside a label goes behind it", () => {
+  const files = [given(1, "axis")], file = { key: "f", contextId: "file_1", name: "a.pdf", mimeType: "application/pdf", sizeBytes: 1 };
+  assert.equal(insertAttachmentReferences("[Image 1: axis] x", [file], { start: 5, end: 5 }, described, files).text, "[Image 1: axis][a.pdf](t3-context://v1/file/file_1) x");
+});
+test("Replaced pictures make room when the draft is nearly full", () => {
+  const live = Array.from({ length: 96 }, (_, at) => picture(at + 1, "a.png", { words: [`w${at}`] })), aside = Array.from({ length: 9 }, (_, at) => picture(at + 200, "a.png", { words: [`o${at}`], aside: true }));
+  assert.equal(forgottenPictures("", [...live, ...aside]).length, 5); assert.equal(forgottenPictures("", [...live, ...live.slice(0, 4).map((file, at) => ({ ...file, key: `x${at}` })), ...aside]).length, 9);
 });

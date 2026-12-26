@@ -66,6 +66,8 @@ export async function verifyPictureLabels(page, evidence) {
   assert.match(await panel.getByRole('button', { name: 'Replace picture…' }).getAttribute('title'), /paste another picture over it; the words stay/);
   const place = await panel.boundingBox(); assert.ok(place.x >= 0 && place.y >= 0 && place.x + place.width <= 760 && place.y + place.height <= 760);
   if (evidence) await page.screenshot({ path: `${evidence}/composer-label-window.png` });
+  const words = panel.getByRole('textbox', { name: 'Description' }); await words.fill(''); await page.keyboard.type('foo[1]\\bar'); assert.equal(await words.inputValue(), 'foo[1]\\bar', 'The field keeps what was typed');
+  assert.match(await panel.getByRole('alert').textContent(), /brackets, backslashes/); assert.equal(await panel.getByRole('button', { name: 'Save' }).isDisabled(), true); await page.keyboard.press('Enter'); assert.equal(await panel.count(), 1); await text(both); await words.press('Control+a');
   await page.keyboard.type('X of the tab'); await page.keyboard.press('Enter'); const renamed = both.replace('close button', 'X of the tab'); await text(renamed); assert.equal(await panel.count(), 0); const strip = () => chips.locator('.attachment-name').allTextContents();
   assert.deepEqual(await strip(), ['X of the tab', 'Limits']); await message.press('Control+z'); await text(both); assert.deepEqual(await strip(), ['close button', 'Limits'], 'The strip follows the label'); await message.press('Control+y'); await text(renamed); await message.press('Control+z'); await text(both);
   await page.evaluate(() => { window.__pick = { ...window.__pick, key: 'picked-new', name: 'other.png', attachment: { ...window.__pick.attachment, id: 'pending-other', name: 'other.png' } }; });

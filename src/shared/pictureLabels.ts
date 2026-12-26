@@ -12,6 +12,8 @@ import type { DraftAttachment, TextSelection } from "./composerAttachments.js";
 import { assistantCitationsToPlainText, collectAssistantCitations } from "./messageCitations.js";
 
 const LABEL = /\[Image (\d{1,3})(?:: ([^[\]\n]+))?\]/g, KEPT_WORDS = 20, KEPT_ASIDE = 10;
+/** A saved draft with more files than this is refused. */
+export const MAX_DRAFT_FILES = 100;
 /** What a picture without words is called when it is sent. */
 const NO_WORDS = "Picture";
 /** What a file is called when nobody named it: a clipboard's `image.png`, or a long id. */
@@ -46,18 +48,27 @@ export const isGiven = (file: DraftAttachment, words: string): boolean => file.g
 export const presentWords = (file: DraftAttachment, labels: ReadonlyArray<PictureLabel>): string => labels.find((label) => label.file.key === file.key)?.words ?? file.words?.at(-1) ?? "";
 /** Pictures that others took the place of, beyond the last few. An undo that far back shows their labels as text. */
 export function forgottenPictures(text: string, attachments: ReadonlyArray<DraftAttachment>): ReadonlyArray<DraftAttachment> {
-  const live = new Set(liveAttachments(text, attachments)); return attachments.filter((file) => !live.has(file)).slice(0, -KEPT_ASIDE);
+  const live = new Set(liveAttachments(text, attachments)); const waiting = attachments.filter((file) => !live.has(file));
+  return waiting.slice(0, Math.max(0, waiting.length - Math.max(0, Math.min(KEPT_ASIDE, MAX_DRAFT_FILES - live.size))));
 }
-/** Where a picture goes: it takes the place of the marked label, or of marked words that become its description, or it stands after the marked text. */
-export function picturePlace(text: string, selection: TextSelection, present: ReadonlyArray<DraftAttachment> = [], describes = true): { readonly start: number; readonly end: number; readonly words: string; readonly given: boolean; readonly gap: string; readonly replaced?: DraftAttachment } {
-  const start = Math.max(0, Math.min(text.length, selection.start)), end = Math.max(start, Math.min(text.length, selection.end));
-  const marked = text.slice(start, end), trimmed = marked.trim(), from = start + marked.indexOf(trimmed), to = from + trimmed.length;
-  const labels = pictureLabels(text, present), label = trimmed ? labels.find((entry) => entry.start === from && entry.end === to) : undefined;
-  if (label) { const given = isGiven(label.file, label.words); return { start: from, end: to, words: given ? label.words : "", given, gap: "", replaced: label.file }; }
-  const whole = [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...labels];
-  if (describes && fitsLabel(trimmed) && !whole.some((entry) => entry.start < to && from < entry.end)) return { start: from, end: to, words: trimmed, given: true, gap: "" };
+/** Behind what is marked, or behind the label the end is in, with a space where it would touch the marked text. */
+export function afterMarked(text: string, selection: TextSelection, present: ReadonlyArray<DraftAttachment> = []): PicturePlace {
+  const end = Math.max(selection.start, selection.end), whole = [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...pictureLabels(text, present)];
   const at = whole.find((entry) => entry.start < end && end < entry.end)?.end ?? end;
-  return { start: at, end: at, words: "", given: false, gap: end > start && !/\s$/.test(text.slice(0, at)) ? " " : "" };
+  return { start: at, end: at, gap: end > selection.start && !/\s$/.test(text.slice(0, at)) ? " " : "" };
+}
+export interface PicturePlace extends TextSelection { readonly gap: string; readonly words?: string; readonly replaced?: DraftAttachment }
+/**
+ * Where a picture goes: in the place of the one marked label, whose words it takes if they are the user's; in the place of marked words, as its
+ * description; else after what is marked. `describes`: the picture has no words of the user's yet.
+ */
+export function picturePlace(text: string, selection: TextSelection, present: ReadonlyArray<DraftAttachment> = [], describes = true): PicturePlace {
+  const marked = text.slice(selection.start, selection.end), trimmed = marked.trim(), start = selection.start + marked.indexOf(trimmed), end = start + trimmed.length;
+  const labels = pictureLabels(text, present), label = trimmed ? labels.find((entry) => entry.start === start && entry.end === end) : undefined;
+  if (label) return { start, end, gap: "", replaced: label.file, ...(isGiven(label.file, label.words) ? { words: label.words } : {}) };
+  const whole = [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...labels];
+  if (describes && fitsLabel(trimmed) && !whole.some((entry) => entry.start < end && start < entry.end)) return { start, end, gap: "", words: trimmed };
+  return afterMarked(text, selection, present);
 }
 export const nextPictureNumber = (attachments: ReadonlyArray<DraftAttachment> = [], used = 0): number => Math.max(used, ...attachments.map(({ number }) => number ?? 0)) + 1;
 /** Without the pictures that another one took the place of, unless an undo brought their label back. */
@@ -93,7 +104,7 @@ export function toShortText(text: string, attachments: ReadonlyArray<DraftAttach
     // Its picture was not kept: the words stay.
     if (!file) return reference.kind === "image" ? reference.label : reference.source;
     // Ours are only the file's name, and what we send for a picture without words.
-    const given = isGiven(file, reference.label) || reference.label !== file.name && !(reference.label === NO_WORDS && file.words?.includes("")), words = given ? reference.label : namedWords(file.name), number = file.number ?? pictureNumber(file.contextId) ?? nextPictureNumber(files, used);
+    const none = reference.label === NO_WORDS && !!file.words?.includes(""), given = isGiven(file, reference.label) || reference.label !== file.name && !none, words = given ? reference.label : none ? "" : namedWords(file.name), number = file.number ?? pictureNumber(file.contextId) ?? nextPictureNumber(files, used);
     update(file.key, (entry) => withWords({ ...entry, number }, words, given));
     return pictureLabel(number, words);
   });
