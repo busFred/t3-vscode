@@ -6,7 +6,7 @@ import type { ComposerContext } from "../shared/composerContext";
 import type { ViewDraft } from "../shared/viewDraft";
 import { insertFileReference, insertResponseReply, insertSideChatReference, type FileReference } from "../shared/composerContext";
 import type { ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
-import type { TextSelection } from "../shared/composerAttachments";
+import { aroundLabels, type TextSelection } from "../shared/composerAttachments";
 import { draftFields, nextPictureNumber, toShortText } from "../shared/pictureLabels";
 
 export interface ComposerDraft extends ViewDraft { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext> }
@@ -42,7 +42,7 @@ export function addEditorReference(key: string, reference: FileReference): numbe
   let cursor = 0;
   // The caller focuses the composer for this reference, so the insertion may take the focus it needs to stay undoable.
   updateDraft(key, draft => {
-    const inserted = insertFileReference(draft.text, draft.contexts, reference, selections.get(key) ?? { start: draft.text.length, end: draft.text.length });
+    const inserted = insertFileReference(draft.text, draft.contexts, reference, aroundLabels(draft, selections.get(key) ?? { start: draft.text.length, end: draft.text.length }));
     cursor = inserted.cursor; rememberDraftSelection(key, { start: cursor, end: cursor });
     editorFocus.set(key, cursor);
     return { ...draft, text: inserted.text, contexts: inserted.contexts };
@@ -63,7 +63,7 @@ export function applySideChatReferences(key: string): number | undefined {
   let cursor: number | undefined;
   for (const record of pending) {
     updateDraft(key, draft => {
-      const inserted = insertSideChatReference(draft.text, draft.contexts, record, selections.get(key) ?? { start: draft.text.length, end: draft.text.length });
+      const inserted = insertSideChatReference(draft.text, draft.contexts, record, aroundLabels(draft, selections.get(key) ?? { start: draft.text.length, end: draft.text.length }));
       cursor = inserted.cursor;
       selections.set(key, { start: cursor, end: cursor });
       return { ...draft, text: inserted.text, contexts: inserted.contexts };

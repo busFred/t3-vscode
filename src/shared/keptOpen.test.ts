@@ -18,3 +18,8 @@ test("A session that is gone leaves after sixty days, one that is still there do
   let many: KeptOpen = {}; for (let index = 0; index < 320; index++) many = turnKeptOpen(many, `s${index}`, "", true, listed(), DAY);
   assert.deepEqual([Object.keys(many).length, "s19" in many, "s20" in many], [300, false, true]);
 });
+
+test("One session keeps the sixty rows turned last, and whether it is open itself", () => {
+  let kept = turnKeptOpen({}, "a", "", true, listed("a"), DAY); for (let index = 0; index < 80; index++) kept = turnKeptOpen(kept, "a", `row${index}`, true, listed("a"), DAY);
+  const rows = kept.a!.rows; assert.deepEqual([Object.keys(rows).length, rows[""], "row19" in rows, "row20" in rows, "row79" in rows], [61, true, false, true, true]);
+});

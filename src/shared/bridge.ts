@@ -377,6 +377,8 @@ export interface HostStateSnapshot {
   /** Server-reported failure of the active thread's latest rollback request (#checkpoint.rollback.fail). */
   readonly rollbackFailure?: string | null;
   readonly transcript: ReadonlyArray<TranscriptItem>;
+  /** The server of the active thread is too old to take an option and own words apart, so the option goes out by its label. */
+  readonly answersByLabel?: true;
   readonly pending: PendingThreadRequests & {
     readonly secrets: ReadonlyArray<PendingSecretRequest>;
     /** Questions that closed without an answer (Stop cancelled them, or the provider timed them out); their typed text was never sent. */

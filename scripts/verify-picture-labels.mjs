@@ -66,8 +66,8 @@ export async function verifyPictureLabels(page, evidence) {
   assert.match(await panel.getByRole('button', { name: 'Replace picture…' }).getAttribute('title'), /paste another picture over it; the words stay/);
   const place = await panel.boundingBox(); assert.ok(place.x >= 0 && place.y >= 0 && place.x + place.width <= 760 && place.y + place.height <= 760);
   if (evidence) await page.screenshot({ path: `${evidence}/composer-label-window.png` });
-  await page.keyboard.type('X of the tab'); await page.keyboard.press('Enter'); const renamed = both.replace('close button', 'X of the tab'); await text(renamed); assert.equal(await panel.count(), 0);
-  await message.press('Control+z'); await text(both); await message.press('Control+y'); await text(renamed); await message.press('Control+z'); await text(both);
+  await page.keyboard.type('X of the tab'); await page.keyboard.press('Enter'); const renamed = both.replace('close button', 'X of the tab'); await text(renamed); assert.equal(await panel.count(), 0); const strip = () => chips.locator('.attachment-name').allTextContents();
+  assert.deepEqual(await strip(), ['X of the tab', 'Limits']); await message.press('Control+z'); await text(both); assert.deepEqual(await strip(), ['close button', 'Limits'], 'The strip follows the label'); await message.press('Control+y'); await text(renamed); await message.press('Control+z'); await text(both);
   await page.evaluate(() => { window.__pick = { ...window.__pick, key: 'picked-new', name: 'other.png', attachment: { ...window.__pick.attachment, id: 'pending-other', name: 'other.png' } }; });
   await press(1); await panel.getByRole('button', { name: 'Replace picture…' }).click(); await page.waitForFunction(() => window.__requests.some(({ method, params }) => method === 'releaseAttachment' && params.attachmentId === 'pending-limits'));
   assert.equal(await panel.getByRole('textbox', { name: 'Description' }).inputValue(), 'Limits'); await page.keyboard.press('Escape'); await text(both); assert.equal(await chips.count(), 2);
@@ -75,6 +75,12 @@ export async function verifyPictureLabels(page, evidence) {
   const marked = both.indexOf('[Image 1'); await select(marked, both.indexOf(']') + 1); await bring('paste', 'image.png');
   const over = both.replace('Image 1', 'Image 3'); await text(over); await page.waitForFunction(() => document.querySelectorAll('.composer-attachment').length === 2);
   await message.press('Control+z'); await text(both); assert.equal(await chips.count(), 3, 'The old picture is back with its label'); await message.press('Control+y'); await text(over); assert.equal(await chips.count(), 2);
+  // Remove in the strip, with the focus there, is one step of the field's own undo, with the typing before it.
+  await message.fill(''); await message.focus(); await message.pressSequentially('Keep these words.'); await select(5, 10); await bring('paste', 'image.png'); const kept = /^Keep \[Image \d+: these\] words\.$/;
+  await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 1); const labelled = await value(); assert.match(labelled, kept); await page.waitForFunction(() => ![...document.querySelectorAll('.attachment-state')].some(state => state.textContent === 'Uploading…'));
+  await chips.last().locator('.remove-attachment').click(); await text('Keep these words.'); await message.press('Control+z'); await text(labelled); await message.press('Control+z'); await text('Keep these words.');
+  await message.press('Control+z'); assert.ok((await value()).length < 17, 'and further back into the typing'); await message.press('Control+y'); await message.press('Control+y'); await text(labelled); await message.press('Control+y'); await text('Keep these words.');
+  await message.fill(over); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 2);
   // Edited by hand it is text, and the picture stays above the text.
   await select(over.indexOf('close button') + 5); await message.press('Backspace'); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 1); assert.equal(await chips.count(), 2);
   await message.press('Control+z'); await text(over); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 2);

@@ -19,21 +19,21 @@ test("Pasted images use selected prose as their description and deliver it with 
 test("Image descriptions remain valid inline labels and only describe the first pasted image", () => {
   const image = { key: "one", contextId: "image_one", name: "image.png", mimeType: "image/png", sizeBytes: 3 };
   const file = { ...image, key: "file", contextId: "file_one", name: "notes.txt", mimeType: "text/plain" };
-  const description = "line [one]\\\nline two";
+  const description = "line one line two";
   const inserted = insertAttachmentReferences(description, [file, image, { ...image, contextId: "image_two" }], { start: 0, end: description.length }, { useSelectedTextAsImageDescription: true });
   assert.equal(inserted.text, "[notes.txt](t3-context://v1/file/file_one) ![line one line two](t3-context://v1/image/image_one) ![image.png](t3-context://v1/image/image_two)");
-  assert.equal(insertAttachmentReferences("   ", [image], { start: 0, end: 3 }, { useSelectedTextAsImageDescription: true }).text, "![image.png](t3-context://v1/image/image_one)");
+  assert.equal(insertAttachmentReferences("   ", [image], { start: 0, end: 3 }, { useSelectedTextAsImageDescription: true }).text, "   ![image.png](t3-context://v1/image/image_one)");
 });
 
 test("Inline images preserve cursor positions and distinguish attachments with the same filename", () => {
   const files = [{ key: "one", contextId: "image_one", name: "image.png", mimeType: "image/png", sizeBytes: 3 }, { key: "two", contextId: "image_two", name: "image.png", mimeType: "image/png", sizeBytes: 4 }];
   const inserted = insertAttachmentReferences("Compare these here, then explain.", files, { start: 14, end: 18 });
-  assert.equal(inserted.text, "Compare these ![image.png](t3-context://v1/image/image_one) ![image.png](t3-context://v1/image/image_two), then explain.");
+  assert.equal(inserted.text, "Compare these here ![image.png](t3-context://v1/image/image_one) ![image.png](t3-context://v1/image/image_two), then explain.");
   const attachments = files.map((file) => ({ id: file.key, type: "image" as const, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes }));
   const context = attachmentMessageContext(inserted.text, attachments, files.map((file) => ({ contextId: file.contextId, attachmentId: file.key })))!;
   assert.deepEqual(context.records.map((record) => "attachmentId" in record ? record.attachmentId : undefined), ["one", "two"]);
   const providerText = projectComposerContextForProvider({ text: inserted.text, records: context.records });
-  assert.ok(providerText.startsWith("Compare these [Image: image.png; ref=image_one] [Image: image.png; ref=image_two], then explain."));
+  assert.ok(providerText.startsWith("Compare these here [Image: image.png; ref=image_one] [Image: image.png; ref=image_two], then explain."));
   assert.equal(inserted.text.slice(inserted.cursor), ", then explain.");
   assert.throws(() => attachmentMessageContext(inserted.text, attachments, [{ contextId: "image_one", attachmentId: "foreign" }]), /Invalid inline/);
   assert.throws(() => attachmentMessageContext(inserted.text, attachments, [{ contextId: "bad:id", attachmentId: "one" }]), /matching the RegExp/);
@@ -49,7 +49,7 @@ test("Repeated image links share one record and deleted inline links emit no unu
   assert.throws(() => attachmentMessageContext("[file](t3-context://v1/file/image_one)", [file], bindings), /does not match/);
 });
 
-test("Attaching after an image preview preserves references and partial replacement treats them as whole tokens", () => {
+test("Attaching after an image preview preserves references, also when one is partly marked", () => {
   const original = "![image.png](t3-context://v1/image/image_one)";
   const next = { key: "two", contextId: "image_two", name: "next.png", mimeType: "image/png", sizeBytes: 4 };
   const text = `Before ${original} after`;
@@ -57,8 +57,8 @@ test("Attaching after an image preview preserves references and partial replacem
   assert.equal(inserted.text, `Before ${original}![next.png](t3-context://v1/image/image_two) after`);
   const owned = [{ id: "one", type: "image" as const, name: "image.png", mimeType: "image/png", sizeBytes: 3 }, { id: "two", type: "image" as const, name: "next.png", mimeType: "image/png", sizeBytes: 4 }];
   assert.equal(attachmentMessageContext(inserted.text, owned, [{ contextId: "image_one", attachmentId: "one" }, { contextId: "image_two", attachmentId: "two" }])?.records.length, 2);
-  assert.equal(insertAttachmentReferences(text, [next], { start: 25, end: 30 }).text, "Before ![next.png](t3-context://v1/image/image_two) after");
-  assert.equal(insertAttachmentReferences(text, [next], { start: 25, end: 30 }, { useSelectedTextAsImageDescription: true }).text, "Before ![next.png](t3-context://v1/image/image_two) after");
+  assert.equal(insertAttachmentReferences(text, [next], { start: 25, end: 30 }).text, `Before ${original} ![next.png](t3-context://v1/image/image_two) after`);
+  assert.equal(insertAttachmentReferences(text, [next], { start: 25, end: 30 }, { useSelectedTextAsImageDescription: true }).text, `Before ${original} ![next.png](t3-context://v1/image/image_two) after`);
 });
 
 test("A too-large file becomes its local path only in Full access on this machine, as in T3 Code", () => {

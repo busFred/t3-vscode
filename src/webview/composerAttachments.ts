@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from "react";
 import { getProviderAttachmentLimitError } from "@t3tools/contracts/chatAttachment";
 import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
-import { attachmentUploadInput, insertAttachmentReferences, insertLocalFilePaths, type TextSelection, type DraftAttachment, type AttachmentInsertionOptions } from "../shared/composerAttachments";
+import { aroundLabels, attachmentUploadInput, insertAttachmentReferences, insertLocalFilePaths, type TextSelection, type DraftAttachment, type AttachmentInsertionOptions } from "../shared/composerAttachments";
 import { planComposerPaste, type ComposerClipboardPayload } from "../shared/composerClipboard";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { draftFields, withoutPicture, isPicture, liveAttachments, namedWords, pictureId, withWords } from "../shared/pictureLabels";
+import { draftFields, forgottenPictures, withoutPicture, isPicture, liveAttachments, namedWords, pictureId, withWords } from "../shared/pictureLabels";
 import { bridge } from "./bridge-client";
 import { readDraft, takePictureNumber, updateDraft } from "./composerDrafts";
 
@@ -46,18 +46,26 @@ export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray
   // taking focus (if the textarea does not already have it, e.g. a drop while focus was elsewhere, or a file picked
   // through a dialog that disabled the textarea while open) keeps the edit in the textarea's own undo history.
   updateDraft(draftKey, (draft) => {
-    const placed = selection && localPaths.length ? insertLocalFilePaths(draft.text, localPaths, selection) : undefined;
+    // Files never take the place of marked text; paths go after it.
+    const after = selection && localPaths.length ? aroundLabels(draft, { start: selection.end, end: selection.end }) : undefined;
+    const placed = after ? insertLocalFilePaths(draft.text, localPaths, after) : undefined;
     const at = placed ? { start: placed.cursor, end: placed.cursor } : selection;
     const placedFiles = at && numbered.length ? insertAttachmentReferences(placed?.text ?? draft.text, numbered, at, options, draft.attachments) : undefined, inserted = placedFiles ?? placed;
     cursor = inserted?.cursor;
     return { ...draft, ...(inserted ? { text: inserted.text } : {}), attachments: [...(draft.attachments ?? []).map((file) => file.key === placedFiles?.replaced ? { ...file, aside: true } : file), ...(placedFiles?.files ?? numbered)] };
   }, "take-focus");
+  forgetReplaced(draftKey);
   return cursor;
 }
-const wordsOf = (file: DraftAttachment | undefined) => ({ ...(file?.number === undefined ? {} : { number: file.number }), ...(file?.words ? { words: file.words } : {}) });
+/** Only the last few replaced pictures wait for an undo; the others give their upload back. */
+function forgetReplaced(draftKey: string): void {
+  const { text, attachments = [] } = readDraft(draftKey), gone = forgottenPictures(text, attachments); if (!gone.length) return;
+  updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).filter(({ key }) => !gone.some((file) => file.key === key)) }));
+  for (const { attachment } of gone) if (attachment) void bridge.request("releaseAttachment", { attachmentId: attachment.id }).catch(() => undefined);
+}
 export async function removeDraftAttachment(draftKey: string, key: string): Promise<void> {
   const attachment = readDraft(draftKey).attachments?.find((file) => file.key === key);
-  updateDraft(draftKey, (draft) => ({ ...draft, text: attachment?.contextId ? withoutPicture(replaceComposerContextReferences(draft.text, (ref) => ref.contextId === attachment.contextId ? "" : ref.source), attachment) : draft.text, attachments: (draft.attachments ?? []).filter((file) => file.key !== key) }), "keep-focus");
+  updateDraft(draftKey, (draft) => ({ ...draft, text: attachment?.contextId ? withoutPicture(replaceComposerContextReferences(draft.text, (ref) => ref.contextId === attachment.contextId ? "" : ref.source), attachment) : draft.text, attachments: (draft.attachments ?? []).filter((file) => file.key !== key) }), "take-focus");
   if (attachment?.attachment) await bridge.request("releaseAttachment", { attachmentId: attachment.attachment.id });
 }
 const dataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
@@ -104,7 +112,8 @@ export function pasteComposerClipboard(draftKey: string, payload: ComposerClipbo
     const error = plan.uploads.length ? getProviderAttachmentLimitError([...existingTypes(draftKey), ...plan.uploads.map(({ input }) => ({ ...input, type: input.type ?? "image" }))]) : undefined;
     if (error) plan = planComposerPaste(payload, draft, selection, () => crypto.randomUUID(), false);
     // Like a typed paste, the insertion takes focus so the textarea's own undo history records it.
-    updateDraft(draftKey, (current) => ({ ...current, text: plan.text, contexts: plan.contexts, attachments: [...(current.attachments ?? []).map((file) => ({ ...file, ...wordsOf(plan.present.find((entry) => entry.key === file.key)) })), ...plan.attachments] }), "take-focus");
+    updateDraft(draftKey, (current) => ({ ...current, text: plan.text, contexts: plan.contexts, attachments: [...(current.attachments ?? []).map((file) => ({ ...(plan.present.find((entry) => entry.key === file.key) ? { ...file, ...draftFields(plan.present.find((entry) => entry.key === file.key)!) } : file), ...(file.key === plan.replaced ? { aside: true } : {}) })), ...plan.attachments] }), "take-focus");
+    forgetReplaced(draftKey);
     onInsert?.(plan.cursor);
     await uploadSlots(draftKey, plan.uploads.map(({ key, input, dataUrl: source }) => ({ key, input, encode: async () => source })), threadId);
     if (error) throw new Error(error);

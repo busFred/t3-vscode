@@ -11,6 +11,7 @@ import { TurnAnnouncer } from "./TurnAnnouncer";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { withAssistantCitationComment } from "../../shared/messageCitations.js";
 import { readDraft, updateDraft } from "../composerDrafts";
+import { aroundLabels } from "../../shared/composerAttachments";
 import { insertAssistantQuote, syncAssistantQuoteLabels, type ComposerContext } from "../../shared/composerContext";
 import type { TextSelection } from "../../shared/composerAttachments";
 import { ChatColumnsContext, useChatColumns, type ChatColumns } from "../chatColumns";
@@ -76,7 +77,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
     updateDraft(draftKey, (draft) => {
       const context = { type: "assistant" as const, citation, contextId: quoteContextId(draft.contexts) };
       const contexts = [...draft.contexts, context];
-      const inserted = insertAssistantQuote(draft.text, context, selection ?? { start: draft.text.length, end: draft.text.length }, draft.contexts);
+      const inserted = insertAssistantQuote(draft.text, context, selection ? aroundLabels(draft, selection) : { start: draft.text.length, end: draft.text.length }, draft.contexts);
       // Repeated citations share a number; inserting before another quote also renumbers it.
       // Replay the final labels together, rather than nesting a layout-effect edit inside insertText.
       const synced = syncAssistantQuoteLabels(inserted.text, contexts);

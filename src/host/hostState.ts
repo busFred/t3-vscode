@@ -1,4 +1,4 @@
-import { draftFields } from "../shared/pictureLabels.js";
+import { draftFields, inPictureOrder, renumberSent } from "../shared/pictureLabels.js";
 import "../shared/sourceText.js";
 import { repositoryProjectLabels } from "../shared/projectNames.js";
 import { connectionFailure, type ConnectionLog } from "./connectionLog.js";
@@ -2919,6 +2919,8 @@ export class HostState {
     if (!this.forkOn && !this.held.has(ref)) throw new Error("Turn on Fork Features first.");
     return ref;
   }
+  /** An unknown version counts as an older one: a label is readable everywhere. */
+  private answersByLabel(threadId: string): boolean { return !forkFeatureEnabled("answersWithWords", true, this.configForThread(threadId)?.environment?.serverVersion); }
   editAnswer(viewId: string, ref: AnswerRef, revision: number, input: unknown): number {
     const edit = parseAnswerEdit(input);
     if (edit.type === "add") attachmentUploadInput(edit.file.name, edit.file.type, Buffer.byteLength(edit.base64, "base64"));
@@ -2947,7 +2949,7 @@ export class HostState {
       const asked = questions()!, seeds = seedUserInputDraftAnswers(asked, {}), limit = getProviderAttachmentLimitError(Object.values(files).flat());
       if (limit) throw new AnswerRefused(limit);
       const answers = Object.fromEntries(asked.map((question) => {
-        const answer = answerToSend(question, { ...(held[question.id] ?? seeds[question.id]), ...(files[question.id] ? { attachmentCount: files[question.id]!.length } : {}) });
+        const answer = answerToSend(question, { ...(held[question.id] ?? seeds[question.id]), ...(files[question.id] ? { attachmentCount: files[question.id]!.length } : {}) }, this.answersByLabel(threadId));
         if (answer === null && question.required !== false) throw new AnswerRefused("Answer every question first.");
         return [question.id, answer ?? ""];
       }));
@@ -3724,7 +3726,9 @@ export class HostState {
       else if (action === "edit") {
         if (!text?.trim()) throw new Error("Enter a queued message.");
         if (parseSideChatMessage(text)) throw new Error("A queued message can't move to a side chat. Remove /side or /btw to save it.");
-        await this.client.dispatch({ ...command, type: "queued-run.edit", runId: entry.run.id, text, ...(entry.context ? { context: entry.context } : {}) });
+        const edited = entry.context ? renumberSent(text, entry.context) : { text };
+        const files = "context" in edited ? inPictureOrder(entry.attachments, edited.context) : entry.attachments;
+        await this.client.dispatch({ ...command, type: "queued-run.edit", runId: entry.run.id, ...edited, ...(files.some((file, index) => file !== entry.attachments[index]) ? { attachments: files } : {}) });
       } else if (action === "reorder") {
         if (workflow.queuedRuns.length < 2) throw new Error("This provider cannot reorder queued messages.");
         if (beforeRunId !== null && !workflow.queuedRuns.some((entry) => entry.run.id === beforeRunId)) throw new Error("The destination message is no longer queued.");
@@ -4235,6 +4239,7 @@ export class HostState {
       ...(activeThreadId ? { activeThreadId } : {}),
       ...(activeThreadId ? this.revertState(activeThreadId, projection) : {}),
       ...details,
+      ...(activeThreadId && details.pending.userInputs.length && this.answersByLabel(activeThreadId) ? { answersByLabel: true as const } : {}),
       // Sessions only needs the usage meter and selected-row highlight.
       transcript: presentation && !sessionsOnly ? this.transcript(presentation, threadById) : [],
       ...(() => { const rows = this.childApprovalRows(activeThreadId); return rows.length ? { childRequests: rows } : {}; })(),

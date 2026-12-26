@@ -250,6 +250,18 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
       await view.evaluate(`(() => { const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}),c=>c.charCodeAt(0))],'undo-paste.png',{type:'image/png'})); document.querySelector('${message}').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
       await view.wait(`document.querySelector('button[aria-label="Remove undo-paste.png"]') && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
     });
+    // Remove in the strip, clicked there: the words stay as text, and undo goes back over it, over the paste and into the typing.
+    try {
+      const png = (await readFile(join(home, 'clipboard-fixture.png'))).toString('base64'); await reset(view);
+      await view.evaluate(`(() => { const input=document.querySelector('${message}'); input.setSelectionRange(7,16); const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}),c=>c.charCodeAt(0))],'undo-remove.png',{type:'image/png'})); input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
+      await view.wait(`document.querySelector('button[aria-label="Remove undo-remove.png"]') && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
+      const labelled = await value(view); assert.match(labelled, /^Before \[Image \d+: insertion\] after\.$/);
+      await click(view, 'button[aria-label="Remove undo-remove.png"]'); await expected(view, baseline);
+      await workbench.keyboard.press('Control+z'); await expected(view, labelled); await workbench.keyboard.press('Control+z'); await expected(view, baseline);
+      await workbench.keyboard.press('Control+z'); const prior = await value(view); assert.ok(prior.length < baseline.length && baseline.startsWith(prior), `typing before it remains undoable: ${JSON.stringify(prior)}`);
+      for (const text of [baseline, labelled, baseline]) { await workbench.keyboard.press('Control+y'); await expected(view, text); }
+      console.log(`PASS: ${label}: Remove in the attachment strip keeps the words and every undo step`);
+    } catch (error) { failures.push(error); console.error(`${label}: Remove in the strip: ${error.message}`); }
     await scenario(view, `${label}: OS clipboard image paste/upload`, async () => {
       await view.evaluate(`window.__nativePasteSeen=false; document.querySelector('${message}').addEventListener('paste', event => { window.__nativePasteSeen=[...event.clipboardData.files].some(file=>file.type==='image/png'); }, {once:true})`);
       await workbench.keyboard.press('Control+v');

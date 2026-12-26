@@ -21,6 +21,16 @@ test("Queue and steer submissions are explicit and remain with their originating
   assert.equal(commands[1]?.deliveryIntent, "steer"); assert.equal(host.snapshot("other").activeThreadId, "second");
   await assert.rejects(host.sendMessage("bad", "first", undefined, "invented"), /delivery mode/);
 });
+test("A queued message whose pictures were swapped goes out numbered in its new order, with its records and files", async (t) => {
+  const { host, client } = await viewsHarness(); t.after(() => host.dispose()); await host.selectThread("first");
+  const image = (n: number) => ({ type: "image" as const, id: `file${n}`, name: `${n}.png`, mimeType: "image/png", sizeBytes: 3 }), record = (n: number) => ({ version: 1 as const, kind: "image" as const, contextId: `image_${n}_x`, label: `p${n}`, attachmentId: `file${n}`, name: `${n}.png`, mimeType: "image/png", sizeBytes: 3 });
+  publishActivity(client, "first"); const projection = activityFixture("first"), run = projection.runs.find(({ id }) => id === "queued-first-1")!;
+  client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 21, projection: { ...projection, messages: projection.messages.map((message) => message.id === run.userMessageId ? { ...message, attachments: [image(1), image(2)], context: { version: 1, records: [record(1), record(2)] } } as never : message) } } as never);
+  await host.queueAction("first", "edit", "queued-first-1", "![b](t3-context://v1/image/image_2_x) then ![a](t3-context://v1/image/image_1_x)", undefined);
+  const edit = client.commands.find((command) => command.type === "queued-run.edit") as unknown as { text: string; context: { records: Array<{ contextId: string; attachmentId: string }> }; attachments: Array<{ id: string }> };
+  assert.equal(edit.text, "![b](t3-context://v1/image/image_1_x) then ![a](t3-context://v1/image/image_2_x)");
+  assert.deepEqual(edit.context.records.map(({ contextId, attachmentId }) => [contextId, attachmentId]), [["image_1_x", "file2"], ["image_2_x", "file1"]]); assert.deepEqual(edit.attachments.map(({ id }) => id), ["file2", "file1"]);
+});
 test("Queue edits retain attachments/context, and promotion uses the host's active run instead of a renderer target", async (t) => {
   const { host, client } = await viewsHarness(); t.after(() => host.dispose()); await host.selectThread("first"); publishActivity(client, "first");
   await host.queueAction("first", "edit", "queued-first-1", "Edited follow-up", undefined);

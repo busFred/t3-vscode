@@ -17,3 +17,8 @@ test("Shared machine list requires the revision with link access and session rev
   assert.equal(forkFeatureEnabled("sharedMachineList", true, "0.1.14-rev.2"), true);
   assert.equal(forkFeatureEnabled("sharedMachineList", true, "0.1.14-rev.3"), true);
 });
+
+test("Option and own words are taken apart from fork version 0.1.18-rev.1 on, never by an official or unknown one", () => {
+  for (const version of ["0.1.18-rev.1", "0.1.18-rev.2", "0.1.19-rev.0"]) assert.equal(forkFeatureEnabled("answersWithWords", true, version), true, version);
+  for (const version of ["0.1.18-rev.0", "0.1.17-rev.7", "0.1.18", "0.1.19", undefined]) assert.equal(forkFeatureEnabled("answersWithWords", true, version), false, String(version));
+});

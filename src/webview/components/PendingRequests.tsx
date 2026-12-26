@@ -26,7 +26,7 @@ function approvalSummary(approval: ThreadPendingApproval) {
   return line ? clip(line.trim()) : "Approval needed";
 }
 
-function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, onToggle }: { prompt: ThreadPendingUserInput; threadId: string; sideChatAvailable: boolean; sendShortcut: SendShortcut | undefined; open: boolean; onToggle: () => void }) {
+function UserInput({ byLabel, prompt, threadId, sideChatAvailable, sendShortcut, open, onToggle }: { byLabel: boolean; prompt: ThreadPendingUserInput; threadId: string; sideChatAvailable: boolean; sendShortcut: SendShortcut | undefined; open: boolean; onToggle: () => void }) {
   const run = useActions();
   const held = useReconnecting();
   const card = useRef<HTMLFormElement>(null);
@@ -51,7 +51,7 @@ function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, on
     // Forgotten before sending, so a Stop that lands while the answer is in flight cannot also copy it into the composer;
     // remembered again if the send fails, since the answer is then still the person's only copy.
     forgetQuestionAnswers(threadId, prompt.requestId);
-    void run("respondToRequest", { threadId, requestId: prompt.requestId, answers: Object.fromEntries(prompt.questions.map(question => [question.id, answerToSend(question, drafts[question.id]) ?? ""])) }).then((ok) => { if (!ok) restoreUnsentAnswers(threadId, prompt.requestId, drafts); }).finally(() => setBusy(false));
+    void run("respondToRequest", { threadId, requestId: prompt.requestId, answers: Object.fromEntries(prompt.questions.map(question => [question.id, answerToSend(question, drafts[question.id], byLabel) ?? ""])) }).then((ok) => { if (!ok) restoreUnsentAnswers(threadId, prompt.requestId, drafts); }).finally(() => setBusy(false));
   };
   useLayoutEffect(() => {
     // Only re-expanding moves focus into the card; the first render keeps focus where it was.
@@ -245,7 +245,7 @@ export function PendingRequests({ state, writing, focusMessage }: { state: HostS
     {prompts.map((prompt) => {
       const card = { prompt, threadId, open: openId === prompt.requestId, onToggle: () => turn(prompt.requestId) };
       return fork || state.answering?.held[firstRequestId(prompt.requestId)] ? <QuestionCard key={`${machine.current} ${prompt.requestId}`} machine={machine.current} state={state} {...card} />
-        : <UserInput key={prompt.requestId} {...card} sideChatAvailable={state.threads.find(thread => thread.id === threadId)?.sideChatBlock === undefined} sendShortcut={state.sendShortcut} />;
+        : <UserInput key={prompt.requestId} {...card} byLabel={state.answersByLabel === true} sideChatAvailable={state.threads.find(thread => thread.id === threadId)?.sideChatBlock === undefined} sendShortcut={state.sendShortcut} />;
     })}
     {secret ? <SecretRequestCard key={secret.turnItemId} request={secret} threadId={threadId} open={!collapsed[secret.turnItemId]} onToggle={() => toggle(secret.turnItemId)} /> : null}
     {/* The conversation's own requests come first; a child's approval is someone else's turn. */}

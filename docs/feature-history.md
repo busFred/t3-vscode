@@ -705,7 +705,8 @@ Session resources retain the current History selection for restoration. Opening 
 #### Unreleased — an option and own words together
 
 - One option goes out as its value, an empty line and the words; several options as a list with the words last, as T3 Code's
-  app sends them. Servers up to 0.1.18-rev.0 pass this on as free text, with the value in place of the label. A question that
+  app sends them. Servers before 0.1.18-rev.1 pass this on as free text, so they get the option's label instead of a hidden value
+  (`answersWithWords`). A question that
   takes only its options sends just the option.
 - In the answer field digits are text, and Alt with a digit picks. Letters typed on an option go on in the field.
 - `questionPlaces.ts` keeps which question is open, outside the card. Only an empty message box lets a new one open by itself,
@@ -1280,6 +1281,9 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 
 #### Unreleased — short labels for pictures
 
+- The rule: text the user typed or marked never changes and never goes. Only a label that matches a picture of the draft is a
+  label. `given` records which words are the user's, so no text is guessed to be ours. The random test in
+  `pictureLabels.test.ts` follows every typed piece through pastes, cuts, undo, removal and sending.
 - The message box holds `[Image 1: words]`; `pictureLabels.ts` makes the link from it when the message is sent or copied.
   A label is the picture's as long as the picture once had these words, so undo and redo need no rewriting of the text.
   Any other words are the user's own text, and the picture stays in the strip.

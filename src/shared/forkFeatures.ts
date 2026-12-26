@@ -5,6 +5,8 @@ const minimumForkVersions = {
   sharedModelPreferences: "0.1.14-rev.1",
   /** Settings → Machines in T3 Code adds and removes machines for VS Code too. */
   machinesInT3Code: "0.1.17-rev.4",
+  /** An option and own words arrive as one answer that the server can take apart. */
+  answersWithWords: "0.1.18-rev.1",
 } as const;
 
 export type ForkFeature = keyof typeof minimumForkVersions;

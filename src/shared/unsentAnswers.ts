@@ -4,12 +4,10 @@
  */
 const SEPARATOR = "\n\n";
 
-/** `prompt` with `customAnswer` appended after a blank line; nothing changes for an empty answer. */
+/** `prompt` with `customAnswer` appended after a blank line; nothing changes for an empty answer. Both stay as they were typed, also their spaces. */
 export function carryDisplacedCustomAnswerIntoPrompt(prompt: string, customAnswer: string | undefined): string {
-  const displaced = customAnswer?.trim() ?? "";
-  if (displaced.length === 0) return prompt;
-  if (prompt.trim().length === 0) return displaced;
-  return `${prompt.trimEnd()}${SEPARATOR}${displaced}`;
+  if (!customAnswer?.trim()) return prompt;
+  return prompt + (prompt === "" || prompt.endsWith(SEPARATOR) ? "" : prompt.endsWith("\n") ? "\n" : SEPARATOR) + customAnswer;
 }
 
 /** Carries each answer in order, so several unsent questions land as separate paragraphs. */

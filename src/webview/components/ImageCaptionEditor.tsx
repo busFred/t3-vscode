@@ -33,7 +33,7 @@ export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace
     }}>
       {src ? <button className="image-caption-preview" aria-label="Preview image" title={name} onClick={() => openVisual({ title: caption || name, src })}><img src={src} alt="" /></button> : null}
       <div className="image-caption-fields">
-        <label>Description<input ref={input} type="text" value={caption} maxLength={200} onChange={event => setCaption(event.target.value)} /></label>
+        <label>Description<input ref={input} type="text" value={caption} maxLength={200} onChange={event => setCaption(event.target.value.replace(/[[\]\\]/g, ""))} /></label>
         <div className="image-caption-actions">
           <button className="btn" disabled={replacing} title="You can also mark the label in the text and paste another picture over it; the words stay." onClick={() => { setReplacing(true); void onReplace(caption).finally(() => { setReplacing(false); input.current?.focus(); }); }}>Replace picture…</button>
           <button className="btn" disabled={replacing} onClick={onRemove}>Remove</button>

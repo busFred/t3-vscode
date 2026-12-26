@@ -4,12 +4,12 @@ import { carryDisplacedCustomAnswerIntoPrompt, carryUnsentAnswersIntoPrompt } fr
 
 test("An answer is appended after a blank line", () => {
   assert.equal(carryDisplacedCustomAnswerIntoPrompt("Already typing", "Use the staging database"), "Already typing\n\nUse the staging database");
-  assert.equal(carryDisplacedCustomAnswerIntoPrompt("Already typing  \n", "  Use staging  "), "Already typing\n\nUse staging", "trailing space is replaced by the separator");
+  assert.equal(carryDisplacedCustomAnswerIntoPrompt("Already typing  \n", "  Use staging  "), "Already typing  \n\n  Use staging  ", "spaces stay as they were typed");
 });
 
 test("An empty draft becomes the answer, and an empty answer changes nothing", () => {
   assert.equal(carryDisplacedCustomAnswerIntoPrompt("", "Use staging"), "Use staging");
-  assert.equal(carryDisplacedCustomAnswerIntoPrompt(" \n", "Use staging"), "Use staging");
+  assert.equal(carryDisplacedCustomAnswerIntoPrompt(" \n", "Use staging"), " \n\nUse staging");
   assert.equal(carryDisplacedCustomAnswerIntoPrompt("Draft", ""), "Draft");
   assert.equal(carryDisplacedCustomAnswerIntoPrompt("Draft", "   "), "Draft");
   assert.equal(carryDisplacedCustomAnswerIntoPrompt("Draft", undefined), "Draft");

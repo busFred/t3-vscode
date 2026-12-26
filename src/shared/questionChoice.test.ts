@@ -29,3 +29,9 @@ test("An answer with words shows the option by its label", () => {
   assert.equal(readableAnswer(options, "left\n\nbut later"), "Left side\n\nbut later"); assert.equal(readableAnswer(options, "right"), "Right side");
   assert.equal(readableAnswer(options, "left, I think"), "left, I think"); assert.equal(readableAnswer([], "own"), "own");
 });
+
+test("For a server that takes option and words as one text the option goes out by its label", () => {
+  const draft = { selectedOptionValues: ["left"], customAnswer: "for buttons" };
+  assert.equal(answerToSend(one, draft, true), "Left side\n\nfor buttons"); assert.equal(answerToSend(one, draft), "left\n\nfor buttons");
+  assert.deepEqual(answerToSend(many, draft, true), ["left", "for buttons"]); assert.equal(answerToSend(one, { selectedOptionValues: ["left"] }, true), "left");
+});

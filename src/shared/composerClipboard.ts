@@ -1,10 +1,10 @@
 import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import { collectComposerContextReferences, formatComposerContextReference, replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { attachmentUploadInput, insertComposerReferenceText, type DraftAttachment, type TextSelection } from "./composerAttachments.js";
+import { aroundLabels, attachmentUploadInput, insertComposerReferenceText, type DraftAttachment, type TextSelection } from "./composerAttachments.js";
 import { fileReferenceOccurrences, type ComposerContext, type FileReference } from "./composerContext.js";
 import { collectAssistantCitations } from "./messageCitations.js";
-import { labelShapes, nextPictureNumber, toShortText, toWireText } from "./pictureLabels.js";
+import { draftFields, isGiven, nextPictureNumber, pictureLabel, pictureLabels, picturePlace, toShortText, toWireText, withWords } from "./pictureLabels.js";
 import { parseDraftTransfer } from "./viewDraft.js";
 
 /**
@@ -29,6 +29,8 @@ export interface ComposerPastePlan {
   readonly present: ReadonlyArray<DraftAttachment>;
   /** New pending slots, each with a matching entry in `uploads`. */
   readonly attachments: ReadonlyArray<DraftAttachment>;
+  /** The picture whose marked label the pasted one took. */
+  readonly replaced?: string;
   readonly uploads: ReadonlyArray<{ readonly key: string; readonly input: AttachmentCreateUploadUrlInput; readonly dataUrl: string }>;
 }
 type ClipboardDraft = { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext>; readonly attachments?: ReadonlyArray<DraftAttachment> };
@@ -48,9 +50,9 @@ function imageData(dataUrl: string | undefined): { mimeType: string; sizeBytes: 
   const match = dataUrl && IMAGE_DATA_URL.exec(dataUrl); if (!match) return undefined;
   return { mimeType: match[1]!, sizeBytes: Math.floor(match[2]!.length * 3 / 4) - match[3]!.length };
 }
-const wholeReferences = (text: string, selection: TextSelection): TextSelection => {
+const wholeReferences = ({ text, attachments }: ClipboardDraft, selection: TextSelection): TextSelection => {
   let { start, end } = selection;
-  for (const reference of [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...labelShapes(text)]) {
+  for (const reference of [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...pictureLabels(text, attachments)]) {
     if (reference.start < selection.start && selection.start < reference.end) start = reference.start;
     if (reference.start < selection.end && selection.end < reference.end) end = reference.end;
   }
@@ -61,7 +63,7 @@ const wholeReferences = (text: string, selection: TextSelection): TextSelection 
 /** `nonce` is the host's per-session clipboard secret; only a payload carrying it may restore file, quote and reply contexts on paste. */
 export function buildComposerClipboard(draft: ClipboardDraft, selection: TextSelection, nonce?: string): ComposerClipboard | undefined {
   if (selection.start >= selection.end) return undefined;
-  const range = wholeReferences(draft.text, { start: Math.max(0, selection.start), end: Math.min(draft.text.length, selection.end) });
+  const range = wholeReferences(draft, { start: Math.max(0, selection.start), end: Math.min(draft.text.length, selection.end) });
   // A copy carries the wire form: it is read in other drafts, where a number means another picture.
   const text = toWireText(draft.text.slice(range.start, range.end), draft.attachments), references = collectComposerContextReferences(text), files = fileReferenceOccurrences(text, draft.contexts);
   if (!references.length && !files.length) return undefined;
@@ -76,7 +78,7 @@ export function buildComposerClipboard(draft: ClipboardDraft, selection: TextSel
   const ids = new Set<string>(references.map((reference) => reference.contextId));
   const payload = { v: 1, ...(nonce ? { nonce } : {}), text,
     contexts: [...draft.contexts.filter((context) => context.type === "assistant" ? !!context.contextId && ids.has(context.contextId) : (context.type === "response" || context.type === "thread") && ids.has(context.record.contextId)), ...new Set(files.map((match) => match.context))],
-    attachments: [...ids].flatMap((id) => { const file = backed(id); return file ? [{ key: file.key, contextId: id, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes }] : []; }) };
+    attachments: [...ids].flatMap((id) => { const file = backed(id); return file ? [{ key: file.key, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes, ...(({ aside: _, ...fields }) => fields)(draftFields(file)), contextId: id }] : []; }) };
   const only = references.length === 1 && references[0]!.source === text.trim() ? backed(references[0]!.contextId) : undefined;
   return { range, plain: replaceComposerContextReferences(text, (reference) => reference.label),
     html: `<span data-t3-composer="${encode(JSON.stringify(payload))}" style="white-space:pre-wrap">${html}</span>`,
@@ -111,6 +113,7 @@ export function parseComposerClipboardHtml(html: string, trustedNonce?: string):
  * What cannot be backed (a file without bytes, or `attach` off) falls back to its label.
  */
 export function planComposerPaste(payload: ComposerClipboardPayload, draft: ClipboardDraft, selection: TextSelection, newId: () => string, attach = true, nextNumber?: () => number): ComposerPastePlan {
+  selection = aroundLabels(draft, selection);
   const rest = toWireText(draft.text.slice(0, selection.start) + draft.text.slice(selection.end), draft.attachments);
   const used = new Set<string>(collectComposerContextReferences(rest).map((reference) => reference.contextId));
   const contexts = [...draft.contexts], attachments: DraftAttachment[] = [], uploads: Array<ComposerPastePlan["uploads"][number]> = [];
@@ -142,7 +145,7 @@ export function planComposerPaste(payload: ComposerClipboardPayload, draft: Clip
           const input = attachmentUploadInput(file.name, data.mimeType, data.sizeBytes), key = newId();
           const number = nextNumber?.() ?? nextPictureNumber([...(draft.attachments ?? []), ...attachments]);
           result = fresh(`image_${number}`, 12);
-          attachments.push({ key, number, contextId: result, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, previewUrl: file.previewUrl!, pending: true });
+          attachments.push({ key, number, ...(file.words ? { words: file.words } : {}), ...(file.given ? { given: file.given } : {}), contextId: result, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, previewUrl: file.previewUrl!, pending: true });
           uploads.push({ key, input, dataUrl: file.previewUrl! });
         }
       } catch { result = null; }
@@ -160,6 +163,16 @@ export function planComposerPaste(payload: ComposerClipboardPayload, draft: Clip
     if (!owner) contexts.push(context);
     else if (!sameFile(owner, context)) { const { inlineText: _token, ...chip } = context; contexts.push(chip); }
   }
-  const own = draft.attachments?.length ?? 0, short = toShortText(pasted, [...(draft.attachments ?? []), ...attachments]);
-  return { ...insertComposerReferenceText(draft.text, short.text, selection), contexts, present: short.attachments.slice(0, own), attachments: short.attachments.slice(own), uploads };
+  const own = draft.attachments?.length ?? 0;
+  let { text: short, attachments: files } = toShortText(pasted, [...(draft.attachments ?? []), ...attachments]), at = selection, replaced: string | undefined;
+  // One picture alone takes a marked label's place, or marked words as its description, as an image from elsewhere does.
+  const [label, ...more] = pictureLabels(short, files);
+  if (label && !more.length && label.end - label.start === short.trim().length) {
+    const place = picturePlace(draft.text, selection, draft.attachments, !isGiven(label.file, label.words));
+    const words = place.words || label.words, given = place.given || isGiven(label.file, label.words);
+    files = files.map((file) => file.key === label.file.key ? withWords(file, words, given) : file);
+    short = place.gap + pictureLabel(label.file.number!, words); at = place;
+    if (place.replaced && place.replaced.key !== label.file.key) replaced = place.replaced.key;
+  }
+  return { ...insertComposerReferenceText(draft.text, short, at), contexts, present: files.slice(0, own), attachments: files.slice(own), uploads, ...(replaced ? { replaced } : {}) };
 }

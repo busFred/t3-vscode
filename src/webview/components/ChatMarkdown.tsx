@@ -23,7 +23,7 @@ import { ReplyIcon, MessagesSquareIcon } from "lucide-react";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import * as Schema from "effect/Schema";
 import { InlineAttachment } from "./InlineAttachment";
-import { sentPictures, shownWords } from "../../shared/pictureLabels";
+import { sentPictures } from "../../shared/pictureLabels";
 import { previewEquation } from "./EquationPreview";
 import { splitMarkdownBlocks } from "../markdownBlocks";
 import { remarkEnableLeadingWhitespace, remarkKeepLeadingWhitespace } from "../../../vendor/shared/src/markdownLeadingWhitespace.ts";
@@ -86,7 +86,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({ text, threadId, source,
     const attachment = record && "attachmentId" in record && typeof record.attachmentId === "string" ? attachments.find((attachment) => attachment.id === record.attachmentId) : undefined;
     if (record?.kind === "thread" && "threadId" in record) return <SideChatReference record={record as ThreadContextRecord} />;
     if (record?.kind === "response" && "citation" in record) return <ResponseReplyReference record={record as ResponseContextRecord} />;
-    return attachment ? <InlineAttachment attachment={attachment} threadId={threadId} source={assetSource} {...(reference?.kind === "image" ? { number: pictures.get(reference.contextId)?.number, words: shownWords(label ?? "", attachment.name) } : {})} /> : null;
+    return attachment ? <InlineAttachment attachment={attachment} threadId={threadId} source={assetSource} {...(reference?.kind === "image" ? { number: pictures.get(reference.contextId)?.number, words: label ?? "" } : {})} /> : null;
   }, [pictures, parsedContext, attachments, threadId, assetSource]);
   const scope = useMemo(() => ({ threadId, assetSource, streaming, inlineAttachment }), [threadId, assetSource, streaming, inlineAttachment]);
   const blocks = useMemo(() => splitMarkdownBlocks(normalizeMathMarkdown(text)), [text]);

@@ -21,9 +21,10 @@ const withoutEmpty = (customAnswer: string | undefined, selectedOptionValues: Re
 /**
  * What is sent, or null while the question still needs an answer. The option comes first, then the words, in the shape in which every
  * server already adds attached files to an answer: one more entry where several can be chosen, one more paragraph where only one can.
+ * `byLabel`: the server takes option and words as one free text, so the agent has to read the label there, not a hidden value.
  * T3 Code's own app sends the same and shows the option by its label again.
  */
-export function answerToSend(question: PendingUserInputQuestion, draft: PendingUserInputDraftAnswer | undefined): PendingUserInputAnswer | null {
+export function answerToSend(question: PendingUserInputQuestion, draft: PendingUserInputDraftAnswer | undefined, byLabel = false): PendingUserInputAnswer | null {
   const picked = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
   // A text the agent wrote into the field is no word of the user's until it was changed.
   const words = question.allowCustomAnswer === false || draft?.customAnswer === question.initialAnswer ? "" : draft?.customAnswer?.trim() ?? "";
@@ -31,7 +32,7 @@ export function answerToSend(question: PendingUserInputQuestion, draft: PendingU
   const { customAnswer: _, ...choice } = draft ?? {}, chosen = resolvePendingUserInputAnswer(question, choice);
   if (!words) return chosen;
   if (question.multiSelect) return chosen === null && question.required && question.minSelections !== undefined ? null : [...picked, words];
-  return `${picked[0]!}\n\n${words}`;
+  return `${byLabel ? question.options.find((option) => option.value === picked[0])?.label ?? picked[0]! : picked[0]!}\n\n${words}`;
 }
 /** An answer as a person reads it: labels of the picked options, then the words. */
 export function readableAnswer(options: PendingUserInputQuestion["options"], answer: string): string {

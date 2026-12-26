@@ -3,7 +3,7 @@ import { keepCursor } from "../keepCursor";
 import { isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import { ImageCaptionEditor } from "./ImageCaptionEditor";
 import { ComposerMarks, labelAtPoint } from "./ComposerMarks";
-import { cleanWords, labelShapes, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, toSentMessage, toWireText, withWords } from "../../shared/pictureLabels";
+import { cleanWords, isGiven, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, presentWords, toSentMessage, toWireText, withWords } from "../../shared/pictureLabels";
 import { bridge } from "../bridge-client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon, FolderIcon, XIcon, FileIcon, ImageIcon, WandSparklesIcon, ZapIcon, ReplyIcon, MessagesSquareIcon } from "lucide-react";
@@ -73,7 +73,6 @@ const openModifier = isMac ? "Cmd" : "Ctrl";
 /** After this without a key the user is not writing, as in T3 Code. */
 const JUST_TYPED_MS = 1500;
 const DESCRIBED = { useSelectedTextAsImageDescription: true };
-const chipWords = (file: DraftAttachment) => file.number === undefined ? file.name : file.words?.at(-1) || "Picture";
 function insertNatively(input: HTMLTextAreaElement, start: number, end: number, value: string): void {
   const before = input.value; input.setSelectionRange(start, end);
   if (!document.execCommand(value ? "insertText" : "delete", false, value) && input.value === before) input.setRangeText(value, start, end, "end");
@@ -88,7 +87,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const attachments = useMemo(() => liveAttachments(text, draft.attachments), [text, draft.attachments]);
   const message = () => formatComposerMessage(toWireText(text, attachments), contexts);
   /** What an edit takes whole: a label of any kind. */
-  const wholeRanges = () => [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...labelShapes(text), ...fileReferenceOccurrences(text, contexts)];
+  const wholeRanges = () => [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...labels, ...fileReferenceOccurrences(text, contexts)];
   const keys = usePendingKeys(draftKey);
   const savedKeyNames = keys.length ? pastedSecretReferenceFiles(text).map((ref) => ref.name) : [];
   const [securingKeys, setSecuringKeys] = useState(false);
@@ -603,10 +602,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   };
   const closeCaption = () => { setCaption(null); textarea.current?.focus(); };
   /** New words for one label, as one step of the field's own undo. The picture learns them first, so the label is its own at once. */
-  const renamePicture = (at: { readonly key: string; readonly start: number }, value: string): void => {
+  const renamePicture = (at: { readonly key: string; readonly start: number }, value: string, given = true): void => {
     const words = cleanWords(value), current = readDraft(draftKey), label = pictureLabels(current.text, current.attachments).find((label) => label.start === at.start && label.file.key === at.key);
     if (!label || label.words === words) return;
-    updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((file) => file.key === at.key ? withWords(file, words) : file) }));
+    updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((file) => file.key === at.key ? withWords(file, words, given) : file) }));
     const next = pictureLabel(label.file.number!, words), end = label.start + next.length;
     applyEdit({ start: label.start, end: label.end, text: next, selection: { start: end, end } });
   };
@@ -620,11 +619,11 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       if (!next?.attachment) return;
       const old = readDraft(draftKey).attachments?.find((file) => file.key === at.key);
       if (!old) { await bridge.request("releaseAttachment", { attachmentId: next.attachment.id }); return; }
-      const named = at.words === namedWords(old.name) && value === at.words, words = named ? namedWords(next.name) : value;
-      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((file) => file.key === at.key ? { ...next, key: next.key, ...(file.number === undefined ? {} : { number: file.number, contextId: pictureId(file.number) }), ...(file.words ? { words: file.words } : {}) } : file) }));
+      const named = !isGiven(old, at.words) && value === at.words, words = named ? namedWords(next.name) : value;
+      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((file) => file.key === at.key ? { ...next, key: next.key, ...(file.number === undefined ? {} : { number: file.number, contextId: pictureId(file.number) }), ...(file.words ? { words: file.words } : {}), ...(file.given ? { given: file.given } : {}) } : file) }));
       if (old.attachment) void bridge.request("releaseAttachment", { attachmentId: old.attachment.id }).catch(() => undefined);
       setCaption((open) => open?.key === at.key ? { ...open, key: next.key, words } : open);
-      if (named) renamePicture({ key: next.key, start: at.start }, words);
+      if (named) renamePicture({ key: next.key, start: at.start }, words, false);
     } catch (cause) { setAttachmentError(cause instanceof Error ? cause.message : String(cause)); }
   };
   // Effort, speed and Ultracode belong to the chosen model, so they live in the model picker (a
@@ -696,7 +695,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         onRemove={removeKey} onPlain={pastePlainKey} onRename={renameKey} onReplace={replaceKey} /> : null}
       {attachments.length || visibleContexts.length ? <div className="composer-chips" role="group" aria-label="Message attachments and references">
         {attachments.map((file) => {
-          const lead = <>{file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : file.mimeType.startsWith("image/") ? <ImageIcon size={12} /> : <FileIcon size={12} />}{file.number === undefined ? null : <span className="picture-number" aria-hidden="true">{file.number}</span>}<span className="attachment-name">{chipWords(file)}</span></>;
+          const lead = <>{file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : file.mimeType.startsWith("image/") ? <ImageIcon size={12} /> : <FileIcon size={12} />}{file.number === undefined ? null : <span className="picture-number" aria-hidden="true">{file.number}</span>}<span className="attachment-name">{file.number === undefined ? file.name : presentWords(file, labels) || "Picture"}</span></>;
           return <div className={`composer-chip composer-attachment${file.error ? " attachment-failed" : ""}`} key={file.key} data-peek={peekDismissed === file.key ? "off" : undefined} title={`${file.name} · ${formatAttachmentSize(file.sizeBytes, undefined, "en")}${file.error ? `\n${file.error}` : ""}`}
             onKeyDown={(event) => { if (event.key === "Escape" && file.previewUrl) setPeekDismissed(file.key); }} onMouseLeave={() => setPeekDismissed(null)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPeekDismissed(null); }}>
             {file.previewUrl ? <button className="attachment-preview" aria-label={`Preview ${file.name}`} onClick={() => openVisual({ title: file.name, src: file.previewUrl! })}>{lead}</button> : <span className="attachment-preview">{lead}</span>}
@@ -719,7 +718,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           }}>{context.type === "file" ? `@${fileReferenceLabel(context)}` : assistantQuoteLabel(context.citation, quoteNumbers[index] ?? index + 1)}</button>
           {/* Disabled while a send owns the draft, like the attachment control: removing a chip mid-send
               would drop it from the draft while the message still carries its marker. */}
-          <button className="icon-button" aria-label={`Remove reference ${index + 1}`} disabled={busy} onClick={() => updateDraft(draftKey, (draft) => ({ ...draft, text: removeContextReference(draft.text, context), contexts: draft.contexts.filter((_, position) => position !== index) }), "keep-focus")}><XIcon size={12} /></button>
+          <button className="icon-button" aria-label={`Remove reference ${index + 1}`} disabled={busy} onClick={() => updateDraft(draftKey, (draft) => ({ ...draft, text: removeContextReference(draft.text, context), contexts: draft.contexts.filter((_, position) => position !== index) }), "take-focus")}><XIcon size={12} /></button>
         </div>)}
       </div> : null}
       {attachmentError ? <div className="composer-attachment-error" role="alert">{attachmentError}</div> : null}
