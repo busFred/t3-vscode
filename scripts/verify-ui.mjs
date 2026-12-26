@@ -4,6 +4,7 @@ import { verifyForkColumns } from "./verify-fork-columns.mjs";
 import { verifyForkMedia } from "./verify-fork-media.mjs";
 import { verifyForkComposer } from "./verify-fork-composer.mjs";
 import { verifyForkQuestion } from "./verify-fork-question.mjs";
+import { answerStore } from "./answerFixture.mjs";
 /** Browser verification of the actual built webview, using deterministic host snapshots. */
 import assert from "node:assert/strict";
 import { readFile, mkdir } from "node:fs/promises";
@@ -64,8 +65,11 @@ function mockBridge() {
   }
   window.__initialForWide = window.__state;
   window.__replace = (patch) => { window.__state = { ...window.__state, ...patch, revision: window.__state.revision + 1 }; window.__state.pending = { secrets: [], ...window.__state.pending }; window.postMessage({ event: "stateChanged", data: window.__state }, "*"); };
+  const answers = window.__answerStore();
   window.acquireVsCodeApi = () => ({ getState: () => null, setState: () => {}, postMessage: (request) => {
     window.__requests.push(request);
+    const answer = answers(request);
+    if (answer) { setTimeout(() => window.postMessage({ id: request.id, ...answer }, "*"), 0); return; }
     const params = request.params ?? {};
     if (window.__sideChatFixture && request.method === "composerSuggestions") {
       const { record } = window.__sideChatFixture;
@@ -151,7 +155,7 @@ const server = createServer((request, response) => {
     response.writeHead(200, { "Content-Type": "text/html" }); response.end('<!doctype html><body data-surface="panel"><div id="root"></div><script>const nativeParent=window.parent;window.parent=window;window.acquireVsCodeApi=()=>({getState:()=>null,setState:()=>{},postMessage:message=>nativeParent.postMessage(message,location.origin)})</script><script src="/webview.js"></script>'); return;
   }
   response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-  response.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'nonce-preview'; style-src 'self' 'unsafe-inline'; img-src data: http: https:; font-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:*; media-src data: http: https:"><link rel="stylesheet" href="/math/katex.css"></head><body class="vscode-dark" data-surface="panel"><div id="root"></div><script nonce="preview">window.__state=${json(initial)};window.__fixtures=${json(fixtures)};(${mockBridge.toString()})();</script><script nonce="preview" src="/webview.js"></script></body></html>`);
+  response.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'nonce-preview'; style-src 'self' 'unsafe-inline'; img-src data: blob: http: https:; font-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:*; media-src data: http: https:"><link rel="stylesheet" href="/math/katex.css"></head><body class="vscode-dark" data-surface="panel"><div id="root"></div><script nonce="preview">window.__state=${json(initial)};window.__fixtures=${json(fixtures)};window.__answerStore=${answerStore.toString()};(${mockBridge.toString()})();</script><script nonce="preview" src="/webview.js"></script></body></html>`);
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 // `--expose-gc` lets the broadcast-mode check prove that masking holds no removed elements.

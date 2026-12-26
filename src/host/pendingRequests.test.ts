@@ -13,16 +13,7 @@ import { BridgeHandler, WebviewRegistry } from "./bridge.js";
 import { TranscriptEncoder, TranscriptDecoder } from "../shared/transcriptWire.js";
 import { SIDEBAR_VIEW_ID } from "./hostState.js";
 import { FakeWebview } from "./testing/fakeWebview.js";
-
-const base = { threadId: "first", runId: null, nodeId: null, providerThreadId: null, providerTurnId: null, nativeItemRef: null, parentItemId: null,
-  ordinal: 0, status: "pending", title: null, startedAt: v2Now, completedAt: null, updatedAt: v2Now };
-const item = (fields: object) => Schema.decodeUnknownSync(OrchestrationV2TurnItem)({ ...base, ...fields });
-const request = (fields: object = {}) => Schema.decodeUnknownSync(OrchestrationV2RuntimeRequest)({ id: "approval", nodeId: "node", providerTurnId: null, nativeRequestRef: null,
-  kind: "command", status: "pending", responseCapability: { type: "live", providerSessionId: "session", supportsFeedback: true }, createdAt: v2Now, resolvedAt: null, ...fields });
-function publish(client: FakeTransport, items: OrchestrationV2TurnItem[], requests: OrchestrationV2RuntimeRequest[] = [], visibility: "local" | "inherited" | "synthetic" = "local") {
-  client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 1, projection: { ...v2Projection, thread: { ...v2Projection.thread, id: ThreadId.make("first") }, turnItems: items, runtimeRequests: requests,
-    visibleTurnItems: items.map((item, position) => ({ item, position, sourceItemId: item.id, sourceThreadId: item.threadId, visibility })) } });
-}
+import { item, publish, request } from "./testing/requests.js";
 
 test("Host derivation retains approval metadata, question previews/defaults and secret delivery", async t => {
   const { host, client } = await viewsHarness(); t.after(() => host.dispose()); await host.selectThread("first");

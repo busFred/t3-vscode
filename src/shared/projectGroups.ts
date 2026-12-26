@@ -35,6 +35,8 @@ export interface ForkState {
   readonly workspaces?: ReadonlyArray<WorkspaceSummary>;
   /** The conversation's server takes files in answers to a question. */
   readonly answerFiles?: boolean;
+  /** The conversation's server opens closed questions again. */
+  readonly questionReopen?: boolean;
   /** Message columns of chats that have no choice of their own. */
   readonly columns?: import("./chatColumns.js").ChatColumnsChoice;
 }

@@ -26,6 +26,9 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { OrchestrationMessageContext, ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { resolveDateFormat, resolveTimeFormat, type DateFormat, type TimeFormat } from "../shared/timeFormat.js";
 import { ComposerDraftStore, type StoredComposerDraft } from "./composerDraftStore.js";
+import { QuestionAnswerStore } from "./questionAnswerStore.js";
+import { firstRequestId } from "../shared/reopenedQuestions.js";
+import { parseKeptAnswer, type AnswerDrafts, type KeptAnswerFile, type LoadedAnswer } from "../shared/questionAnswers.js";
 import type { ViewDraft } from "../shared/viewDraft.js";
 import type { TextSelection } from "../shared/composerAttachments.js";
 /** Shared T3 connection and projections, with navigation and drafts owned by each webview. */
@@ -51,7 +54,7 @@ import { lstat, open as openFile } from "node:fs/promises";
 import { applyOrchestrationV2ProjectionEvent, applyOrchestrationV2ThreadTextDelta, getProjectionArrayReplacementIndex } from "@t3tools/client-runtime/state/orchestration-v2-projection";
 import { replaceTranscriptRows } from "../shared/transcriptWire.js";
 import { derivePendingSecretRequests } from "./pendingSecrets.js";
-import { unansweredUserInputIds } from "./unansweredRequests.js";
+import { questionStates, unansweredUserInputIds } from "./unansweredRequests.js";
 import { derivePendingThreadRequests, createQuestionHistoryProjector } from "@t3tools/client-runtime/state/thread-requests";
 import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { canForkProjectedAssistantItem, deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
@@ -151,6 +154,7 @@ export interface HostStateOptions {
   readonly taskOrigins?: () => ReadonlyArray<TaskOrigin>;
   readonly saveTaskOrigin?: (origin: TaskOrigin) => PromiseLike<void>;
   readonly draftStore?: ComposerDraftStore;
+  readonly answerStore?: QuestionAnswerStore;
   readonly home: string;
   readonly credentials: CredentialStore;
   readonly serverStartupHint?: string | undefined;
@@ -279,6 +283,7 @@ export class HostState {
   private workspaceRemoteKeys = new Map<string, ReadonlySet<string>>();
   private readonly acceptedMessages = new Map<string, { messageId: string; startedAt: string }>();
   private readonly composerDrafts: ComposerDraftStore;
+  private readonly answers: QuestionAnswerStore;
   private readonly draftUploads = new Set<string>();
   private readonly sessionSearches = new Map<string, SessionSearchJob>();
   private searchPreferences: SearchPreferences;
@@ -340,7 +345,7 @@ export class HostState {
   private readonly options: HostStateOptions;
   private readonly client: HostTransport;
   constructor(options: HostStateOptions, client: HostTransport) {
-    this.options = options; this.client = client; this.composerDrafts = options.draftStore ?? new ComposerDraftStore();
+    this.options = options; this.client = client; this.composerDrafts = options.draftStore ?? new ComposerDraftStore(); this.answers = options.answerStore ?? new QuestionAnswerStore();
     this.worktrees = options.worktreeStorageRoot ? new WorktreeCoordinator({ storageRoot: options.worktreeStorageRoot, client,
       scope: () => this.draftScope(), projects: () => this.visibleLocalProjects().map(p => ({ id: p.id, title: p.title, workspaceRoot: p.workspaceRoot, scripts: p.scripts })),
       threads: () => this.visibleThreads().filter(t => !this.remoteThread(t.id)).map(t => ({ id: t.id, projectId: t.projectId, title: t.title, status: t.status,
@@ -2106,6 +2111,7 @@ export class HostState {
         if (side) {
           const created = await this.createSideChat(thread, text.trim() || attachments.length ? { text, attachments, context } : undefined);
           if (!fromQuestion) await this.completeSentDraft(attachmentIds, id, viewId);
+          else for (const id of attachmentIds) { const upload = this.uploads.get(id); if (upload) upload.sent = true; }
           return created;
         }
         // A remote session's checkout is on its own machine; its server prepares the workspace. A No project chat's
@@ -2852,9 +2858,69 @@ export class HostState {
       const response = input.decision !== undefined
         ? { decision: Schema.decodeUnknownSync(ProviderApprovalDecision)(input.decision) }
         : { answers: input.answers ?? {}, ...this.answerAttachments(input, viewId) };
-      await this.client.dispatch({ type: "runtime-request.respond", commandId: randomUUID(), threadId: input.threadId, requestId: input.requestId, ...response,
-        ...(input.decision === "decline" && request.responseCapability.type === "live" && request.responseCapability.supportsFeedback && input.feedback?.trim() ? { feedback: input.feedback.trim() } : {}) });
+      const key = this.answerKey(input.threadId, input.requestId), attachmentIds = Object.values(input.attachmentIds ?? {}).flat();
+      if (input.decision === undefined) this.sendingAnswers.add(key);
+      try { await this.client.dispatch({ type: "runtime-request.respond", commandId: randomUUID(), threadId: input.threadId, requestId: input.requestId, ...response,
+        ...(input.decision === "decline" && request.responseCapability.type === "live" && request.responseCapability.supportsFeedback && input.feedback?.trim() ? { feedback: input.feedback.trim() } : {}) }); } catch (cause) { this.sendingAnswers.delete(key); this.emit(); throw cause; }
+      // The server keeps them now: closing this view must not delete them there.
+      for (const id of attachmentIds) { const upload = this.uploads.get(id); if (upload) upload.sent = true; }
+      if (input.decision !== undefined) return;
+      const kept = this.answers.get(this.draftScope(), input.threadId, input.requestId);
+      // Without fork features the card sends text alone; the files are then still unsent.
+      if (kept?.files.length && !attachmentIds.length) this.answers.save(this.draftScope(), input.threadId, input.requestId, { ...kept, answers: {} });
+      else this.answers.remove(this.draftScope(), input.threadId, input.requestId);
+      this.sendingAnswers.delete(key); this.emit();
     });
+  }
+  /** Answers on their way to the server: whatever it reports meanwhile, they are not left over. */
+  private readonly sendingAnswers = new Set<string>();
+  /** The view that is putting a left-over answer into its message box. */
+  private readonly answerClaims = new Map<string, string>();
+  private answerKey(threadId: string, requestId: string): string { return JSON.stringify([this.draftScope(), threadId, firstRequestId(requestId)]); }
+  private answerDrafts(viewId: string): { readonly answerDrafts?: AnswerDrafts } {
+    const threadId = this.views.get(viewId)?.activeThreadId, projection = threadId ? this.threads.get(threadId)?.projection : undefined;
+    const kept = threadId && projection ? this.answers.ofThread(this.draftScope(), threadId) : [];
+    if (!threadId || !projection || !kept.length) return {};
+    const states = questionStates(projection), reopens = this.configForThread(threadId)?.environment?.capabilities?.questionReopen === true;
+    // A question on a page of history that is not loaded says nothing yet, so its answer waits.
+    const left = kept.filter(({ requestId }) => { const state = states.get(requestId); return (state === "answered" || state === "closed" && !reopens) && !this.sendingAnswers.has(this.answerKey(threadId, requestId)); });
+    const files = Object.fromEntries(kept.flatMap(({ requestId, files }) => states.get(requestId) === "open" ? [[requestId, files.length]] : []));
+    return left.length || Object.keys(files).length ? { answerDrafts: { files, left: left.map(({ requestId }) => requestId) } } : {};
+  }
+  loadAnswer(threadId: string, requestId: string): LoadedAnswer | null {
+    const record = this.answers.get(this.draftScope(), threadId, requestId);
+    return record ? { index: record.index, answers: record.answers, questions: record.questions, files: record.files.map((file) => ({ ...file, base64: Buffer.from(this.answers.bytes(record, file.key)).toString("base64") })) } : null;
+  }
+  saveAnswer(threadId: string, requestId: string, input: unknown): void {
+    const answer = parseKeptAnswer(input);
+    if (!answer) throw new Error("Invalid answer.");
+    this.requireThread(threadId);
+    this.answers.save(this.draftScope(), threadId, requestId, answer); this.emitClosedAnswer(threadId, requestId);
+  }
+  keepAnswerFile(threadId: string, requestId: string, file: KeptAnswerFile, bytes: Uint8Array): void {
+    attachmentUploadInput(file.name, file.type, bytes.byteLength);
+    this.requireThread(threadId);
+    this.answers.keepFile(this.draftScope(), threadId, requestId, file, bytes); this.emitClosedAnswer(threadId, requestId);
+  }
+  dropAnswerFile(threadId: string, requestId: string, key: string): void { this.answers.dropFile(this.draftScope(), threadId, requestId, key); }
+  /** A card saves its last words as it goes, which can be after its question closed. */
+  private emitClosedAnswer(threadId: string, requestId: string): void {
+    const projection = this.threads.get(threadId)?.projection;
+    if (projection && questionStates(projection).get(firstRequestId(requestId)) !== "open") this.emit();
+  }
+  /** One view at a time puts a left-over answer into its message box; the record goes only once it stands there. */
+  claimAnswer(threadId: string, requestId: string, viewId: string): LoadedAnswer | null {
+    const key = this.answerKey(threadId, requestId), owner = this.answerClaims.get(key);
+    if (owner && this.views.has(owner) || this.sendingAnswers.has(key)) return null;
+    const answer = this.loadAnswer(threadId, requestId);
+    if (answer) this.answerClaims.set(key, viewId);
+    return answer;
+  }
+  settleAnswer(threadId: string, requestId: string, taken: boolean, viewId: string): void {
+    const key = this.answerKey(threadId, requestId);
+    if (this.answerClaims.get(key) !== viewId) return;
+    this.answerClaims.delete(key);
+    if (taken) { this.answers.remove(this.draftScope(), threadId, requestId); this.emit(); }
   }
   /** Files this view uploaded for a question card, by question. */
   private answerAttachments(input: RequestResponse, viewId: string) {
@@ -2966,6 +3032,15 @@ export class HostState {
     return this.enqueue(async () => {
       this.requireThread(id);
       await this.client.dispatch({ type: "thread.user-input.dismiss", commandId: randomUUID(), threadId: id, requestId });
+    });
+  }
+  /** Opens a closed question again; the answer then goes out as a message. */
+  reopenQuestion(id: string, requestId: string): Promise<void> {
+    return this.enqueue(async () => {
+      if (!this.forkOn) throw new Error("Turn on Fork Features to answer a closed question.");
+      this.requireThread(id);
+      if (this.configForThread(id)?.environment?.capabilities?.questionReopen !== true) throw new Error("This T3 Code cannot open a closed question again.");
+      await this.client.dispatch({ type: "thread.user-input.reopen", commandId: randomUUID(), threadId: id, requestId });
     });
   }
   /** Full projections carry the share; preserve it too when a shell supplies the field. */
@@ -3932,7 +4007,8 @@ export class HostState {
     const workspaces = viewId === SIDEBAR_VIEW_ID ? this.workspaces.summaries(this.options.openWorkspaceId?.()) : undefined;
     const columns = parseChatColumns(this.options.chatColumns?.());
     const capabilities = this.configForThread(this.views.get(viewId)?.activeThreadId)?.environment?.capabilities;
-    return { fork: { window, groups, ...(workspaces ? { workspaces } : {}), ...(capabilities?.questionAttachments && capabilities.attachmentUploads ? { answerFiles: true } : {}), ...(columns ? { columns } : {}) } satisfies ForkState };
+    return { fork: { window, groups, ...(workspaces ? { workspaces } : {}), ...(capabilities?.questionAttachments && capabilities.attachmentUploads ? { answerFiles: true } : {}),
+      ...(capabilities?.questionReopen ? { questionReopen: true } : {}), ...(columns ? { columns } : {}) } satisfies ForkState };
   }
   private threadList(threads: readonly OrchestrationV2ThreadShell[], now: number) {
     return this.memo("threadList", [threads, this.client.config, this.options.forkFeaturesEnabled?.() === true, this.nextSnooze(threads, now),
@@ -4129,7 +4205,7 @@ export class HostState {
       ...(activeThreadId && this.remoteThread(activeThreadId) ? { remoteSession: this.remoteThread(activeThreadId)! } : {}),
       ...this.environmentsSection(peerLinks),
       ...(() => { const projectMachines = viewId === SIDEBAR_VIEW_ID ? this.projectMachines() : undefined; return projectMachines ? { projectMachines } : {}; })(),
-      threads: this.threadList(threads, now), ...this.forkState(viewId, threads),
+      threads: this.threadList(threads, now), ...this.forkState(viewId, threads), ...this.answerDrafts(viewId),
       // A new conversation offers its chosen machine's providers.
       providers: (activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.providers ?? [],
       archiveLoaded: this.archive !== null, archiveLoading: this.archiveLoad !== null, ...(this.archiveError ? { archiveError: this.archiveError } : {}),

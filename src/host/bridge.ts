@@ -160,6 +160,12 @@ async function promptSnoozeUntil(): Promise<string | undefined> {
   return text === undefined ? undefined : parseCustomSnooze(text, new Date()) ?? undefined;
 }
 
+function attachmentBytes(params: Record<string, unknown>): Buffer {
+  const { base64 } = params;
+  if (typeof base64 !== "string" || base64.length > Math.ceil(PROVIDER_SEND_TURN_MAX_FILE_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw new Error("Invalid attachment data or file too large.");
+  return Buffer.from(base64, "base64");
+}
+
 export class BridgeHandler {
   /** One private (0700, unpredictable) folder per session for images opened without a file of their own. */
   private imageFolder: Promise<string> | undefined;
@@ -409,9 +415,7 @@ export class BridgeHandler {
           await this.hostState.composerState(id(), params.active as boolean | undefined, params.touched === true, viewId); break;
         }
         case "uploadAttachment": {
-          const base64 = stringParam(params, "base64");
-          if (base64.length > Math.ceil(PROVIDER_SEND_TURN_MAX_FILE_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw new Error("Invalid attachment data or file too large.");
-          const bytes = Buffer.from(base64, "base64");
+          const bytes = attachmentBytes(params);
           return { id: message.id, result: await this.hostState.uploadAttachment(stringParam(params, "name"), stringParam(params, "mimeType"), bytes, viewId, params.threadId === undefined ? undefined : id(), params.slotKey === undefined ? undefined : stringParam(params, "slotKey"), params.answer === true) };
         }
         case "pickAttachments": {
@@ -588,6 +592,16 @@ export class BridgeHandler {
             answer: answer.type === "save" ? { type: "save", secret: (answer.secret as string).trim() } : { type: "decline" } });
           break;
         }
+        case "loadAnswer": return { id: message.id, result: this.hostState.loadAnswer(id(), stringParam(params, "requestId")) };
+        case "saveAnswer": this.hostState.saveAnswer(id(), stringParam(params, "requestId"), params.answer); break;
+        case "keepAnswerFile": {
+          const file = { key: stringParam(params, "key"), question: stringParam(params, "question"), name: stringParam(params, "name"), type: typeof params.type === "string" ? params.type : "" };
+          this.hostState.keepAnswerFile(id(), stringParam(params, "requestId"), file, attachmentBytes(params)); break;
+        }
+        case "dropAnswerFile": this.hostState.dropAnswerFile(id(), stringParam(params, "requestId"), stringParam(params, "key")); break;
+        case "claimAnswer": return { id: message.id, result: this.hostState.claimAnswer(id(), stringParam(params, "requestId"), viewId) };
+        case "settleAnswer": this.hostState.settleAnswer(id(), stringParam(params, "requestId"), params.taken === true, viewId); break;
+        case "reopenQuestion": await this.hostState.reopenQuestion(id(), stringParam(params, "requestId")); break;
         case "dismissRequest": await this.hostState.dismissRequest(id(), stringParam(params, "requestId")); break;
         case "loadHistory": await this.hostState.loadHistory(id()); break;
         case "loadItemDetail": await this.hostState.loadItemDetail(id(), stringParam(params, "sourceThreadId"), stringParam(params, "itemId")); break;

@@ -40,8 +40,9 @@ export function HoverPreview() {
     return () => { clearTimeout(timer); document.removeEventListener("pointermove", move); document.removeEventListener("pointerdown", close); document.removeEventListener("scroll", close, { capture: true }); document.removeEventListener("wheel", close); document.removeEventListener("keydown", key); document.documentElement.removeEventListener("pointerleave", close); window.removeEventListener("blur", close); window.removeEventListener("resize", close); };
   }, []);
   if (!preview) return null;
-  // A click goes on to the existing viewer.
+  // A click goes on to the viewer, where the picture has one: its own button, or a diagram's. Never another button nearby.
+  const open = () => { const source = preview.source, opener = source.closest<HTMLElement>("button.image-preview-button, button.inline-attachment, button.attachment-preview") ?? (source.matches(".mermaid-svg") ? source.parentElement?.querySelector<HTMLElement>(":scope > .expand-visual") : null); setPreview(null); opener?.click(); };
   return createPortal(<div className="hover-preview" aria-hidden="true" style={{ left: preview.left, top: preview.top, width: preview.width, height: preview.height }} onPointerLeave={() => setPreview(null)}
-    onPointerDown={() => { setPreview(null); (preview.source.closest("button") ?? preview.source.parentElement?.querySelector<HTMLElement>("button"))?.click(); }}>
+    onPointerDown={open}>
     {preview.src ? <img src={preview.src} alt="" /> : <div dangerouslySetInnerHTML={{ __html: preview.svg! }} />}</div>, document.body);
 }

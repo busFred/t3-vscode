@@ -696,6 +696,13 @@ Session resources retain the current History selection for restoration. Opening 
 - Files go with the answer through `attachmentsByQuestionId`, which T3 Code has had since `questionAttachments`; cited text
   goes into the answer as a quotation. Reopening a dismissed question waits for a T3 Code with `questionReopen`.
 - Validation: `verify-fork-question.mjs`.
+- One record per question in the extension's storage holds text, files and the question shown. It is kept under the
+  question's first request, so opening it again finds it. A view loads it before it can send. An answer that can no longer
+  be sent moves to the message box, and its record goes only once it stands there: a full message box, an answer in flight
+  and Fork Features switched off lose nothing.
+- **Answer after all** needs a server with `questionReopen`.
+- Files that went out with an answer or a side question are no longer deleted on the server when the chat's tab closes.
+- Validation: `questionAnswers.test.ts`, `verify-fork-question.mjs`.
 
 #### Unreleased — solid status colors
 
