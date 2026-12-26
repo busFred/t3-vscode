@@ -141,6 +141,9 @@ test("The folder move is refused in the host too without the setting, the capabi
   assert.equal(f.row().folderMove?.blocked, "Finish or stop the current work first."); await refused(/Finish or stop the current work first/);
   publish(f.client, all, { first: { latestRunId: null, activeRunId: null, status: "idle", itemCount: 0 } });
   assert.equal(f.row().folderMove, undefined, "a chat that has not started still has the checkout choice"); await refused(/cannot move/);
+  // A side chat in a worktree: every server refuses the way back, so neither the menu nor the command has it.
+  publish(f.client, all, { first: { itemCount: 3, worktreePath: "/work/tree" }, second: { ...sideChat, worktreePath: "/work/tree" } }); assert.deepEqual(f.row("first").folderMove, { to: "project" }); assert.equal(f.row("second").folderMove, undefined);
+  await assert.rejects(f.bridge.performThreadAction("second", "move-to-project"), /cannot move to another folder/); publish(f.client, all, { first: { worktreePath: null }, second: { worktreePath: null } });
   f.client.shell = { ...f.client.shell, projects: f.client.shell.projects.map((project) => ({ ...project, isScratch: true as const })) };
   publish(f.client, all); assert.equal(f.row().folderMove, undefined, "No project has no project folder"); await refused(/cannot move/);
   assert.equal(moved, 0);

@@ -49,6 +49,8 @@ export function threadFolderMove(thread: OrchestrationV2ThreadShell, enabled: bo
   const to = thread.worktreePath === null ? "worktree" : "project";
   if (!forkThreadActionEnabled(to === "worktree" ? "moveToNewWorktree" : "moveToProjectFolder", enabled, capabilities)) return null;
   if (thread.archivedAt || thread.lineage.relationshipToParent === "subagent" || !threadCanStartHandoff(thread.handoff)) return null;
+  // Every server refuses that way back for a side chat.
+  if (to === "project" && thread.lineage.sideChat === true) return null;
   return { to, ...(threadRuntimeCanArchive(shellRuntime(thread)) ? {} : { blocked: "Finish or stop the current work first." }) };
 }
 /** The question T3 asks before the move, or null when nothing stays behind that needs saying. An unread status counts as edits. */

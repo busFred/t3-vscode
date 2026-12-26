@@ -40,6 +40,7 @@ test("The folder move follows the thread's folder, and says what it waits for", 
   assert.deepEqual(threadFolderMove(thread({ worktreePath: "/work/tree" }), true, { ...all, threadWorktreeMoves: false }), { to: "project" }, "going back needs no worktree support");
   assert.deepEqual(threadFolderMove(thread({ latestRunId: "run", activeRunId: "run", status: "running" }), true, all), { to: "worktree", blocked: "Finish or stop the current work first." });
   assert.deepEqual(threadFolderMove(thread({ lineage: { ...v2ThreadShell.lineage, sideChat: true } }), true, all), { to: "worktree" });
+  assert.equal(threadFolderMove(thread({ worktreePath: "/work/tree", lineage: { ...v2ThreadShell.lineage, sideChat: true } }), true, all), null, "no server moves a side chat back");
   for (const extra of [{ archivedAt: v2ThreadShell.updatedAt }, { lineage: { ...v2ThreadShell.lineage, relationshipToParent: "subagent" } }, { handoff: { state: "departed" } }])
     assert.equal(threadFolderMove(thread(extra), true, all), null);
   assert.equal(threadFolderMove(thread(), false, all), null);
