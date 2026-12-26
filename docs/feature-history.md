@@ -1284,6 +1284,7 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - The rule: text the user typed or marked never changes and never goes. Only a label that matches a picture of the draft is a
   label. `given` records which words are the user's, so no text is guessed to be ours. `draftModel.test.ts`
   compares the whole text after random edits, pastes, cuts, undo, removal and sending with a small model written from the rules.
+- `references.ts` has the one list of everything in a draft that works only whole. Marked text with any of it stays as it is.
 - Owner's decision (2026-12-26): a label is plain characters on the clipboard. Copy, cut and paste are the browser's own unless
   a quote, a reply or a file is in the selection, and even then labels are only text. Carrying pictures along, as versions up to
   0.3.23 did, needed rules for every mix of pictures, words and marked text, and kept losing words in rare cases. **Copy

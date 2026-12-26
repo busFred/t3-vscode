@@ -12,7 +12,8 @@ import { useActions } from "../actions";
 import { PendingRequests } from "./PendingRequests";
 import { applySideChatReferences, flushSidebarReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, takeEditorReferenceFocus, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
-import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, fileReferenceOccurrences, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type FileReference } from "../../shared/composerContext";
+import { fileReferenceOccurrences, references } from "../../shared/references";
+import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type FileReference } from "../../shared/composerContext";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { applyClaudePromptEffortPrefix, getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
 import { effortDescriptor, effortOptionLabel, isPremiumSpeed, speedChoiceLabel, speedControl, steppedEffort, ultracodeOption } from "../../shared/modelOptions";
@@ -87,7 +88,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const attachments = useMemo(() => liveAttachments(text, draft.attachments), [text, draft.attachments]);
   const message = () => formatComposerMessage(toWireText(text, attachments), contexts);
   /** What an edit takes whole: a label of any kind. */
-  const wholeRanges = () => [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...labels, ...fileReferenceOccurrences(text, contexts)];
+  const wholeRanges = () => references(text, contexts, draft.attachments);
   const keys = usePendingKeys(draftKey);
   const savedKeyNames = keys.length ? pastedSecretReferenceFiles(text).map((ref) => ref.name) : [];
   const [securingKeys, setSecuringKeys] = useState(false);

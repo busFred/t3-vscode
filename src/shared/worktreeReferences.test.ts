@@ -1,6 +1,7 @@
+import { fileReferenceOccurrences } from "./references.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileReferenceOccurrences, formatComposerMessage, insertFileReference, type FileReference } from "./composerContext.js";
+import { formatComposerMessage, insertFileReference, type FileReference } from "./composerContext.js";
 import { relabelWorktreeReferences } from "./worktreeReferences.js";
 
 const reference: FileReference = { type: "file", uri: "file:///project/src/train.py", path: "src/train.py", label: "src/train.py", range: { start: { line: 2, column: 3 }, end: { line: 4, column: 1 } }, text: "unsaved snapshot" };

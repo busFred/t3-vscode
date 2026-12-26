@@ -8,7 +8,7 @@
  */
 import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import { collectComposerContextReferences, formatComposerContextReference, isInsideMarkdownCode, replaceComposerContextReferences, sanitizeComposerContextLabel } from "@t3tools/shared/composerContextReferences";
-import type { DraftAttachment, TextSelection } from "./composerAttachments.js";
+import type { DraftAttachment } from "./composerAttachments.js";
 import { assistantCitationsToPlainText, collectAssistantCitations } from "./messageCitations.js";
 
 const LABEL = /\[Image (\d{1,3})(?:: ([^[\]\n]+))?\]/g, KEPT_WORDS = 20, KEPT_ASIDE = 10;
@@ -50,25 +50,6 @@ export const presentWords = (file: DraftAttachment, labels: ReadonlyArray<Pictur
 export function forgottenPictures(text: string, attachments: ReadonlyArray<DraftAttachment>): ReadonlyArray<DraftAttachment> {
   const live = new Set(liveAttachments(text, attachments)); const waiting = attachments.filter((file) => !live.has(file));
   return waiting.slice(0, Math.max(0, waiting.length - Math.max(0, Math.min(KEPT_ASIDE, MAX_DRAFT_FILES - live.size))));
-}
-/** Behind what is marked, or behind the label the end is in, with a space where it would touch the marked text. */
-export function afterMarked(text: string, selection: TextSelection, present: ReadonlyArray<DraftAttachment> = []): PicturePlace {
-  const end = Math.max(selection.start, selection.end), whole = [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...pictureLabels(text, present)];
-  const at = whole.find((entry) => entry.start < end && end < entry.end)?.end ?? end;
-  return { start: at, end: at, gap: end > selection.start && !/\s$/.test(text.slice(0, at)) ? " " : "" };
-}
-export interface PicturePlace extends TextSelection { readonly gap: string; readonly words?: string; readonly replaced?: DraftAttachment }
-/**
- * Where a picture goes: in the place of the one marked label, whose words it takes if they are the user's; in the place of marked words, as its
- * description; else after what is marked.
- */
-export function picturePlace(text: string, selection: TextSelection, present: ReadonlyArray<DraftAttachment> = [], describes = true): PicturePlace {
-  const marked = text.slice(selection.start, selection.end), trimmed = marked.trim(), start = selection.start + marked.indexOf(trimmed), end = start + trimmed.length;
-  const labels = pictureLabels(text, present), label = trimmed ? labels.find((entry) => entry.start === start && entry.end === end) : undefined;
-  if (label) return { start, end, gap: "", replaced: label.file, ...(isGiven(label.file, label.words) ? { words: label.words } : {}) };
-  const whole = [...collectComposerContextReferences(text), ...collectAssistantCitations(text), ...labels];
-  if (describes && fitsLabel(trimmed) && !whole.some((entry) => entry.start < end && start < entry.end)) return { start, end, gap: "", words: trimmed };
-  return afterMarked(text, selection, present);
 }
 export const nextPictureNumber = (attachments: ReadonlyArray<DraftAttachment> = [], used = 0): number => Math.max(used, ...attachments.map(({ number }) => number ?? 0)) + 1;
 /** Without the pictures that another one took the place of, unless an undo brought their label back. */
@@ -113,13 +94,16 @@ export function toShortText(text: string, attachments: ReadonlyArray<DraftAttach
   return { text: short, attachments: files };
 }
 /** Numbers of the pictures a sent text names, by id: their labels', else their order. */
-export function sentPictures(text: string): ReadonlyMap<string, { readonly number: number; readonly words: string }> {
-  const pictures = new Map<string, { number: number; words: string }>();
-  for (const { kind, contextId, label } of collectComposerContextReferences(text)) if (kind === "image" && !pictures.has(contextId)) pictures.set(contextId, { number: pictureNumber(contextId) ?? pictures.size + 1, words: label });
+export interface SentPicture { readonly number: number; /** Of its first label. */ readonly words: string; /** Of all its labels. */ readonly labels: ReadonlyArray<string> }
+export function sentPictures(text: string): ReadonlyMap<string, SentPicture> {
+  const pictures = new Map<string, SentPicture>();
+  for (const { kind, contextId, label } of collectComposerContextReferences(text)) if (kind === "image") {
+    const known = pictures.get(contextId); pictures.set(contextId, { ...known ?? { number: pictureNumber(contextId) ?? pictures.size + 1, words: label }, labels: [...new Set([...known?.labels ?? [], label])] });
+  }
   return pictures;
 }
 /** The same by attachment: a sent message's records say which file each id is. */
-export function sentPicturesByFile(text: string, context: unknown): ReadonlyMap<string, { readonly number: number; readonly words: string }> {
+export function sentPicturesByFile(text: string, context: unknown): ReadonlyMap<string, SentPicture> {
   const pictures = sentPictures(text), records = (context as { records?: ReadonlyArray<{ contextId?: string; attachmentId?: string }> } | undefined)?.records;
   if (!pictures.size || !Array.isArray(records)) return new Map();
   return new Map(records.flatMap((record) => { const picture = pictures.get(record.contextId ?? ""); return picture && record.attachmentId ? [[record.attachmentId, picture] as const] : []; }));

@@ -21,8 +21,8 @@ export function searchableFields(row: TranscriptItem, scope: SessionSearchOption
     const pictures = sentPicturesByFile(item.text, item.context);
     // A picture's words stand under it, and its file name in the hint; both find it.
     return [{ field: "text", text: searchablePictureText(renderedMessageText(item.text)) }, ...(scope === "text" ? [] : item.attachments.flatMap((attachment, index) => {
-      const words = pictures.get(attachment.id)?.words;
-      return [{ field: `attachment:${index}`, text: words || attachment.name }, ...(words && words !== attachment.name ? [{ field: `attachment-name:${index}`, text: attachment.name }] : [])];
+      const picture = pictures.get(attachment.id), words = picture?.words;
+      return [{ field: `attachment:${index}`, text: words || attachment.name }, ...(picture?.labels ?? []).flatMap((label, at) => label === words ? [] : [{ field: `attachment-label:${index}:${at}`, text: label }]), ...(words && words !== attachment.name ? [{ field: `attachment-name:${index}`, text: attachment.name }] : [])];
     }))];
   }
   if (scope === "text" && item.type === "proposed_plan") return [{ field: "text", text: item.markdown }];

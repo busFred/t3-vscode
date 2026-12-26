@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { collectAssistantCitations, serializeAssistantCitation } from "./messageCitations.js";
 import { collectComposerContextReferences, formatComposerContextReference, replaceComposerContextReferences, sanitizeComposerContextLabel, toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
 import { insertComposerReferenceText, type TextSelection } from "./composerAttachments.js";
+import { fileReferenceOccurrences } from "./references.js";
 import { renderAssistantQuoteBlock } from "./assistantQuoteText.js";
 
 export interface FileReference {
@@ -199,20 +200,6 @@ export function fileReferenceLabel(reference: FileReference): string {
   const { start, end } = reference.range;
   const lastLine = end.column === 1 && end.line > start.line ? end.line - 1 : end.line;
   return `${reference.label}:${start.line}${lastLine > start.line ? `-${lastLine}` : ""}`;
-}
-export function fileReferenceOccurrences(text: string, contexts: ReadonlyArray<ComposerContext>) {
-  const protectedRanges = [...collectComposerContextReferences(text), ...collectAssistantCitations(text)];
-  const matches: Array<{ start: number; end: number; context: FileReference }> = [];
-  // Longest token first: whole-file references end at a `.`, so `@.env` would otherwise claim `@.env.local`.
-  for (const context of [...contexts].sort((a, b) => (b.type === "file" && b.inlineText ? b.inlineText.length : 0) - (a.type === "file" && a.inlineText ? a.inlineText.length : 0))) {
-    if (context.type !== "file" || !context.inlineText) continue;
-    for (let start = text.indexOf(context.inlineText); start >= 0; start = text.indexOf(context.inlineText, start + context.inlineText.length)) {
-      const end = start + context.inlineText.length;
-      if (/[\p{L}\p{N}_:/\\-]/u.test(text[end] ?? "") || protectedRanges.some(range => start < range.end && end > range.start) || matches.some(range => start < range.end && end > range.start)) continue;
-      matches.push({ start, end, context });
-    }
-  }
-  return matches.sort((a, b) => a.start - b.start);
 }
 export function insertFileReference(text: string, contexts: ReadonlyArray<ComposerContext>, reference: FileReference, selection: TextSelection) {
   const sameRange = (item: ComposerContext) => item.type === "file" && item.uri === reference.uri && JSON.stringify(item.range) === JSON.stringify(reference.range);

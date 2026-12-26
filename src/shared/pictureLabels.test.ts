@@ -4,7 +4,8 @@ import { insertAttachmentReferences, type DraftAttachment } from "./composerAtta
 import { cleanWords, editableText, fitsLabel, forgottenPictures, inPictureOrder, isGiven, liveAttachments, namedWords, pictureLabels, readableText, renumberSent, sentPictures, toShortText, toSentMessage, toWireText, withoutPicture, withWords } from "./pictureLabels.js";
 import { markdownMarks } from "./markdownMarks.js";
 import { parseDraftTransfer } from "./viewDraft.js";
-import { searchableFields } from "./sessionSearch.js";
+import { formatComposerMessage, type FileReference } from "./composerContext.js";
+import { findSessionMatches, searchableFields } from "./sessionSearch.js";
 import { messageExchanges } from "./messageNavigation.js";
 import type { TranscriptItem } from "./bridge.js";
 
@@ -141,4 +142,18 @@ test("A file added inside a label goes behind it", () => {
 test("Replaced pictures make room when the draft is nearly full", () => {
   const live = Array.from({ length: 96 }, (_, at) => picture(at + 1, "a.png", { words: [`w${at}`] })), aside = Array.from({ length: 9 }, (_, at) => picture(at + 200, "a.png", { words: [`o${at}`], aside: true }));
   assert.equal(forgottenPictures("", [...live, ...aside]).length, 5); assert.equal(forgottenPictures("", [...live, ...live.slice(0, 4).map((file, at) => ({ ...file, key: `x${at}` })), ...aside]).length, 9);
+});
+test("Marked text with a reference of any kind in it, or right beside it, stays as it is, with the picture after it", () => {
+  const at = (line: number) => ({ line, column: 1 }), whole: FileReference = { type: "file", uri: "file:///w/a.ts", path: "a.ts", label: "a.ts", inlineText: "@a.ts" }, range: FileReference = { ...whole, uri: "file:///w/b.ts", path: "b.ts", label: "b.ts", inlineText: "@b.ts:3", range: { start: at(3), end: at(4) }, text: "const b = 1;" };
+  const put = (text: string, marked: string) => { const start = text.indexOf(marked), next = insertAttachmentReferences(text, [picture(1)], { start, end: start + marked.length }, described, [], [whole, range]); return { ...next, sent: formatComposerMessage(toSentMessage(next.text, next.files).text, [whole, range]) }; };
+  const file = put("fix @a.ts now", "fix @a.ts"); assert.equal(file.text, "fix @a.ts [Image 1] now"); assert.match(file.sent, /\[@a\.ts\]\(file:\/\/\/w\/a\.ts\)/);
+  const lines = put("fix @b.ts:3 now", "fix @b.ts:3"); assert.equal(lines.text, "fix @b.ts:3 [Image 1] now"); assert.match(lines.sent, /\(file:\/\/\/w\/b\.ts#L3\)/); assert.match(lines.sent, /const b = 1;/);
+  assert.equal(put("fix @b.ts:3 now", "x @b.t").text, "fix @b.ts:3 [Image 1] now", "a part of one"); assert.equal(put("see @b.ts:3, then", ", then").text, "see @b.ts:3, then [Image 1]", "right beside one");
+  const key = "TOKEN (saved in `/h/secrets/files/0123456789abcdef0123456789abcdef`; read it inside commands and never print it)";
+  for (const reference of ["$review", "[a b.ts](./a%20b.ts)", key, "[❝1 Hi](t3-context://v1/assistant-quote/q)", "[doc](t3-context://v1/file/f)"]) assert.equal(put(`use ${reference} here`, `use ${reference}`).text, `use ${reference} [Image 1] here`, reference);
+  assert.equal(put("use the word here", "the word").text, "use [Image 1: the word] here");
+});
+test("Search finds every label of a picture", () => {
+  const item = { type: "user_message", text: `${link(1, "axis")} and ${link(1, "legend")}`, attachments: [{ type: "image", id: "att", name: "shot.png", mimeType: "image/png", sizeBytes: 3 }], context: { version: 1, records: [{ contextId: "image_1_a", attachmentId: "att" }] } };
+  for (const query of ["axis", "legend", "shot.png"]) assert.equal(findSessionMatches({ key: "r", item } as unknown as TranscriptItem, { query, caseSensitive: false, wholeWord: false, scope: "all" }).total, 1, query);
 });

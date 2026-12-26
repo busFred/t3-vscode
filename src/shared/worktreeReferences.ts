@@ -1,4 +1,5 @@
-import { fileReferenceLabel, fileReferenceOccurrences, type ComposerContext, type FileReference } from "./composerContext.js";
+import { fileReferenceOccurrences } from "./references.js";
+import { fileReferenceLabel, type ComposerContext, type FileReference } from "./composerContext.js";
 
 /** File URIs retain their actual checkout even when the conversation's draft changes checkout. */
 function absoluteReferencePath(reference: FileReference): string | null {

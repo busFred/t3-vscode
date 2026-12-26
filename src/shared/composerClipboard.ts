@@ -1,7 +1,8 @@
+import { fileReferenceOccurrences } from "./references.js";
 import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import { collectComposerContextReferences, formatComposerContextReference, replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { insertComposerReferenceText, type DraftAttachment, type TextSelection } from "./composerAttachments.js";
-import { fileReferenceOccurrences, type ComposerContext, type FileReference } from "./composerContext.js";
+import { type ComposerContext, type FileReference } from "./composerContext.js";
 import { collectAssistantCitations } from "./messageCitations.js";
 import { parseDraftTransfer } from "./viewDraft.js";
 

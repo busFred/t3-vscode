@@ -40,7 +40,7 @@ export function addFiles(draft: ModelDraft, marked: ModelRange, files: ReadonlyA
   if (inner !== "" && files.some(({ picture }) => picture)) {
     const label = labels.find((entry) => entry.from === from && entry.to === to);
     if (label) { range = label; label.picture.away = true; if (label.words !== "" && label.picture.called.get(label.words)) words = label.words; }
-    else if (canDescribe(inner) && ![...labels, ...links(draft.text)].some((entry) => entry.from < to && from < entry.to)) { range = { from, to }; words = inner; }
+    else if (canDescribe(inner) && ![...labels, ...links(draft.text)].some((entry) => entry.from <= to && from <= entry.to)) { range = { from, to }; words = inner; }
   }
   const written = files.map((file) => {
     if (!file.picture) return `[${file.name}](t3-context://v1/file/${file.id})`;

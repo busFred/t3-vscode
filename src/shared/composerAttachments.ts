@@ -5,7 +5,9 @@ import { mediaMimeType } from "@t3tools/shared/mediaPreview";
 import { collectComposerContextReferences, formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { collectAssistantCitations } from "./messageCitations.js";
-import { afterMarked, isPicture, namedWords, pictureLabel, pictureLabels, picturePlace, withWords } from "./pictureLabels.js";
+import { isPicture, namedWords, pictureLabel, pictureLabels, withWords } from "./pictureLabels.js";
+import { afterMarked, picturePlace } from "./references.js";
+import type { ComposerContext } from "./composerContext.js";
 import * as Schema from "effect/Schema";
 
 export interface DraftAttachment {
@@ -57,11 +59,11 @@ export function insertComposerReferenceText(text: string, referenceText: string,
 }
 /**
  * Puts new files into the text. `picturePlace` says where; without a picture among them they go after what is marked. `present` are the draft's
- * own files.
+ * own files, `contexts` its quotes, replies and editor references.
  */
-export function insertAttachmentReferences(text: string, attachments: ReadonlyArray<DraftAttachment>, selection: TextSelection, options: AttachmentInsertionOptions = {}, present: ReadonlyArray<DraftAttachment> = []) {
+export function insertAttachmentReferences(text: string, attachments: ReadonlyArray<DraftAttachment>, selection: TextSelection, options: AttachmentInsertionOptions = {}, present: ReadonlyArray<DraftAttachment> = [], contexts: ReadonlyArray<ComposerContext> = []) {
   const start = Math.max(0, Math.min(text.length, selection.start)), marked = { start, end: Math.max(start, Math.min(text.length, selection.end)) }, first = attachments.find(isPicture);
-  const place = first ? picturePlace(text, marked, present, !!options.useSelectedTextAsImageDescription) : afterMarked(text, marked, present), references: string[] = [];
+  const place = first ? picturePlace(text, marked, present, contexts, !!options.useSelectedTextAsImageDescription) : afterMarked(text, marked, present, contexts), references: string[] = [];
   const files = attachments.map((file) => {
     const picture = isPicture(file), taken = file === first ? place.words : undefined, words = picture ? taken ?? namedWords(file.name) : file.name;
     references.push(picture && file.number !== undefined ? pictureLabel(file.number, words) : formatComposerContextReference({ kind: picture ? "image" : "file", contextId: ComposerContextId.make(file.contextId!), label: words || file.name }));

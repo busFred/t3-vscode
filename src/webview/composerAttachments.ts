@@ -50,7 +50,7 @@ export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray
     const after = selection && localPaths.length ? aroundLabels(draft, { start: selection.end, end: selection.end }) : undefined;
     const placed = after ? insertLocalFilePaths(draft.text, localPaths, after) : undefined;
     const at = placed ? { start: placed.cursor, end: placed.cursor } : selection;
-    const placedFiles = at && numbered.length ? insertAttachmentReferences(placed?.text ?? draft.text, numbered, at, options, draft.attachments) : undefined, inserted = placedFiles ?? placed;
+    const placedFiles = at && numbered.length ? insertAttachmentReferences(placed?.text ?? draft.text, numbered, at, options, draft.attachments, draft.contexts) : undefined, inserted = placedFiles ?? placed;
     cursor = inserted?.cursor;
     return { ...draft, ...(inserted ? { text: inserted.text } : {}), attachments: [...(draft.attachments ?? []).map((file) => file.key === placedFiles?.replaced ? { ...file, aside: true } : file), ...(placedFiles?.files ?? numbered)] };
   }, "take-focus");
