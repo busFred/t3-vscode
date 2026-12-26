@@ -103,7 +103,7 @@ test("An option with own words goes out by its label until the server can take t
   for (const [serverVersion, expected] of [["0.1.18-rev.0", "Blue one\n\nfor buttons"], ["0.1.18", "Blue one\n\nfor buttons"], ["0.1.18-rev.1", "opt_42\n\nfor buttons"]] as const) {
     const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => true }); t.after(() => host.dispose());
     client.config = { ...client.config, environment: { ...client.config.environment, serverVersion, capabilities: { repositoryIdentity: false } } as NonNullable<typeof client.config.environment> };
-    const choice = item({ id: "q", type: "user_input_request", requestId: "ask", questions: [{ ...ask, options: [{ label: "Blue one", value: "opt_42" }] }] });
+    const choice = item({ id: "q", type: "user_input_request", requestId: "ask", questions: [{ ...ask, options: [{ label: "Blue one", value: "opt_42", description: "The blue one" }] }] });
     await host.selectThread("first"); publish(client, [choice], [open]); assert.equal(host.snapshot().answersByLabel, serverVersion === "0.1.18-rev.1" ? undefined : true, serverVersion);
     const revision = edit(host, { type: "answer", question: "q", answer: { customAnswer: "for buttons", selectedOptionValues: ["opt_42"] } }); await host.submitAnswer("sidebar", card(host).ref, revision);
     const command = client.commands.at(-1)!; assert.ok(command.type === "runtime-request.respond"); assert.deepEqual(command.answers, { q: expected });
