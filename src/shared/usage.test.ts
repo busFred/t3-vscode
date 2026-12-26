@@ -219,6 +219,7 @@ test("Usage hover shows remaining quota, local reset times and safe management l
   const nextReset = Date.parse(at);
   const key = usageHoverKey(options, nextReset);
   assert.equal(usageHoverKey({ ...options, now: options.now + 1 }, nextReset), key);
+  assert.equal(usageHoverKey({ ...options, account: { ...account!, limits: { ...account!.limits, checkedAt: new Date(0).toISOString() } } }, nextReset), key, "a check that finds the same usage redraws nothing");
   assert.notEqual(usageHoverKey(options, null), key, "crossing the reset invalidates the hover");
   assert.notEqual(usageHoverKey({ ...options, notices: [] }, nextReset), key);
   assert.notEqual(usageHoverKey({ ...options, timeFormat: "12-hour" }, nextReset), key);

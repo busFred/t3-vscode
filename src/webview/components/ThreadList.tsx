@@ -21,7 +21,7 @@ import { SESSION_SORTS } from "../../shared/sessionSort";
 import { ProviderIcon } from "./ProviderIcon";
 import { providerBrand } from "../../shared/usage";
 import { withRemoteSubagents } from "../../shared/remoteSubagents";
-import { sessionInbox, sessionShelves, threadIsWorking as working, threadIsWaiting as waiting, waitingSummary, type SessionSection, type SessionTreeNode, type WaitingSession } from "../../shared/sessionTree";
+import { askLabel, sessionInbox, sessionShelves, threadIsWorking as working, threadIsWaiting as waiting, waitingSummary, type SessionSection, type SessionTreeNode, type WaitingSession } from "../../shared/sessionTree";
 import { sessionActivityLabel } from "../../shared/sessionActivity";
 
 function elapsedLabel(start: string | null | undefined, now: number): string {
@@ -133,7 +133,7 @@ export function ThreadList({ state, onSelect, compact = false }: {
       </div>;
     };
     const sectionRows = ({ name, open, settled }: SessionSection) => <div className="session-tree-children" aria-label={`${name} of ${node.thread.title || "Untitled"}`}>
-      {open.map(member => treeRow(member, section, depth + 1))}
+      {open.map(member => treeRow(member, section, depth + 1, askLabel(member)))}
       {settled.length ? group("Settled", settled.length, <div className="session-tree-children">{settled.map(member => treeRow(member, section, depth + 1))}</div>, true, false, `section:${name}`) : null}
     </div>;
     return <div className="session-tree-node" key={node.thread.id} data-session-depth={depth}>

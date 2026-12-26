@@ -95,8 +95,10 @@ function sectionHomes(threads: ReadonlyArray<ThreadSummary>): ReadonlyMap<string
   return homes;
 }
 
-function askLabel({ thread }: SessionTreeNode, section: string | undefined): string | undefined {
-  const kind = thread.request!.kind;
+/** Why a session counts as waiting, where its own row does not already say so. */
+export function askLabel({ thread }: SessionTreeNode, section?: string): string | undefined {
+  if (!thread.request) return undefined;
+  const kind = thread.request.kind;
   if (section !== undefined) return `${section} needs ${kind === "approval" || kind === "input" ? kind : "you"}`;
   if (thread.pendingRuntimeRequest || thread.sideChatAttention || kind === "request") return undefined;
   return kind === "action" ? "Waiting for you" : `Subagent needs ${kind}`;

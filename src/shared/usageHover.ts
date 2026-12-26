@@ -22,11 +22,12 @@ interface UsageHoverInput {
   readonly dark?: boolean;
 }
 export function usageHoverKey({ account, group, notices, dateFormat, timeFormat, choices, open, dark }: UsageHoverInput, nextReset: number | null): string {
-  // The hover changes with the clock only when a reported reset passes.
+  // The hover changes with the clock only when a reported reset passes, and not when a check finds the same usage.
+  const shown = ({ checkedAt: _checkedAt, ...limits }: UsageMeterAccount["limits"]) => limits;
   return JSON.stringify([nextReset, dateFormat, timeFormat, notices, choices, open, dark,
-    account.label, account.email, account.plan, account.limits, group?.label, group?.plan,
+    account.label, account.email, account.plan, shown(account.limits), group?.label, group?.plan,
     group && group.reporting.length > 1
-      ? group.reporting.map(({ key, workspaceId, email, label, limits }) => [key, workspaceId, email, label, limits])
+      ? group.reporting.map(({ key, workspaceId, email, label, limits }) => [key, workspaceId, email, label, shown(limits)])
       : undefined]);
 }
 

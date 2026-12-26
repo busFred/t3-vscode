@@ -120,7 +120,9 @@ test("A chat moves to a new worktree and back, after T3's own questions", async 
   publish(f.client, all, { first: { worktreePath: "/work/tree" } });
   assert.deepEqual(f.row().folderMove, { to: "project" });
   const asked = f.questions.length; status = { isRepo: true, hasWorkingTreeChanges: false }; calls.length = 0;
+  const view = [...f.host["views"].values()][0]!; view.activeThreadId = "first"; view.workspaceChoice = { type: "existing", path: "/work/tree" };
   await f.bridge.performThreadAction("first", "move-to-project");
+  assert.equal(view.workspaceChoice, undefined, "the header must not go on showing the worktree");
   assert.equal(f.questions.length, asked, "nothing stays behind, so nothing is asked");
   assert.deepEqual(calls, [["status", "first", "/work/tree"], ["project", "first", f.row().projectId]]);
   assert.deepEqual(f.notices.at(-1), ["Moved back to the project folder.", false]);

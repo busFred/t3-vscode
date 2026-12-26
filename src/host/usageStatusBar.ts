@@ -90,7 +90,7 @@ export class UsageStatusBar implements vscode.Disposable {
       meter.shown = shown;
       item.name = name; item.text = label;
       if (meter.hoverKey !== hoverKey) {
-        const tooltip = new vscode.MarkdownString(usageHoverMarkdown(hover, nativeUi.mask), true);
+        const tooltip = new vscode.MarkdownString(usageHoverMarkdown(hover, nativeUi.mask));
         tooltip.supportHtml = true;
         tooltip.isTrusted = { enabledCommands: ["t3-vscode.configureUsage", "t3-vscode.showUsage", TOGGLE_USAGE_CHOICES, PICK_USAGE_PROVIDER] };
         item.tooltip = tooltip;

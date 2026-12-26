@@ -3015,6 +3015,8 @@ export class HostState {
       const problems = [...(setupScript.status === "failed" ? [`The setup script failed: ${setupScript.detail}`] : []), ...(leftOutDetail ? [leftOutDetail] : [])];
       result = { message: [`Moved to a new worktree on ${branch}.`, "The next message runs there.", ...problems].join(" "), warning: problems.length > 0 };
     }
+    // A follow-up kept the folder it ran in as the view's choice; the header would go on showing that one.
+    for (const view of this.views.values()) if (view.activeThreadId === id) delete view.workspaceChoice;
     await this.enqueue(async () => { this.shell = await this.client.snapshotShell().catch(() => this.shell); await this.reconcileViews(); });
     void (this.isRemoteProject(thread.projectId) ? this.refreshRemoteCheckouts(thread.projectId) : this.refreshWorktrees()).catch(() => undefined);
     return result;
@@ -3035,6 +3037,7 @@ export class HostState {
     const machine = thread ? undefined : this.draftMachine(view);
     return { file: await this.client.storePastedSecret(threadId, value, machine) };
   }
+  hasUnsentDraft(id: string): boolean { return this.composerDrafts.hasContent(this.draftScope(), id); }
   /** Linked machines for "Continue on another machine…", with the server's reason for each one that cannot take it. */
   async threadHandoffOptions(id: string): Promise<{ readonly inProject: boolean; readonly options: ReadonlyArray<HandoffChoice> }> {
     const thread = this.requireThread(id), { inProject, refusal, wait } = this.machineMove(thread);

@@ -217,7 +217,9 @@ export class BridgeHandler {
       const moved = await this.hostState.startThreadHandoff(id, environmentId, projectId)
         .catch((cause: unknown) => { throw new Error(`Could not move the thread to ${label}: ${cause instanceof Error ? cause.message : String(cause)}`); });
       if (moved.state === "failed") throw new Error(`Could not move the thread to ${label}: ${moved.lastError}`);
-      await this.prompts.notify?.(moved.state === "departed" ? `"${thread.title}" now continues on ${moved.label}.` : `Moving "${thread.title}" to ${moved.label}…`);
+      // Drafts are kept per machine and do not travel; the text is still in the copy here.
+      const draft = this.hostState.hasUnsentDraft(id) ? " Your unsent message stayed in the copy here." : "";
+      await this.prompts.notify?.((moved.state === "departed" ? `"${thread.title}" now continues on ${moved.label}.` : `Moving "${thread.title}" to ${moved.label}…`) + draft);
       return;
     }
     if (action === "move-to-worktree" || action === "move-to-project") {
