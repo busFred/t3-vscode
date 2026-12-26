@@ -168,7 +168,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
       <div className="question-page-answer">{fields}{foot}</div></div>
   </form>, page);
   return <form ref={root} className={open ? "question-card" : "question-card collapsed"} {...drop} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={onSubmit}>
-    <div className="question-head"><RequestHeading question open={open} summary={questionSummary(question)} onToggle={onToggle} />
+    <div className="question-head"><RequestHeading question={question} open={open} summary={questionSummary(question)} onToggle={onToggle} />
       {open ? <><button type="button" className="icon-button" data-question-large aria-label="Open the question large" title="Open large" onClick={enlarge}><Maximize2Icon size={13} /></button>{dismissButton}</> : null}</div>
     {open ? <>{several ? tabs : null}<CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent>{fields}{foot}</> : null}
   </form>;

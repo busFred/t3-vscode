@@ -3,7 +3,7 @@ import { keepCursor } from "../keepCursor";
 import { isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import { ImageCaptionEditor } from "./ImageCaptionEditor";
 import { ComposerMarks, labelAtPoint } from "./ComposerMarks";
-import { cleanWords, labelShapes, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, toWireText, withWords } from "../../shared/pictureLabels";
+import { cleanWords, labelShapes, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, toSentMessage, toWireText, withWords } from "../../shared/pictureLabels";
 import { bridge } from "../bridge-client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon, FolderIcon, XIcon, FileIcon, ImageIcon, WandSparklesIcon, ZapIcon, ReplyIcon, MessagesSquareIcon } from "lucide-react";
@@ -478,7 +478,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     // captured before the wait and then clearing the draft would discard that reference silently.
     const draft = readDraft(draftKey);
     const settled = liveAttachments(draft.text, draft.attachments);
-    const value = formatComposerMessage(toWireText(draft.text, settled), draft.contexts ?? contexts);
+    const outgoing = toSentMessage(draft.text, settled), value = formatComposerMessage(outgoing.text, draft.contexts ?? contexts);
     const unusable = settled.filter((file) => file.pending || !file.attachment);
     if (unusable.length) {
       // Never send a message that silently drops the files it refers to.
@@ -489,7 +489,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     // Read before sending: the send makes this session the most recent, which can move it in the list.
     const advance = intent === "next" && thread ? nextActiveSession(state.threads, thread.id, sessionSort, groupsSessions(state.fork) ? state.fork!.groups : undefined) : undefined;
     const mode = resolveComposerDispatchMode({ running, activeTurnDefault: "queue", alternateModifier: intent === "alternate" && state.queue?.canSteer === true });
-    const sent = await run("sendMessage", { text: value, mode, attachmentIds: settled.map((file) => file.attachment!.id), attachmentReferences: settled.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: file.attachment!.id }] : []), responseRecords: responseRecordsForMessage(value, draft.contexts ?? contexts), threadRecords: sideChatRecordsForMessage(value, draft.contexts ?? contexts), ...(state.activeThreadId ? { threadId: state.activeThreadId } : {}) });
+    const sent = await run("sendMessage", { text: value, mode, attachmentIds: outgoing.attachments.map((file) => file.attachment!.id), attachmentReferences: outgoing.attachments.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: file.attachment!.id }] : []), responseRecords: responseRecordsForMessage(value, draft.contexts ?? contexts), threadRecords: sideChatRecordsForMessage(value, draft.contexts ?? contexts), ...(state.activeThreadId ? { threadId: state.activeThreadId } : {}) });
     if (sent) { clearDraft(draftKey); typedAt.current = -Infinity; }
     setBusy(false);
     // Past the last session T3 Code opens a new conversation rather than wrapping to the top.

@@ -4,7 +4,7 @@ import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import { attachmentUploadInput, insertAttachmentReferences, insertLocalFilePaths, type TextSelection, type DraftAttachment, type AttachmentInsertionOptions } from "../shared/composerAttachments";
 import { planComposerPaste, type ComposerClipboardPayload } from "../shared/composerClipboard";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { draftFields, isPicture, liveAttachments, namedWords, pictureId, pictureLabels, withWords } from "../shared/pictureLabels";
+import { draftFields, withoutPicture, isPicture, liveAttachments, namedWords, pictureId, withWords } from "../shared/pictureLabels";
 import { bridge } from "./bridge-client";
 import { readDraft, takePictureNumber, updateDraft } from "./composerDrafts";
 
@@ -54,7 +54,6 @@ export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray
   }, "take-focus");
   return cursor;
 }
-const withoutPicture = (text: string, file: DraftAttachment): string => pictureLabels(text, [file]).reverse().reduce((rest, { start, end }) => rest.slice(0, start) + rest.slice(end), text);
 const wordsOf = (file: DraftAttachment | undefined) => ({ ...(file?.number === undefined ? {} : { number: file.number }), ...(file?.words ? { words: file.words } : {}) });
 export async function removeDraftAttachment(draftKey: string, key: string): Promise<void> {
   const attachment = readDraft(draftKey).attachments?.find((file) => file.key === key);

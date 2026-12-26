@@ -3,12 +3,13 @@
 ## Unreleased
 
 - **A session in the list opens only when you open it.** Sessions with named sections, such as "Testing", no longer start open. What you open or close, also the groups inside, stays that way over a restart, when the session moves in the list and after a search, for each window by itself. After this update every session is closed once.
-- **Pictures in a message have short labels.** The message box shows `[Image 1: close button]` in color instead of a long link. A click on the label changes the words, replaces the picture or removes it.
+- **Pictures in a message have short labels.** The message box shows `[Image 1: close button]` in color instead of a long link. A click on the label changes the words, replaces the picture or removes it; your words then stay as text.
 - Words you select become the picture's description also when you drop a picture or use the paperclip, as they did for a paste. A picture pasted over a selected label keeps the words.
-- Sent and queued messages, the message overview and search show those words, never the link behind them. Sent pictures carry the number their label has.
+- Sent and queued messages, the message overview and search show those words, never the link behind them. Sent pictures are numbered 1, 2 and so on in the order of the text, whole on white and with a light blue number.
 - **An option and your own words in a question are one answer.** Picking an option no longer clears what you typed, and typing no longer clears the option. **Alt+1** to **Alt+9** pick an option while you type.
-- **A question waits while you write.** Over a draft it comes as a closed row with **Answer** and opens only when you choose it. Closing it brings you back to your message, with the cursor where it was. Several waiting questions each have a row.
+- **A question waits while you write.** Over a draft it comes as a closed yellow row with **Answer** and opens only when you choose it. Closing it brings you back to your message, with the cursor where it was. Several waiting questions each have a row.
 - An answered question has a filled green mark in its tab.
+- Buttons in the message box and on questions are plain, as **Send** is. **Dismiss** stays red.
 - The tabs of the session manager (Projects, Tasks and the others) look like editor tabs on a darker gray row. With Fork Features on, the gray band of a project starts after its arrow.
 - The buttons above the message box have a row in the color of the side bar's title. Context usage stands beside **Send**.
 - Fixed: when a question closed without an answer while you wrote a message, its words joined the message and the cursor jumped to the end. The cursor now stays.

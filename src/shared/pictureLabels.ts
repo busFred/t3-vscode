@@ -42,21 +42,30 @@ export function liveAttachments(text: string, attachments: ReadonlyArray<DraftAt
 }
 
 /** The text with each label as the reference that is sent. */
-export function toWireText(text: string, attachments: ReadonlyArray<DraftAttachment> = []): string {
+export function toWireText(text: string, attachments: ReadonlyArray<DraftAttachment> = [], sentAs: (file: DraftAttachment) => DraftAttachment = (file) => file): string {
   let result = "", at = 0;
-  for (const { start, end, file, words } of pictureLabels(text, attachments)) {
-    if (!file.contextId) continue;
+  for (const { start, end, file: own, words } of pictureLabels(text, attachments)) {
+    const file = sentAs(own); if (!file.contextId) continue;
     result += text.slice(at, start) + formatComposerContextReference({ kind: "image", contextId: ComposerContextId.make(file.contextId), label: words || `Picture ${file.number}` }); at = end;
   }
   return result + text.slice(at);
 }
+/** What is sent: pictures are numbered 1, 2, … as the text names them, and those only in the strip after them. The draft keeps its own numbers. */
+export function toSentMessage(text: string, attachments: ReadonlyArray<DraftAttachment>): { readonly text: string; readonly attachments: ReadonlyArray<DraftAttachment> } {
+  const named = [...new Set(pictureLabels(text, attachments).map(({ file }) => file))], pictures = [...named, ...attachments.filter((file) => file.number !== undefined && !named.includes(file))];
+  const sent = new Map(pictures.map((file, index) => [file.key, { ...file, number: index + 1, ...(file.contextId ? { contextId: file.contextId.replace(/^image_\d{1,3}_/, `image_${index + 1}_`) } : {}) }]));
+  return { text: toWireText(text, attachments, (file) => sent.get(file.key) ?? file), attachments: [...sent.values(), ...attachments.filter(({ key }) => !sent.has(key))] };
+}
+/** The text once a picture is gone: words the user gave it stay as text; its file's name goes with it. */
+export const withoutPicture = (text: string, file: DraftAttachment): string => pictureLabels(text, [file]).reverse().reduce((rest, { start, end, words }) => rest.slice(0, start) + (words === namedWords(file.name) ? "" : words) + rest.slice(end), text);
 /** A draft from an earlier version, or a pasted part of one: its pictures get numbers and their labels. */
 export function toShortText(text: string, attachments: ReadonlyArray<DraftAttachment> = [], used = 0): { readonly text: string; readonly attachments: ReadonlyArray<DraftAttachment> } {
   let files = attachments;
   const update = (key: string, change: (file: DraftAttachment) => DraftAttachment) => { files = files.map((file) => file.key === key ? change(file) : file); };
   const short = replaceComposerContextReferences(text, (reference) => {
     const file = reference.kind === "image" ? files.find((entry) => entry.contextId === reference.contextId) : undefined;
-    if (!file) return reference.source;
+    // Its picture was not kept: the words are the user's.
+    if (!file) return reference.kind === "image" ? shownWords(reference.label) : reference.source;
     const words = shownWords(reference.label, file.name), number = file.number ?? pictureNumber(file.contextId) ?? nextPictureNumber(files, used);
     update(file.key, (entry) => withWords({ ...entry, number }, words));
     return pictureLabel(number, words);

@@ -46,6 +46,9 @@
      green is pale (contrast 1.4 on a gray sidebar), and never draw them see-through. */
   --status-active: #4d94ff;
   --status-done: #22c55e; --status-done-fill: #15803d;
+  /* Labels of pictures, and the row of a waiting question: fixed too, each readable by itself. */
+  --picture-number: #1f3a5f; --picture-label: #16283f; --picture-edge: #5b86bf; --picture-text: #dbe9fb;
+  --waiting: #decfa6; --waiting-edge: #d08700;
   --status-failed: #ff5c5c;
   --status-woke: #ffa500;
   --sidebar: var(--vscode-sideBar-background, #fafafa);
@@ -62,6 +65,7 @@
 body.vscode-light, body.vscode-high-contrast-light {
   --status-active: #0b4fc4;
   --status-done: #00692a; --status-done-fill: #00692a;
+  --picture-number: #cfe0f5; --picture-label: #ecf2fe; --picture-edge: #86a8d8; --picture-text: #14315f;
   --status-failed: #b01414;
   --status-woke: #8a4300;
 }
@@ -372,9 +376,11 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .composer-field textarea { position: relative; z-index: 1; }
 .composer-marks { position: absolute; top: 0; left: 0; overflow: hidden; pointer-events: none; padding: 1px 4px 5px; font-size: var(--font-size-prompt, 14px); line-height: 1.6; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; user-select: none; }
 .picture-mark, .markdown-mark { border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.picture-mark { background: color-mix(in srgb, var(--vscode-focusBorder, #0066bf) 22%, var(--vscode-input-background, var(--card))); box-shadow: 0 0 0 1px color-mix(in srgb, var(--vscode-focusBorder, #0066bf) 60%, var(--vscode-input-background, var(--card))); }
+.picture-mark { background: var(--picture-number); box-shadow: 0 0 0 1px var(--picture-edge); }
 .markdown-mark { background: color-mix(in srgb, var(--foreground) 14%, transparent); }
-.picture-number { flex: none; display: inline-block; min-width: 1.35em; padding: 0 .25em; border-radius: 2px; text-align: center; font-size: .9em; line-height: 1.4; font-variant-numeric: tabular-nums; background: var(--foreground); color: var(--background); }
+.picture-number { flex: none; display: inline-block; min-width: 1.7em; padding: 0 .4em; border: 1px solid var(--picture-edge); text-align: center; font-size: .9em; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; background: var(--picture-number); color: var(--picture-text); }
+.inline-attachment.picture { gap: 0; padding: 0; border-color: var(--picture-edge); border-radius: 0; background: var(--picture-label); color: var(--picture-text); }
+.inline-attachment.picture > .picture-number { align-self: stretch; border-width: 0 1px 0 0; font-size: 1em; line-height: inherit; } .inline-attachment.picture > span:last-of-type:not(.picture-number) { padding: 0 6px; }
 .conversation-activity { border: 1px solid var(--input); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--card); margin: 0 4px; font-size: 0.6875rem; }
 .conversation-activity > section + section { border-top: 1px solid var(--border); }
 .activity-summary { display: flex; align-items: center; gap: 7px; width: 100%; padding: 7px 9px; background: transparent; color: var(--foreground); border: 0; text-align: left; }
@@ -664,7 +670,7 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .composer-chip .icon-button:hover { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
 .attachment-preview { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; padding: 0; color: inherit; background: transparent; border: 0; text-align: left; }
 .attachment-preview > svg { flex: none; color: var(--muted-foreground); }
-.attachment-thumb { flex: none; width: 16px; height: 16px; border-radius: 3px; object-fit: cover; }
+.attachment-thumb { flex: none; width: 18px; height: 18px; border: 1px solid #989da7; background: #fff; object-fit: contain; }
 .attachment-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attachment-state { flex: none; color: var(--muted-foreground); white-space: nowrap; }
 .attachment-failed { border-color: var(--destructive); }
@@ -682,9 +688,9 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .composer-attachment-error { padding: 6px 12px; color: var(--destructive); font-size: 0.75rem; white-space: pre-wrap; }
 .user-bubble .attachments { margin: 0 0 8px; }
 .attachment-thumbnail { display: flex; flex-direction: column; width: 96px; max-width: 100%; gap: 3px; }
-.attachment-thumbnail .chat-media { display: block; width: 96px; height: 72px; object-fit: cover; border-radius: 6px; }
+.attachment-thumbnail .chat-media { display: block; width: 96px; height: 72px; border: 1px solid #989da7; border-radius: 0; background: #fff; object-fit: contain; }
 .attachment-thumbnail { position: relative; }
-.attachment-thumbnail > .picture-number { position: absolute; top: 2px; left: 2px; z-index: 1; }
+.attachment-thumbnail > .picture-number { position: absolute; top: 0; left: 0; z-index: 1; }
 .attachment-thumbnail > span:not(.picture-number) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-main[hidden] { display: none; }
 .session-tree-row { display: grid; grid-template-columns: 16px minmax(0, 1fr); min-width: 0; border-top: 1px solid var(--list-separator); }
@@ -1157,8 +1163,15 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .low-rows .session-task-group > summary { padding: 2px 6px; }
 /* Fork features: a question card with one question at a time, and its page over the chat. */
 .question-card .question-head { display: flex; align-items: center; gap: 6px; }
-.question-card.collapsed { background: color-mix(in srgb, var(--warning) 22%, var(--card)); } .question-card.collapsed .request-heading, .question-card.collapsed .request-summary { color: var(--foreground); }
-.request-answer { flex: none; padding: 3px 10px; border-radius: 3px; background: var(--primary); color: var(--primary-foreground); }
+.question-card.collapsed:not(.secret-card) { padding: 0 6px 0 10px; border-color: var(--waiting-edge); border-radius: 0; background: var(--waiting); }
+.question-card.collapsed:not(.secret-card) .request-heading { min-height: 32px; margin: 0; color: #1a1a1a; } .question-card.collapsed .request-heading > svg { color: #8a4b00; }
+.request-heading > strong { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .request-question { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.request-answer { flex: none; padding: 3px 9px; border: 1px solid #8a8f98; background: #fff; color: #111; }
+/* Plain buttons in the message box and on questions, as Send is: the main one in the text's color, never the theme's button color. */
+:is(.composer-area, .question-page) .btn { border-radius: 3px; border-color: color-mix(in srgb, var(--foreground) 45%, var(--card)); }
+:is(.composer-area, .question-page) .btn.primary { background: var(--foreground); border-color: var(--foreground); color: var(--background); }
+:is(.composer-area, .question-page) .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 85%, var(--background)); }
+:is(.composer-area, .question-page) .btn.danger { border-color: var(--destructive); }
 .question-card .question-head > .request-heading { flex: 1; margin: 0; min-height: 28px; }
 .question-head > .icon-button { width: 24px; height: 24px; }
 .question-dismiss { position: relative; flex: none; }

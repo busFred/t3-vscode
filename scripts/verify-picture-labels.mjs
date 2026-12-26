@@ -78,27 +78,27 @@ export async function verifyPictureLabels(page, evidence) {
   // Edited by hand it is text, and the picture stays above the text.
   await select(over.indexOf('close button') + 5); await message.press('Backspace'); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 1); assert.equal(await chips.count(), 2);
   await message.press('Control+z'); await text(over); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 2);
-  // Remove takes the label and the picture.
-  await press(1); await panel.getByRole('button', { name: 'Remove' }).click(); await text(over.replace('[Image 2: Limits]', '')); assert.equal(await chips.count(), 1);
+  // Remove takes the picture; the user's words stay as text.
+  await press(1); await panel.getByRole('button', { name: 'Remove' }).click(); await text(over.replace('[Image 2: Limits]', 'Limits')); assert.equal(await chips.count(), 1);
   await page.getByRole('button', { name: 'Send message', exact: true }).click(); await page.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value === '');
   const sent = await page.evaluate(() => window.__requests.findLast(({ method }) => method === 'sendMessage').params);
-  assert.match(sent.text, /^The gap next to the !\[close button\]\(t3-context:\/\/v1\/image\/image_3_[a-z0-9-]+\) looks odd\. \*\*Same\*\* in \.$/); assert.equal(sent.attachmentIds.length, 1); assert.equal(sent.attachmentReferences.length, 1);
+  assert.match(sent.text, /^The gap next to the !\[close button\]\(t3-context:\/\/v1\/image\/image_1_[a-z0-9-]+\) looks odd\. \*\*Same\*\* in Limits\.$/); assert.equal(sent.attachmentIds.length, 1); assert.equal(sent.attachmentReferences.length, 1);
 
   // Sent, queued and in the overview the words stand, never the link.
   await page.evaluate(({ text, id }) => {
     const user = window.__fixtures.user, file = (id, name) => ({ type: 'image', id, name, mimeType: 'image/png', sizeBytes: 67 });
-    const source = `${text} And ![limits.png](t3-context://v1/image/image_4_b).`, records = [{ version: 1, kind: 'image', contextId: id, attachmentId: 'a', label: 'close button', name: 'image.png', mimeType: 'image/png', sizeBytes: 67 }, { version: 1, kind: 'image', contextId: 'image_4_b', attachmentId: 'b', label: 'limits.png', name: 'limits.png', mimeType: 'image/png', sizeBytes: 67 }];
+    const source = `${text} And ![limits.png](t3-context://v1/image/image_2_b).`, records = [{ version: 1, kind: 'image', contextId: id, attachmentId: 'a', label: 'close button', name: 'image.png', mimeType: 'image/png', sizeBytes: 67 }, { version: 1, kind: 'image', contextId: 'image_2_b', attachmentId: 'b', label: 'limits.png', name: 'limits.png', mimeType: 'image/png', sizeBytes: 67 }];
     window.__replace({ transcript: [{ ...user, item: { ...user.item, text: source, attachments: [file('a', 'image.png'), file('b', 'limits.png')], context: { version: 1, records } } }],
       queue: { entries: [{ runId: 'q', text: source, attachmentNames: ['image.png'] }], canReorder: true, canSendNow: true, canSteer: false } });
   }, { text: sent.text, id: sent.attachmentReferences[0].contextId });
   const inline = page.locator('.user-message .inline-attachment'); await inline.first().waitFor();
-  assert.deepEqual(await inline.allTextContents(), ['3close button', '4limits.png']); assert.equal(await page.locator('.user-message .attachment-thumbnail').first().getAttribute('title'), 'image.png');
-  assert.deepEqual(await page.locator('.attachment-thumbnail .picture-number').allTextContents(), ['3', '4']); assert.equal(await page.locator('.attachment-thumbnail > span:last-child').first().textContent(), 'close button');
-  const queued = page.locator('.queued-preview'); assert.match(await queued.textContent(), /the \[Image 3: close button\] looks odd/); assert.ok(!(await queued.getAttribute('title')).includes('t3-context'));
+  assert.deepEqual(await inline.allTextContents(), ['1close button', '2limits.png']); assert.equal(await page.locator('.user-message .attachment-thumbnail').first().getAttribute('title'), 'image.png');
+  assert.deepEqual(await page.locator('.attachment-thumbnail .picture-number').allTextContents(), ['1', '2']); assert.equal(await page.locator('.attachment-thumbnail > span:last-child').first().textContent(), 'close button');
+  const queued = page.locator('.queued-preview'); assert.match(await queued.textContent(), /the \[Image 1: close button\] looks odd/); assert.ok(!(await queued.getAttribute('title')).includes('t3-context'));
   if (evidence) await page.screenshot({ path: `${evidence}/sent-labels.png` });
   await page.getByRole('button', { name: 'Edit queued message' }).click(); const edit = page.getByRole('textbox', { name: 'Edit queued message' });
   assert.ok(!(await edit.inputValue()).includes('t3-context')); await edit.press('Control+Home'); await edit.pressSequentially('First: '); await page.getByRole('button', { name: 'Save queued message' }).click();
-  await page.waitForFunction(() => window.__requests.some(({ method, params }) => method === 'queueAction' && params.action === 'edit' && params.text.startsWith('First: The gap next to the ![close button](t3-context://v1/image/image_3_')));
+  await page.waitForFunction(() => window.__requests.some(({ method, params }) => method === 'queueAction' && params.action === 'edit' && params.text.startsWith('First: The gap next to the ![close button](t3-context://v1/image/image_1_')));
   assert.ok(!(await page.locator('body').innerText()).includes('t3-context'));
   await page.evaluate(original => { delete window.__pick; window.__replace({ ...original, queue: original.queue, fork: original.fork }); }, original); await page.setViewportSize(viewport);
   console.log('PASS: picture labels: marked words from a drop, the paperclip and a paste; colors exactly behind the text at six zooms and sizes; the small window; undo, replace, remove and hand edits; sent, queued and edited messages without links.');

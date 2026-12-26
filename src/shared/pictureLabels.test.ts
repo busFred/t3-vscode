@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { insertAttachmentReferences, type DraftAttachment } from "./composerAttachments.js";
 import { buildComposerClipboard, parseComposerClipboardHtml, planComposerPaste } from "./composerClipboard.js";
-import { editableText, liveAttachments, namedWords, pictureLabels, readableText, sentPictures, toShortText, toWireText, withWords } from "./pictureLabels.js";
+import { editableText, liveAttachments, namedWords, pictureLabels, readableText, sentPictures, toShortText, toSentMessage, toWireText, withoutPicture, withWords } from "./pictureLabels.js";
 import { markdownMarks } from "./markdownMarks.js";
 import { parseDraftTransfer } from "./viewDraft.js";
 import { searchableFields } from "./sessionSearch.js";
@@ -61,9 +61,9 @@ test("A label that was cut comes back as the same picture, and in another draft 
 test("A draft from an earlier version opens with labels and sends what it would have sent", () => {
   const old = { key: "k", contextId: "image_old", name: "image.png", mimeType: "image/png", sizeBytes: 3 }, text = "a ![the plot](t3-context://v1/image/image_old) b ![gone](t3-context://v1/image/image_none)";
   const short = toShortText(text, [old, { ...old, key: "l", contextId: "image_other", name: "b.png" }]);
-  assert.equal(short.text, "a [Image 1: the plot] b ![gone](t3-context://v1/image/image_none)");
+  assert.equal(short.text, "a [Image 1: the plot] b gone", "a picture that was not kept leaves its words");
   assert.deepEqual(short.attachments.map(({ number, words }) => [number, words]), [[1, ["the plot"]], [2, ["b.png"]]]);
-  assert.equal(toWireText(short.text, short.attachments), text);
+  assert.equal(toWireText(short.text, short.attachments), text.replace("![gone](t3-context://v1/image/image_none)", "gone"));
 });
 test("What a draft knows about its pictures survives being stored", () => {
   const file = picture(2, "a.png", { words: ["a", "b"], aside: true });
@@ -97,4 +97,16 @@ test("Search and the overview find a picture by its words, and by its file name"
   const row = { key: "r", item } as unknown as TranscriptItem;
   assert.deepEqual(searchableFields(row, "all"), [{ field: "text", text: "see  here" }, { field: "attachment:0", text: "button" }, { field: "attachment-name:0", text: "shot.png" }]);
   assert.equal(messageExchanges([row])[0]!.prompt, "see [Image 1: button] here");
+});
+test("Sent pictures are numbered in the order of the text, those without a label last", () => {
+  const files = [picture(1, "strip.png", { words: ["strip.png"] }), picture(3, "a.png", { words: ["first"] }), { key: "doc", contextId: "file_1", name: "a.pdf", mimeType: "application/pdf", sizeBytes: 1 }, picture(5, "image.png", { words: [""] })];
+  const sent = toSentMessage("[Image 5] then [Image 3: first] and [Image 5]", files);
+  assert.equal(sent.text, "![Picture 1](t3-context://v1/image/image_1_a) then ![first](t3-context://v1/image/image_2_a) and ![Picture 1](t3-context://v1/image/image_1_a)");
+  assert.deepEqual(sent.attachments.map(({ key, contextId }) => [key, contextId]), [["key5", "image_1_a"], ["key3", "image_2_a"], ["key1", "image_3_a"], ["doc", "file_1"]]);
+  assert.equal(files[1]!.contextId, "image_3_a", "the draft keeps its own");
+});
+test("A removed picture leaves the user's words, not its file's name", () => {
+  const file = picture(2, "a.png", { words: ["a.png", "the axis"] });
+  assert.equal(withoutPicture("see [Image 2: the axis], [Image 2: a.png] and [Image 1: x]", file), "see the axis,  and [Image 1: x]");
+  assert.equal(withoutPicture("see [Image 2] here", picture(2, "image.png", { words: [""] })), "see  here");
 });

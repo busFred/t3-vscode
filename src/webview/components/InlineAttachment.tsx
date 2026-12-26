@@ -9,10 +9,10 @@ export function InlineAttachment({ attachment, threadId, source, number, words }
   const { asset, error, retry } = useChatAsset(threadId, source, { kind: "attachment", attachmentId: attachment.id });
   const image = attachment.mimeType.startsWith("image/");
   const label = words === undefined ? attachment.name : words || "Picture";
-  return <button type="button" className="inline-attachment" aria-label={`${image ? "Preview" : "Open"} attachment ${words || attachment.name}`} title={error ?? attachment.name} disabled={!asset && !error} onClick={() => {
+  return <button type="button" className={number === undefined ? "inline-attachment" : "inline-attachment picture"} aria-label={`${image ? "Preview" : "Open"} attachment ${words || attachment.name}`} title={error ?? attachment.name} disabled={!asset && !error} onClick={() => {
     if (error) { retry(); return; }
     if (!asset) return;
     if (image) openVisual({ title: words || attachment.name, src: asset.url });
     else void run("openLink", { href: asset.url });
-  }}>{number !== undefined ? <span className="picture-number" aria-hidden="true">{number}</span> : image ? <ImageIcon size={12} /> : <FileIcon size={12} />}{label}{error ? " · Retry" : ""}</button>;
+  }}>{number !== undefined ? <span className="picture-number" aria-hidden="true">{number}</span> : image ? <ImageIcon size={12} /> : <FileIcon size={12} />}{number === undefined ? label : <span>{label}</span>}{error ? " · Retry" : ""}</button>;
 }

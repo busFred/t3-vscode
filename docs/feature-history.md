@@ -1283,8 +1283,10 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - The message box holds `[Image 1: words]`; `pictureLabels.ts` makes the link from it when the message is sent or copied.
   A label is the picture's as long as the picture once had these words, so undo and redo need no rewriting of the text.
   Any other words are the user's own text, and the picture stays in the strip.
-- The number is part of the context id (`image_3_…`), so a sent picture keeps it without a new field on the wire. It is never
-  given out twice in one draft, because an undo can bring a label back. Pictures from other clients are numbered in order.
+- A draft never gives a number out twice, because an undo can bring a label back. `toSentMessage` numbers anew from 1 in the
+  order of the text. The number is part of the context id (`image_1_…`), so it needs no new field on the wire and the agent
+  reads it too. Pictures from other clients are numbered in order.
+- A picture that is removed or was not kept leaves the user's words as text. Only its file's name goes with it.
 - A picture that another one was pasted over is set aside, not deleted: it returns with its label on undo and is never sent.
 - The colors are a layer behind the text field (`ComposerMarks.tsx`) that repeats the text and shows only backgrounds. The
   field stays the browser's own, so native undo is untouched. The letters themselves cannot get a color this way.

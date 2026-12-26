@@ -1,5 +1,5 @@
 import { type ComponentProps, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, CircleHelpIcon } from "lucide-react";
 import { readHtmlRenderReference } from "@t3tools/shared/htmlRender";
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { answerKeySubmits, type SendShortcut } from "../../shared/sendShortcut";
@@ -52,11 +52,14 @@ export function questionSummary(question: ThreadPendingUserInput["questions"][nu
 }
 
 /** The card's heading doubles as its collapse toggle; when collapsed it is the only row left. */
-export function RequestHeading({ open, summary, question = false, onToggle }: { open: boolean; summary: string; question?: boolean; onToggle: () => void }) {
-  return <button type="button" className="request-heading" aria-expanded={open} title={question ? open ? "Back to my message" : "Answer" : open ? "Collapse" : "Expand"} onClick={onToggle}>
+export function RequestHeading({ open, summary, question, onToggle }: { open: boolean; summary: string; question?: ThreadPendingUserInput["questions"][number] | undefined; onToggle: () => void }) {
+  if (question && !open) return <button type="button" className="request-heading" aria-expanded={false} aria-label={`Agent needs your input: ${question.header}. ${question.question}`} title="Answer" onClick={onToggle}>
+    <CircleHelpIcon size={14} aria-hidden="true" /><strong>{question.header}</strong><span className="request-question">{question.question}</span><span className="request-answer">Answer</span>
+  </button>;
+  return <button type="button" className="request-heading" aria-expanded={open} title={question ? "Back to my message" : open ? "Collapse" : "Expand"} onClick={onToggle}>
     {open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
     <span>Agent needs your input</span>
-    {open ? null : <span className="request-summary">{summary}</span>}{question && !open ? <span className="request-answer">Answer</span> : null}
+    {open ? null : <span className="request-summary">{summary}</span>}
   </button>;
 }
 
