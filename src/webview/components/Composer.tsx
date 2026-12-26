@@ -10,7 +10,7 @@ import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon
 import { Events, type ComposerSuggestion, type HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests } from "./PendingRequests";
-import { applySideChatReferences, flushSidebarReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, takeEditorReferenceFocus, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit } from "../composerDrafts";
+import { applySideChatReferences, flushSidebarReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
 import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type FileReference } from "../../shared/composerContext";
@@ -327,10 +327,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   useEffect(() => {
     if (disabled) return;
     const insert = () => {
-      const position = applySideChatReferences(draftKey);
-      if (position === undefined || !textarea.current) return;
-      textarea.current.setSelectionRange(position, position);
-      setCursor(position);
+      if (applySideChatReferences(draftKey) !== undefined) window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey } }));
     };
     const receive = (event: Event) => { if ((event as CustomEvent<string>).detail === draftKey) insert(); };
     window.addEventListener("t3-insert-side-chat", receive);
@@ -360,12 +357,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   useEffect(() => {
     let endWish: (() => void) | undefined;
     const focus = (event: Event) => {
-      const detail = (event as CustomEvent<{ draftKey?: string; cursor?: number; reveals?: boolean }>).detail;
+      const detail = (event as CustomEvent<{ draftKey?: string; cursor?: number }>).detail;
       if (detail?.draftKey && detail.draftKey !== draftKey) return;
-      const pendingCursor = takeEditorReferenceFocus(draftKey);
-      const nextCursor = detail?.cursor ?? pendingCursor;
+      // Text that came from outside comes with a reveal of this tab, whatever sent it.
+      const outside = takeOutsideCursor(draftKey);
+      const nextCursor = detail?.cursor ?? outside;
       const input = textarea.current;
-      endWish?.(); endWish = detail?.reveals && input ? keepCursor(input) : undefined;
+      endWish?.(); endWish = outside !== undefined && document.body.dataset.secondaryChat !== "true" && input ? keepCursor(input) : undefined;
       requestAnimationFrame(() => {
         if (!input || input !== textarea.current) return;
         input.focus();
@@ -379,8 +377,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (editable) queueMicrotask(() => {
       if (draftTextEditor(draftKey) === editText) flushSidebarReferences(draftKey);
     });
-    const pending = takeEditorReferenceFocus(draftKey);
-    if (pending !== undefined) focus(new CustomEvent("t3-focus-composer", { detail: { draftKey, cursor: pending } }));
+    // What came before this box was there.
+    if (hasOutsideCursor(draftKey)) focus(new CustomEvent("t3-focus-composer", { detail: { draftKey } }));
     return () => { endWish?.(); window.removeEventListener("t3-focus-composer", focus); };
   }, [draftKey, onSelectionChange, editable, editText]);
   // A height dragged with the grip holds while the text changes; otherwise the box grows with the text.

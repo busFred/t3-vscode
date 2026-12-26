@@ -40,7 +40,18 @@ export async function verifyNativeUndo(options) {
   }
 }
 
-async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand }) {
+const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
+/** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
+const PARTS = [`${FRESH}: send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the strip', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'reply to a response',
+  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: cut label`, SIDEBAR];
+async function verifyUndo(options) {
+  const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
+  try { await verifyParts(options, failures, pass); } catch (error) { failures.push(error); console.error(error.message); }
+  const missing = PARTS.filter((part) => !passed.has(part));
+  for (const part of missing) console.log(`FAILED or no result: ${part}`);
+  if (failures.length || missing.length) throw new AggregateError(failures, `Native undo: ${missing.length} of ${PARTS.length} parts have no pass`);
+}
+async function verifyParts({ home, workbench, sidebar, findWebview, runCommand }, failures, pass) {
   await sidebar.wait('document.querySelector(".dedicated-sessions")', 60_000);
   // Click a webview element for real; the target frame is found by matching its on-screen size.
   const click = async (view, selector, group = "left") => {
@@ -130,7 +141,7 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
     assert.ok(undone.length < 'after the send'.length && 'after the send'.startsWith(undone),
       `${label}: Ctrl+Z must undo typing done after a send, not ${JSON.stringify(undone)}`);
     assert.ok(!undone.includes('ok'), `${label}: undo must not resurrect the sent message`);
-    console.log(`PASS: ${label}: a send never disables the field, and undo still works afterwards`);
+    pass(`${label}: send`, ' never disables the field, and undo still works afterwards');
     await view.evaluate(`(() => { const input = document.querySelector('${message}');
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, '');
       input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
@@ -141,7 +152,6 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
   const source = items.find(item => item.type === 'assistant_message' && item.text === 'Verification response 24');
   assert.ok(source, 'rich fixture assistant quote source');
   const quoteSelector = `.assistant-message [data-assistant-citation-source="${source.messageId}"]`;
-  const failures = [];
   const value = view => view.evaluate(`document.querySelector('${message}').value`);
   const expected = async (view, text) => {
     try { await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(text)}`, 5_000); }
@@ -236,7 +246,7 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
     assert.ok(prior.length < baseline.length && baseline.startsWith(prior), `${label}: earlier typing remains undoable: ${JSON.stringify(prior)}`);
     await workbench.keyboard.press('Control+y'); await expected(view, baseline);
     await workbench.keyboard.press('Control+y'); await expected(view, inserted);
-    console.log(`PASS: ${label}; one insertion step, both redo shortcuts, earlier typing and sidebar focus round-trip`);
+    pass(label, `; one insertion step, both redo shortcuts, earlier typing and sidebar focus round-trip`);
     return inserted;
   };
   const scenario = async (view, label, insert, before = baseline) => {
@@ -256,8 +266,28 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
       await view.wait(`document.querySelectorAll('.picture-mark').length === 1 && document.querySelectorAll('.composer-attachment').length === 1`, 5_000);
       for (const text of [without, labelled, baseline]) { await workbench.keyboard.press('Control+z'); await expected(view, text); }
       for (const text of [labelled, without, labelled]) { await workbench.keyboard.press('Control+y'); await expected(view, text); }
-      console.log(`PASS: ${label}: a cut and pasted label is one undo step each and the same picture`);
+      pass(`${label}: cut label`, ' and paste it: one undo step each and the same picture');
     } catch (error) { failures.push(error); console.error(`${label}: cut and paste of a label: ${error.message}`); }
+  };
+  // A reveal that hands the focus over only after the box took the cursor, as on a busy computer: VS Code's own call is held back, nothing
+  // else. It takes the focus without a focus event after it, so the box has to ask again.
+  const lateReveal = async (view, act, inserted) => {
+    await workbench.evaluate(() => {
+      window.__late = { calls: 0, frames: [...document.querySelectorAll('iframe.webview')] };
+      const own = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow').get;
+      for (const frame of window.__late.frames) Object.defineProperty(frame, 'contentWindow', { configurable: true, get() {
+        const target = own.call(this);
+        return target && { postMessage: (...args) => target.postMessage(...args), focus: () => { setTimeout(() => { window.__late.calls += 1; target.focus(); }, 250); } };
+      } });
+    });
+    try {
+      await view.evaluate('window.__undoLog.length = 0');
+      await act();
+      await workbench.waitForFunction(() => window.__late.calls > 0);
+      await view.wait(`window.__undoLog.includes('window-blur')`, 5_000);
+      await view.wait(`document.querySelector('${message}').value.includes(${JSON.stringify(inserted)}) && document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000);
+      assert.equal(await view.evaluate(`document.querySelector('${message}').value.split(${JSON.stringify(inserted)}).length`), 2, 'a late reveal inserts once');
+    } finally { await workbench.evaluate(() => { for (const frame of window.__late.frames) delete frame.contentWindow; }); }
   };
   const insertions = async (view, label) => {
     await writeFile(join(home, 'workspace/undo-reference.ts'), 'const undoReference = 1;\n');
@@ -276,7 +306,7 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
       await workbench.keyboard.press('Control+z'); await expected(view, labelled); await workbench.keyboard.press('Control+z'); await expected(view, baseline);
       await workbench.keyboard.press('Control+z'); const prior = await value(view); assert.ok(prior.length < baseline.length && baseline.startsWith(prior), `typing before it remains undoable: ${JSON.stringify(prior)}`);
       for (const text of [baseline, labelled, baseline]) { await workbench.keyboard.press('Control+y'); await expected(view, text); }
-      console.log(`PASS: ${label}: Remove in the attachment strip keeps the words and every undo step`);
+      pass(`${label}: Remove in the strip`, ' keeps the words and every undo step');
     } catch (error) { failures.push(error); console.error(`${label}: Remove in the strip: ${error.message}`); }
     await scenario(view, `${label}: OS clipboard image paste/upload`, async () => {
       await view.evaluate(`window.__nativePasteSeen=false; document.querySelector('${message}').addEventListener('paste', event => { window.__nativePasteSeen=[...event.clipboardData.files].some(file=>file.type==='image/png'); }, {once:true})`);
@@ -330,6 +360,11 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
       await click(side, add, "right");
       await view.wait(`document.querySelector('button[aria-label="Remove side chat reference"]') && document.activeElement === document.querySelector('${message}')`);
     });
+    // The main chat behind a file in its group, so that it has to be shown for this.
+    await scenario(view, `${label}: Add to main chat / late reveal`, async () => {
+      await openReferenceFile();
+      await lateReveal(view, () => click(side, add, "right"), '/thread/');
+    });
     await scenario(view, `${label}: side-chat @ mention`, async () => {
       const option = `[role="option"][data-side-chat-id="${sideId}"]`;
       await view.wait(`document.querySelector(${JSON.stringify(option)})`);
@@ -351,27 +386,10 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
       await workbench.keyboard.press('Control+k');
       await view.wait(`document.querySelector('${message}').value.includes('undo-reference.ts') && document.activeElement === document.querySelector('${message}')`);
     });
-    // The same with a reveal that hands the focus over only after the box took the cursor, as on a busy computer: VS Code's
-    // own call is held back, nothing else. It takes the focus without a focus event after it, so the box has to ask again.
     await scenario(view, `${label}: editor reference / late reveal`, async () => {
       await openReferenceFile();
       await workbench.keyboard.press('Control+Home'); await workbench.keyboard.press('Shift+End');
-      await workbench.evaluate(() => {
-        window.__late = { calls: 0, frames: [...document.querySelectorAll('iframe.webview')] };
-        const own = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow').get;
-        for (const frame of window.__late.frames) Object.defineProperty(frame, 'contentWindow', { configurable: true, get() {
-          const target = own.call(this);
-          return target && { postMessage: (...args) => target.postMessage(...args), focus: () => { setTimeout(() => { window.__late.calls += 1; target.focus(); }, 250); } };
-        } });
-      });
-      try {
-        await view.evaluate('window.__undoLog.length = 0');
-        await workbench.keyboard.press('Control+k');
-        await workbench.waitForFunction(() => window.__late.calls > 0);
-        await view.wait(`window.__undoLog.includes('window-blur')`, 5_000);
-        await view.wait(`document.querySelector('${message}').value.includes('undo-reference.ts') && document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000);
-        assert.equal(await view.evaluate(`document.querySelector('${message}').value.split('undo-reference.ts').length`), 2, `${label}: a late reveal inserts once`);
-      } finally { await workbench.evaluate(() => { for (const frame of window.__late.frames) delete frame.contentWindow; }); }
+      await lateReveal(view, () => workbench.keyboard.press('Control+k'), 'undo-reference.ts');
     });
   };
 
@@ -383,8 +401,8 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
   const fresh = await findWebview('panel');
   await fresh.wait(`document.querySelector('${message}')`);
   await typeAndUndo(fresh, 'new chat tab');
-  await sendKeepsUndo(fresh, 'new chat panel');
-  await insertions(fresh, 'new chat panel');
+  await sendKeepsUndo(fresh, FRESH);
+  await insertions(fresh, FRESH);
 
   // Close the plain panel so Sessions opens a distinct custom editor for the same fixture.
   const tab = await conversationTab(fresh);
@@ -398,10 +416,10 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
   await existing.wait(`document.querySelector('.chat-main')?.dataset.threadId === ${JSON.stringify(fixture.threadId)} && document.querySelector('${message}')`, 60_000);
   await new Promise((resolve) => setTimeout(resolve, 2000));
   await typeAndUndo(existing, 'existing session (preview tab)');
-  await insertions(existing, 'session custom-editor tab');
-  await cutLabel(existing, 'session custom-editor tab');
-  if (failures.length) throw new AggregateError(failures, 'Native insertion undo regressions');
+  await insertions(existing, EXISTING);
+  await cutLabel(existing, EXISTING);
 
+  // Also after a failure above: this part has its own result.
   // Close the last chat tab so Ctrl+K must reveal T3 Chat and restore this session's draft.
   await reset(existing);
   const row = `.thread[data-thread-id="${fixture.threadId}"]`;
@@ -445,6 +463,6 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
     await checkReference(chat, typed);
     await workbench.keyboard.press('Control+z'); await expected(chat, typed);
     await workbench.keyboard.press('Control+z'); await expected(chat, baseline);
-    console.log('PASS: secondary sidebar Ctrl+K on first reveal and after typing, restored draft, focus, one-step undo and both redo shortcuts');
+    pass(SIDEBAR, ' Ctrl+K on first reveal and after typing, restored draft, focus, one-step undo and both redo shortcuts');
   } finally { await writeFile(settingsPath, original); }
 }

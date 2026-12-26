@@ -13,7 +13,8 @@ export interface ComposerDraft extends ViewDraft { readonly text: string; readon
 const EMPTY: ComposerDraft = { text: "", contexts: [] };
 const drafts = new Map<string, ComposerDraft>();
 const selections = new Map<string, TextSelection>();
-const editorFocus = new Map<string, number>();
+/** Where the cursor goes for text that came into a draft from outside its view, until the message box takes it. */
+const outsideCursor = new Map<string, number>();
 /** The highest picture number a draft gave out here. A removed picture's is not given again: an undo can bring its label back. */
 const pictureNumbers = new Map<string, number>();
 export function takePictureNumber(key: string): number { const number = nextPictureNumber(readDraft(key).attachments, pictureNumbers.get(key)); pictureNumbers.set(key, number); return number; }
@@ -21,7 +22,8 @@ const listeners = new Map<string, Set<() => void>>();
 export const readDraft = (key: string): ComposerDraft => drafts.get(key) ?? EMPTY;
 export const readDraftSelection = (key: string): TextSelection | undefined => selections.get(key);
 export function rememberDraftSelection(key: string, selection: TextSelection): void { const previous = selections.get(key); selections.set(key, selection); if (previous?.start !== selection.start || previous?.end !== selection.end) persist(key); }
-export function takeEditorReferenceFocus(key: string): number | undefined { const cursor = editorFocus.get(key); editorFocus.delete(key); return cursor; }
+export const hasOutsideCursor = (key: string): boolean => outsideCursor.has(key);
+export function takeOutsideCursor(key: string): number | undefined { const cursor = outsideCursor.get(key); outsideCursor.delete(key); return cursor; }
 // A newly revealed secondary view can receive references before the native input has restored its draft.
 const pendingReferences = new Map<string, FileReference[]>();
 export function deferSidebarReference(key: string, reference: FileReference): boolean {
@@ -44,7 +46,7 @@ export function addEditorReference(key: string, reference: FileReference): numbe
   updateDraft(key, draft => {
     const inserted = insertFileReference(draft.text, draft.contexts, reference, aroundLabels(draft, selections.get(key) ?? { start: draft.text.length, end: draft.text.length }));
     cursor = inserted.cursor; rememberDraftSelection(key, { start: cursor, end: cursor });
-    editorFocus.set(key, cursor);
+    outsideCursor.set(key, cursor);
     return { ...draft, text: inserted.text, contexts: inserted.contexts };
   }, "take-focus");
   return cursor;
@@ -65,7 +67,7 @@ export function applySideChatReferences(key: string): number | undefined {
     updateDraft(key, draft => {
       const inserted = insertSideChatReference(draft.text, draft.contexts, record, aroundLabels(draft, selections.get(key) ?? { start: draft.text.length, end: draft.text.length }));
       cursor = inserted.cursor;
-      selections.set(key, { start: cursor, end: cursor });
+      selections.set(key, { start: cursor, end: cursor }); outsideCursor.set(key, cursor);
       return { ...draft, text: inserted.text, contexts: inserted.contexts };
     }, "take-focus");
   }
@@ -109,12 +111,12 @@ export function addDraftContext(key: string, context: ComposerContext): void {
   updateDraft(key, (draft) => ({ ...draft, contexts: [...draft.contexts, context] }));
 }
 export function discardRendererSideChatDraft(key: string): void {
-  selections.delete(key); editorFocus.delete(key); sideChatInsertions.delete(key); pendingReferences.delete(key);
+  selections.delete(key); outsideCursor.delete(key); sideChatInsertions.delete(key); pendingReferences.delete(key);
   mutations.delete(key); failedSaves.delete(key); recovery.delete(key);
   saveVersions.set(key, (saveVersions.get(key) ?? 0) + 1);
   drafts.delete(key); notify(key);
 }
-export function clearDraft(key: string): void { selections.delete(key); editorFocus.delete(key); pictureNumbers.delete(key); updateDraft(key, () => EMPTY); }
+export function clearDraft(key: string): void { selections.delete(key); outsideCursor.delete(key); pictureNumbers.delete(key); updateDraft(key, () => EMPTY); }
 interface DraftRecovery { readonly ready: boolean; readonly recovered: boolean; readonly error?: string }
 const RESTORING: DraftRecovery = { ready: false, recovered: false };
 const recovery = new Map<string, DraftRecovery>();
@@ -137,7 +139,7 @@ export async function finishDraftSaves(): Promise<void> {
 /** A sidebar webview is reused. Even two unbound drafts named "new" belong to different host views. */
 export function resetDraftCache(): void {
   generation++;
-  drafts.clear(); recovery.clear(); selections.clear(); editorFocus.clear(); pictureNumbers.clear();
+  drafts.clear(); recovery.clear(); selections.clear(); outsideCursor.clear(); pictureNumbers.clear();
   restores.clear(); mutations.clear(); failedSaves.clear(); saveVersions.clear();
   pendingReferences.clear(); sideChatInsertions.clear();
 }
