@@ -697,12 +697,14 @@ Session resources retain the current History selection for restoration. Opening 
   goes into the answer as a quotation. Reopening a dismissed question waits for a T3 Code with `questionReopen`.
 - Validation: `verify-fork-question.mjs`.
 - The extension host is the one owner of a half-finished answer (`heldAnswers.ts`). Views show it from the snapshot and send
-  edits; each change raises a revision, and a send names the revision it has seen. One upload per file, by the host. The key
-  is the chat's own machine, the chat and the question's first request. It is on disk only in the workspace's own storage:
-  a shared folder would have two writers.
-- Nothing recovers by itself. A question that closed with an answer still held has a line under it with two buttons. The
-  record goes when the server took the answer, when the message box has saved all of it, with the chat, or after 90 days. A
-  send without a reply says that it may have arrived; nothing is compared.
+  edits that name the revision they have seen; an older one is refused, and the card keeps what was typed.
+- The key is the machine the card shows, the chat and the question's first request. Every edit names that machine and needs
+  the chat open in that view on it. There is no other machine to fall back to: a guess once sent files to the wrong one.
+- Files are in memory only and go out on Submit, never before; the machine, the question and the switch are checked before
+  each. Text, choices and the page shown are in `workspaceState`, which a window without a folder keeps over a reload too.
+- The record goes when the server shows the question answered, on Delete, with the chat or its parent, or after 90 days.
+  Nothing moves it into the message box: that needed a second owner, and lost or misdirected files each time.
+- A question with a half-finished answer keeps this card while Fork Features are off.
 - **Answer after all** needs a server with `questionReopen`.
 - Validation: `heldAnswers.test.ts`, `questionAnswers.test.ts`, `verify-fork-question.mjs`, `verify-live-answers.ts`.
 

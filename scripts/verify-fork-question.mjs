@@ -11,7 +11,7 @@ export async function verifyForkQuestion(page, evidence) {
       { id: 'one', header: 'Workspaces', question: 'Where do they stand?', options: [option('Own tab'), option('Same list')], context: text('Own part of the first question.') },
       { id: 'two', header: 'Which window', question: 'Where should a workspace open?', options: [option('New window'), option('This window')], context: text(`Own part of the second question.\n\n${'A longer line of text to scroll through.\n\n'.repeat(30)}`) },
       { id: 'three', header: 'Usage', question: 'What should it show?', options: [] }] };
-    window.__replace({ fork: { window: 'one', groups: [], answerFiles: true }, pending: { approvals: [], userInputs: [prompt], secrets: [] } });
+    window.__replace({ fork: { window: 'one', groups: [] }, answering: { machine: 'far', files: true, held: {} }, pending: { approvals: [], userInputs: [prompt], secrets: [] } });
   });
   const card = page.locator('.question-card'), sheet = page.locator('.question-page'), tab = name => page.getByRole('tab', { name });
   // One question at a time: its own part first, and what all share folded from the second one on.
@@ -53,7 +53,7 @@ export async function verifyForkQuestion(page, evidence) {
   }, type);
   await give('paste', field); await give('drop', field);
   await page.waitForFunction(() => [...document.querySelectorAll('.answer-files .composer-chip')].length === 2 && true);
-  assert.equal(await page.evaluate(() => window.__requests.some(request => request.method === 'uploadAttachment' && request.params.name === 'shot.png')), false, 'The extension uploads it');
+  assert.equal(await page.evaluate(() => window.__requests.some(request => request.method === 'uploadAttachment' && request.params.name === 'shot.png')), false, 'The extension uploads it, with the answer');
   if (evidence) await page.screenshot({ path: `${evidence}/fork-question-page.png` });
   await sheet.getByRole('button', { name: 'Back to the chat' }).click(); await sheet.waitFor({ state: 'detached' });
   assert.equal(await card.getByRole('textbox', { name: 'Answer: Which window' }).inputValue(), 'As before'); assert.equal(await card.locator('.answer-files .composer-chip').count(), 2);
@@ -62,10 +62,10 @@ export async function verifyForkQuestion(page, evidence) {
   await card.getByRole('textbox', { name: 'Answer: Usage' }).fill('Both weeks');
   await page.evaluate(() => { window.__pendingBefore = window.__state.pending; });
   await page.waitForFunction(() => window.__held.ask.answers.three?.customAnswer === 'Both weeks');
-  await page.evaluate(() => { const { answers, files } = window.__held.ask; window.__sent = { answers: Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, answer.customAnswer || answer.selectedOptionValues])), files: files.map(file => file.name) }; });
+  await page.evaluate(() => { const { answers, files, revision } = window.__held.ask; window.__sentRevision = revision; window.__sent = { answers: Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, answer.customAnswer || answer.selectedOptionValues])), files: files.map(file => file.name) }; });
   await card.getByRole('button', { name: 'Submit answers' }).click();
-  await page.waitForFunction(() => window.__requests.some(request => request.method === 'respondToRequest' && request.params.requestId === 'ask'));
-  const { held, answers } = await last(page, 'respondToRequest'); assert.deepEqual([typeof held, answers], ['number', undefined]); assert.deepEqual(await page.evaluate(() => window.__sent), { answers: { one: ['Same list'], two: 'As before', three: 'Both weeks' }, files: ['shot.png', 'notes.txt'] });
+  await page.waitForFunction(() => window.__requests.some(request => request.method === 'submitAnswer' && request.params.requestId === 'ask'));
+  const { machine, revision: sent } = await last(page, 'submitAnswer'); assert.deepEqual([machine, sent], ['far', await page.evaluate(() => window.__sentRevision)]); assert.deepEqual(await page.evaluate(() => window.__sent), { answers: { one: ['Same list'], two: 'As before', three: 'Both weeks' }, files: ['shot.png', 'notes.txt'] });
   // In the side bar the page opens as an editor tab, with what was typed.
   await page.evaluate(() => { document.body.dataset.secondaryChat = 'true'; const [prompt] = window.__pendingBefore.userInputs; window.__replace({ pending: { approvals: [], secrets: [], userInputs: [{ ...prompt, requestId: 'again', questions: prompt.questions.slice(2) }] } }); });
   await card.getByRole('textbox', { name: 'Answer: Usage' }).fill('One'); await card.getByRole('button', { name: 'Open the question large' }).click();
@@ -81,16 +81,17 @@ export async function verifyForkQuestion(page, evidence) {
     const now = new Date().toISOString(), id = window.__state.activeThreadId, questions = [{ id: 'three', header: 'Usage', question: 'What should it show?', options: [] }];
     delete document.body.dataset.secondaryChat;
     const row = status => ({ key: 'closed', sourceThreadId: id, toolLabel: null, output: null, needsDetail: false, item: { id: 'closed', threadId: id, ordinal: 1, type: 'user_input_request', requestId: 'later', questions, responseMode: 'message', status, runId: null, nodeId: null, providerThreadId: null, providerTurnId: null, nativeItemRef: null, parentItemId: null, title: null, startedAt: now, completedAt: null, updatedAt: now } });
-    const fork = { window: 'one', groups: [], answerFiles: true, questionReopen: true };
-    window.__open = (requestId, more) => window.__replace({ transcript: [row('waiting')], fork, pending: { approvals: [], secrets: [], userInputs: [{ requestId, createdAt: now, responseCapability: 'live', dismissible: true, questions }] }, ...more });
-    window.__close = more => window.__replace({ transcript: [row('cancelled')], fork, pending: { approvals: [], secrets: [], userInputs: [] }, ...more });
+    const fork = { window: 'one', groups: [] }, answering = () => ({ ...window.__state.answering, reopen: true });
+    window.__open = (requestId, more) => window.__replace({ transcript: [row('waiting')], fork, answering: answering(), pending: { approvals: [], secrets: [], userInputs: [{ requestId, createdAt: now, responseCapability: 'live', dismissible: true, questions }] }, ...more });
+    window.__close = more => window.__replace({ transcript: [row('cancelled')], fork, answering: answering(), pending: { approvals: [], secrets: [], userInputs: [] }, ...more });
+    window.__hold = later => window.__replace({ answering: { ...window.__state.answering, held: later ? { later } : {} } });
     window.__open('later');
   });
   await usage.fill('Not yet'); await usage.evaluate(field => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 300; const data = new DataTransfer(); data.items.add(new File([Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); });
   await ready(1); await card.locator('.answer-files img').hover(); const larger = page.locator('.hover-preview'); await larger.waitFor(); await larger.click(); await larger.waitFor({ state: 'detached' });
   assert.equal(await card.getByText('shot.png').count(), 1, 'A click on its larger picture leaves the file');
   // Another view changes it: this one shows that, and typing goes on as native edits.
-  await page.evaluate(() => { const held = window.__held.later; held.revision += 1; held.files = [...held.files, { key: 'other', question: 'three', name: 'other.txt', type: 'text/plain' }]; window.__replace({ answers: { later: held } }); });
+  await page.evaluate(() => { const held = window.__held.later; window.__raise(held); held.files = [...held.files, { key: 'other', question: 'three', name: 'other.txt', type: 'text/plain' }]; window.__hold(held); });
   await ready(2); await card.getByRole('button', { name: 'Remove other.txt' }).click(); await ready(1);
   await usage.pressSequentially('!'); assert.equal(await usage.inputValue(), 'Not yet!'); await usage.press('Control+z'); assert.equal(await usage.inputValue(), 'Not yet');
   // Moved right after typing: the extension has the last words before the old view may go.
@@ -99,30 +100,33 @@ export async function verifyForkQuestion(page, evidence) {
   await page.evaluate(() => window.postMessage({ event: 'resumeChat' }, '*'));
   // Dismissed: it stays with its question. Nothing is moved, uploaded or deleted by itself.
   const draft = await message.inputValue(), quiet = await page.evaluate(() => window.__requests.length), line = page.getByRole('group', { name: 'Your answer' });
-  await page.evaluate(() => window.__close()); await card.waitFor({ state: 'detached' }); await line.getByText('Your answer was not sent.').waitFor(); await page.waitForTimeout(300);
+  await page.evaluate(() => window.__close()); await card.waitFor({ state: 'detached' }); await line.getByText('Your answer is still here.').waitFor(); await page.waitForTimeout(300);
   if (evidence) await page.screenshot({ path: `${evidence}/fork-question-closed.png` });
   assert.equal(await page.evaluate(quiet => window.__requests.slice(quiet).some(({ method }) => /ttachment|nswer|Draft/.test(method)), quiet), false); assert.equal(await message.inputValue(), draft);
   await page.getByRole('button', { name: 'Answer after all' }).click();
   assert.deepEqual(await last(page, 'reopenQuestion'), { threadId: await page.evaluate(() => window.__state.activeThreadId), requestId: 'later' });
   await page.evaluate(() => window.__open('later:reopened:c1')); await usage.waitFor(); assert.equal(await usage.inputValue(), 'Not yet?'); await ready(1); assert.equal(await line.count(), 0);
-  // Fork features switched off with a file in the card.
-  await page.evaluate(() => window.__replace({ fork: undefined })); await page.getByText('A file belongs to this answer').waitFor(); await page.getByRole('button', { name: 'Submit without the files' }).waitFor();
-  assert.equal(await page.getByRole('textbox', { name: 'Answer: Usage' }).inputValue(), 'Not yet?'); await page.evaluate(() => window.__open('later:reopened:c1'));
-  // A side question is sent by the extension too, with its files.
-  await usage.fill('/side What does this show?'); await card.getByRole('button', { name: 'Submit answer' }).click(); await page.waitForFunction(() => window.__requests.some(request => request.method === 'askAside'));
-  const { question, revision } = await last(page, 'askAside'); assert.deepEqual([question, revision], ['three', await page.evaluate(() => window.__held.later.revision)]);
-  // Into the message box: too many files change nothing; then text and file stand there, and only then the answer goes.
-  await usage.fill('Also this'); await page.waitForFunction(() => window.__held.later.answers.three.customAnswer === 'Also this');
-  await page.evaluate(() => { const held = window.__held.later; window.__few = { files: held.files, base64: held.base64 }; held.files = Array.from({ length: 101 }, (_, index) => ({ key: `f${index}`, question: 'three', name: `${index}.txt`, type: 'text/plain' })); held.base64 = Object.fromEntries(held.files.map(file => [file.key, btoa('x')])); held.unsure = true; window.__close({ answers: { later: held } }); });
-  await line.getByText('This may have been sent.').waitFor(); const chips = await page.locator('.composer-attachment').count(), before = await message.inputValue();
-  await line.getByRole('button', { name: 'Put it in the message box' }).click(); await line.getByRole('alert').waitFor(); assert.deepEqual([await message.inputValue(), await page.locator('.composer-attachment').count(), await page.evaluate(() => window.__held.later.files.length)], [before, chips, 101]);
-  await page.evaluate(() => Object.assign(window.__held.later, window.__few)); await line.getByRole('button', { name: 'Put it in the message box' }).click();
-  await page.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value.endsWith('> What should it show?\n\nAlso this') && !window.__held.later); assert.equal(await page.locator('.composer-attachment').count(), chips + 1);
-  const { placed } = await last(page, 'deleteAnswer'); assert.deepEqual([placed.text, placed.files.length], ['> What should it show?\n\nAlso this', 1]);
-  // One native edit: one step back takes it out again, and one forward brings it back.
-  await message.focus(); await page.keyboard.press('Control+z'); assert.equal((await message.inputValue()).includes('Also this'), false);
-  await page.keyboard.press('Control+Shift+z'); assert.ok((await message.inputValue()).endsWith('> What should it show?\n\nAlso this'));
+  // Fork features switched off: the question keeps this card and goes on.
+  await page.evaluate(() => window.__replace({ fork: undefined })); await card.getByRole('button', { name: 'Open the question large' }).waitFor();
+  await usage.fill('Not yet?!'); await page.waitForFunction(() => window.__held.later.answers.three.customAnswer === 'Not yet?!'); await ready(1); await page.evaluate(() => window.__open('later:reopened:c1'));
+  // Another view was first: the edit is refused, the card says why, and what was typed stays and goes with the next try.
+  await page.waitForTimeout(150); await page.evaluate(() => { window.__raise(window.__held.later); }); await usage.fill('Mine'); await card.getByText('This answer was changed in another place.').waitFor(); assert.equal(await usage.inputValue(), 'Mine');
+  await page.evaluate(() => window.__hold(window.__held.later)); await page.waitForTimeout(150); await usage.fill('/side What does this show?');
+  await card.getByRole('button', { name: 'Submit answer' }).click(); await page.waitForFunction(() => window.__requests.some(request => request.method === 'submitAnswer' && request.params.side));
+  const { side, revision } = await last(page, 'submitAnswer'); assert.deepEqual([side, revision], ['three', await page.evaluate(() => window.__held.later.revision)]);
+  // Its machine is gone: the same, and nothing goes to another one.
+  await page.evaluate(() => { window.__far = window.__state.answering; window.__replace({ answering: undefined }); window.__state.answering = { machine: 'here', held: {} }; });
+  await usage.fill('For far only'); await card.getByText('not open here on that machine any more').waitFor(); assert.equal(await usage.inputValue(), 'For far only'); await ready(1); assert.equal((await last(page, 'editAnswer')).machine, 'far');
+  await page.evaluate(() => window.__replace({ answering: window.__far })); await usage.fill('Also this'); await page.waitForFunction(() => window.__held.later.answers.three.customAnswer === 'Also this');
+  // A reload lost the file, and the reply to an earlier send.
+  await page.evaluate(() => { const held = window.__held.later; window.__raise(held); held.unsure = true; held.files = held.files.map(file => ({ ...file, missing: true })); window.__hold(held); });
+  await card.getByText('shot.png was not kept. Attach it again.').waitFor(); await card.getByText('This may have been sent. Look before you send again.').waitFor();
+  if (evidence) await page.screenshot({ path: `${evidence}/fork-question-reload.png` });
+  await card.getByRole('button', { name: 'Remove shot.png' }).click(); await ready(0); await usage.fill('Also that'); await card.getByText('This may have been sent.').waitFor(); await page.waitForFunction(() => window.__held.later.answers.three.customAnswer === 'Also that');
+  // Closed: its text can be copied or deleted, and nothing goes into the message box.
+  await page.evaluate(() => window.__close()); await line.getByRole('button', { name: 'Copy text' }).click(); await page.waitForFunction(() => window.__requests.some(request => request.method === 'copyText' && request.params.text === 'Also that'));
+  await line.getByRole('button', { name: 'Delete' }).click(); await line.waitFor({ state: 'detached' }); assert.equal((await last(page, 'deleteAnswer')).machine, 'far'); assert.equal(await message.inputValue(), draft);
   await page.setViewportSize(viewport);
-  await page.evaluate(({ state, className }) => { delete document.body.dataset.secondaryChat; document.body.className = className; window.__replace({ fork: undefined, ...state }); }, original);
-  console.log('PASS: question card with fork features: one question at a time, shared part folded, Dismiss asks, files and cited text in answers, its page and the way back; an answer that was not sent waits under its question until a click, and nothing is lost on the way to the message box.');
+  await page.evaluate(({ state, className }) => { delete document.body.dataset.secondaryChat; document.body.className = className; window.__replace({ fork: undefined, answering: undefined, ...state }); }, original);
+  console.log('PASS: question card with fork features: one question at a time, shared part folded, Dismiss asks, files and cited text in answers, its page and the way back; an answer that was not sent waits under its question until a click, a refused edit stays visible, and nothing goes to another machine or the message box.');
 }

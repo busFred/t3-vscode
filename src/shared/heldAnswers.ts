@@ -9,30 +9,40 @@ export interface HeldAnswer {
   /** The question shown last. */
   readonly index: number;
   readonly answers: Readonly<Record<string, HeldChoice>>;
-  readonly files: ReadonlyArray<HeldFile & { readonly error?: string }>;
+  /** `missing`: a reload does not keep files, only their names. */
+  readonly files: ReadonlyArray<HeldFile & { readonly missing?: true }>;
   readonly sending?: true;
-  /** A send ended without an answer from the server. */
+  /** A send got no reply from the server. */
   readonly unsure?: true;
-  /** Without a folder the window has no storage of its own, so its files go with it. */
-  readonly memory?: true;
+}
+/** For the chat shown: with fork features on, or while it has a half-finished answer. */
+export interface Answering {
+  /** The chat's machine. Every edit names it, so nothing lands on another one. */
+  readonly machine: string;
+  /** Its T3 Code takes files in answers. */
+  readonly files?: true;
+  /** Its T3 Code can open a closed question again. */
+  readonly reopen?: true;
+  /** By the first request of their question. */
+  readonly held: Readonly<Record<string, HeldAnswer>>;
 }
 export type AnswerEdit =
-  | { readonly type: "answer"; readonly question: string; readonly asked: string; readonly answer: HeldChoice }
-  | { readonly type: "add"; readonly file: HeldFile; readonly asked: string; readonly base64: string }
+  | { readonly type: "answer"; readonly question: string; readonly answer: HeldChoice }
+  | { readonly type: "add"; readonly file: HeldFile; readonly base64: string }
   | { readonly type: "remove"; readonly key: string }
   | { readonly type: "show"; readonly index: number };
-export const holdsAnything = (answer: HeldAnswer | undefined): answer is HeldAnswer => !!answer && (answer.files.length > 0 || Object.values(answer.answers).some((entry) => !!entry.customAnswer?.trim() || !!entry.selectedOptionValues?.length));
+export const holdsAnything = (answer: HeldAnswer | undefined): answer is HeldAnswer => !!answer && (answer.files.some((file) => !file.missing) || Object.values(answer.answers).some((entry) => !!entry.customAnswer?.trim() || !!entry.selectedOptionValues?.length));
 const isText = (value: unknown): value is string => typeof value === "string";
 /** From a renderer, so checked. */
 export function parseAnswerEdit(value: unknown): AnswerEdit {
-  const edit = (value ?? {}) as Record<string, unknown>, asked = isText(edit.asked) ? edit.asked.slice(0, 4000) : "";
+  const edit = (value ?? {}) as Record<string, unknown>;
   if (edit.type === "answer" && isText(edit.question)) {
     const { customAnswer, selectedOptionValues } = (edit.answer ?? {}) as Record<string, unknown>;
     if ((customAnswer === undefined || isText(customAnswer)) && (selectedOptionValues === undefined || Array.isArray(selectedOptionValues) && selectedOptionValues.every(isText)))
-      return { type: "answer", question: edit.question, asked, answer: { ...(isText(customAnswer) ? { customAnswer } : {}), ...(selectedOptionValues ? { selectedOptionValues: selectedOptionValues as string[] } : {}) } };
+      return { type: "answer", question: edit.question, answer: { ...(isText(customAnswer) ? { customAnswer } : {}), ...(selectedOptionValues ? { selectedOptionValues: selectedOptionValues as string[] } : {}) } };
   }
   const file = edit.file as Record<string, unknown> | undefined;
-  if (edit.type === "add" && file && isText(file.key) && isText(file.question) && isText(file.name) && isText(file.type) && isText(edit.base64)) return { type: "add", asked, base64: edit.base64, file: { key: file.key, question: file.question, name: file.name, type: file.type } };
+  if (edit.type === "add" && file && isText(file.key) && isText(file.question) && isText(file.name) && isText(file.type) && isText(edit.base64)) return { type: "add", base64: edit.base64, file: { key: file.key, question: file.question, name: file.name, type: file.type } };
   if (edit.type === "remove" && isText(edit.key)) return { type: "remove", key: edit.key };
   if (edit.type === "show" && Number.isSafeInteger(edit.index) && Number(edit.index) >= 0) return { type: "show", index: Number(edit.index) };
   throw new Error("Invalid answer.");

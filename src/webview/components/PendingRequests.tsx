@@ -24,12 +24,12 @@ function approvalSummary(approval: ThreadPendingApproval) {
   return line ? clip(line.trim()) : "Approval needed";
 }
 
-function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, onToggle, keptFiles, kept }: { kept: Readonly<Record<string, PendingUserInputDraftAnswer>> | undefined; /** Fork features were switched off with files in the answer. */ keptFiles: number; prompt: ThreadPendingUserInput; threadId: string; sideChatAvailable: boolean; sendShortcut: SendShortcut | undefined; open: boolean; onToggle: () => void }) {
+function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, onToggle }: { prompt: ThreadPendingUserInput; threadId: string; sideChatAvailable: boolean; sendShortcut: SendShortcut | undefined; open: boolean; onToggle: () => void }) {
   const run = useActions();
   const held = useReconnecting();
   const card = useRef<HTMLFormElement>(null);
   const wasOpen = useRef(open);
-  const [drafts, setDrafts] = useState<Record<string, PendingUserInputDraftAnswer>>(() => recalledQuestionAnswers(threadId, prompt.requestId) ?? kept ?? seedUserInputDraftAnswers(prompt.questions, {}));
+  const [drafts, setDrafts] = useState<Record<string, PendingUserInputDraftAnswer>>(() => recalledQuestionAnswers(threadId, prompt.requestId) ?? seedUserInputDraftAnswers(prompt.questions, {}));
   // Mirrored outside the card: if Stop or a provider timeout closes the question, the typed text goes to the composer.
   useEffect(() => { rememberQuestionAnswers(threadId, prompt.requestId, drafts); }, [threadId, prompt.requestId, drafts]);
   const [busy, setBusy] = useState(false);
@@ -94,9 +94,8 @@ function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, on
       }} /> : null}
     </fieldset>)}
     {prompt.responseCapability === "not_resumable" ? <p className="subtle">The provider process has ended. Restart the turn to respond.</p> : null}
-    {keptFiles ? <p className="composer-attachment-error" role="status">{keptFiles === 1 ? "A file belongs" : `${keptFiles} files belong`} to this answer, and only Fork Features can send {keptFiles === 1 ? "it" : "them"} with it. Without them, {keptFiles === 1 ? "it stays" : "they stay"} here until Fork Features are on again.</p> : null}
     <HeldNote held={held} />
-    <div className="request-actions">{prompt.dismissible ? <button type="button" className="btn" disabled={busy || held} onClick={() => { setBusy(true); void run("dismissRequest", { threadId, requestId: prompt.requestId }).finally(() => setBusy(false)); }}>Dismiss</button> : null}<button type="submit" className="btn primary" disabled={disabled || held || !valid}>{busy ? "Sending…" : keptFiles ? "Submit without the files" : "Submit answers"}</button></div>
+    <div className="request-actions">{prompt.dismissible ? <button type="button" className="btn" disabled={busy || held} onClick={() => { setBusy(true); void run("dismissRequest", { threadId, requestId: prompt.requestId }).finally(() => setBusy(false)); }}>Dismiss</button> : null}<button type="submit" className="btn primary" disabled={disabled || held || !valid}>{busy ? "Sending…" : "Submit answers"}</button></div>
     </> : null}
   </form>;
 }
@@ -223,7 +222,7 @@ function ChildApprovalCard({ request }: { readonly request: ChildRequestSummary 
 export function PendingRequests({ state }: { state: HostStateSnapshot }) {
   // Keyed by requestId so each request keeps its own collapsed state; unseen requests start expanded.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const threadId = state.activeThreadId;
+  const threadId = state.activeThreadId, machine = useRef("");
   // A question that closed unanswered (Stop, provider timeout) returns what was typed in it to this conversation's draft.
   const fork = !!state.fork, unanswered = fork ? "" : state.pending.unansweredUserInputIds?.join("\n") ?? "";
   useEffect(() => {
@@ -238,12 +237,14 @@ export function PendingRequests({ state }: { state: HostStateSnapshot }) {
   if (!threadId) return null;
   const approval = state.pending.approvals[0];
   const prompt = state.pending.userInputs[0];
-  const held = prompt && !state.fork ? state.answers?.[firstRequestId(prompt.requestId)] : undefined;
+  // The machine stays the last one known, so a card whose machine went away says so instead of asking another one.
+  if (state.answering) machine.current = state.answering.machine;
+  const forkCard = !!prompt && (fork || !!state.answering?.held[firstRequestId(prompt.requestId)]);
   const secret = state.pending.secrets[0];
   const toggle = (requestId: string) => setCollapsed((previous) => ({ ...previous, [requestId]: !previous[requestId] }));
   return <div className="pending-requests">
     {approval ? <ApprovalCard key={approval.requestId} approval={approval} pendingCount={state.pending.approvals.length} threadId={threadId} sendShortcut={state.sendShortcut} open={!collapsed[approval.requestId]} onToggle={() => toggle(approval.requestId)} /> : null}
-    {prompt && state.fork ? <QuestionCard key={prompt.requestId} state={state} prompt={prompt} threadId={threadId} open={!collapsed[prompt.requestId]} onToggle={() => toggle(prompt.requestId)} /> : prompt ? <UserInput key={prompt.requestId} kept={held?.answers} keptFiles={held?.files.length ?? 0} prompt={prompt} threadId={threadId} sideChatAvailable={state.threads.find(thread => thread.id === threadId)?.sideChatBlock === undefined} sendShortcut={state.sendShortcut} open={!collapsed[prompt.requestId]} onToggle={() => toggle(prompt.requestId)} /> : null}
+    {prompt && forkCard ? <QuestionCard key={`${machine.current} ${prompt.requestId}`} machine={machine.current} state={state} prompt={prompt} threadId={threadId} open={!collapsed[prompt.requestId]} onToggle={() => toggle(prompt.requestId)} /> : prompt ? <UserInput key={prompt.requestId} prompt={prompt} threadId={threadId} sideChatAvailable={state.threads.find(thread => thread.id === threadId)?.sideChatBlock === undefined} sendShortcut={state.sendShortcut} open={!collapsed[prompt.requestId]} onToggle={() => toggle(prompt.requestId)} /> : null}
     {secret ? <SecretRequestCard key={secret.turnItemId} request={secret} threadId={threadId} open={!collapsed[secret.turnItemId]} onToggle={() => toggle(secret.turnItemId)} /> : null}
     {/* The conversation's own requests come first; a child's approval is someone else's turn. */}
     {(state.childRequests ?? []).map((request) => <ChildApprovalCard key={`${request.threadId}:${request.requestId}`} request={request} />)}

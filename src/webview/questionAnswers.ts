@@ -54,13 +54,6 @@ export function takeUnsentCustomAnswers(threadId: string, requestIds: ReadonlyAr
   return texts;
 }
 
-export function appendToDraft(threadId: string, texts: ReadonlyArray<string>): void {
-  // Not inside React's effect flush, and batched like an event handler. A native edit made while React cannot render
-  // makes it put the textarea back to its previous rendered value before it learns of the new draft, which erases
-  // the textarea's undo history. From a microtask React can render at the end of the batch, as after a click.
-  queueMicrotask(() => unstable_batchedUpdates(() => updateDraft(threadId, (draft) => { const text = carryUnsentAnswersIntoPrompt(draft.text, texts); return text === draft.text ? draft : { ...draft, text }; }, "borrow-focus")));
-}
-
 /**
  * Appends the typed answers of requests that closed unanswered to the conversation's composer draft.
  * The append is one native edit when the composer is mounted, so it undoes in a single step and leaves the
@@ -70,6 +63,9 @@ export function appendToDraft(threadId: string, texts: ReadonlyArray<string>): v
 export function carryUnsentAnswersToDraft(threadId: string, requestIds: ReadonlyArray<string>): boolean {
   const texts = takeUnsentCustomAnswers(threadId, requestIds);
   if (!texts.length) return false;
-  appendToDraft(threadId, texts);
+  // Not inside React's effect flush, and batched like an event handler. A native edit made while React cannot render
+  // makes it put the textarea back to its previous rendered value before it learns of the new draft, which erases
+  // the textarea's undo history. From a microtask React can render at the end of the batch, as after a click.
+  queueMicrotask(() => unstable_batchedUpdates(() => updateDraft(threadId, (draft) => { const text = carryUnsentAnswersIntoPrompt(draft.text, texts); return text === draft.text ? draft : { ...draft, text }; }, "borrow-focus")));
   return true;
 }

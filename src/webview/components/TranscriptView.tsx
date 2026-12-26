@@ -1,7 +1,6 @@
 import { savedAnchor } from "../chatPresentation";
 import { holdsAnything } from "../../shared/heldAnswers";
 import { firstRequestId, isClosedQuestion } from "../../shared/reopenedQuestions";
-import { moveAnswerToMessage } from "../questionCards";
 import { LinkRequestCard } from "./LinkRequestCard";
 import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import { McpAppFrame } from "./McpAppFrame";
@@ -176,7 +175,8 @@ const WorkGroup = memo(function WorkGroup({ rows, threadId, environmentId }: { r
 });
 /** Whether a fold holds the row a search or a quote is opening, so it opens to show it. */
 /** Closed questions of this conversation can be answered after all. */
-const ReopenContext = createContext(false);
+/** With fork features off only a question that still has an answer here. */
+const ReopenContext = createContext<"all" | "held" | null>(null);
 type QuestionItem = Extract<WireTurnItem, { readonly type: "user_input_request" }>;
 /** A question that closed without an answer, and the way back to it. */
 function ClosedQuestion({ item, threadId }: { readonly item: QuestionItem; readonly threadId: string }) {
@@ -185,15 +185,17 @@ function ClosedQuestion({ item, threadId }: { readonly item: QuestionItem; reado
     <button type="button" className="btn" disabled={opening} title={byMessage ? "Opens the question again. The agent gets your answer as a message." : "The agent no longer waits for this question. Your answer goes out as an ordinary message that quotes it."}
       onClick={() => { setOpening(true); void run("reopenQuestion", { threadId, requestId: item.requestId }).finally(() => setOpening(false)); }}>Answer after all</button></section>;
 }
-const AnswersContext = createContext<HostStateSnapshot["answers"]>(undefined);
+const AnsweringContext = createContext<HostStateSnapshot["answering"]>(undefined);
 /** Under a question that closed with an answer still here. Nothing moves until one of these is clicked. */
-function UnsentAnswer({ requestId, threadId }: { readonly requestId: string; readonly threadId: string }) {
-  const run = useActions(), answer = useContext(AnswersContext)?.[firstRequestId(requestId)], [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
-  if (!holdsAnything(answer) || answer.sending) return null;
-  const move = () => { setBusy(true); setError(null); void moveAnswerToMessage(threadId, requestId).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setBusy(false)); };
-  return <div className="unsent-answer" role="group" aria-label="Your answer"><span>{answer.unsure ? "This may have been sent." : "Your answer was not sent."}</span>
-    <button type="button" className="text-button" disabled={busy} onClick={move}>Put it in the message box</button><button type="button" className="text-button" disabled={busy} onClick={() => { void run("deleteAnswer", { threadId, requestId }); }}>Delete</button>
-    {error ? <small role="alert">{error}</small> : null}</div>;
+function UnsentAnswer({ item, threadId }: { readonly item: QuestionItem; readonly threadId: string }) {
+  const run = useActions(), answering = useContext(AnsweringContext), answer = answering?.held[firstRequestId(item.requestId)];
+  if (!answering || !holdsAnything(answer) || answer.sending) return null;
+  const text = item.questions.flatMap(({ id, question }) => {
+    const { customAnswer, selectedOptionValues } = answer.answers[id] ?? {}, own = [selectedOptionValues?.join(", "), customAnswer?.trim()].filter(Boolean).join("\n\n");
+    return own ? [item.questions.length > 1 ? `${question.split("\n\n")[0]}\n${own}` : own] : [];
+  }).join("\n\n");
+  return <div className="unsent-answer" role="group" aria-label="Your answer"><span>Your answer is still here.</span>
+    {text ? <button type="button" className="text-button" onClick={() => { void run("copyText", { text }); }}>Copy text</button> : null}<button type="button" className="text-button" onClick={() => { void run("deleteAnswer", { machine: answering.machine, threadId, requestId: item.requestId }); }}>Delete</button></div>;
 }
 const RevealContext = createContext<(rows: ReadonlyArray<TranscriptItem>) => boolean>(() => false);
 /**
@@ -230,7 +232,7 @@ function ModelSwitchRow({ item }: { item: Extract<TranscriptItem["item"], { type
   </div>;
 }
 const TurnContent = memo(function TurnContent({ row, threadId, environmentId, assistantActions }: { row: TranscriptItem; threadId: string; environmentId: string; assistantActions?: AssistantActions | undefined }) {
-  const { item } = row; const run = useActions(), reopens = useContext(ReopenContext);
+  const { item } = row; const run = useActions(), reopens = useContext(ReopenContext), answering = useContext(AnsweringContext);
   // References come out before quotes are stripped: the stripper matches `> ` lines anywhere, so running it
   // first can rewrite a snapshot that repeats a quote, and the section then stops being attributable.
   const sent = useMemo(() => splitMessageReferences(item.type === "user_message" ? item.text : ""), [item]);
@@ -254,8 +256,8 @@ const TurnContent = memo(function TurnContent({ row, threadId, environmentId, as
     case "web_search": return <Disclosure label={item.title ?? `Searched the web${item.patterns?.length ? `: ${item.patterns.join(", ")}` : ""}`} icon={<GlobeIcon size={14} />} row={row} threadId={threadId}>{item.results?.map((result, index) => <div className="search-result" key={index}><button className="text-button" onClick={() => { if (result.url) void run("openLink", { href: result.url }); }}>{result.title ?? result.url ?? "Search result"}</button>{result.snippet ? <p>{result.snippet}</p> : null}</div>)}</Disclosure>;
     case "approval_request": return <TimelineSystemDivider label={item.status === "waiting" || item.status === "pending" ? "Approval requested" : "Approval handled"} detail={item.prompt} />;
     case "user_input_request": {
-      const unsent = row.sourceThreadId === threadId && item.status !== "pending" && item.status !== "waiting" ? <UnsentAnswer requestId={item.requestId} threadId={threadId} /> : null;
-      if (reopens && row.sourceThreadId === threadId && isClosedQuestion(item)) return <><ClosedQuestion item={item} threadId={threadId} />{unsent}</>;
+      const unsent = row.sourceThreadId === threadId && item.status !== "pending" && item.status !== "waiting" ? <UnsentAnswer item={item} threadId={threadId} /> : null;
+      if (reopens && row.sourceThreadId === threadId && isClosedQuestion(item) && (reopens === "all" || answering?.held[firstRequestId(item.requestId)])) return <><ClosedQuestion item={item} threadId={threadId} />{unsent}</>;
       return <><section className="question-history">{item.questions.map((question) => <div key={question.id}><strong>{question.question}</strong>{item.questionAnswer?.answers[question.id] !== undefined ? <p>{getQuestionAnswerText(item.questionAnswer.answers[question.id])}</p> : <p className="subtle">{item.status === "pending" || item.status === "waiting" ? "Answer below to continue." : item.status}</p>}</div>)}</section>{unsent}</>;
     }
     case "link_request": return <LinkRequestCard key={item.id} item={item} visibility={row.visibility ?? (row.sourceThreadId === threadId ? "local" : "inherited")} />;
@@ -493,7 +495,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   // A short page can leave the reader near the top after it arrives, so keep loading until the view can scroll.
   useEffect(() => { const frame = requestAnimationFrame(loadEarlierAtTop); return () => cancelAnimationFrame(frame); }, [loadEarlierAtTop, state.transcript.length]);
   const startReading = () => { if (restoring.current) navigation.current++; reading.current = true; };
-  const canReopen = !!state.fork?.questionReopen && state.threads.some((thread) => thread.id === id && !thread.archived && !thread.providerNativeSubagent && !thread.readOnlyHint);
+  const canReopen = state.answering?.reopen && state.threads.some((thread) => thread.id === id && !thread.archived && !thread.providerNativeSubagent && !thread.readOnlyHint) ? state.fork ? "all" : "held" : null;
   // Several columns: the ones before the list show the rows above its viewport.
   const chatColumns = useContext(ChatColumnsContext), leading = (chatColumns?.layout.count ?? 1) - 1;
   // Made with the first second column; one column costs nothing.
@@ -641,7 +643,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   if (!state.transcript.length && citationTarget && citationTarget.threadId === id) return <div className="chat-empty"><p role="status">{citationNotice ?? "Opening the source message…"}</p></div>;
   if (!id || (!state.transcript.length && !state.threadLoading && !working)) return <div className="chat-empty"><T3VSCodeIcon className="empty-wordmark" /><h1>What would you like to build?</h1><p>Start a conversation with an agent, or open a thread from your projects.</p></div>;
   if (state.threadLoading && !state.transcript.length && !working) return <div className="chat-empty"><p>Loading conversation…</p></div>;
-  return <ModelNamesContext.Provider value={modelNames}><SearchTargetContext.Provider value={searchTarget ?? null}><RevealContext.Provider value={reveal}><ReopenContext.Provider value={canReopen}><AnswersContext.Provider value={state.fork ? state.answers : undefined}><RemoteSessionContext.Provider value={state.remoteSession?.label ?? null}><ReplyContext.Provider value={reply}><SubagentState value={subagentState}><RowStates.Provider value={leading > 0 ? several.current!.rowStates : null}><div ref={viewportRef} className="transcript-container" {...(leading > 0 ? { onToggleCapture: mirrorDetails } : {})} data-message-navigation={exchanges.length >= 2 ? state.messageNavigation ?? "left" : "off"} data-assistant-citation-viewport="" aria-label="Conversation"
+  return <ModelNamesContext.Provider value={modelNames}><SearchTargetContext.Provider value={searchTarget ?? null}><RevealContext.Provider value={reveal}><ReopenContext.Provider value={canReopen}><AnsweringContext.Provider value={state.answering}><RemoteSessionContext.Provider value={state.remoteSession?.label ?? null}><ReplyContext.Provider value={reply}><SubagentState value={subagentState}><RowStates.Provider value={leading > 0 ? several.current!.rowStates : null}><div ref={viewportRef} className="transcript-container" {...(leading > 0 ? { onToggleCapture: mirrorDetails } : {})} data-message-navigation={exchanges.length >= 2 ? state.messageNavigation ?? "left" : "off"} data-assistant-citation-viewport="" aria-label="Conversation"
     onPointerDown={startReading} onKeyDown={startReading} onTouchStart={(event) => { if (!onRail(event.target)) navigation.current += 1; startReading(); }} onWheel={(event) => { if (!onRail(event.target)) navigation.current += 1; startReading(); if (event.deltaY < 0) loadEarlierAtTop(); }}>
     {citationTarget && citationTarget.threadId === id && citationNotice ? <div className="citation-source-notice" role="status">{citationNotice}</div> : null}
     {navigationNotice ? <div className="citation-source-notice" role="status">{navigationNotice}</div> : null}
@@ -661,5 +663,5 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
       </div>}
     />
     {leading > 0 && columns && listNode && chatColumns ? <TranscriptColumns lookOf={lookOf} controller={columns} scrollNode={listNode} rows={rows} count={leading} width={chatColumns.layout.width} stride={chatColumns.layout.stride} composerInset={composerInset} header={header} renderRow={renderItem} /> : null}
-  </div></RowStates.Provider></SubagentState></ReplyContext.Provider></RemoteSessionContext.Provider></AnswersContext.Provider></ReopenContext.Provider></RevealContext.Provider></SearchTargetContext.Provider></ModelNamesContext.Provider>;
+  </div></RowStates.Provider></SubagentState></ReplyContext.Provider></RemoteSessionContext.Provider></AnsweringContext.Provider></ReopenContext.Provider></RevealContext.Provider></SearchTargetContext.Provider></ModelNamesContext.Provider>;
 }

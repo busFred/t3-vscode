@@ -1,160 +1,100 @@
-/** Half-finished answers to agents' questions. This is their one owner: views show what stands here and send edits. */
-import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+/** Half-finished answers to agents' questions. This is their one owner: views show what stands here and send edits. Files are only in memory. */
 import type { AnswerEdit, HeldAnswer, HeldChoice, HeldFile } from "../shared/heldAnswers.js";
 import { firstRequestId } from "../shared/reopenedQuestions.js";
 
-/** `machine` is the environment the chat is on: another one with the same chat never gets these. */
+/** `machine` is the one the card shows: another one with the same chat never gets these. */
 export interface AnswerRef { readonly machine: string; readonly threadId: string; readonly requestId: string }
+/** What stays over a reload. */
+interface Saved extends AnswerRef { readonly answers: Readonly<Record<string, HeldChoice>>; readonly files: ReadonlyArray<HeldFile>; readonly index: number; readonly unsure?: boolean | undefined; readonly updatedAt: number }
 export interface AnswerPort<Attachment> {
-  readonly upload: (file: HeldFile, bytes: Uint8Array, ref: AnswerRef) => Promise<Attachment>;
-  readonly release: (attachment: Attachment, ref: AnswerRef) => void;
+  readonly upload: (file: HeldFile, bytes: Uint8Array, machine: string) => Promise<Attachment>;
+  readonly release: (attachment: Attachment, machine: string) => void;
   readonly changed: () => void;
-  /** Whether a failed send surely did not reach the server. */
-  readonly refused: (cause: unknown) => boolean;
+  readonly saved: () => ReadonlyArray<Saved>;
+  readonly save: (all: ReadonlyArray<Saved>) => void;
 }
-interface Stored extends AnswerRef { readonly answers: Readonly<Record<string, HeldChoice>>; readonly asked: Readonly<Record<string, string>>; readonly files: ReadonlyArray<HeldFile>; readonly index: number; readonly unsure?: true; readonly updatedAt: number }
-interface Held<Attachment> { stored: Stored; revision: number; sending: boolean; view?: HeldAnswer | undefined; readonly uploads: Map<string, Promise<Attachment>>; readonly errors: Map<string, string> }
-const KEEP_MS = 90 * 86_400_000, TEXT_MS = 200;
-const hash = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 40);
-const idOf = ({ machine, threadId, requestId }: AnswerRef) => hash(JSON.stringify([machine, threadId, firstRequestId(requestId)]));
-const isEmpty = ({ files, answers }: Stored) => !files.length && Object.values(answers).every((answer) => !answer.customAnswer?.trim() && !answer.selectedOptionValues?.length);
+interface Entry extends Saved { readonly files: ReadonlyArray<HeldFile & { readonly bytes?: Uint8Array }>; readonly revision: number; readonly sending?: boolean; readonly view?: HeldAnswer }
+/** Refused before anything was sent. */
+export class AnswerRefused extends Error {}
+const KEEP_MS = 90 * 86_400_000;
+const idOf = ({ machine, threadId, requestId }: AnswerRef) => JSON.stringify([machine, threadId, firstRequestId(requestId)]);
+/** An error the server answered with. Anything else may have come after the command arrived. */
+const refused = (cause: unknown): boolean => cause instanceof AnswerRefused || typeof cause === "object" && cause !== null && ("_tag" in cause ? cause._tag !== "RpcClientError" : "cause" in cause && refused(cause.cause));
 
 export class HeldAnswers<Attachment> {
-  private readonly held = new Map<string, Held<Attachment>>();
-  private readonly memoryFiles = new Map<string, Uint8Array>();
-  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly entries = new Map<string, Entry>();
   /** Over all answers, so one that begins again never repeats a revision. */
   private revisions = 0;
   private readonly port: AnswerPort<Attachment>;
-  private readonly directory: string | undefined;
-  constructor(port: AnswerPort<Attachment>, directory?: string) {
-    this.port = port; this.directory = directory;
-    if (!directory) return;
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    const names = readdirSync(directory), files = new Set<string>();
-    for (const name of names) if (name.endsWith(".json")) {
-      const id = name.slice(0, -5);
-      try {
-        const stored = JSON.parse(readFileSync(join(directory, name), "utf8")) as Stored;
-        if (idOf(stored) !== id || !Array.isArray(stored.files) || typeof stored.answers !== "object") throw new Error("Not an answer.");
-        if (Date.now() - stored.updatedAt > KEEP_MS) { this.unlink(name); continue; }
-        this.held.set(id, { stored, revision: ++this.revisions, sending: false, uploads: new Map(), errors: new Map() });
-        for (const file of stored.files) files.add(this.fileName(id, file.key));
-      } catch { for (const file of names) if (file.startsWith(id)) files.add(file); /* Damaged: left as it is. */ }
-    }
-    for (const name of names) if (name.endsWith(".bin") && !files.has(name)) this.unlink(name);
+  constructor(port: AnswerPort<Attachment>) {
+    this.port = port;
+    for (const saved of port.saved()) if (Date.now() - saved.updatedAt < KEEP_MS) this.entries.set(idOf(saved), { ...saved, revision: ++this.revisions });
   }
-  private fileName(id: string, key: string): string { return `${id}-${hash(key)}.bin`; }
-  private write(name: string, data: string | Uint8Array): void {
-    if (!this.directory) return;
-    writeFileSync(join(this.directory, `${name}.tmp`), data, { mode: 0o600 }); renameSync(join(this.directory, `${name}.tmp`), join(this.directory, name));
+  private entry(ref: AnswerRef): Entry {
+    return this.entries.get(idOf(ref)) ?? { machine: ref.machine, threadId: ref.threadId, requestId: firstRequestId(ref.requestId), answers: {}, files: [], index: 0, updatedAt: Date.now(), revision: 0 };
   }
-  private unlink(name: string): void { this.memoryFiles.delete(name); if (this.directory) { try { unlinkSync(join(this.directory, name)); } catch { /* Not there. */ } } }
-  private save(id: string): void {
-    clearTimeout(this.timers.get(id)); this.timers.delete(id);
-    const entry = this.held.get(id);
-    if (entry) this.write(`${id}.json`, JSON.stringify(entry.stored));
+  private save(): void {
+    this.port.save([...this.entries.values()].map(({ machine, threadId, requestId, answers, files, index, unsure, updatedAt }) => ({ machine, threadId, requestId, answers, index, updatedAt, files: files.map(({ bytes: _, ...file }) => file), ...(unsure ? { unsure } : {}) })));
+    this.port.changed();
   }
-  flush(): void { for (const id of [...this.timers.keys()]) this.save(id); }
-  private change(entry: Held<Attachment>, patch: Partial<Stored>): void { entry.stored = { ...entry.stored, ...patch, updatedAt: Date.now() }; entry.view = undefined; }
-
-  /** The same object until something changes. */
-  get(ref: AnswerRef): HeldAnswer | undefined {
-    const entry = this.held.get(idOf(ref));
-    if (!entry) return undefined;
-    const { index, answers, files, unsure } = entry.stored;
-    return entry.view ??= { revision: entry.revision, index, answers, files: files.map((file) => ({ ...file, ...(entry.errors.has(file.key) ? { error: entry.errors.get(file.key)! } : {}) })),
-      ...(entry.sending ? { sending: true as const } : {}), ...(unsure ? { unsure } : {}), ...(this.directory ? {} : { memory: true as const }) };
+  private put({ view: _, ...entry }: Entry): void { this.entries.set(idOf(entry), entry); this.save(); }
+  private shown(entry: Entry): HeldAnswer {
+    if (entry.view) return entry.view;
+    const { revision, index, answers, files, sending, unsure } = entry;
+    const view = { revision, index, answers, files: files.map(({ bytes, ...file }) => ({ ...file, ...(bytes ? {} : { missing: true as const }) })), ...(sending ? { sending: true as const } : {}), ...(unsure ? { unsure: true as const } : {}) };
+    this.entries.set(idOf(entry), { ...entry, view }); return view;
   }
+  has(ref: AnswerRef): boolean { return this.entries.has(idOf(ref)); }
+  /** By the first request of their question; each is the same object until it changes. */
   ofThread(machine: string, threadId: string): Record<string, HeldAnswer> {
-    return Object.fromEntries([...this.held.values()].flatMap(({ stored }) => stored.machine === machine && stored.threadId === threadId ? [[stored.requestId, this.get(stored)!]] : []));
+    return Object.fromEntries([...this.entries.values()].flatMap((entry) => entry.machine === machine && entry.threadId === threadId ? [[entry.requestId, this.shown(entry)]] : []));
   }
   bytes(ref: AnswerRef, key: string): Uint8Array {
-    const name = this.fileName(idOf(ref), key), bytes = this.directory ? readFileSync(join(this.directory, name)) : this.memoryFiles.get(name);
-    if (!bytes) throw new Error("This file is no longer on this computer.");
+    const bytes = this.entry(ref).files.find((file) => file.key === key)?.bytes;
+    if (!bytes) throw new Error("This file is no longer here.");
     return bytes;
   }
 
-  /** Applies one edit and says the revision it made. */
-  edit(ref: AnswerRef, edit: AnswerEdit): number {
-    const id = idOf(ref), known = this.held.get(id);
-    if (known?.sending) throw new Error("This answer is being sent.");
-    if (!known && (edit.type === "show" || edit.type === "remove")) return 0;
-    const entry: Held<Attachment> = known ?? { stored: { machine: ref.machine, threadId: ref.threadId, requestId: firstRequestId(ref.requestId), answers: {}, asked: {}, files: [], index: 0, updatedAt: 0 }, revision: 0, sending: false, uploads: new Map(), errors: new Map() };
-    const { stored } = entry, { unsure: _, ...sure } = stored;
-    if (edit.type === "show") { this.change(entry, { index: edit.index }); this.saveSoon(id); this.port.changed(); return entry.revision; }
-    entry.stored = sure; entry.revision = ++this.revisions; this.held.set(id, entry);
-    if (edit.type === "answer") { this.change(entry, { answers: { ...stored.answers, [edit.question]: edit.answer }, asked: { ...stored.asked, [edit.question]: edit.asked } }); this.saveSoon(id); }
-    else if (edit.type === "add") {
-      const bytes = Buffer.from(edit.base64, "base64"), name = this.fileName(id, edit.file.key);
-      if (this.directory) this.write(name, bytes); else this.memoryFiles.set(name, bytes);
-      this.change(entry, { files: [...stored.files, edit.file], asked: { ...stored.asked, [edit.file.question]: edit.asked } }); this.save(id);
-      void this.upload(entry, edit.file).catch(() => undefined);
-    } else {
-      this.change(entry, { files: stored.files.filter((file) => file.key !== edit.key) }); this.save(id); this.unlink(this.fileName(id, edit.key)); this.release(entry, edit.key);
-    }
-    if (isEmpty(entry.stored)) { this.unlink(`${id}.json`); clearTimeout(this.timers.get(id)); this.timers.delete(id); }
-    this.port.changed(); return entry.revision;
+  /** Applies one edit by a view that has seen `revision`, and says the revision it made. */
+  edit(ref: AnswerRef, revision: number, edit: AnswerEdit): number {
+    const entry = this.entry(ref);
+    if (edit.type === "show") { if (this.has(ref)) this.put({ ...entry, index: edit.index }); return entry.revision; }
+    this.current(entry, revision);
+    const change = edit.type === "answer" ? { answers: { ...entry.answers, [edit.question]: edit.answer } }
+      : { files: edit.type === "remove" ? entry.files.filter(({ key }) => key !== edit.key)
+        // Attached again: it takes the place of the one a reload lost.
+        : [...entry.files.filter((file) => file.bytes || file.question !== edit.file.question || file.name !== edit.file.name), { ...edit.file, bytes: Buffer.from(edit.base64, "base64") }] };
+    this.put({ ...entry, ...change, revision: ++this.revisions, updatedAt: Date.now() }); return this.revisions;
   }
-  private saveSoon(id: string): void { clearTimeout(this.timers.get(id)); this.timers.set(id, setTimeout(() => this.save(id), TEXT_MS)); }
-  /** One upload for a file. One that failed is tried again when the answer is sent. */
-  private upload(entry: Held<Attachment>, file: HeldFile): Promise<Attachment> {
-    const running = entry.uploads.get(file.key);
-    if (running) return running;
-    const show = (error?: string) => { if (error ? entry.errors.get(file.key) !== error : entry.errors.has(file.key)) { if (error) entry.errors.set(file.key, error); else entry.errors.delete(file.key); entry.view = undefined; this.port.changed(); } };
-    const work = (async () => this.port.upload(file, this.bytes(entry.stored, file.key), entry.stored))();
-    entry.uploads.set(file.key, work);
-    work.then(() => show(), (cause: unknown) => { entry.uploads.delete(file.key); show(cause instanceof Error ? cause.message : String(cause)); });
-    return work;
-  }
-  private release(entry: Held<Attachment>, key: string): void { void entry.uploads.get(key)?.then((attachment) => this.port.release(attachment, entry.stored), () => undefined); entry.uploads.delete(key); entry.errors.delete(key); }
-
-  /** Sends what stands here, only if the view that asks has seen all of it. `question`: only that one, for a side question. */
-  async submit(ref: AnswerRef, revision: number, send: (answers: Readonly<Record<string, HeldChoice>>, files: Readonly<Record<string, ReadonlyArray<Attachment>>>) => Promise<unknown>, question?: string): Promise<void> {
-    const id = idOf(ref), entry = this.held.get(id);
-    if ((entry?.revision ?? 0) !== revision) throw new Error("This answer was changed in another place. Look at it again, then send it.");
-    if (!entry) { await send({}, {}); return; }
+  private current(entry: Entry, revision: number): void {
     if (entry.sending) throw new Error("This answer is being sent.");
-    const files = entry.stored.files.filter((file) => question === undefined || file.question === question), only = question === undefined ? entry.stored.answers : { [question]: entry.stored.answers[question] ?? {} };
-    entry.sending = true; entry.view = undefined; this.port.changed();
+    if (entry.revision !== revision) throw new Error("This answer was changed in another place. Look at it again.");
+  }
+
+  /** Uploads the files and sends once. `still` throws when the chat, its machine or the question is not what it was. `side`: only that question, for a side chat. */
+  async submit(ref: AnswerRef, revision: number, still: () => void, send: (answers: Readonly<Record<string, HeldChoice>>, files: Readonly<Record<string, ReadonlyArray<Attachment>>>) => Promise<unknown>, side?: string): Promise<void> {
+    const start = this.entry(ref), id = idOf(ref), files = start.files.filter((file) => side === undefined || file.question === side), lost = files.find((file) => !file.bytes);
+    this.current(start, revision); still();
+    if (side !== undefined && files.length) throw new Error("A side question takes no files. Remove them, or send it as a message.");
+    if (lost) throw new Error(`${lost.name} was not kept. Attach it again, or remove it.`);
+    const patch = (change: Partial<Entry>) => { const entry = this.entries.get(id); if (entry) this.put({ ...entry, ...change }); };
+    const check = () => { if (!this.entries.has(id)) throw new Error("This answer was deleted."); still(); };
+    const uploaded: Attachment[] = [], attachments: Record<string, Attachment[]> = {};
+    let gone = false;
+    this.put({ ...start, sending: true });
     try {
-      const attachments: Record<string, Attachment[]> = {};
-      for (const file of files) (attachments[file.question] ??= []).push(await this.upload(entry, file));
-      // Noted first: whatever ends this window now, the next one says that it may have been sent.
-      this.change(entry, { unsure: true }); this.save(id);
-      try { await send(only, attachments); } catch (cause) {
-        if (this.port.refused(cause)) { const { unsure: _, ...stored } = entry.stored; entry.stored = stored; this.save(id); }
-        // The server may have the files of an answer whose receipt was lost.
-        else for (const file of files) entry.uploads.delete(file.key);
-        throw cause;
-      }
-      for (const file of files) { entry.uploads.delete(file.key); entry.errors.delete(file.key); this.unlink(this.fileName(id, file.key)); }
-      const { unsure: _, ...stored } = entry.stored, sent = new Set(files.map(({ key }) => key));
-      entry.stored = { ...stored, files: stored.files.filter(({ key }) => !sent.has(key)), answers: question === undefined ? {} : { ...stored.answers, [question]: {} } }; entry.revision = ++this.revisions;
-      // After a side question the card stays, and its view goes on with this revision.
-      if (question === undefined && isEmpty(entry.stored)) this.remove(ref); else if (isEmpty(entry.stored)) this.unlink(`${id}.json`); else this.save(id);
-    } finally { entry.sending = false; entry.view = undefined; this.port.changed(); }
+      for (const file of files) { check(); const attachment = await this.port.upload(file, file.bytes!, ref.machine); uploaded.push(attachment); (attachments[file.question] ??= []).push(attachment); }
+      check();
+      // Noted first: a window that ends now says after its reload that this may have been sent.
+      patch({ unsure: true }); gone = true;
+      try { await send(start.answers, attachments); } catch (cause) { if (refused(cause)) { gone = false; patch({ unsure: start.unsure }); } throw cause; }
+      if (side === undefined) this.remove(ref); else patch({ answers: { ...start.answers, [side]: {} }, revision: ++this.revisions, unsure: start.unsure });
+    } finally {
+      // The server may use the files of an answer whose reply was lost.
+      if (!gone) for (const attachment of uploaded) this.port.release(attachment, ref.machine);
+      patch({ sending: false });
+    }
   }
-  /** The typed text went out without the files, which the card without fork features cannot send. */
-  textSent(ref: AnswerRef): void { const id = idOf(ref), entry = this.held.get(id); if (!entry) return; if (!entry.stored.files.length) { this.remove(ref); return; } entry.revision = ++this.revisions; this.change(entry, { answers: {} }); this.save(id); }
-  /** For the message box: each question with what was typed, chosen and attached. */
-  forMessage(ref: AnswerRef): { readonly revision: number; readonly text: string; readonly files: ReadonlyArray<HeldFile & { readonly base64: string }> } {
-    const entry = this.held.get(idOf(ref));
-    if (!entry || entry.sending) throw new Error("This answer is no longer here.");
-    const { answers, asked, files } = entry.stored;
-    const text = [...new Set([...Object.keys(answers), ...files.map(({ question }) => question)])].flatMap((id) => {
-      const { customAnswer, selectedOptionValues } = answers[id] ?? {}, own = [selectedOptionValues?.length ? `Chosen: ${selectedOptionValues.join(", ")}` : "", customAnswer?.trim() ?? ""].filter(Boolean);
-      return own.length || files.some(({ question }) => question === id) ? [[(asked[id] ?? "").trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n"), ...own].join("\n\n")] : [];
-    }).join("\n\n");
-    return { revision: entry.revision, text, files: files.map((file) => ({ ...file, base64: Buffer.from(this.bytes(ref, file.key)).toString("base64") })) };
-  }
-  remove(ref: AnswerRef): void {
-    const id = idOf(ref), entry = this.held.get(id);
-    if (!entry) return;
-    for (const { key } of entry.stored.files) { this.release(entry, key); this.unlink(this.fileName(id, key)); }
-    clearTimeout(this.timers.get(id)); this.timers.delete(id); this.held.delete(id); this.unlink(`${id}.json`); this.port.changed();
-  }
-  removeThread(machine: string, threadId: string): void { for (const { stored } of [...this.held.values()]) if (stored.machine === machine && stored.threadId === threadId) this.remove(stored); }
+  remove(...refs: ReadonlyArray<AnswerRef>): void { if (refs.map((ref) => this.entries.delete(idOf(ref))).some(Boolean)) this.save(); }
+  removeThreads(machine: string, threadIds: ReadonlySet<string>): void { this.remove(...[...this.entries.values()].filter((entry) => entry.machine === machine && threadIds.has(entry.threadId))); }
 }

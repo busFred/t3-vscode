@@ -427,7 +427,8 @@ export class MultiEnvironmentClient {
   private remoteForThread(id: string | undefined): Remote | undefined {
     return id && this.hasRemoteShells() ? this.owners().threads.get(id) : undefined;
   }
-  private primaryOwnsThread(id: string): boolean { return this.owners().primaryThreads.has(id); }
+  /** This computer's own server has it. */
+  ownsThread(id: string): boolean { return this.owners().primaryThreads.has(id); }
   private remoteForProject(id: string | undefined): Remote | undefined {
     return id && this.hasRemoteShells() ? this.owners().projects.get(id) : undefined;
   }
@@ -516,7 +517,7 @@ export class MultiEnvironmentClient {
     const command = (input ?? {}) as { threadId?: string; sourceThreadId?: string; projectId?: string };
     const thread = command.threadId ?? command.sourceThreadId;
     // A creation command names a thread no environment has yet, so its project decides.
-    const remote = this.remoteForThread(thread) ?? (thread && this.primaryOwnsThread(thread) ? undefined : this.remoteForProject(command.projectId));
+    const remote = this.remoteForThread(thread) ?? (thread && this.ownsThread(thread) ? undefined : this.remoteForProject(command.projectId));
     return (remote ? this.connectedRemote(remote) : this.primary).dispatch(input);
   }
   forceStopThread(input: unknown) {

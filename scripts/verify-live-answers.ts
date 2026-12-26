@@ -34,7 +34,7 @@ try {
   await until("the server", async () => { if (server.exitCode !== null) throw new Error("The server did not start."); const found = await discoverServer(home); return found.ok && found.server.runtime.port === port; });
   await exec("t3", ["project", "add", cwd, "--base-dir", home]);
   const client = new MultiEnvironmentClient(new T3Client());
-  const h = host = new HostState({ home, workspaceRoot: () => cwd, forkFeaturesEnabled: () => true, answerDirectory: join(root, "answers"), credentials: { get: async () => session, save: async (next) => { session = next; }, clear: async () => { session = null; } } }, client);
+  const h = host = new HostState({ home, workspaceRoot: () => cwd, forkFeaturesEnabled: () => true, credentials: { get: async () => session, save: async (next) => { session = next; }, clear: async () => { session = null; } } }, client);
   await h.start(); assert.equal(h.snapshot().phase, "ready", h.snapshot().notice ?? "");
   const capabilities = client.config!.environment.capabilities; console.log(`T3 Code ${client.config!.environment.serverVersion}; reopen: ${capabilities.questionReopen === true}, files: ${capabilities.questionAttachments === true}`);
   await h.setModel(undefined, liveTestSelection(h.snapshot()));
@@ -42,14 +42,16 @@ try {
   const pending = () => h.snapshot().pending.userInputs[0], idle = () => until("the turn to end", () => { const row = h.snapshot().threads.find((entry) => entry.id === thread); return row && !row.activeRunId && row.status !== "running" && !h.snapshot().sending && !pending(); }, 180_000);
   const replies = () => h.snapshot().transcript.flatMap(({ item }) => item.type === "assistant_message" ? [item.text] : []).join("\n");
   const red = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAS0lEQVR42u3PQQkAAAgAsetfWiP4FgYrsKZeS0BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEDgsqnc8OJg6Ln3AAAAAElFTkSuQmCC", "base64");
+  const ref = (requestId: string) => ({ machine: h.snapshot().answering!.machine, threadId: thread, requestId }), held = (requestId: string) => h.snapshot().answering?.held[firstRequestId(requestId)];
+  const edit = (requestId: string, change: object) => h.editAnswer("sidebar", ref(requestId), held(requestId)?.revision ?? 0, change);
   const answer = async (words: string) => {
     const prompt = await until("the question", pending, 180_000), question = prompt.questions.at(-1)!.id;
-    const asked = prompt.questions.at(-1)!.question, text = `> a quoted ${words}-line\n\nSee the two files.`;
+    const text = `> a quoted ${words}-line\n\nSee the two files.`;
     for (const [name, type, bytes] of [["codeword.txt", "text/plain", Buffer.from(`The codeword is ${words}.\n`)], ["square.png", "image/png", red]] as const)
-      h.editAnswer(thread, prompt.requestId, { type: "add", asked, base64: bytes.toString("base64"), file: { key: name, question, name, type } });
-    for (const entry of prompt.questions) h.editAnswer(thread, prompt.requestId, { type: "answer", question: entry.id, asked, answer: { customAnswer: entry.id === question ? text : "-" } });
-    await h.respondToRequest({ threadId: thread, requestId: prompt.requestId, held: h.snapshot().answers![firstRequestId(prompt.requestId)]!.revision });
-    assert.equal(h.snapshot().answers, undefined);
+      edit(prompt.requestId, { type: "add", base64: bytes.toString("base64"), file: { key: name, question, name, type } });
+    for (const entry of prompt.questions) edit(prompt.requestId, { type: "answer", question: entry.id, answer: { customAnswer: entry.id === question ? text : "-" } });
+    await h.submitAnswer("sidebar", ref(prompt.requestId), held(prompt.requestId)!.revision);
+    assert.equal(held(prompt.requestId), undefined);
     await until(`an answer about ${words}`, () => new RegExp(`CODE=${words}\\b`, "i").test(replies()), 240_000); await idle();
     const said = replies(); assert.match(said, new RegExp(`QUOTE=.*${words}-line`, "i")); assert.match(said, /COLOR=red/i);
     return prompt;
@@ -63,10 +65,10 @@ try {
   if (own && capabilities.questionReopen) {
     await h.sendMessage(`Do the same again: call ask_user once with one question "Which files now?", header "Files", no options, then end your turn. ${task}`, thread);
     const first = await until("the second question", pending, 180_000); await until("the turn to end", () => !h.snapshot().threads.find((entry) => entry.id === thread)?.activeRunId, 120_000);
-    h.editAnswer(thread, first.requestId, { type: "answer", question: first.questions[0]!.id, asked: "", answer: { customAnswer: "Half written" } });
+    edit(first.requestId, { type: "answer", question: first.questions[0]!.id, answer: { customAnswer: "Half written" } });
     await h.dismissRequest(thread, first.requestId); await until("the question to close", () => !pending()); 
     await h.reopenQuestion(thread, first.requestId); const again = await until("the question again", pending);
-    assert.notEqual(again.requestId, first.requestId); assert.equal(Object.values(h.snapshot().answers![firstRequestId(again.requestId)]!.answers)[0]?.customAnswer, "Half written");
+    assert.notEqual(again.requestId, first.requestId); assert.equal(Object.values(held(again.requestId)!.answers)[0]?.customAnswer, "Half written");
     await answer("maple"); console.log("PASS: a dismissed question came back with its answer under a new request, and was answered.");
   }
   {

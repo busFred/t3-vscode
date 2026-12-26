@@ -8,7 +8,7 @@ import { keepsTypedKeys, questionOptionIndex } from "../../shared/questionShortc
 import { parseSideChatCommand } from "../../shared/sideChats";
 import { useActions } from "../actions";
 import { forgetQuestionAnswers, recalledQuestionAnswers } from "../questionAnswers";
-import { citeInAnswer, finishAnswerEdits, setAnswerField, useAnswerPicture, useHeldAnswer, useQuestionPage } from "../questionCards";
+import { citeInAnswer, setAnswerField, useAnswerPicture, useHeldAnswer, useQuestionPage } from "../questionCards";
 import { type HeldAnswer } from "../../shared/heldAnswers";
 import { HeldNote, useReconnecting } from "../reconnecting";
 import { selectionMarkdown } from "../selectionMarkdown";
@@ -64,9 +64,9 @@ function Context({ prompt, question, index, threadId }: { readonly prompt: Threa
   return <>{own}{index > 0 && own ? <details className="question-shared"><summary>What {COUNTS[prompt.questions.length] ?? `all ${prompt.questions.length}`} questions are about</summary>{shared}</details> : <div className={own ? "question-shared" : undefined}>{shared}</div>}</>;
 }
 
-function AnswerFile({ file, threadId, requestId, disabled, onRemove }: { readonly file: HeldAnswer["files"][number]; readonly threadId: string; readonly requestId: string; readonly disabled: boolean; readonly onRemove: (key: string) => void }) {
-  const picture = useAnswerPicture(threadId, requestId, file);
-  return <div className={file.error ? "composer-chip failed" : "composer-chip"} title={file.error ?? file.name}>{picture ? <img src={picture} alt="" /> : <FileIcon size={13} />}<span>{file.name}{file.error ? ` · ${file.error}` : ""}</span>
+function AnswerFile({ file, machine, threadId, requestId, disabled, onRemove }: { readonly file: HeldAnswer["files"][number]; readonly machine: string; readonly threadId: string; readonly requestId: string; readonly disabled: boolean; readonly onRemove: (key: string) => void }) {
+  const picture = useAnswerPicture(machine, threadId, requestId, file);
+  return <div className={file.missing ? "composer-chip failed" : "composer-chip"} title={file.name}>{picture && !file.missing ? <img src={picture} alt="" /> : <FileIcon size={13} />}<span>{file.missing ? `${file.name} was not kept. Attach it again.` : file.name}</span>
     <button type="button" className="icon-button" aria-label={`Remove ${file.name}`} disabled={disabled} onClick={() => onRemove(file.key)}><XIcon size={11} /></button></div>;
 }
 
@@ -74,18 +74,22 @@ function AnswerFile({ file, threadId, requestId, disabled, onRemove }: { readonl
  * A question card with fork features: one question at a time, files in answers, a Dismiss that asks first, and a page
  * over the chat. Card and page are one component, so what was typed is the same in both.
  */
-export function QuestionCard({ state, prompt, threadId, open, onToggle }: { readonly state: HostStateSnapshot; readonly prompt: ThreadPendingUserInput; readonly threadId: string; readonly open: boolean; readonly onToggle: () => void }) {
+export function QuestionCard({ state, machine, prompt, threadId, open, onToggle }: { readonly state: HostStateSnapshot; readonly machine: string; readonly prompt: ThreadPendingUserInput; readonly threadId: string; readonly open: boolean; readonly onToggle: () => void }) {
   const run = useActions(), held = useReconnecting(), { requestId, questions } = prompt;
-  const answer = useHeldAnswer(state, threadId, requestId), { held: mine } = answer, [large, setLarge] = useQuestionPage(threadId, requestId);
+  const answer = useHeldAnswer(state, machine, threadId, requestId), { held: mine } = answer, [large, setLarge] = useQuestionPage(threadId, requestId);
   const [seeds] = useState(() => seedUserInputDraftAnswers(questions, {})), [shownIndex, setIndex] = useState(mine?.index ?? 0);
   // Typed while fork features were off, when nothing holds an answer.
-  useEffect(() => { const typed = recalledQuestionAnswers(threadId, requestId); if (!typed) return; forgetQuestionAnswers(threadId, requestId); if (!mine) for (const entry of questions) if (typed[entry.id]?.customAnswer || typed[entry.id]?.selectedOptionValues?.length) answer.set(entry, typed[entry.id]!); }, []);
+  useEffect(() => {
+    const typed = recalledQuestionAnswers(threadId, requestId), own = questions.filter(({ id }) => typed?.[id] && JSON.stringify(typed[id]) !== JSON.stringify(seeds[id]));
+    if (typed && !mine) void Promise.all(own.map(({ id }) => answer.set(id, typed[id]!))).then(() => forgetQuestionAnswers(threadId, requestId), () => undefined);
+  }, []);
+  const change = (next: PendingUserInputDraftAnswer) => { void answer.set(question.id, next).catch(() => undefined); };
   const [busy, setBusy] = useState(false), [fileError, setFileError] = useState<string | null>(null), [dropping, setDropping] = useState(false);
   const index = Math.min(shownIndex, questions.length - 1), question = questions[index]!, several = questions.length > 1;
   const show = (next: number) => { setIndex(next); answer.show(next); };
   const disabled = busy || !!mine?.sending || prompt.responseCapability === "not_resumable", takesText = question.allowCustomAnswer !== false || !question.options.length;
-  const filesOf = (id: string) => mine?.files.filter((file) => file.question === id) ?? [];
-  const draftOf = ({ id }: Question): PendingUserInputDraftAnswer => { const files = filesOf(id).length; return { ...(answer.choice(id) ?? seeds[id]), ...(files ? { attachmentCount: files } : {}) }; };
+  const filesOf = (id: string) => mine?.files.filter((file) => file.question === id) ?? [], filesReady = (id: string) => filesOf(id).filter((file) => !file.missing).length;
+  const draftOf = ({ id }: Question): PendingUserInputDraftAnswer => { const files = filesReady(id); return { ...(answer.choice(id) ?? seeds[id]), ...(files ? { attachmentCount: files } : {}) }; };
   const answered = (entry: Question) => entry.required === false || resolvePendingUserInputAnswer(entry, draftOf(entry)) !== null;
   const touched = (entry: Question) => { const draft = draftOf(entry); return resolvePendingUserInputAnswer(entry, draft) !== null && !!(draft.customAnswer?.trim() || draft.selectedOptionValues?.length || draft.attachmentCount); };
   const thread = state.threads.find((entry) => entry.id === threadId);
@@ -94,12 +98,12 @@ export function QuestionCard({ state, prompt, threadId, open, onToggle }: { read
   const submit = () => {
     if (!valid || disabled || held) return;
     setBusy(true);
-    void answer.revision().then((revision) => sideQuestion ? run("askAside", { threadId, requestId, question: sideQuestion.id, revision }) : run("respondToRequest", { threadId, requestId, held: revision })).finally(() => setBusy(false));
+    void answer.submit(sideQuestion?.id).finally(() => setBusy(false));
   };
-  const dismiss = () => { setBusy(true); void finishAnswerEdits().then(() => run("dismissRequest", { threadId, requestId })).finally(() => setBusy(false)); };
+  const dismiss = () => { setBusy(true); void answer.settle().then(() => run("dismissRequest", { threadId, requestId }), () => undefined).finally(() => setBusy(false)); };
   const addFiles = (files: ReadonlyArray<File>) => {
-    setFileError(state.fork?.answerFiles ? null : "This T3 Code takes no files in answers. Send them as a message.");
-    if (state.fork?.answerFiles) answer.add(question, files);
+    setFileError(state.answering?.files ? null : "This T3 Code takes no files in answers. Send them as a message.");
+    if (state.answering?.files) answer.add(question.id, files);
   };
 
   const root = useRef<HTMLFormElement>(null), content = useRef<HTMLDivElement>(null), wasOpen = useRef(open);
@@ -117,7 +121,7 @@ export function QuestionCard({ state, prompt, threadId, open, onToggle }: { read
   // Each question starts at its top.
   useLayoutEffect(() => { if (content.current) content.current.scrollTop = 0; const list = root.current?.closest(".pending-requests"); if (list) list.scrollTop = 0; }, [index, large]);
   useEffect(() => () => setAnswerField(null), []);
-  const choose = (value: string) => answer.set(question, togglePendingUserInputOptionSelection(question, answer.choice(question.id) ?? seeds[question.id], value));
+  const choose = (value: string) => change(togglePendingUserInputOptionSelection(question, answer.choice(question.id) ?? seeds[question.id], value));
   // Digits 1–9 pick an option of the question shown; picking only selects.
   const digits = (open || large) && !disabled && question.options.length > 0;
   useEffect(() => {
@@ -135,7 +139,7 @@ export function QuestionCard({ state, prompt, threadId, open, onToggle }: { read
 
   const enlarge = () => {
     // The narrow side bar has no room for the page, so an editor tab shows it.
-    if (document.body.dataset.secondaryChat === "true") void finishAnswerEdits().then(() => run("openInTab", { question: { threadId, requestId } }));
+    if (document.body.dataset.secondaryChat === "true") void answer.settle().then(() => run("openInTab", { question: { threadId, requestId } }), () => undefined);
     else setLarge(true);
   };
   const tabs = <div className="question-tabs" role="tablist" aria-label="Questions" onKeyDown={(event) => {
@@ -157,16 +161,16 @@ export function QuestionCard({ state, prompt, threadId, open, onToggle }: { read
     })}</div>
     {takesText ? <CustomAnswer sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Or write your own answer…" : "Your answer…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
       onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); addFiles([...event.clipboardData.files]); }}
-      onChange={(event) => answer.set(question, setPendingUserInputCustomAnswer(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : null}
-    {filesOf(question.id).length ? <div className="answer-files" role="group" aria-label="Files of this answer">{filesOf(question.id).map((file) => <AnswerFile key={file.key} file={file} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={answer.remove} />)}</div> : null}
-    {answer.error ? <p className="composer-attachment-error" role="alert">{answer.error}</p> : null}{mine?.memory && mine.files.length ? <p className="subtle" role="status">This window has no folder open, so attached files are kept only until it closes.</p> : null}
+      onChange={(event) => change(setPendingUserInputCustomAnswer(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : null}
+    {filesOf(question.id).length ? <div className="answer-files" role="group" aria-label="Files of this answer">{filesOf(question.id).map((file) => <AnswerFile key={file.key} file={file} machine={machine} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={answer.remove} />)}</div> : null}
+    {answer.error ? <p className="composer-attachment-error" role="alert">{answer.error}</p> : null}{mine?.unsure && !mine.sending ? <p className="composer-attachment-error" role="status">This may have been sent. Look before you send again.</p> : null}
     {fileError ? <p className="composer-attachment-error" role="alert">{fileError}</p> : null}
   </fieldset>;
   const next = index < questions.length - 1;
   const foot = <>{prompt.responseCapability === "not_resumable" ? <p className="subtle">The provider process has ended. Restart the turn to respond.</p> : null}<HeldNote held={held} />
     <div className="request-actions">{next ? <button type="button" className={valid ? "btn" : "btn primary"} disabled={busy} onClick={() => { show(index + 1); requestAnimationFrame(focusAnswer); }}>Next</button> : null}
       {!next || valid ? <button type="submit" className="btn primary" disabled={disabled || held || !valid} title={valid ? undefined : several ? "Answer every question first" : undefined}>{busy ? "Sending…" : several ? "Submit answers" : "Submit answer"}</button> : null}</div></>;
-  const dismissButton = prompt.dismissible ? <DismissQuestion disabled={busy || held} reopens={!!state.fork?.questionReopen} onDismiss={dismiss} /> : null;
+  const dismissButton = prompt.dismissible ? <DismissQuestion disabled={busy || held} reopens={!!state.answering?.reopen} onDismiss={dismiss} /> : null;
   const onSubmit = (event: { preventDefault: () => void }) => { event.preventDefault(); submit(); };
   const page = large ? document.querySelector(".chat-reading") : null;
   if (page) return createPortal(<form ref={root} className="question-page" aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setLarge(false); } }}>

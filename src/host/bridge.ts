@@ -289,7 +289,7 @@ export class BridgeHandler {
       // Identity is captured by the host, never supplied by a renderer.
       this.hostState.assertView(viewId);
       const params = message.params === undefined ? {} : paramsObject(message.params);
-      const id = () => stringParam(params, "threadId");
+      const id = () => stringParam(params, "threadId"), answer = () => ({ machine: stringParam(params, "machine"), threadId: id(), requestId: stringParam(params, "requestId") });
       switch (message.method) {
         case "searchSession": {
           if (typeof params.query !== "string" || typeof params.caseSensitive !== "boolean" || typeof params.wholeWord !== "boolean" || !["all", "messages", "text"].includes(String(params.scope))) throw new Error("Invalid session search options.");
@@ -565,8 +565,7 @@ export class BridgeHandler {
           await this.hostState.respondToRequest({ threadId: id(), requestId: stringParam(params, "requestId"),
             ...(params.decision !== undefined ? { decision: params.decision } : {}),
             ...(typeof params.feedback === "string" ? { feedback: params.feedback } : {}),
-            ...(isObject(params.answers) ? { answers: params.answers } : {}),
-            ...(typeof params.held === "number" ? { held: params.held } : {}) }, viewId);
+            ...(isObject(params.answers) ? { answers: params.answers } : {}) }, viewId);
           break;
         }
         case "refreshPeerLinks": await this.hostState.refreshPeerLinks(typeof params.threadId === "string" ? id() : undefined); break;
@@ -586,17 +585,12 @@ export class BridgeHandler {
             answer: answer.type === "save" ? { type: "save", secret: (answer.secret as string).trim() } : { type: "decline" } });
           break;
         }
-        case "editAnswer": return { id: message.id, result: this.hostState.editAnswer(id(), stringParam(params, "requestId"), params.edit) };
-        case "answerFile": return { id: message.id, result: this.hostState.answerFile(id(), stringParam(params, "requestId"), stringParam(params, "key")) };
-        case "answerForMessage": return { id: message.id, result: this.hostState.answerForMessage(id(), stringParam(params, "requestId")) };
-        case "deleteAnswer": {
-          const placed = params.placed as { revision: number; text: string; files: string[] } | undefined;
-          if (placed !== undefined && (!isObject(placed) || typeof placed.text !== "string" || !Array.isArray(placed.files))) throw new Error("Invalid answer.");
-          this.hostState.deleteAnswer(id(), stringParam(params, "requestId"), viewId, placed); break;
-        }
-        case "askAside": {
-          const sideChat = await this.hostState.askAside(id(), stringParam(params, "requestId"), stringParam(params, "question"), Number(params.revision), viewId);
-          if (sideChat && this.viewActions.openSessionTab) { await this.viewActions.openSessionTab(sideChat, false, viewId); }
+        case "editAnswer": return { id: message.id, result: this.hostState.editAnswer(viewId, answer(), Number(params.revision), params.edit) };
+        case "answerFile": return { id: message.id, result: this.hostState.answerFile(viewId, answer(), stringParam(params, "key")) };
+        case "deleteAnswer": this.hostState.deleteAnswer(viewId, answer()); break;
+        case "submitAnswer": {
+          const sideChat = await this.hostState.submitAnswer(viewId, answer(), Number(params.revision), params.side === undefined ? undefined : stringParam(params, "side"));
+          if (sideChat) await this.viewActions.openSessionTab?.(sideChat, false, viewId);
           break;
         }
         case "reopenQuestion": await this.hostState.reopenQuestion(id(), stringParam(params, "requestId")); break;

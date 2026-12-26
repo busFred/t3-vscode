@@ -91,7 +91,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // A link opens the app on the computer showing this window, so only a local window may use it.
     startServer: () => startT3({ home, openApp: appUsesHome(home) && !vscode.env.remoteName && vscode.env.uiKind === vscode.UIKind.Desktop
       ? link => vscode.env.openExternal(vscode.Uri.parse(link)) : null }),
-    ...(context.storageUri ? { answerDirectory: resolve(context.storageUri.fsPath, "question-answers") } : {}),
+    // Also there for a window without a folder.
+    answerStore: { saved: () => context.workspaceState.get("questionAnswers", []), save: (all) => { context.workspaceState.update("questionAnswers", all).then(undefined, () => output.warn("Half-finished answers could not be saved.")); } },
     draftStore: new ComposerDraftStore(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "composer-drafts", createHash("sha256").update(home).digest("hex").slice(0, 24))), home, serverStartupHint, credentials: new SecretCredentialStore(context.secrets, output),
     // The Sessions sidebar renders no transcript, so it is not built or pushed for that view.
     rendersTranscript: (viewId: string) => viewId !== SIDEBAR_VIEW_ID,

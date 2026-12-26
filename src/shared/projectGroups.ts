@@ -33,10 +33,6 @@ export interface ForkState {
   readonly groups: ReadonlyArray<ProjectGroup>;
   /** The sidebar only; absent while the local T3 Code does not keep workspaces. */
   readonly workspaces?: ReadonlyArray<WorkspaceSummary>;
-  /** The conversation's server takes files in answers to a question. */
-  readonly answerFiles?: boolean;
-  /** The conversation's server opens closed questions again. */
-  readonly questionReopen?: boolean;
   /** Names the user gave accounts in T3 Code, by a hash of the account. */
   readonly accountNames?: import("@t3tools/contracts/everywhereSettings").EverywhereSettings;
   /** Message columns of chats that have no choice of their own. */

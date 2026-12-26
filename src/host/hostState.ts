@@ -27,8 +27,9 @@ import type { OrchestrationMessageContext, ResponseContextRecord, ThreadContextR
 import { resolveDateFormat, resolveTimeFormat, type DateFormat, type TimeFormat } from "../shared/timeFormat.js";
 import { ComposerDraftStore, type StoredComposerDraft } from "./composerDraftStore.js";
 import { isAccountNameEntry } from "@t3tools/shared/everywhereAccounts";
-import { HeldAnswers, type AnswerRef } from "./heldAnswers.js";
-import { parseAnswerEdit, type HeldAnswer } from "../shared/heldAnswers.js";
+import { AnswerRefused, HeldAnswers, type AnswerPort, type AnswerRef } from "./heldAnswers.js";
+import { parseAnswerEdit, type Answering } from "../shared/heldAnswers.js";
+import { firstRequestId } from "../shared/reopenedQuestions.js";
 import { resolvePendingUserInputAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-requests";
 import type { ViewDraft } from "../shared/viewDraft.js";
@@ -133,7 +134,7 @@ export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduled
   & { createAssetUrl(resource: AssetResource, threadId?: string): ReturnType<T3Client["createAssetUrl"]>;
     uploadAttachment(input: AttachmentCreateUploadUrlInput, bytes: Uint8Array, environmentId?: string): ReturnType<T3Client["uploadAttachment"]>;
     deleteAttachment(attachmentId: string, environmentId?: string): Promise<void> }
-  & Partial<Pick<MultiEnvironmentClient, "threadEnvironment" | "projectEnvironment" | "configForThread" | "remoteStatuses" | "configForEnvironment" | "environmentCalls" | "localCalls" | "cloneAccess" | "settingsWritable">>;
+  & Partial<Pick<MultiEnvironmentClient, "threadEnvironment" | "ownsThread" | "projectEnvironment" | "configForThread" | "remoteStatuses" | "configForEnvironment" | "environmentCalls" | "localCalls" | "cloneAccess" | "settingsWritable">>;
 /** A linked machine in the "Continue on another machine" list. */
 export interface HandoffChoice {
   readonly environmentId: string; readonly label: string; readonly reason: string | null;
@@ -156,8 +157,8 @@ export interface HostStateOptions {
   readonly taskOrigins?: () => ReadonlyArray<TaskOrigin>;
   readonly saveTaskOrigin?: (origin: TaskOrigin) => PromiseLike<void>;
   readonly draftStore?: ComposerDraftStore;
-  /** Where half-finished answers are kept; without a folder a window has no such place. */
-  readonly answerDirectory?: string | undefined;
+  /** Keeps the text of half-finished answers over a reload. */
+  readonly answerStore?: Pick<AnswerPort<ChatAttachment>, "saved" | "save">;
   readonly home: string;
   readonly credentials: CredentialStore;
   readonly serverStartupHint?: string | undefined;
@@ -279,8 +280,6 @@ function authFailure(cause: unknown): boolean {
     ("status" in cause && cause.status === 401));
 }
 
-/** Refused here, so it surely did not reach the server. */
-class AnswerRefused extends Error {}
 export class HostState {
   readonly worktrees: WorktreeCoordinator | null;
   private readonly repositoryIdentities = new Map<string, string>();
@@ -288,6 +287,7 @@ export class HostState {
   private workspaceRemoteKeys = new Map<string, ReadonlySet<string>>();
   private readonly acceptedMessages = new Map<string, { messageId: string; startedAt: string }>();
   private readonly composerDrafts: ComposerDraftStore;
+  private readonly held: HeldAnswers<ChatAttachment>;
   private readonly draftUploads = new Set<string>();
   private readonly sessionSearches = new Map<string, SessionSearchJob>();
   private searchPreferences: SearchPreferences;
@@ -350,6 +350,12 @@ export class HostState {
   private readonly client: HostTransport;
   constructor(options: HostStateOptions, client: HostTransport) {
     this.options = options; this.client = client; this.composerDrafts = options.draftStore ?? new ComposerDraftStore();
+    // Reads what a reload left; without that and with the switch off it does nothing.
+    this.held = new HeldAnswers<ChatAttachment>({
+      upload: (file, bytes, machine) => this.client.uploadAttachment(attachmentUploadInput(file.name, file.type, bytes.byteLength), bytes, this.remoteTarget(machine)),
+      release: (attachment, machine) => { void (async () => this.client.deleteAttachment(attachment.id, this.remoteTarget(machine)))().catch(() => undefined); },
+      changed: () => this.scheduleEmit(), saved: () => this.options.answerStore?.saved() ?? [], save: (all) => this.options.answerStore?.save(all),
+    });
     this.worktrees = options.worktreeStorageRoot ? new WorktreeCoordinator({ storageRoot: options.worktreeStorageRoot, client,
       scope: () => this.draftScope(), projects: () => this.visibleLocalProjects().map(p => ({ id: p.id, title: p.title, workspaceRoot: p.workspaceRoot, scripts: p.scripts })),
       threads: () => this.visibleThreads().filter(t => !this.remoteThread(t.id)).map(t => ({ id: t.id, projectId: t.projectId, title: t.title, status: t.status,
@@ -955,6 +961,12 @@ export class HostState {
     const environmentId = this.attachmentEnvironment(id);
     return this.allThreads().filter(thread => thread.lineage.sideChat === true && thread.lineage.parentThreadId === id
       && this.attachmentEnvironment(thread.id) === environmentId && !thread.deletedAt);
+  }
+  /** The chat, its subagents and side chats on every level: what the server deletes with it. */
+  private descendants(id: string): Set<string> {
+    const machine = this.answerMachine(id), family = new Set([id]);
+    for (let size = 0; size !== family.size;) { size = family.size; for (const { id: child, lineage } of this.allThreads()) if (lineage.parentThreadId && family.has(lineage.parentThreadId) && (lineage.sideChat === true || lineage.relationshipToParent === "subagent") && this.answerMachine(child) === machine) family.add(child); }
+    return family;
   }
   sideChatContext(viewId: string, id: string): { draftKey: string; record: ThreadContextRecord } {
     const view = this.requireView(viewId), side = this.requireThread(id);
@@ -2049,7 +2061,7 @@ export class HostState {
     if (!this.views.has(viewId)) await this.cleanupEmptyThread(id);
     return id;
   }
-  sendMessage(text: string, targetThreadId?: string, viewId = SIDEBAR_VIEW_ID, mode = "auto", attachmentIds: ReadonlyArray<string> = [], attachmentReferences: ReadonlyArray<AttachmentReference> = [], responseRecords: ReadonlyArray<ResponseContextRecord> = [], threadRecords: ReadonlyArray<ThreadContextRecord> = [], fromQuestion = false): Promise<string | void> {
+  sendMessage(text: string, targetThreadId?: string, viewId = SIDEBAR_VIEW_ID, mode = "auto", attachmentIds: ReadonlyArray<string> = [], attachmentReferences: ReadonlyArray<AttachmentReference> = [], responseRecords: ReadonlyArray<ResponseContextRecord> = [], threadRecords: ReadonlyArray<ThreadContextRecord> = [], fromQuestion: boolean | (() => void) = false): Promise<string | void> {
     return this.enqueue(async () => {
       this.requireView(viewId);
       if (!["auto", "queue", "steer"].includes(mode)) throw new Error("Unknown message delivery mode.");
@@ -2062,6 +2074,7 @@ export class HostState {
       const limitError = getProviderAttachmentLimitError(attachments); if (limitError) throw new Error(limitError);
       const side = parseSideChatMessage(text);
       const parent = this.findThread(targetThreadId);
+      if (typeof fromQuestion === "function") fromQuestion();
       if (fromQuestion) {
         const projection = parent && this.threads.get(parent.id)?.projection;
         if (!side || targetThreadId !== this.requireView(viewId).activeThreadId || !projection || !derivePendingThreadRequests(projection).userInputs.length)
@@ -2250,7 +2263,7 @@ export class HostState {
     const discard = () => dispatch({ type: "thread.delete", commandId: randomUUID(), threadId: id, onlyIfUnused: true }).catch(() => {});
     const step = async <T>(operation: () => Promise<T>, fallback: string): Promise<T> => {
       try { return await operation(); }
-      catch (cause) { throw new Error(cause instanceof Error && cause.message ? cause.message : fallback); }
+      catch (cause) { throw new Error(cause instanceof Error && cause.message ? cause.message : fallback, { cause }); }
     };
     await step(() => dispatch({ type: "thread.fork", commandId: randomUUID(), createdBy: "user", creationSource: "web",
       sourceThreadId: parent.id, targetThreadId: id, sourcePoint: { type: "latest_stable" }, sideChat: true, title: "Side chat" }), "Could not start a side chat.");
@@ -2861,82 +2874,69 @@ export class HostState {
       if (input.decision !== undefined) {
         await send({ decision: Schema.decodeUnknownSync(ProviderApprovalDecision)(input.decision),
           ...(input.decision === "decline" && request.responseCapability.type === "live" && request.responseCapability.supportsFeedback && input.feedback?.trim() ? { feedback: input.feedback.trim() } : {}) });
-      } else if (input.held === undefined) { await send({ answers: input.answers ?? {} }); this.held?.textSent(this.answerRef(input.threadId, input.requestId)); }
-      else {
-        const questions = state && derivePendingThreadRequests(state).userInputs.find(({ requestId }) => requestId === input.requestId)?.questions;
-        if (!questions) throw new Error("This request is no longer pending.");
-        const attach = this.configForThread(input.threadId)?.environment?.capabilities?.questionAttachments === true, seeds = seedUserInputDraftAnswers(questions, {});
-        await this.answers().submit(this.answerRef(input.threadId, input.requestId), input.held, (held, files) => {
-          const count = Object.keys(files).length, limit = getProviderAttachmentLimitError(Object.values(files).flat());
-          if (count && !attach) throw new AnswerRefused("This T3 Code takes no files in answers. Remove them, or update it.");
-          if (limit) throw new AnswerRefused(limit);
-          const answers = Object.fromEntries(questions.map((question) => {
-            const answer = resolvePendingUserInputAnswer(question, { ...(held[question.id] ?? seeds[question.id]), ...(files[question.id] ? { attachmentCount: files[question.id]!.length } : {}) });
-            if (answer === null && question.required !== false) throw new AnswerRefused("Answer every question first.");
-            return [question.id, answer ?? ""];
-          }));
-          return send({ answers, ...(count ? { attachmentsByQuestionId: files } : {}) });
-        });
-      }
+      } else await send({ answers: input.answers ?? {} });
     });
   }
-  /** Made with the first use while fork features are on. */
-  private held: HeldAnswers<ChatAttachment> | null = null;
-  private answers(): HeldAnswers<ChatAttachment> {
-    if (!this.forkOn) throw new Error("Turn on Fork Features first.");
-    return this.held ??= new HeldAnswers<ChatAttachment>({
-      upload: (file, bytes, { machine }) => {
-        if (!this.client.connected) throw new Error("T3 is disconnected. The file is sent with the answer.");
-        return this.client.uploadAttachment(attachmentUploadInput(file.name, file.type, bytes.byteLength), bytes, this.remoteTarget(machine));
-      },
-      release: (attachment, { machine }) => { void this.client.deleteAttachment(attachment.id, this.remoteTarget(machine)).catch(() => undefined); },
-      changed: () => this.scheduleEmit(),
-      refused: (cause) => cause instanceof AnswerRefused || typeof cause === "object" && cause !== null && "_tag" in cause && cause._tag !== "RpcClientError",
-    }, this.options.answerDirectory);
+  /** The machine that has the chat, never a guess: while none is known, nothing goes anywhere. */
+  private answerMachine(threadId: string): string | undefined {
+    return this.remoteThread(threadId)?.environmentId ?? (this.client.ownsThread?.(threadId) ?? !!this.findThread(threadId) ? this.server?.descriptor.environmentId : undefined);
   }
-  /** The chat's machine, also while the connection to it is away. */
-  private readonly answerMachines = new Map<string, string>();
-  private answerRef(threadId: string, requestId = ""): AnswerRef {
-    const machine = this.client.connected ? this.attachmentEnvironment(threadId) : undefined;
-    if (machine) this.answerMachines.set(threadId, machine);
-    const known = machine ?? this.answerMachines.get(threadId);
-    if (!known) throw new Error("T3 is disconnected.");
-    return { machine: known, threadId, requestId };
+  private answering(viewId: string, retained?: Answering): { readonly answering?: Answering } {
+    const threadId = this.views.get(viewId)?.activeThreadId, machine = this.recovery ? retained?.machine : threadId && this.answerMachine(threadId);
+    if (!threadId || !machine) return {};
+    let held = this.held.ofThread(machine, threadId);
+    const projection = this.threads.get(threadId)?.projection;
+    if (projection && Object.keys(held).length) {
+      const answered = new Set([...projection.runtimeRequests.flatMap(({ id, answers }) => answers === undefined ? [] : [firstRequestId(id)]),
+        ...projection.turnItems.flatMap((item) => item.type === "user_input_request" && (item.status === "completed" || item.questionAnswer !== undefined) ? [firstRequestId(item.requestId)] : [])].filter((id) => id in held));
+      if (answered.size) { this.held.remove(...[...answered].map((requestId) => ({ machine, threadId, requestId }))); held = this.held.ofThread(machine, threadId); }
+    }
+    if (!this.forkOn && !Object.keys(held).length) return {};
+    const { questionAttachments, attachmentUploads, questionReopen } = this.recovery ? {} : this.configForThread(threadId)?.environment?.capabilities ?? {};
+    return { answering: { ...(retained ?? { machine, ...(questionAttachments && attachmentUploads ? { files: true as const } : {}), ...(questionReopen ? { reopen: true as const } : {}) }), held } };
   }
-  private heldAnswers(viewId: string): { readonly answers?: Readonly<Record<string, HeldAnswer>> } {
-    const threadId = this.views.get(viewId)?.activeThreadId;
-    if (!threadId || !this.forkOn && !this.held || !this.client.connected && !this.answerMachines.has(threadId)) return {};
-    const answers = (this.held ?? this.answers()).ofThread(this.answerRef(threadId).machine, threadId);
-    return Object.keys(answers).length ? { answers } : {};
+  /** Only the chat a view shows, on the machine its card shows. */
+  private answerRef(viewId: string, ref: AnswerRef): AnswerRef {
+    if (this.requireView(viewId).activeThreadId !== ref.threadId || (this.recovery ? this.recovery.views.get(viewId)?.answering?.machine : this.answerMachine(ref.threadId)) !== ref.machine)
+      throw new Error("This chat is not open here on that machine any more. Nothing was sent or changed.");
+    if (!this.forkOn && !this.held.has(ref)) throw new Error("Turn on Fork Features first.");
+    return ref;
   }
-  editAnswer(threadId: string, requestId: string, input: unknown): number {
+  editAnswer(viewId: string, ref: AnswerRef, revision: number, input: unknown): number {
     const edit = parseAnswerEdit(input);
     if (edit.type === "add") attachmentUploadInput(edit.file.name, edit.file.type, Buffer.byteLength(edit.base64, "base64"));
-    return this.answers().edit(this.answerRef(threadId, requestId), edit);
+    return this.held.edit(this.answerRef(viewId, ref), revision, edit);
   }
-  answerFile(threadId: string, requestId: string, key: string): string { return Buffer.from(this.answers().bytes(this.answerRef(threadId, requestId), key)).toString("base64"); }
-  /** `/side` in an answer: that question's text and files start a side chat, and leave the answer. */
-  async askAside(threadId: string, requestId: string, question: string, revision: number, viewId: string): Promise<string | void> {
+  answerFile(viewId: string, ref: AnswerRef, key: string): string { return Buffer.from(this.held.bytes(this.answerRef(viewId, ref), key)).toString("base64"); }
+  deleteAnswer(viewId: string, ref: AnswerRef): void { this.held.remove(this.answerRef(viewId, ref)); }
+  /** Not in the queue of the window's other actions: an upload can take long. `side`: `/side` in that question, which starts a side chat with its text. */
+  async submitAnswer(viewId: string, ref: AnswerRef, revision: number, side?: string): Promise<string | void> {
+    this.answerRef(viewId, ref);
+    const { machine, threadId, requestId } = ref, on = this.forkOn;
+    const questions = () => { const projection = this.threads.get(threadId)?.projection; return projection && derivePendingThreadRequests(projection).userInputs.find((request) => request.requestId === requestId)?.questions; };
+    const still = () => {
+      if (this.forkOn !== on) throw new AnswerRefused("Fork Features were switched meanwhile. Look at your answer, then send it again.");
+      if (!this.client.connected || this.answerMachine(threadId) !== machine || this.remoteTarget(machine) && !this.machineConnected(machine)) throw new AnswerRefused("The machine of this chat is not connected. Your answer is kept.");
+      if (!questions()) throw new AnswerRefused("This question is no longer open. Your answer is kept.");
+    };
+    if (this.held.ofThread(machine, threadId)[firstRequestId(requestId)]?.files.length && this.configForThread(threadId)?.environment?.capabilities?.questionAttachments !== true) throw new Error("This T3 Code takes no files in answers. Remove them, or update it.");
     let created: string | void = undefined;
-    await this.answers().submit(this.answerRef(threadId, requestId), revision, async (held, files) => {
-      const attachments = files[question] ?? [], environmentId = this.attachmentEnvironment(threadId, viewId)!;
-      for (const attachment of attachments) this.uploads.set(attachment.id, { attachment, environmentId, owners: new Set([viewId]), sent: true });
-      try { created = await this.sendMessage(held[question]?.customAnswer ?? "", threadId, viewId, "auto", attachments.map(({ id }) => id), [], [], [], true); }
-      finally { for (const { id } of attachments) this.uploads.delete(id); }
-    }, question);
+    await this.held.submit(ref, revision, still, async (held, files) => {
+      if (side !== undefined) {
+        const parent = this.requireThread(threadId), reason = this.sideChatReason(parent);
+        if (reason) throw new AnswerRefused(reason);
+        created = await this.sendMessage(held[side]?.customAnswer ?? "", threadId, viewId, "auto", [], [], [], [], still); return;
+      }
+      const asked = questions()!, seeds = seedUserInputDraftAnswers(asked, {}), limit = getProviderAttachmentLimitError(Object.values(files).flat());
+      if (limit) throw new AnswerRefused(limit);
+      const answers = Object.fromEntries(asked.map((question) => {
+        const answer = resolvePendingUserInputAnswer(question, { ...(held[question.id] ?? seeds[question.id]), ...(files[question.id] ? { attachmentCount: files[question.id]!.length } : {}) });
+        if (answer === null && question.required !== false) throw new AnswerRefused("Answer every question first.");
+        return [question.id, answer ?? ""];
+      }));
+      await this.client.dispatch({ type: "runtime-request.respond", commandId: randomUUID(), threadId, requestId, answers, ...(Object.keys(files).length ? { attachmentsByQuestionId: files } : {}) });
+    }, side);
     return created;
-  }
-  answerForMessage(threadId: string, requestId: string) { return this.answers().forMessage(this.answerRef(threadId, requestId)); }
-  /** Deletes the answer. `placed` says where it stands in this view's message box now, which has to have saved it. */
-  deleteAnswer(threadId: string, requestId: string, viewId: string, placed?: { readonly revision: number; readonly text: string; readonly files: ReadonlyArray<string> }): void {
-    const ref = this.answerRef(threadId, requestId);
-    if (placed) {
-      const record = this.composerDrafts.owned(this.draftScope(), threadId, viewId), files = record?.draft.attachments ?? [];
-      if (!record?.draft.text.includes(placed.text) || !placed.files.every((key) => files.some((file) => file.key === key && this.composerDrafts.file(record, key)))) throw new Error("The message box has not saved it.");
-      this.composerDrafts.flush();
-      if (this.answers().get(ref)?.revision !== placed.revision) throw new Error("This answer was changed meanwhile.");
-    }
-    this.answers().remove(ref);
   }
   /** The secret is passed straight to T3 and is never stored, logged or echoed in errors. */
   answerSecretRequest(input: SecretRequestAnswerParams): Promise<void> {
@@ -3032,15 +3032,15 @@ export class HostState {
   }
   dismissRequest(id: string, requestId: string): Promise<void> {
     return this.enqueue(async () => {
-      this.requireThread(id); this.held?.flush();
+      this.requireThread(id);
       await this.client.dispatch({ type: "thread.user-input.dismiss", commandId: randomUUID(), threadId: id, requestId });
     });
   }
   /** Opens a closed question again; the answer then goes out as a message. */
   reopenQuestion(id: string, requestId: string): Promise<void> {
     return this.enqueue(async () => {
-      if (!this.forkOn) throw new Error("Turn on Fork Features to answer a closed question.");
-      this.requireThread(id);
+      this.requireThread(id); const machine = this.answerMachine(id);
+      if (!this.forkOn && !(machine && this.held.has({ machine, threadId: id, requestId }))) throw new Error("Turn on Fork Features to answer a closed question.");
       if (this.configForThread(id)?.environment?.capabilities?.questionReopen !== true) throw new Error("This T3 Code cannot open a closed question again.");
       await this.client.dispatch({ type: "thread.user-input.reopen", commandId: randomUUID(), threadId: id, requestId });
     });
@@ -3235,9 +3235,9 @@ export class HostState {
         const closing = action === "archive" || action === "delete";
         const sideChatIds = closing ? this.sideChatsOf(id).map(child => child.id) : [];
         if (closing && this.requireThread(id).lineage.sideChat === true) sideChatIds.push(ThreadId.make(id));
-        const machine = action === "delete" && this.forkOn ? this.answerRef(id).machine : undefined;
+        const machine = action === "delete" ? this.answerMachine(id) : undefined, family = machine ? this.descendants(id) : new Set<string>();
         await this.client.dispatch({ type: `thread.${action}`, commandId: randomUUID(), threadId: id, ...(action === "unsettle" ? { reason: "user" } : {}) });
-        if (machine) for (const gone of [id, ...sideChatIds]) this.answers().removeThread(machine, gone);
+        if (machine) this.held.removeThreads(machine, family);
         if (sideChatIds.length) {
           // The server keeps a side chat with running work active; only drafts of side chats it closed go.
           this.shell = await this.client.snapshotShell().catch(() => this.shell);
@@ -3927,8 +3927,8 @@ export class HostState {
     const retained = this.recovery?.views.get(viewId);
     // The retained conversation stays as it was, but settings of this client (broadcast mode above all) apply now.
     if (retained) {
-      const { fork, answers: _, ...rest } = retained;
-      return { ...rest, ...(fork && this.forkOn ? { fork } : {}), ...this.heldAnswers(viewId), ...this.clientDisplay(), revision: this.revision, reconnecting: true };
+      const { fork, answering, ...rest } = retained;
+      return { ...rest, ...(fork && this.forkOn ? { fork } : {}), ...this.answering(viewId, answering), ...this.clientDisplay(), revision: this.revision, reconnecting: true };
     }
     const start = performance.now();
     const state = this.buildSnapshot(viewId);
@@ -4009,9 +4009,8 @@ export class HostState {
     const columns = parseChatColumns(this.options.chatColumns?.());
     const everywhere = this.client.config?.settings?.everywhere;
     const accountNames = this.memo("accountNames", [everywhere], () => Object.fromEntries(Object.entries(everywhere ?? {}).filter(([key]) => isAccountNameEntry(key))));
-    const capabilities = this.configForThread(this.views.get(viewId)?.activeThreadId)?.environment?.capabilities;
-    return { fork: { window, groups, ...(workspaces ? { workspaces } : {}), ...(capabilities?.questionAttachments && capabilities.attachmentUploads ? { answerFiles: true } : {}),
-      ...(capabilities?.questionReopen ? { questionReopen: true } : {}), ...(columns ? { columns } : {}), ...(Object.keys(accountNames).length ? { accountNames } : {}) } satisfies ForkState };
+    return { fork: { window, groups, ...(workspaces ? { workspaces } : {}),
+      ...(columns ? { columns } : {}), ...(Object.keys(accountNames).length ? { accountNames } : {}) } satisfies ForkState };
   }
   private threadList(threads: readonly OrchestrationV2ThreadShell[], now: number) {
     return this.memo("threadList", [threads, this.client.config, this.options.forkFeaturesEnabled?.() === true, this.nextSnooze(threads, now),
@@ -4208,7 +4207,7 @@ export class HostState {
       ...(activeThreadId && this.remoteThread(activeThreadId) ? { remoteSession: this.remoteThread(activeThreadId)! } : {}),
       ...this.environmentsSection(peerLinks),
       ...(() => { const projectMachines = viewId === SIDEBAR_VIEW_ID ? this.projectMachines() : undefined; return projectMachines ? { projectMachines } : {}; })(),
-      threads: this.threadList(threads, now), ...this.forkState(viewId, threads), ...this.heldAnswers(viewId),
+      threads: this.threadList(threads, now), ...this.forkState(viewId, threads), ...this.answering(viewId),
       // A new conversation offers its chosen machine's providers.
       providers: (activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.providers ?? [],
       archiveLoaded: this.archive !== null, archiveLoading: this.archiveLoad !== null, ...(this.archiveError ? { archiveError: this.archiveError } : {}),
@@ -4407,7 +4406,7 @@ export class HostState {
     this.stopShellThreadWaits();
     if (this.worktreeRefreshTimer) clearTimeout(this.worktreeRefreshTimer);
     if (this.worktreePoll) clearTimeout(this.worktreePoll);
-    this.held?.flush(); this.composerDrafts.dispose();
+    this.composerDrafts.dispose();
     this.disposed = true; this.worktrees?.dispose(); this.client.onClose = null; this.client.onConfig = null;
     // A session-wide MCP app approval lasts only as long as this host; a reload starts over.
     clearMcpAppSessionApprovals();
