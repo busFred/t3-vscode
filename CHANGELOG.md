@@ -14,6 +14,10 @@ With **Fork Features** on, the thread menu and **Thread Actions** offer what the
 
 - Saving a new or changed scheduled task works again. In 0.3.22 every save failed with "Expected JSON value".
 
+**Changed**
+
+- Working, Input, Approval, Done, Failed and Woke use fixed, solid colors and bolder text. They came from the VS Code theme before, whose green is pale on a light sidebar.
+
 ## 0.3.22 — Prerelease
 
 Works with T3 Code fork 0.1.17-rev.4 and later as T3 Code itself does there. With an older or an official T3 Code, or with **Fork Features** off, the Machines button and lists stay as they were.
