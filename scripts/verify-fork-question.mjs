@@ -123,6 +123,9 @@ export async function verifyForkQuestion(page, evidence) {
   await page.evaluate(() => { window.__answers.later.files.length = 1; }); await page.getByRole('button', { name: 'Try again' }).click();
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value.endsWith('> What should it show?\n\nAlso this') && !window.__answers.later);
   await page.locator('.composer-box').getByText('0.txt').first().waitFor();
+  // One native edit: one step back takes it out again, and one forward brings it back.
+  await message.focus(); await page.keyboard.press('Control+z'); assert.equal((await message.inputValue()).includes('Also this'), false);
+  await page.keyboard.press('Control+Shift+z'); assert.ok((await message.inputValue()).endsWith('> What should it show?\n\nAlso this'));
   await page.setViewportSize(viewport);
   await page.evaluate(({ state, className }) => { delete document.body.dataset.secondaryChat; document.body.className = className; window.__replace({ fork: undefined, ...state }); }, original);
   console.log('PASS: question card with fork features: one question at a time, shared part folded, Dismiss asks, files and cited text in answers, its page and the way back; an unsent answer survives dismissing, a reload, the switch and a full message box.');
