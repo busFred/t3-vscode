@@ -169,6 +169,8 @@ The same suite calls `verify-session-find.ts` to check flat occurrences, matchin
 
 `verify-views.ts` includes `verify-scheduled-tasks.ts` for session/project scope, independent creation, the task editor and legacy sidebar fixture, model isolation, Save/Back/Cancel, failure retention and narrow layouts. Use `--tasks-only` for that focused fixture. It does not call a provider.
 
+`verify-fork-features.ts` and `verify-live-answers.ts` start their own isolated servers from the `t3` on PATH and use the live test model. The first covers side chats, sections, folder and machine moves, and the lists, workspaces and worktrees over two linked servers; the second sends answers with text, a quotation, a file and a picture to an agent that waits and one that goes on, and answers a dismissed question after all. Put another version's `t3` first on PATH to check against it: `pnpm exec tsx --import ./src/shared/sourceText.ts scripts/verify-live-answers.ts`.
+
 `pnpm exec tsx scripts/verify-scheduled-live.ts --base-dir <isolated-home>` checks real list/subscription/create/edit and saved model options; it creates only disabled tasks. Add `--run-turn` to verify one actual scheduled dispatch and its completed reply using advertised GPT-6 Luna Low (or the explicit `T3_VSCODE_TEST_MODEL` alternative). The script rejects normal T3 homes and missing low-effort catalogs. Stop the disposable server after verification.
 
 The native `--editor-controls-only` suite also verifies chat-to-editor task editing, disabled session/independent task creation, real Sessions/Account & Usage command routing and retention of the chat's text and image attachment draft. All three VS Code storage directories are disposable and no task is run.

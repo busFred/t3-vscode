@@ -12,9 +12,11 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { HostState } from "../src/host/hostState.js";
 import type { PairedSession } from "../src/host/pairing.js";
+import { pairRemoteEnvironment } from "../src/host/environmentCatalog.js";
 import { discoverServer } from "../src/host/serverDiscovery.js";
 import { MultiEnvironmentClient } from "../src/host/multiEnvironmentClient.js";
 import { T3Client } from "../src/host/t3Client.js";
+import { worktreeTree } from "../src/shared/worktreeTree.js";
 import { liveTestSelection } from "./liveTestModel.js";
 
 const exec = promisify(execFile);
@@ -48,7 +50,7 @@ try {
   await exec("t3", ["environment", "link", `http://127.0.0.1:${there.port}`, "--pairing-code", token, "--access", "full-access", "--base-dir", here.home]);
 
   const client = new MultiEnvironmentClient(new T3Client());
-  const h = host = new HostState({ home: here.home, workspaceRoot: () => here.cwd, forkFeaturesEnabled: () => enabled,
+  const h = host = new HostState({ home: here.home, workspaceRoot: () => here.cwd, worktreeStorageRoot: join(root, "storage"), assertTrustedWorkspace: async () => {}, forkFeaturesEnabled: () => enabled,
     credentials: { get: async () => session, save: async (next) => { session = next; }, clear: async () => { session = null; } } }, client);
   await h.start(); assert.equal(h.snapshot().phase, "ready", h.snapshot().notice ?? "");
   const capabilities = client.config!.environment.capabilities, fork = capabilities.sideChatPromotion === true;
@@ -56,6 +58,27 @@ try {
   const row = (id: string) => h.snapshot().threads.find((thread) => thread.id === id);
   const idle = (id: string) => until("the turn to finish", () => { const thread = row(id); return thread?.hasUserMessage && !thread.activeRunId && thread.status !== "running" && thread; }, 120_000);
 
+  // The window pairs with the other machine as well, as its Machines list does.
+  const windowToken = /(?:token=|Token:\s*)([A-Za-z0-9._~+/-]+)/.exec((await exec("t3", ["pair", "--base-dir", there.home])).stdout)?.[1];
+  await client.setRemoteEnvironments([await pairRemoteEnvironment(`http://127.0.0.1:${there.port}/pair#token=${windowToken}`, { localEnvironmentId: client.config!.environment.environmentId })]);
+  await h.refreshWorktrees();
+  // The lists over both machines: one row for the repository, with a folder on this one.
+  const group = await until("the repository on both machines", () => h.snapshot().fork?.groups.find((entry) => entry.projectIds.length === 2));
+  assert.equal(h.snapshot().fork!.groups.length, 1, JSON.stringify(h.snapshot().fork!.groups)); assert.equal(h.projectFolder(group.id), here.cwd);
+  const keeps = capabilities.everywhereSettings === true; assert.equal(h.snapshot().fork?.workspaces !== undefined, keeps);
+  if (keeps) {
+    const rows = h.workspaces.all().rows; assert.equal(rows.length, 1);
+    const id = await h.workspaces.create("Both", rows), listed = () => h.snapshot().fork?.workspaces?.find((entry) => entry.id === id);
+    assert.deepEqual((await until("the workspace", listed)).missing, []);
+    await h.workspaces.edit(id, "Renamed", h.workspaces.view(id)!.rows.map((entry) => ({ ...entry, ticked: entry.held }))); await until("its new name", () => listed()?.name === "Renamed");
+    await h.workspaces.delete(id); await until("the workspace to go", () => !listed());
+    console.log("PASS: one project over two machines; a workspace made, renamed and deleted.");
+  } else { await assert.rejects(h.workspaces.create("Both", [])); console.log("PASS: one project over two machines; no workspaces, as this T3 Code keeps none."); }
+  await git(there.cwd, "worktree", "add", "-q", "-b", "away", join(root, "away-tree")); await git(here.cwd, "worktree", "add", "-q", "-b", "near", join(root, "near-tree"));
+  const tree = () => worktreeTree(h.snapshot(), h.snapshot().fork!.groups)[0]?.machines.map((entry) => [entry.remote, entry.checkouts.map(({ item }) => item.branch).sort()] as const);
+  await h.refreshWorktrees(); await h.refreshSidebarRemoteCheckouts();
+  await until("both machines' worktrees", () => tree()?.length === 2 && tree()!.every((entry) => entry[1]!.length === 2)); assert.deepEqual(tree(), [[false, ["main", "near"]], [true, ["away", "main"]]]);
+  console.log("PASS: the tree of worktrees over two machines.");
   await h.setModel(undefined, liveTestSelection(h.snapshot()));
   const main = await h.newThread();
   await h.sendMessage("Reply with exactly: OK. Do not use tools.", main); await sleep(1500); await idle(main);

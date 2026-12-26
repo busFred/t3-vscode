@@ -3,6 +3,9 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { reopenedRequestId } from "@t3tools/contracts/orchestrationV2";
+import { CommandId } from "@t3tools/contracts/baseSchemas";
+import { firstRequestId } from "../shared/reopenedQuestions.js";
 import { answerParagraphs } from "../shared/questionAnswers.js";
 import { QuestionAnswerStore } from "./questionAnswerStore.js";
 import { item, publish, request } from "./testing/requests.js";
@@ -27,6 +30,8 @@ test("An unsent answer with its file is there after a reload, also for the reque
   host.dropAnswerFile("first", "ask", "k"); host.saveAnswer("first", "ask", { ...typed, answers: {} });
   assert.deepEqual(await readdir(directory), [], "nothing stays behind for an empty answer");
 });
+
+test("A reopened request is read as T3 Code names it", () => { assert.equal(firstRequestId(reopenedRequestId(reopenedRequestId("ask", CommandId.make("a")), CommandId.make("b"))), "ask"); });
 
 test("A dismissed question keeps its answer where it can be opened again, and gives it back to one view where it cannot", async (t) => {
   let on = true;
