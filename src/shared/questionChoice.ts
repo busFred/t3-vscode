@@ -21,7 +21,7 @@ const withoutEmpty = (customAnswer: string | undefined, selectedOptionValues: Re
 /**
  * What is sent, or null while the question still needs an answer. The option comes first, then the words, in the shape in which every
  * server already adds attached files to an answer: one more entry where several can be chosen, one more paragraph where only one can.
- * The label stands for the option there, since the whole is the user's own text.
+ * T3 Code's own app sends the same and shows the option by its label again.
  */
 export function answerToSend(question: PendingUserInputQuestion, draft: PendingUserInputDraftAnswer | undefined): PendingUserInputAnswer | null {
   const picked = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
@@ -31,5 +31,10 @@ export function answerToSend(question: PendingUserInputQuestion, draft: PendingU
   const { customAnswer: _, ...choice } = draft ?? {}, chosen = resolvePendingUserInputAnswer(question, choice);
   if (!words) return chosen;
   if (question.multiSelect) return chosen === null && question.required && question.minSelections !== undefined ? null : [...picked, words];
-  return `${question.options.find((option) => option.value === picked[0])?.label ?? picked[0]!}\n\n${words}`;
+  return `${picked[0]!}\n\n${words}`;
+}
+/** An answer as a person reads it: labels of the picked options, then the words. */
+export function readableAnswer(options: PendingUserInputQuestion["options"], answer: string): string {
+  const option = options.filter(({ label, value }) => answer === (value ?? label) || answer.startsWith(`${value ?? label}\n\n`)).sort((a, b) => (b.value ?? b.label).length - (a.value ?? a.label).length)[0];
+  return option ? option.label + answer.slice((option.value ?? option.label).length) : answer;
 }

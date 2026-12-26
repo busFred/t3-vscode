@@ -13,24 +13,31 @@ export async function verifyQuestionWhileWriting(page, evidence) {
     const where = `${name}, ${size.width} wide, fork features ${fork ? 'on' : 'off'}`;
     await page.setViewportSize(size); await pose(null, { fork, answering: fork ? { machine: 'far', files: true, held: {} } : undefined });
     await message.fill(''); await message.focus(); await message.pressSequentially('Please also check the left list'); await message.evaluate(input => input.setSelectionRange(7, 7)); const before = await seen();
-    await pose({ ...prompt, requestId: `${prompt.requestId}-${size.width}-${!!fork}` }); await page.locator('.question-card').waitFor(); await page.waitForTimeout(80);
+    await pose({ ...prompt, requestId: `${prompt.requestId}-${size.width}-${!!fork}` }); await page.locator('.question-card.collapsed').waitFor(); await page.waitForTimeout(80); assert.equal(await page.locator('.question-card fieldset').count(), 0, `only the user opens it (${where})`);
     assert.deepEqual(await seen(), before, `the question took something from the message (${where})`); assert.ok(before.whole && before.send, where);
     // Going on: digits and letters are the message's, and Ctrl+Z is its own.
     await page.keyboard.type('12 x '); assert.equal(await message.inputValue(), 'Please 12 x also check the left list'); assert.equal(await page.locator('.question-option input:checked').count(), 0);
     // To the question, its words, back, and again: both stay.
-    const words = page.locator('.question-card .question-custom').first(); await words.scrollIntoViewIfNeeded(); await words.click(); await page.keyboard.type('tell me first');
+    const words = page.locator('.question-card .question-custom').first(), row = page.getByRole('button', { name: /Agent needs your input/ });
+    if (evidence && name === 'card' && fork && size.width === 1000) await page.screenshot({ path: `${evidence}/question-band.png` });
+    await row.click(); await page.waitForFunction(() => document.activeElement?.matches('.question-custom')); await page.keyboard.type('tell me first');
     await message.click(); assert.equal((await seen()).focused, true); assert.equal(await message.inputValue(), 'Please 12 x also check the left list');
-    await page.getByRole('button', { name: /Agent needs your input/ }).click(); assert.equal(await words.count(), 0); await page.getByRole('button', { name: /Agent needs your input/ }).click();
+    await message.evaluate(input => input.setSelectionRange(9, 9)); await words.focus(); await row.click(); assert.equal(await words.count(), 0); assert.deepEqual((({ at, focused }) => [at, focused])(await seen()), [[9, 9], true], 'back in the message where the cursor was'); await row.click();
     await page.waitForFunction(() => document.activeElement?.matches('.question-custom')); assert.equal(await words.inputValue(), 'tell me first');
     await message.click(); await message.press('Control+z'); assert.notEqual(await message.inputValue(), 'Please 12 x also check the left list', 'The message keeps its own undo');
     if (evidence && name === 'card' && fork && size.width === 1000) await page.screenshot({ path: `${evidence}/question-while-writing.png` });
   }
+  // Over an empty box it opens by itself, without the focus; one that comes later waits, and an open one stays.
+  await page.setViewportSize({ width: 1000, height: 760 }); await pose(null, { fork: { window: 'one', groups: [] }, answering: { machine: 'far', files: true, held: {} } }); await message.fill(''); await page.waitForTimeout(1600); await message.focus();
+  await pose({ ...cases.card, requestId: 'first' }); await page.locator('.question-card fieldset').waitFor(); assert.equal((await seen()).focused, true);
+  await page.evaluate(late => window.__replace({ pending: { ...window.__state.pending, userInputs: [late, ...window.__state.pending.userInputs] } }), ask('late')); await page.waitForFunction(() => document.querySelectorAll('.question-card').length === 2);
+  assert.deepEqual(await page.locator('.question-card').evaluateAll(cards => cards.map(card => card.classList.contains('collapsed'))), [true, false]);
   // Another conversation's question changes only the list, not this chat.
   await page.setViewportSize({ width: 1000, height: 760 }); await pose(null); await message.fill('Here'); await message.evaluate(input => input.setSelectionRange(2, 2)); const calm = await seen(), requests = await page.evaluate(() => window.__requests.length);
   await page.evaluate(() => window.__replace({ threads: window.__state.threads.map(thread => thread.id === window.__state.activeThreadId ? thread : { ...thread, pending: true, needsInput: true, status: 'waiting' }) })); await page.waitForTimeout(80);
   assert.deepEqual(await seen(), calm); assert.equal(await page.evaluate(from => window.__requests.slice(from).some(({ method }) => ['selectThread', 'openInTab', 'openSessionTab'].includes(method)), requests), false);
   // Closed unanswered, the words typed into the question join the message, behind the cursor.
-  await pose({ ...cases.card, requestId: 'closed' }, { fork: undefined, answering: undefined }); await page.locator('.question-card .question-custom').fill('unsent words'); await message.click(); await message.evaluate(input => input.setSelectionRange(2, 2));
+  await pose({ ...cases.card, requestId: 'closed' }, { fork: undefined, answering: undefined }); await page.getByRole('button', { name: /Agent needs your input/ }).click(); await page.locator('.question-card .question-custom').fill('unsent words'); await message.click(); await message.evaluate(input => input.setSelectionRange(2, 2));
   await page.evaluate(() => window.__replace({ pending: { approvals: [], secrets: [], userInputs: [], unansweredUserInputIds: ['closed'] } }));
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value.includes('unsent words')); await page.waitForTimeout(50);
   const joined = await seen(); assert.deepEqual([joined.at, joined.focused, joined.value.startsWith('Here')], [[2, 2], true, true], 'the cursor stays where it was');

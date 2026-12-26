@@ -5,6 +5,8 @@ const last = (page, method) => page.evaluate(method => window.__requests.findLas
 export async function verifyForkQuestion(page, evidence) {
   const original = await page.evaluate(() => ({ state: window.__state, className: document.body.className })), viewport = page.viewportSize();
   await page.setViewportSize({ width: 1000, height: 760 });
+  // Questions here come over an empty message box, a while after typing, so they open by themselves.
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill(''); await page.waitForTimeout(1600);
   // Paged, then Fork Features off, a prefilled text cleared in the plain card, and on again: what was cleared stays cleared.
   await page.evaluate(() => {
     const prompt = { requestId: 'filled', createdAt: new Date().toISOString(), responseCapability: 'live', dismissible: true, questions: [{ id: 'one', header: 'First', question: 'Use this?', options: [], initialAnswer: 'As before' }, { id: 'two', header: 'Second', question: 'And this?', options: [], initialAnswer: 'Same' }] };

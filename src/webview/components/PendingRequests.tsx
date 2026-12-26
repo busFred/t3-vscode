@@ -17,6 +17,7 @@ import type { SendShortcut } from "../../shared/sendShortcut";
 import { digitShortcutQuestion } from "../../shared/questionShortcuts";
 import { answerToSend, isOptionPicked, pickOption, typeWords } from "../../shared/questionChoice";
 import { firstRequestId } from "../../shared/reopenedQuestions";
+import { openQuestion, turnQuestion } from "../questionPlaces";
 import { carryUnsentAnswersToDraft, forgetQuestionAnswers, noteUnansweredQuestions, pruneQuestionAnswers, recalledQuestionAnswers, rememberQuestionAnswers, restoreUnsentAnswers } from "../questionAnswers";
 
 /** Collapsed summary: the first non-empty line of the approval's command or prompt. */
@@ -68,7 +69,7 @@ function UserInput({ prompt, threadId, sideChatAvailable, sendShortcut, open, on
     setDrafts(previous => ({ ...previous, [digitQuestion!.id]: pickOption(digitQuestion!, previous[digitQuestion!.id], option.value ?? option.label) }));
   });
   return <form ref={card} className={open ? "question-card" : "question-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={(event) => { event.preventDefault(); submit(); }}>
-    <RequestHeading open={open} summary={questionSummary(prompt.questions[0])} onToggle={onToggle} />
+    <RequestHeading question open={open} summary={questionSummary(prompt.questions[0])} onToggle={onToggle} />
     {open ? <><QuestionContext parts={prompt.context} threadId={threadId} requestId={prompt.requestId} />
     {prompt.replies?.map((reply) => <div key={reply.runId} className="question-history"><strong>You asked: {reply.question}</strong><QuestionContext parts={reply.answer} threadId={threadId} requestId={prompt.requestId} /></div>)}
     {prompt.questions.map((question) => <fieldset key={question.id} data-question={question.id} disabled={disabled} onFocus={() => setFocusedQuestion(question.id)}><legend>{question.question}</legend>
@@ -214,9 +215,11 @@ function ChildApprovalCard({ request }: { readonly request: ChildRequestSummary 
   </section>;
 }
 
-export function PendingRequests({ state }: { state: HostStateSnapshot }) {
-  // Keyed by requestId so each request keeps its own collapsed state; unseen requests start expanded.
+/** `writing`: whether a message is being written, or undefined while its draft is still on its way. */
+export function PendingRequests({ state, writing, focusMessage }: { state: HostStateSnapshot; writing: boolean | undefined; focusMessage: () => void }) {
+  // Approvals and secrets start expanded. A question has its own place, which is kept outside.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [, redraw] = useState({});
   const threadId = state.activeThreadId, machine = useRef("");
   // A question that closed unanswered (Stop, provider timeout) returns what was typed in it to this conversation's draft.
   const fork = !!state.fork, unanswered = fork ? "" : state.pending.unansweredUserInputIds?.join("\n") ?? "";
@@ -231,15 +234,19 @@ export function PendingRequests({ state }: { state: HostStateSnapshot }) {
   }, [threadId, openQuestions, unanswered, fork]);
   if (!threadId) return null;
   const approval = state.pending.approvals[0];
-  const prompt = state.pending.userInputs[0];
+  const prompts = state.pending.userInputs, ids = prompts.map(({ requestId }) => requestId), openId = openQuestion(threadId, ids, writing);
   // The machine stays the last one known, so a card whose machine went away says so instead of asking another one.
   if (state.answering) machine.current = state.answering.machine;
-  const forkCard = !!prompt && (fork || !!state.answering?.held[firstRequestId(prompt.requestId)]);
   const secret = state.pending.secrets[0];
   const toggle = (requestId: string) => setCollapsed((previous) => ({ ...previous, [requestId]: !previous[requestId] }));
+  const turn = (requestId: string) => { const opens = openId !== requestId; turnQuestion(threadId, ids, requestId, opens); redraw({}); if (!opens) focusMessage(); };
   return <div className="pending-requests">
     {approval ? <ApprovalCard key={approval.requestId} approval={approval} pendingCount={state.pending.approvals.length} threadId={threadId} sendShortcut={state.sendShortcut} open={!collapsed[approval.requestId]} onToggle={() => toggle(approval.requestId)} /> : null}
-    {prompt && forkCard ? <QuestionCard key={`${machine.current} ${prompt.requestId}`} machine={machine.current} state={state} prompt={prompt} threadId={threadId} open={!collapsed[prompt.requestId]} onToggle={() => toggle(prompt.requestId)} /> : prompt ? <UserInput key={prompt.requestId} prompt={prompt} threadId={threadId} sideChatAvailable={state.threads.find(thread => thread.id === threadId)?.sideChatBlock === undefined} sendShortcut={state.sendShortcut} open={!collapsed[prompt.requestId]} onToggle={() => toggle(prompt.requestId)} /> : null}
+    {prompts.map((prompt) => {
+      const card = { prompt, threadId, open: openId === prompt.requestId, onToggle: () => turn(prompt.requestId) };
+      return fork || state.answering?.held[firstRequestId(prompt.requestId)] ? <QuestionCard key={`${machine.current} ${prompt.requestId}`} machine={machine.current} state={state} {...card} />
+        : <UserInput key={prompt.requestId} {...card} sideChatAvailable={state.threads.find(thread => thread.id === threadId)?.sideChatBlock === undefined} sendShortcut={state.sendShortcut} />;
+    })}
     {secret ? <SecretRequestCard key={secret.turnItemId} request={secret} threadId={threadId} open={!collapsed[secret.turnItemId]} onToggle={() => toggle(secret.turnItemId)} /> : null}
     {/* The conversation's own requests come first; a child's approval is someone else's turn. */}
     {(state.childRequests ?? []).map((request) => <ChildApprovalCard key={`${request.threadId}:${request.requestId}`} request={request} />)}

@@ -70,6 +70,8 @@ function localPathTarget(state: HostStateSnapshot) {
 const DROPPED_PATHS = "Files over the upload limit were not added: the chat moved to another machine or left Full access.";
 const openModifier = isMac ? "Cmd" : "Ctrl";
 /** Native editing commands keep a programmatic change in the focused input's own undo stack; `setRangeText` is the last resort and does not. */
+/** After this without a key the user is not writing, as in T3 Code. */
+const JUST_TYPED_MS = 1500;
 const DESCRIBED = { useSelectedTextAsImageDescription: true };
 const chipWords = (file: DraftAttachment) => file.number === undefined ? file.name : file.words?.at(-1) || "Picture";
 function insertNatively(input: HTMLTextAreaElement, start: number, end: number, value: string): void {
@@ -95,6 +97,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const pasteAsTextUntil = useRef(0);
   const visibleContexts = contexts.map((context, index) => ({ context, index })).filter(({ context }) => contextIsReferenced(text, context));
   const quoteNumbers = useMemo(() => assistantQuoteNumbers(text, contexts), [text, contexts]);
+  const typedAt = useRef(-Infinity);
   const marks = useRef<HTMLDivElement>(null), pressedAt = useRef<{ x: number; y: number } | null>(null);
   const [caption, setCaption] = useState<{ readonly key: string; readonly start: number; readonly words: string; readonly anchor: DOMRect } | null>(null);
   const captionFile = caption ? attachments.find((file) => file.key === caption.key) : undefined;
@@ -487,7 +490,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     const advance = intent === "next" && thread ? nextActiveSession(state.threads, thread.id, sessionSort, groupsSessions(state.fork) ? state.fork!.groups : undefined) : undefined;
     const mode = resolveComposerDispatchMode({ running, activeTurnDefault: "queue", alternateModifier: intent === "alternate" && state.queue?.canSteer === true });
     const sent = await run("sendMessage", { text: value, mode, attachmentIds: settled.map((file) => file.attachment!.id), attachmentReferences: settled.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: file.attachment!.id }] : []), responseRecords: responseRecordsForMessage(value, draft.contexts ?? contexts), threadRecords: sideChatRecordsForMessage(value, draft.contexts ?? contexts), ...(state.activeThreadId ? { threadId: state.activeThreadId } : {}) });
-    if (sent) clearDraft(draftKey);
+    if (sent) { clearDraft(draftKey); typedAt.current = -Infinity; }
     setBusy(false);
     // Past the last session T3 Code opens a new conversation rather than wrapping to the top.
     if (sent && advance !== undefined && mounted.current) { void run(advance ? "selectThread" : "newChatTab", advance ? { threadId: advance } : undefined); return; }
@@ -672,7 +675,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     {state.remoteSession || state.fork ? null : <WorktreeSelector state={state} disabled={busy || state.sending || thread?.providerNativeSubagent === true} />}
   </div>;
   return <div className={state.fork ? "composer-area with-row" : "composer-area"}><div className="composer-column">
-    <PendingRequests state={state} />
+    <PendingRequests state={state} writing={recovery.ready ? !!(text.trim() || attachments.length || visibleContexts.length || keys.length) || Date.now() - typedAt.current < JUST_TYPED_MS : undefined} focusMessage={() => textarea.current?.focus()} />
     {recovery.error ? <p className="composer-attachment-error" role="alert">{recovery.error}</p> : null}
     <ConversationActivity key={draftKey} state={state} sendHeadNow={sendHeadNow} />
     {preparations.filter((item) => item.phase !== "ready" || item.backgroundRunning).map((preparation) => <WorktreePreparation key={preparation.id} preparation={preparation} />)}
@@ -761,6 +764,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         }}
         aria-controls={suggestionsOpen ? "composer-suggestions" : undefined} aria-expanded={suggestionsOpen} aria-autocomplete="list" aria-activedescendant={suggestionsOpen && items.length ? `composer-suggestion-${highlighted}` : undefined}
         onSelect={(event) => { setCursor(event.currentTarget.selectionStart); onSelectionChange({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }); }} onChange={(event) => {
+          typedAt.current = Date.now();
           const value = event.target.value, type = (event.nativeEvent as InputEvent).inputType ?? "";
           const repair = !editing.current && editingPreferences.listAssist && changesListStructure(text, value, type);
           const automatic = numberingUndo.current;

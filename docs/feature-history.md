@@ -702,9 +702,12 @@ Session resources retain the current History selection for restoration. Opening 
 
 #### Unreleased — an option and own words together
 
-- One option goes out as `Label`, an empty line and the words; several options as a list with the words last. Servers add
-  files to answers in the same shape. A question that takes only its options sends just the option.
+- One option goes out as its value, an empty line and the words; several options as a list with the words last, as T3 Code's
+  app sends them. Servers up to 0.1.18-rev.0 pass this on as free text, with the value in place of the label. A question that
+  takes only its options sends just the option.
 - In the answer field digits are text, and Alt with a digit picks. Letters typed on an option go on in the field.
+- `questionPlaces.ts` keeps which question is open, outside the card. Only an empty message box lets a new one open by itself,
+  and an open one is never replaced.
 - A question never takes the message box, the cursor or the focus (`verify-question-while-writing.mjs`). The one fault found:
   with Fork Features off, words of a question that closed unanswered moved the cursor when they joined the message.
 

@@ -260,12 +260,15 @@ try {
   // Digits pick an option of a waiting question (T3 Code #50222), but only outside text fields, and never submit.
   const answered = () => page.evaluate(() => window.__requests.filter((request) => request.method === "respondToRequest").length);
   const answersBefore = await answered();
+  // Over a draft, or just after typing, a question waits as a closed row until the user opens it.
+  const openWaiting = async (header) => { await page.locator(".question-card").filter({ hasText: header }).waitFor(); const row = page.locator(".question-card.collapsed .request-heading"); if (await row.count()) await row.click(); };
   const composerBox = page.getByRole("textbox", { name: "Message", exact: true });
   const composerBefore = await composerBox.inputValue();
   await composerBox.focus(); await page.keyboard.press("End"); await page.keyboard.type("2");
   assert.equal(await composerBox.inputValue(), `${composerBefore}2`, "a digit typed in the composer stays text");
-  assert.equal(await page.getByLabel("Spacious", { exact: false }).isChecked(), false);
   await page.keyboard.press("Backspace");
+  await openWaiting("Layout");
+  assert.equal(await page.getByLabel("Spacious", { exact: false }).isChecked(), false);
   assert.deepEqual(await page.locator(".question-option-key").allTextContents(), ["1", "2"]);
   await page.locator(".question-card legend").click();
   await page.keyboard.press("2");
@@ -288,6 +291,7 @@ try {
   await page.getByRole("button", { name: "Submit answers" }).click();
   assert.ok(await page.evaluate(() => window.__requests.some((request) => request.method === "respondToRequest" && request.params.answers?.layout === "compact")));
   await page.evaluate(() => window.__replace({ pending: { approvals: [], userInputs: [{ requestId: "multi", createdAt: "2026-10-06T12:00:00Z", responseCapability: "message", dismissible: true, questions: [{ id: "checks", header: "Checks", question: "Which checks?", multiSelect: true, options: [{ label: "Browser", description: "Check the rendered app", value: "browser" }] }] }] } }));
+  await openWaiting("Checks");
   await page.getByLabel("Browser", { exact: false }).check();
   await page.getByRole("textbox", { name: "Answer: Checks" }).fill("real server");
   await page.getByRole("button", { name: "Submit answers" }).click();
@@ -299,6 +303,7 @@ try {
     replies: [{ runId: "r", question: "Smaller?", answer: [{ type: "markdown", markdown: "![Reply picture](assets/diagram.svg)" }] }],
     questions: [{ id: "look", header: "Look", question: "Which look?", multiSelect: false, options: [{ label: "Plain", description: "No frame", value: "plain" }, { label: "Framed", description: "A frame", value: "framed" }],
       context: [{ type: "markdown", markdown: "![Own picture](assets/diagram.svg)" }] }] }] } }));
+  await openWaiting("Look");
   const contextCard = page.locator(".question-card"), answersBeforeContext = await answered();
   await contextCard.locator(".image-preview-button").nth(2).waitFor(); await contextCard.locator(".mermaid-svg svg").waitFor(); await contextCard.locator(".html-visual-frame").waitFor();
   await contextCard.getByLabel("Plain", { exact: false }).check();

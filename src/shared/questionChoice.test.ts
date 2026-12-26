@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerToSend, isOptionPicked, pickOption, typeWords } from "./questionChoice.js";
+import { answerToSend, readableAnswer, isOptionPicked, pickOption, typeWords } from "./questionChoice.js";
 
 const options = [{ label: "Left side", value: "left" }, { label: "Right side", value: "right" }], one = { id: "q", options }, many = { ...one, multiSelect: true };
 
@@ -14,7 +14,7 @@ test("Picking an option keeps the text, typing keeps the option, and a second cl
 
 test("Both are sent, the option first; alone each is what it was before", () => {
   const both = { selectedOptionValues: ["left"], customAnswer: " but later " };
-  assert.equal(answerToSend(one, both), "Left side\n\nbut later"); assert.deepEqual(answerToSend(many, both), ["left", "but later"]);
+  assert.equal(answerToSend(one, both), "left\n\nbut later"); assert.deepEqual(answerToSend(many, both), ["left", "but later"]);
   assert.equal(answerToSend(one, { selectedOptionValues: ["left"], customAnswer: "  " }), "left"); assert.equal(answerToSend(one, { customAnswer: "mine" }), "mine"); assert.equal(answerToSend(one, {}), null); assert.deepEqual(answerToSend(many, {}), []);
   assert.equal(answerToSend({ id: "q", options: [{ label: "Yes" }] }, { selectedOptionValues: ["Yes"], customAnswer: "please" }), "Yes\n\nplease");
 });
@@ -22,5 +22,10 @@ test("Both are sent, the option first; alone each is what it was before", () => 
 test("Where only an exact option is taken no words go along; a required number of options still counts; a prefilled text alone adds nothing", () => {
   assert.equal(answerToSend({ ...one, allowCustomAnswer: false }, { selectedOptionValues: ["left"], customAnswer: "x" }), "left");
   const two = { ...many, required: true, minSelections: 2 }; assert.equal(answerToSend(two, { selectedOptionValues: ["left"], customAnswer: "x" }), null); assert.deepEqual(answerToSend(two, { selectedOptionValues: ["left", "right"], customAnswer: "x" }), ["left", "right", "x"]);
-  const filled = { ...one, initialAnswer: "As it is" }; assert.equal(answerToSend(filled, { selectedOptionValues: ["left"], customAnswer: "As it is" }), "left"); assert.equal(answerToSend(filled, { selectedOptionValues: ["left"], customAnswer: "As it was" }), "Left side\n\nAs it was"); assert.equal(answerToSend(filled, { customAnswer: "As it is" }), "As it is");
+  const filled = { ...one, initialAnswer: "As it is" }; assert.equal(answerToSend(filled, { selectedOptionValues: ["left"], customAnswer: "As it is" }), "left"); assert.equal(answerToSend(filled, { selectedOptionValues: ["left"], customAnswer: "As it was" }), "left\n\nAs it was"); assert.equal(answerToSend(filled, { customAnswer: "As it is" }), "As it is");
+});
+
+test("An answer with words shows the option by its label", () => {
+  assert.equal(readableAnswer(options, "left\n\nbut later"), "Left side\n\nbut later"); assert.equal(readableAnswer(options, "right"), "Right side");
+  assert.equal(readableAnswer(options, "left, I think"), "left, I think"); assert.equal(readableAnswer([], "own"), "own");
 });

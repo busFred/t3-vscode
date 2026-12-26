@@ -7,6 +7,7 @@
 - Words you select become the picture's description also when you drop a picture or use the paperclip, as they did for a paste. A picture pasted over a selected label keeps the words.
 - Sent and queued messages, the message overview and search show those words, never the link behind them. Sent pictures carry the number their label has.
 - **An option and your own words in a question are one answer.** Picking an option no longer clears what you typed, and typing no longer clears the option. **Alt+1** to **Alt+9** pick an option while you type.
+- **A question waits while you write.** Over a draft it comes as a closed row with **Answer** and opens only when you choose it. Closing it brings you back to your message, with the cursor where it was. Several waiting questions each have a row.
 - An answered question has a filled green mark in its tab.
 - The buttons above the message box have a row in the color of the side bar's title. Context usage stands beside **Send**.
 - Fixed: when a question closed without an answer while you wrote a message, its words joined the message and the cursor jumped to the end. The cursor now stays.

@@ -1,4 +1,6 @@
 import { readableText, sentPicturesByFile } from "../../shared/pictureLabels";
+import { readableAnswer } from "../../shared/questionChoice";
+import { openWhenItComes } from "../questionPlaces";
 import { savedAnchor } from "../chatPresentation";
 import { holdsAnything } from "../../shared/heldAnswers";
 import { forgetUnsaved } from "../questionCards";
@@ -185,7 +187,7 @@ function ClosedQuestion({ item, threadId }: { readonly item: QuestionItem; reado
   const run = useActions(), [opening, setOpening] = useState(false), byMessage = item.responseMode === "message";
   return <section className="question-history closed-question"><div><strong>{item.questions[0]?.question.split("\n\n")[0]}</strong><p className="subtle">{byMessage ? "You dismissed this question." : "This question got no answer."}</p></div>
     <button type="button" className="btn" disabled={opening} title={byMessage ? "Opens the question again. The agent gets your answer as a message." : "The agent no longer waits for this question. Your answer goes out as an ordinary message that quotes it."}
-      onClick={() => { setOpening(true); void run("reopenQuestion", { threadId, requestId: item.requestId }).finally(() => setOpening(false)); }}>Answer after all</button></section>;
+      onClick={() => { setOpening(true); openWhenItComes(item.requestId); void run("reopenQuestion", { threadId, requestId: item.requestId }).finally(() => setOpening(false)); }}>Answer after all</button></section>;
 }
 const AnsweringContext = createContext<HostStateSnapshot["answering"]>(undefined);
 /** Under a question that closed with an answer still here. Nothing moves until one of these is clicked. */
@@ -261,7 +263,7 @@ const TurnContent = memo(function TurnContent({ row, threadId, environmentId, as
     case "user_input_request": {
       const unsent = row.sourceThreadId === threadId && item.status !== "pending" && item.status !== "waiting" ? <UnsentAnswer item={item} threadId={threadId} /> : null;
       if (reopens && row.sourceThreadId === threadId && isClosedQuestion(item) && (reopens === "all" || answering?.held[firstRequestId(item.requestId)])) return <><ClosedQuestion item={item} threadId={threadId} />{unsent}</>;
-      return <><section className="question-history">{item.questions.map((question) => <div key={question.id}><strong>{question.question}</strong>{item.questionAnswer?.answers[question.id] !== undefined ? <p>{getQuestionAnswerText(item.questionAnswer.answers[question.id])}</p> : <p className="subtle">{item.status === "pending" || item.status === "waiting" ? "Answer below to continue." : item.status}</p>}</div>)}</section>{unsent}</>;
+      return <><section className="question-history">{item.questions.map((question) => <div key={question.id}><strong>{question.question}</strong>{item.questionAnswer?.answers[question.id] !== undefined ? <p>{readableAnswer(question.options, getQuestionAnswerText(item.questionAnswer.answers[question.id], question))}</p> : <p className="subtle">{item.status === "pending" || item.status === "waiting" ? "Answer below to continue." : item.status}</p>}</div>)}</section>{unsent}</>;
     }
     case "link_request": return <LinkRequestCard key={item.id} item={item} visibility={row.visibility ?? (row.sourceThreadId === threadId ? "local" : "inherited")} />;
     case "secret_request": return <TimelineSystemDivider icon={KeyRoundIcon} label={item.label} detail={

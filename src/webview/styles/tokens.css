@@ -1155,6 +1155,8 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .low-rows .session-task-group > summary { padding: 2px 6px; }
 /* Fork features: a question card with one question at a time, and its page over the chat. */
 .question-card .question-head { display: flex; align-items: center; gap: 6px; }
+.question-card.collapsed { background: color-mix(in srgb, var(--warning) 22%, var(--card)); } .question-card.collapsed .request-heading, .question-card.collapsed .request-summary { color: var(--foreground); }
+.request-answer { flex: none; padding: 3px 10px; border-radius: 3px; background: var(--primary); color: var(--primary-foreground); }
 .question-card .question-head > .request-heading { flex: 1; margin: 0; min-height: 28px; }
 .question-head > .icon-button { width: 24px; height: 24px; }
 .question-dismiss { position: relative; flex: none; }

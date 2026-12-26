@@ -52,11 +52,11 @@ export function questionSummary(question: ThreadPendingUserInput["questions"][nu
 }
 
 /** The card's heading doubles as its collapse toggle; when collapsed it is the only row left. */
-export function RequestHeading({ open, summary, onToggle }: { open: boolean; summary: string; onToggle: () => void }) {
-  return <button type="button" className="request-heading" aria-expanded={open} title={open ? "Collapse" : "Expand"} onClick={onToggle}>
+export function RequestHeading({ open, summary, question = false, onToggle }: { open: boolean; summary: string; question?: boolean; onToggle: () => void }) {
+  return <button type="button" className="request-heading" aria-expanded={open} title={question ? open ? "Back to my message" : "Answer" : open ? "Collapse" : "Expand"} onClick={onToggle}>
     {open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
     <span>Agent needs your input</span>
-    {open ? null : <span className="request-summary">{summary}</span>}
+    {open ? null : <span className="request-summary">{summary}</span>}{question && !open ? <span className="request-answer">Answer</span> : null}
   </button>;
 }
 

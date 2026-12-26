@@ -416,7 +416,10 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
     runtimeRequests: [Schema.decodeUnknownSync(OrchestrationV2RuntimeRequest)({ id: "undo-question-request", nodeId: "node", providerTurnId: null, nativeRequestRef: null, kind: "user_input", status,
       responseCapability: { type: "live", providerSessionId: "session" }, createdAt: v2Now, resolvedAt: status === "pending" ? null : v2Now })] } as never);
   const answerField = page.getByRole("textbox", { name: "Answer: Carry", exact: true });
-  const typeAnswer = async (text: string) => { publishQuestion("pending"); await answerField.waitFor(); await answerField.pressSequentially(text); };
+  const typeAnswer = async (text: string) => { publishQuestion("pending"); await page.locator(".question-card").waitFor();
+    // Over a draft a question waits as a closed row until the user opens it.
+    const row = page.locator(".question-card.collapsed .request-heading"); if (await row.count()) await row.click();
+    await answerField.waitFor(); await answerField.pressSequentially(text); };
   const closed = async (status: "cancelled" | "expired") => { publishQuestion(status); await page.waitForFunction(() => !document.querySelector(".question-card")); };
   await reset(""); await message.focus();
   await message.pressSequentially("Before stop.");
