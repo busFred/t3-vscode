@@ -26,6 +26,7 @@ import { VisualDialog } from "./components/ChatMedia";
 import { settleDraftAttachments } from "./composerAttachments";
 import { receiveHostState } from "./latestHostState";
 import { maskBroadcastText } from "./broadcastMode";
+import { limitNativeMenu } from "./nativeMenu";
 
 export function App() {
   const [tabs, setTabs] = useState<ReadonlyArray<ChatTab>>();
@@ -47,6 +48,9 @@ export function App() {
   const broadcasting = state?.broadcastMode === true;
   // Registers the mask before the view paints, so a toggled-on secret never shows for a frame.
   useLayoutEffect(() => broadcasting ? maskBroadcastText(document) : undefined, [broadcasting]);
+  const forkOn = state?.fork !== undefined;
+  // Follows the setting: VS Code's own menu and Select All reach the window, not this component.
+  useEffect(() => forkOn ? limitNativeMenu() : undefined, [forkOn]);
   const receive = useCallback((next: HostStateSnapshot) => {
     if (next.presentation) {
       enterChat(next.presentation);
