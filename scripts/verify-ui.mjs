@@ -291,8 +291,8 @@ try {
   await page.getByLabel("Browser", { exact: false }).check();
   await page.getByRole("textbox", { name: "Answer: Checks" }).fill("real server");
   await page.getByRole("button", { name: "Submit answers" }).click();
-  // T3's pending-input rules: a typed answer replaces checked options, even on multi-select questions.
-  assert.equal(await page.evaluate(() => window.__requests.findLast((request) => request.method === "respondToRequest").params.answers.checks), "real server");
+  // Picked options and own words are one answer.
+  assert.deepEqual(await page.evaluate(() => window.__requests.findLast((request) => request.method === "respondToRequest").params.answers.checks), ["browser", "real server"]);
   // Looking at what a question card shows never sends the answer: every button in it but Submit leaves the card open.
   await page.evaluate(() => window.__replace({ pending: { approvals: [], userInputs: [{ requestId: "context", createdAt: "2026-10-06T12:00:00Z", responseCapability: "live", dismissible: true,
     context: [{ type: "markdown", markdown: "![Card picture](assets/diagram.svg)\n\n```ts\nconst x = 1;\n```\n\n```mermaid\ngraph TD; A-->B\n```" }, { type: "html", attachmentId: "card-page", title: "Card page", height: 120 }],
@@ -674,7 +674,8 @@ try {
   await page.setViewportSize({ width: 300, height: 820 });
   await page.waitForFunction(() => document.querySelector('.message-navigator').getBoundingClientRect().bottom < document.querySelector('.transcript-container').getBoundingClientRect().bottom);
   insets = await railInsets();
-  assert.equal(insets.top, insets.bottom, `Narrow rail insets ${JSON.stringify(insets)}`);
+  // The message box's height need not be a whole number, so rounding may put one pixel between them.
+  assert.ok(Math.abs(insets.top - insets.bottom) <= 1, `Narrow rail insets ${JSON.stringify(insets)}`);
   await page.setViewportSize({ width: 760, height: 820 });
   await page.evaluate(() => { document.body.dataset.surface='panel'; window.__replace({}); });
   await page.locator('.chat-header').waitFor();

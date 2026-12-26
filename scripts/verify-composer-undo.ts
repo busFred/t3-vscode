@@ -120,7 +120,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.unroute("**/rpc*");
   const attached = await message.inputValue();
   assert.match(attached, /^Before \[Image \d+: picked\.png\]attach\.$/, attached);
-  await focused(); await caretAt(attached.indexOf(")") + 1);
+  await focused(); await caretAt(attached.indexOf("]") + 1);
   // Undoing the text leaves the chip itself orphaned (it tracks `attachments`, not the textarea's undo stack),
   // same as an existing pasted image; removing it explicitly below is the user's own cleanup step, not implied by undo.
   await message.press("Control+z"); await expected("Before attach.");
@@ -213,7 +213,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.getByRole("button", { name: "Preview nested-paste.png", exact: true }).waitFor();
   await page.waitForFunction(() => !document.querySelector(".attachment-state")?.textContent?.includes("Uploading"));
   const nestedPaste = await message.inputValue();
-  assert.match(nestedPaste, /^Before nested paste\. !\[nested-paste\.png\]/);
+  assert.match(nestedPaste, /^Before nested paste\. \[Image \d+: nested-paste\.png\]/);
   await message.press("Control+z"); await expected("Before nested paste. ");
   await message.press("Control+y"); await expected(nestedPaste);
   await message.press("Control+z"); await expected("Before nested paste. ");
