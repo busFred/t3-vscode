@@ -1995,6 +1995,17 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Status bar meters
 
+#### Unreleased — a steady usage box with a list
+
+- Set a status bar item's fields only when something shown changed. VS Code compares a tooltip's `isTrusted` by
+  reference, so sending the same tooltip again closes and reopens the hover. Items also belong to a place instead of a
+  provider, so another provider changes the text there instead of removing the item.
+- The heading opens a list of providers inside the hover, as in T3 Code, and replaces the separate **Choose Usage
+  Provider** picker. VS Code cannot show a menu in a hover, so opening the list redraws the hover's text; it folds after
+  a choice or 30 seconds.
+- Bars and provider icons are images: hovers drew the block characters unevenly and show no icons from extensions.
+- `scripts/verify-machines-picker.mjs` checks in real VS Code that the open hover survives 40 updates, and the list.
+
 #### v0.3.21 — remaining usage and provider choice
 
 - Show remaining quota in hover bars and choose a provider from the hover. The choice stays on this machine; configured meters return if that provider is unavailable.

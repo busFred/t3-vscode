@@ -1,4 +1,4 @@
-import { accountWindows, pooledAccount, type UsageGroup } from "./usage.js";
+import type { UsageGroup } from "./usage.js";
 
 const KEY = "usage.selectedProvider";
 export interface UsageChoiceStorage {
@@ -13,8 +13,4 @@ export class UsageProviderChoice {
     return groups.find((group) => group.driver === selected && group.reporting.length > 0);
   }
   async save(driver: string | undefined): Promise<void> { await this.storage.update(KEY, driver); }
-}
-export function tightestRemaining(group: UsageGroup, now = Date.now()): number | undefined {
-  const values = accountWindows(pooledAccount(group, now), now).flatMap(({ window }) => window?.usedPercent == null ? [] : [Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)))]);
-  return values.length ? Math.min(...values) : undefined;
 }

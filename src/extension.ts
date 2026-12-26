@@ -31,6 +31,7 @@ import { resolveMessageNavigation } from "./shared/messageNavigation.js";
 import { FONT_SIZE_KEYS, resolveAppearance, type AppearanceSettings } from "./shared/appearance.js";
 import { editorReference } from "./host/editorReference.js";
 import { registerNativeDiff } from "./host/nativeDiff.js";
+import { PICK_USAGE_PROVIDER, TOGGLE_USAGE_CHOICES } from "./shared/usageHover.js";
 import { readRefreshSettings, UsageStatusBar } from "./host/usageStatusBar.js";
 import { InputNotificationTracker } from "./host/inputNotifications.js";
 import { TaskOriginStore } from "./host/taskOrigins.js";
@@ -210,7 +211,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       try { await hostState.refreshUsage(); }
       catch (cause) { await nativeUi.showWarningMessage(`Could not refresh usage: ${cause instanceof Error ? cause.message : String(cause)}`); }
     }),
-    vscode.commands.registerCommand("t3-vscode.selectUsageProvider", () => meters.selectProvider()),
+    vscode.commands.registerCommand(TOGGLE_USAGE_CHOICES, () => meters.toggleChoices()),
+    vscode.commands.registerCommand(PICK_USAGE_PROVIDER, (driver?: unknown) => meters.pickProvider(driver)),
     vscode.commands.registerCommand("t3-vscode.configureUsage", () => meters.configure()),
     vscode.commands.registerCommand("t3-vscode.openWebUi", async () => {
       try { await vscode.env.openExternal(vscode.Uri.parse(hostState!.webUiUrl(SIDEBAR_VIEW_ID))); }

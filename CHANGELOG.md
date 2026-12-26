@@ -13,10 +13,12 @@ With **Fork Features** on, the thread menu and **Thread Actions** offer what the
 **Fixed**
 
 - Saving a new or changed scheduled task works again. In 0.3.22 every save failed with "Expected JSON value".
+- The usage box no longer flickers while agents work. It was drawn anew at every state change, also when nothing in it had changed.
 
 **Changed**
 
 - Working, Input, Approval, Done, Failed and Woke use fixed, solid colors and bolder text. They came from the VS Code theme before, whose green is pale on a light sidebar.
+- The usage box of the status bar looks like T3 Code's: solid bars, and a list in its heading to choose which provider it and the meter show. **Automatic** follows your settings and the active chat again. It no longer names accounts when a provider has several.
 
 ## 0.3.22 — Prerelease
 

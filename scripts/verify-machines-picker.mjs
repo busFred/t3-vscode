@@ -164,20 +164,47 @@ try {
   await input.press("Escape");
   await widget.waitFor({ state: "hidden" });
 
-  const meter = page.locator(".statusbar-item").filter({ hasText: "W 55%" });
+  const meter = page.locator(".statusbar-item").filter({ hasText: /W \d+%/ });
   await meter.hover();
   const hover = page.locator(".monaco-hover").filter({ hasText: "Codex · 3 accounts" });
   const week = hover.locator("p").filter({ has: page.locator("strong").getByText("Week", { exact: true }) });
   await week.waitFor();
-  assert.match(await week.innerText(), /^Week · 55% left[\s\S]*Resets .*personal@example\.test/);
-  const bars = await hover.locator("code").allTextContents();
-  assert.deepEqual(bars.filter(code => /^[█░▒─]{8}$/.test(code)), [
-    "██████░░", "███░░░░░", "█░░░░░░░", "██████░░", "███░░░░░", "▒▒▒▒▒▒▒▒",
+  assert.match(await week.innerText(), /^Week · 55% left\s+Resets [^@]*$/, "The hover names no account");
+  assert.deepEqual(await hover.locator("img").evaluateAll(images => images.filter(image => image.alt).map(bar => [bar.alt, bar.naturalWidth, bar.getBoundingClientRect().height > 0])), [
+    ["Session left, 75%, 35%, 10%", 300, true], ["Week left, 70%, 40%, waiting", 300, true],
   ]);
-  assert.equal(await hover.getByText("Remaining by account").count(), 0);
   await hover.getByRole("link", { name: "Manage", exact: true }).waitFor();
-  await hover.screenshot({ path: join(evidence, "07-usage-hover-segmented.png"), animations: "disabled" });
-  console.log(`PASS: native Machines picker, live status, keyboard selection, Back, item actions, masked pairing and segmented Markdown hover. Evidence: ${evidence}`);
+  await hover.screenshot({ path: join(evidence, "07-usage-hover.png"), animations: "disabled" });
+  // A screenshot counts as the mouse leaving, so each one is followed by pointing at the meter again.
+  const onHover = async (text) => {
+    await page.mouse.move(400, 300);
+    await page.locator(".monaco-hover").waitFor({ state: "hidden" });
+    await meter.hover();
+    const shown = page.locator(".monaco-hover").filter({ hasText: text });
+    await shown.waitFor();
+    const box = await shown.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 40, { steps: 4 });
+    return shown;
+  };
+  await onHover("Codex · 3 accounts");
+  // Nothing changed for the user, so the open hover must be the very same element afterwards.
+  await hover.evaluate(element => { element.dataset.kept = "yes"; });
+  await writeFile(dir("busy"), "");
+  await until("the busy phase to end", () => stat(dir("calm")).catch(() => undefined));
+  await delay(200);
+  assert.deepEqual(await page.locator(".monaco-hover").evaluateAll(all => all.map(element => element.dataset.kept)), ["yes"], "State changes without new usage must not redraw the hover");
+  const listed = page.locator(".monaco-hover").getByRole("link", { name: /Claude · 1 account/ });
+  await hover.getByRole("link", { name: /Codex · 3 accounts/ }).first().click();
+  await listed.waitFor();
+  await page.locator(".monaco-hover").screenshot({ path: join(evidence, "08-usage-hover-list.png"), animations: "disabled" });
+  await onHover("Automatic");
+  await listed.click();
+  await page.locator(".statusbar-item").filter({ hasText: "W 54%" }).waitFor();
+  const other = page.locator(".monaco-hover").filter({ hasText: "Week · 54% left" });
+  await other.waitFor();
+  assert.equal(await page.locator(".monaco-hover").getByRole("link", { name: "Automatic" }).count(), 0, "Choosing closes the list");
+  await other.screenshot({ path: join(evidence, "09-usage-hover-claude.png"), animations: "disabled" });
+  console.log(`PASS: native Machines picker, live status, keyboard selection, Back, item actions, masked pairing, and a usage hover that stays still and switches providers. Evidence: ${evidence}`);
 } catch (error) {
   console.error(`Isolated VS Code fixture: ${scratch}\n${output.slice(-5000)}`);
   await page?.screenshot({ path: dir("failure.png") }).catch(() => {});

@@ -12,6 +12,7 @@ import { BridgeHandler, WebviewRegistry } from "../src/host/bridge.js";
 import { T3WebviewProvider } from "../src/host/editorProvider.js";
 import { createMachinesPicker } from "../src/host/machinesPicker.js";
 import { UsageStatusBar } from "../src/host/usageStatusBar.js";
+import { PICK_USAGE_PROVIDER, TOGGLE_USAGE_CHOICES } from "../src/shared/usageHover.js";
 import type { HostStateSnapshot } from "../src/shared/bridge.js";
 import { v2ThreadShell } from "../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 
@@ -36,7 +37,8 @@ export async function activate(context: vscode.ExtensionContext) {
     linkedAt: DateTime.makeUnsafe(at(-72)), expiresAt: DateTime.makeUnsafe(at(24 * 20)), lastReachedAt: null, lastError: null,
   });
   const config: ServerConfig = {
-    providers: [account("personal", 25, 2, 30, 124), account("studio", 65, 3, 60, 150), account("team", 90, 4, 100, -2)],
+    providers: [account("personal", 25, 2, 30, 124), account("studio", 65, 3, 60, 150), account("team", 90, 4, 100, -2),
+      { ...account("claude", 10, 2, 46, 30), driver: ProviderDriverKind.make("claudeAgent"), displayName: "Claude" }],
     environment: { environmentId: EnvironmentId.make("audit"), label: "Studio workstation", serverVersion: "0.1.16",
       platform: { os: "linux", arch: "x64" }, capabilities: { repositoryIdentity: false, peerLinks: true, environmentName: true } },
     auth: { policy: "loopback-browser", bootstrapMethods: [], sessionMethods: [], sessionCookieName: "fixture" },
@@ -77,7 +79,8 @@ export async function activate(context: vscode.ExtensionContext) {
   const registry = new WebviewRegistry();
   const bridge = new BridgeHandler(host, registry, async () => {});
   const webview = new T3WebviewProvider(context.extensionUri, registry, bridge, host);
-  const meters = new UsageStatusBar(() => host.snapshot(), async () => {});
+  const saved = new Map<string, unknown>();
+  const meters = new UsageStatusBar(() => host.snapshot(), async () => {}, () => false, { get: <T>(key: string) => saved.get(key) as T | undefined, update: async (key, value) => { saved.set(key, value); } });
   const projectMachines = {
     title: "Dashboard", present: ["build"], clones: [],
     targets: [{ environmentId: "render", label: "Render server", available: true, defaultDestination: "~/code/dashboard" }],
@@ -107,6 +110,11 @@ export async function activate(context: vscode.ExtensionContext) {
   const stop = new AbortController();
   const watchChanges = async () => {
     for await (const { filename } of watch(scratch, { signal: stop.signal })) {
+      if (filename === "busy" && existsSync(join(scratch, filename))) {
+        // As while agents work: many state changes that leave the usage as it is.
+        for (let step = 0; step < 40; step++) { meters.update(); await delay(50); }
+        await writeFile(join(scratch, "calm"), "");
+      }
       if (filename !== "connect" || !existsSync(join(scratch, filename))) continue;
       connecting = false;
       host.remoteEnvironmentsChanged();
@@ -117,6 +125,8 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.window.registerWebviewViewProvider("t3.webview", webview),
     ...["t3-vscode.showMachines", "t3-vscode.showMachines.ok", "t3-vscode.showMachines.warn", "t3-vscode.showMachines.error"]
       .map(command => vscode.commands.registerCommand(command, show)),
+    vscode.commands.registerCommand(TOGGLE_USAGE_CHOICES, () => meters.toggleChoices()),
+    vscode.commands.registerCommand(PICK_USAGE_PROVIDER, (driver?: unknown) => meters.pickProvider(driver)),
     ...["openWebUi", "settings", "reconnect", "showUsage", "configureUsage"]
       .map(command => vscode.commands.registerCommand(`t3-vscode.${command}`, () => {})),
     meters, { dispose: off }, { dispose: () => { stop.abort(); void host.dispose(); } },

@@ -227,8 +227,8 @@ test("Usage hover shows remaining quota, local reset times and safe management l
   const group = { key: "group:acp", driver: "acp", brand: "kimi", label: "Kimi", plan: "Pro", source: undefined,
     reporting: [account!], accounts: [account!] } as const;
   assert.ok(usageHoverMarkdown({ ...options, group }).startsWith("**Kimi · Pro**"));
-  assert.match(hover, /\*\*Session\*\* · 0% left {2}\n`░{20}` {2}\nResets 16\/12\/2026 13\\:05/);
-  assert.match(hover, /\*\*Week\*\* · 75% left {2}\n`█{15}░{5}` {2}\nReset unavailable/);
+  assert.match(hover, /\*\*Session\*\* · 0% left {2}\n!\[Session left, 0%\]\(data:image\/svg\+xml;base64,[\w+\/=]+\|width=300,height=8\) {2}\nResets 16\/12\/2026 13\\:05/);
+  assert.match(hover, /\*\*Week\*\* · 75% left {2}\n!\[Week left, 75%\]\([^)]+\) {2}\nReset unavailable/);
   assert.ok(hover.includes("[Manage](<https://example.test/usage>)"));
   assert.ok(!hover.includes("[fake](command:untrusted)"));
   const unsafe = { ...account!, limits: { ...account!.limits, externalUsage: { label: "Manage", url: "command:untrusted" } } };
@@ -278,20 +278,31 @@ test("Expired quotas wait for a new report and do not block current pooled sessi
 
   const hover = usageHoverMarkdown({ account: pooled, group, notices: [], now, timeFormat: "24-hour" });
   assert.match(hover, /^\*\*Codex · 2 accounts\*\*/);
-  assert.match(hover, /\*\*Session\*\* · 50% left {2}\n`█{2}░{10}` `█{10}░{2}`/);
-  assert.match(hover, /\*\*Week\*\* · 60% left {2}\n`▒{12}` `█{7}░{5}`/);
-  assert.match(hover, /\*\*Month\*\* · Waiting to refresh {2}\n`▒{12}` `▒{12}`/);
-  assert.match(hover, /`▒` Waiting/);
+  assert.match(hover, /\*\*Session\*\* · 50% left {2}\n!\[Session left, 20%, 80%\]/);
+  assert.match(hover, /\*\*Week\*\* · 60% left {2}\n!\[Week left, waiting, 60%\]/);
+  assert.match(hover, /\*\*Month\*\* · Waiting to refresh {2}\n!\[Month left, waiting, waiting\]/);
+  assert.match(hover, /Dashed: waiting to refresh/);
   assert.doesNotMatch(hover, /Remaining by account/);
   assert.deepEqual(hover.split("\n").filter(line => line.startsWith("Resets ")), [
-    "Resets 2026-12-16 14\\:00 · first@example\\.test",
-    "Resets 2026-12-16 18\\:00 · second@example\\.test",
+    "Resets 2026-12-16 14\\:00",
+    "Resets 2026-12-16 18\\:00",
   ]);
   assert.doesNotMatch(hover, /Quota reached|100% used|75% used/);
+  assert.doesNotMatch(hover, /example/, "a pool names no account");
+
+  const choices = [{ driver: "codex", label: "Codex · 2 accounts", brand: "codex" as const, current: true }, { driver: "a\"b)](command:evil)", label: "[x](command:evil)", current: false }, { driver: null, label: "Automatic", current: false }];
+  const input = { account: pooled, group, notices: [], now, choices };
+  const closed = usageHoverMarkdown(input), open = usageHoverMarkdown({ ...input, open: true });
+  assert.match(closed, /^\*\*\[.* Codex · 2 accounts \$\(chevron-down\).*\]\(command:t3-vscode\.toggleUsageChoices/);
+  assert.ok(!closed.includes("pickUsageProvider"));
+  assert.match(open, /\$\(check\) \[.*\]\(command:t3-vscode\.pickUsageProvider\?%5B%22codex%22%5D\)/);
+  assert.match(open, /Automatic.*\?%5Bnull%5D\)/);
+  assert.ok(!open.includes("(command:evil)"), "names cannot add a link");
+  assert.notEqual(usageHoverKey(input, null), usageHoverKey({ ...input, open: true }, null));
 });
 
 test("usage provider choice persists, falls back when missing and can follow configured meters", async (t) => {
-  const { UsageProviderChoice, tightestRemaining } = await import("./usageProviderChoice.js");
+  const { UsageProviderChoice } = await import("./usageProviderChoice.js");
   const { host } = await harness(); t.after(() => host.dispose());
   const values = new Map<string, unknown>();
   const storage = { get: <T>(key: string) => values.get(key) as T | undefined, update: async (key: string, value: unknown) => { values.set(key, value); } };
@@ -300,7 +311,6 @@ test("usage provider choice persists, falls back when missing and can follow con
   assert.equal(choice.resolve(groups), undefined);
   await choice.save(groups[0]!.driver);
   assert.equal(new UsageProviderChoice(storage).resolve(groups), groups[0]);
-  assert.equal(tightestRemaining(groups[0]!), 35);
   assert.equal(choice.resolve([]), undefined);
   assert.equal(choice.resolve(groups), groups[0]);
   await choice.save(undefined);

@@ -4,8 +4,8 @@ import { deadlineStore } from "@t3tools/client-runtime/clock";
 import type { HostStateSnapshot } from "../shared/bridge.js";
 import { explicitLegacyUsageSeconds, resolveRefreshSettings, type RefreshSettings } from "../shared/refreshSettings.js";
 import { UsageRefreshScheduler } from "../shared/usageRefresh.js";
-import { UsageProviderChoice, tightestRemaining, type UsageChoiceStorage } from "../shared/usageProviderChoice.js";
-import { usageHoverKey, usageHoverMarkdown } from "../shared/usageHover.js";
+import { UsageProviderChoice, type UsageChoiceStorage } from "../shared/usageProviderChoice.js";
+import { PICK_USAGE_PROVIDER, TOGGLE_USAGE_CHOICES, usageHoverKey, usageHoverMarkdown, type UsageHoverChoice } from "../shared/usageHover.js";
 import { accountPinMatches, updatedAccountPins, usageAccountName, groupTitle, usageNotices, meterText, nextUsageReset, pooledAccount, resolveAccountsDisplay, resolveMeterWindows, statusMeters, usageGroups, usageRefreshTarget, type StatusMeter } from "../shared/usage.js";
 
 /** Read explicit legacy values separately so its schema default cannot mask the shared default. */
@@ -21,7 +21,7 @@ export function readRefreshSettings(): RefreshSettings {
 }
 
 export class UsageStatusBar implements vscode.Disposable {
-  private readonly items = new Map<string, { readonly item: vscode.StatusBarItem; hoverKey?: string }>();
+  private readonly items = new Map<number, { readonly item: vscode.StatusBarItem; shown?: string; hoverKey?: string }>();
   private readonly state: () => HostStateSnapshot;
   private readonly busy: () => boolean;
   private readonly timer: ReturnType<typeof setInterval>;
@@ -31,10 +31,14 @@ export class UsageStatusBar implements vscode.Disposable {
   /** Provider instance a background refresh should target, or undefined to sweep every instance. */
   private target: string | undefined;
   private readonly choice: UsageProviderChoice;
+  /** Whether the hover shows its list of providers. VS Code does not say when a hover closes, so it folds by itself. */
+  private choicesOpen: ReturnType<typeof setTimeout> | undefined;
+  private readonly themeListener: vscode.Disposable;
   constructor(state: () => HostStateSnapshot, refresh: (instanceId?: string) => Promise<void>, busy: () => boolean = () => false, storage: UsageChoiceStorage = { get: () => undefined, update: async () => {} }) {
     this.choice = new UsageProviderChoice(storage);
     this.state = state;
     this.busy = busy;
+    this.themeListener = vscode.window.onDidChangeActiveColorTheme(() => this.update());
     this.timer = setInterval(() => this.update(), 60_000);
     this.refresher = new UsageRefreshScheduler(() => refresh(this.target));
   }
@@ -57,35 +61,66 @@ export class UsageStatusBar implements vscode.Disposable {
     this.refresher.setDisplayed(meters.length > 0);
     this.refresher.setBusy(this.busy());
     this.refresher.setReady(state.phase === "ready");
-    // A pooled meter keeps its provider's id as accounts come and go, so VS Code keeps its position and visibility.
-    const keys = new Set(meters.map((meter) => meter.group?.key ?? meter.account.key));
-    for (const [key, { item }] of this.items) if (!keys.has(key)) { item.dispose(); this.items.delete(key); }
+    // Items belong to a place, not a provider: another provider changes the text there, and an open hover stays.
+    for (const [index, { item }] of this.items) if (index >= meters.length) { item.dispose(); this.items.delete(index); }
+    const choices = this.choices(state, now), open = this.choicesOpen !== undefined;
+    const dark = [vscode.ColorThemeKind.Dark, vscode.ColorThemeKind.HighContrast].includes(vscode.window.activeColorTheme.kind);
     meters.forEach(({ account, group }, index) => {
       const key = group?.key ?? account.key;
-      let meter = this.items.get(key);
+      let meter = this.items.get(index);
       if (!meter) {
-        meter = { item: vscode.window.createStatusBarItem(`t3-vscode.usage.${key}`, vscode.StatusBarAlignment.Right, 100 - index) };
-        this.items.set(key, meter);
+        meter = { item: vscode.window.createStatusBarItem(`t3-vscode.usage.${index}`, vscode.StatusBarAlignment.Right, 100 - index) };
+        this.items.set(index, meter);
       }
       const { item } = meter;
       const siblings = meters.filter((other) => other.account.brand === account.brand);
       const alias = siblings.length > 1 ? ` ${siblings.findIndex((other) => other.account === account) + 1}` : "";
       const text = meterText(account, windows, now);
-      // Broadcast mode masks account emails and amounts in what VS Code draws for the meter.
-      item.name = nativeUi.mask(`T3 VSCode · ${group ? groupTitle(group) : account.label}`);
-      item.text = nativeUi.mask(`$(t3-vscode-${account.brand})${alias} ${text}`);
-      const hover = { account, group, now, notices: usageNotices(state, account.driver), dateFormat: state.dateFormat, timeFormat: state.timeFormat };
+      const hover = { account, group, now, notices: usageNotices(state, account.driver), dateFormat: state.dateFormat, timeFormat: state.timeFormat,
+        dark, choices, open };
       const hoverKey = `${nativeUi.broadcastOn()}:${usageHoverKey(hover, nextReset)}`;
+      // Broadcast mode masks account emails and amounts in what VS Code draws for the meter.
+      const name = nativeUi.mask(`T3 VSCode · ${group ? groupTitle(group) : account.label}`);
+      const label = nativeUi.mask(`$(t3-vscode-${account.brand})${alias} ${text}`);
+      const accessibleLabel = nativeUi.mask(`${group ? groupTitle(group) : account.label} remaining usage: ${text}. Open Account & Usage.`);
+      // Setting any field, even to the same value, makes VS Code close and reopen the hover, which flickers. Never do it for nothing.
+      const shown = JSON.stringify([name, label, accessibleLabel, key, hoverKey]);
+      if (meter.shown === shown) return;
+      const first = meter.shown === undefined;
+      meter.shown = shown;
+      item.name = name; item.text = label;
       if (meter.hoverKey !== hoverKey) {
-        const tooltip = new vscode.MarkdownString(usageHoverMarkdown(hover, nativeUi.mask));
-        tooltip.isTrusted = { enabledCommands: ["t3-vscode.configureUsage", "t3-vscode.selectUsageProvider"] };
+        const tooltip = new vscode.MarkdownString(usageHoverMarkdown(hover, nativeUi.mask), true);
+        tooltip.supportHtml = true;
+        tooltip.isTrusted = { enabledCommands: ["t3-vscode.configureUsage", "t3-vscode.showUsage", TOGGLE_USAGE_CHOICES, PICK_USAGE_PROVIDER] };
         item.tooltip = tooltip;
         meter.hoverKey = hoverKey;
       }
       item.command = { command: "t3-vscode.showUsage", title: "Usage", arguments: [key] };
-      item.accessibilityInformation = { label: nativeUi.mask(`${group ? groupTitle(group) : account.label} remaining usage: ${text}. Open Account & Usage.`) };
-      item.show();
+      item.accessibilityInformation = { label: accessibleLabel };
+      if (first) item.show();
     });
+  }
+  private choices(state: HostStateSnapshot, now: number): ReadonlyArray<UsageHoverChoice> {
+    const groups = usageGroups(state, now).filter((group) => group.reporting.length > 0);
+    if (groups.length < 2) return [];
+    const chosen = this.choice.resolve(groups)?.driver ?? null;
+    return [...groups.map((group) => ({
+      driver: group.driver, brand: group.brand, current: group.driver === chosen,
+      label: `${group.label} · ${group.reporting.length} ${group.reporting.length === 1 ? "account" : "accounts"}`,
+    })), { driver: null, label: "Automatic", current: chosen === null }];
+  }
+  toggleChoices(): void {
+    const open = this.choicesOpen === undefined;
+    clearTimeout(this.choicesOpen);
+    this.choicesOpen = open ? setTimeout(() => this.toggleChoices(), 30_000) : undefined;
+    this.update();
+  }
+  async pickProvider(driver: unknown): Promise<void> {
+    if (driver !== null && typeof driver !== "string") return;
+    clearTimeout(this.choicesOpen); this.choicesOpen = undefined;
+    await this.choice.save(driver ?? undefined);
+    this.update();
   }
   private meters(state: HostStateSnapshot, config: vscode.WorkspaceConfiguration, instanceId: string | undefined, now: number): ReadonlyArray<StatusMeter> {
     const groups = usageGroups(state, now);
@@ -95,20 +130,6 @@ export class UsageStatusBar implements vscode.Disposable {
       pinnedAccounts: config.get<ReadonlyArray<string>>("usage.pinnedAccounts", []),
       pinnedProviders: config.get<ReadonlyArray<string>>("usage.pinnedProviders", []),
     }, instanceId, this.choice.resolve(groups), now);
-  }
-  async selectProvider(): Promise<void> {
-    const groups = usageGroups(this.state()).filter((group) => group.reporting.length > 0);
-    const current = this.choice.resolve(groups);
-    const selected = await nativeUi.showQuickPick<vscode.QuickPickItem & { readonly driver: string | undefined }>([
-      { label: "Follow configured meters", description: "Use the active conversation and pinned meters", driver: undefined },
-      ...groups.map((group) => {
-        const remaining = tightestRemaining(group);
-        return { label: group.label, description: `${group.reporting.length} ${group.reporting.length === 1 ? "account" : "accounts"} · ${remaining === undefined ? "Waiting to refresh" : `${remaining}% left`}`, ...(current === group ? { detail: "Current" } : {}), driver: group.driver };
-      }),
-    ], { title: "T3 VSCode: Choose Usage Provider", placeHolder: "Choose a provider for the status bar" });
-    if (!selected) return;
-    await this.choice.save(selected.driver);
-    this.update();
   }
   async configure(): Promise<void> {
     const groups = usageGroups(this.state());
@@ -149,5 +170,5 @@ export class UsageStatusBar implements vscode.Disposable {
     await this.choice.save(undefined);
     this.update();
   }
-  dispose(): void { clearInterval(this.timer); this.unsubscribeReset?.(); this.refresher.dispose(); for (const { item } of this.items.values()) item.dispose(); this.items.clear(); }
+  dispose(): void { clearInterval(this.timer); clearTimeout(this.choicesOpen); this.themeListener.dispose(); this.unsubscribeReset?.(); this.refresher.dispose(); for (const { item } of this.items.values()) item.dispose(); this.items.clear(); }
 }
