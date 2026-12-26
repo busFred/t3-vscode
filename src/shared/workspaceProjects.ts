@@ -141,7 +141,7 @@ export function projectEntries(name: string, projects: ReadonlyArray<MachineProj
 /**
  * What saving the edit changes, against the workspace as it is now. Only a tick the user changed adds or removes a project:
  * another window may have changed others since the list was shown. A project nobody can see here is in no row, so it stays.
- * One that stays is written again only when its key changed or a copy of it is new.
+ * One that stays is written again only when its key changed or it has other copies.
  */
 export function projectChanges(workspace: Held, rows: ReadonlyArray<ProjectRow & { readonly ticked: boolean }>, label: (machine: string) => string | undefined): ReadonlyArray<WorkspaceEntryChange> {
   type Copy = WorkspaceProjectRecord["copies"][number];
@@ -155,7 +155,8 @@ export function projectChanges(workspace: Held, rows: ReadonlyArray<ProjectRow &
   // One change for each key, over all rows: an old one can have become several projects.
   return [...[...now.values()].flatMap((entry): WorkspaceEntryChange[] => {
     const known = workspace.projects.find(({ key }) => key === entry.key);
-    return known && known.name === entry.name && !without(entry.copies, known.copies).length ? [] : [{ kind: "project", project: { ...entry, copies: [...entry.copies, ...without(known?.copies ?? [], listed)] } }];
+    const copies = [...entry.copies, ...without(known?.copies ?? [], listed)];
+    return known && known.name === entry.name && !without(copies, known.copies).length && !without(known.copies, copies).length ? [] : [{ kind: "project", project: { ...entry, copies } }];
   }), ...workspace.projects.flatMap((entry): WorkspaceEntryChange[] => {
     const own = mine.filter((row) => entriesOf(row).includes(entry));
     if (!own.length || now.has(entry.key)) return [];

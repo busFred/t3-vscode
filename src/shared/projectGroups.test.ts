@@ -69,6 +69,14 @@ test("A repository whose copies became two projects leaves no record under its o
   assert.deepEqual(changes.map((entry) => entry.kind === "project" ? entry.project.key : entry), ["folder/one", "folder/two", { kind: "remove", member: "project", item: "github.com/team/tool" }]);
 });
 
+test("Of two copies that became two projects, the one unticked goes though the other keeps the old key", () => {
+  const copy = (machine: string, id: string) => ({ machine: EnvironmentId.make(machine), label: machine, projectId: ProjectId.make(id) });
+  const workspace = { projects: [{ key: "github.com/team/tool", name: "tool", copies: [copy("here", "one"), copy("there", "two"), copy("off", "three")] }] };
+  const { rows } = projectRows([project("one", "tool", { repositoryIdentity: repository("tool", "/code/tool") }), project("two", "two", { environmentId: EnvironmentId.make("there") })], workspace, new Set(["here", "there"]));
+  const change = (ticked: (name: string) => boolean) => projectChanges(workspace, rows.map((row) => ({ ...row, ticked: ticked(row.name) })), (machine) => machine).map((entry) => entry.kind === "project" ? [entry.project.key, entry.project.copies.map(({ machine }) => machine as string)] : entry);
+  assert.deepEqual(change((name) => name === "tool"), [["github.com/team/tool", ["here", "off"]]]);
+});
+
 test("Saving a workspace keeps a project whose machine is away, and unticking takes out every copy", () => {
   const tool = project("tool-here", "tool", { repositoryIdentity: repository("tool", "/code/tool") }), copy = { machine: EnvironmentId.make("off"), label: "off", projectId: ProjectId.make("x") };
   const workspace = { projects: [{ key: "github.com/team/tool", name: "tool", copies: [copy] }, { key: "folder/x", name: "secret", copies: [copy] }] };
