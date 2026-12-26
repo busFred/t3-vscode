@@ -1,23 +1,39 @@
 # Changelog
 
-## Unreleased
+## 0.3.24 — Prerelease
+
+Works best with T3 Code fork 0.1.18-rev.0. Older fork versions and official T3 Code work as they did with 0.3.23; what they lack stays hidden.
+
+### Pictures in a message
+
+- **Short labels.** The message box shows `[Image 1: close button]` in color instead of a long link. Click the label to change the words, replace the picture or remove it. When you remove it, your words stay as text.
+- **Your words stay with the picture.** Words you select become the description also when you drop a picture or use the paperclip, as they did for a paste. A picture pasted over a selected label keeps the words. Text that a label cannot hold, such as several lines, brackets or a file reference, stays where it is, and the picture goes after it. A file that you add no longer replaces the text you selected.
+- **Sent pictures** are numbered 1, 2 and so on in the order of the text, in the message and for the agent. They show whole on white, with a light blue number and your words below.
+- Sent and queued messages, the message overview and search show your words, never the link behind them. Search also finds the file name. A queued message is edited as labels, too.
+- **A copied label is text now.** Copying a label no longer takes its picture into another chat or program. Use **Copy image** in the picture's preview for that. Within the same message, a label that you cut and paste is still the same picture.
+- **Rewind** brings your message back without the links behind its pictures: their words stay as text.
+- Drafts from 0.3.23 open with labels.
+
+### Questions
+
+- **An option and your own words are one answer.** Picking an option no longer clears what you typed, and typing no longer clears the option. A second click takes the option back. **Alt+1** to **Alt+9** pick an option while you type.
+- **A question waits while you write.** Over a draft it comes as a closed yellow row with **Answer** and opens only when you choose it. Closing it brings you back to your message, with the cursor where it was. Several waiting questions each have a row, and a new one never replaces the one you have open.
+- An answered question has a filled green mark in its tab.
+
+### Lists and look
 
 - **A session in the list opens only when you open it.** Sessions with named sections, such as "Testing", no longer start open. What you open or close, also the groups inside, stays that way over a restart, when the session moves in the list and after a search, for each window by itself. After this update every session is closed once.
-- **Pictures in a message have short labels.** The message box shows `[Image 1: close button]` in color instead of a long link. A click on the label changes the words, replaces the picture or removes it; your words then stay as text.
-- Words you select become the picture's description also when you drop a picture or use the paperclip, as they did for a paste. A picture pasted over a selected label keeps the words.
-- **A copied label is text now.** Copying a label no longer takes its picture into another chat or program. Use **Copy image** in the picture's preview for that. Within the same message, a label that you cut and paste is still the same picture.
-- Sent and queued messages, the message overview and search show those words, never the link behind them. Sent pictures are numbered 1, 2 and so on in the order of the text, whole on white and with a light blue number.
-- **An option and your own words in a question are one answer.** Picking an option no longer clears what you typed, and typing no longer clears the option. **Alt+1** to **Alt+9** pick an option while you type.
-- **A question waits while you write.** Over a draft it comes as a closed yellow row with **Answer** and opens only when you choose it. Closing it brings you back to your message, with the cursor where it was. Several waiting questions each have a row.
-- An answered question has a filled green mark in its tab.
-- Buttons in the message box and on questions are plain, as **Send** is. **Dismiss** stays red.
+- A closed session with the open chat inside has a light gray row, so you see where you are. A search or a tag filter that finds something inside a session shows it, and changes nothing about what you opened.
 - The tabs of the session manager (Projects, Tasks and the others) look like editor tabs on a darker gray row. With Fork Features on, the gray band of a project starts after its arrow.
 - The buttons above the message box have a row in the color of the side bar's title. Context usage stands at the left below the text, after the model and the permission mode.
-- **Rewind** brings your message back without the links behind its pictures: their words stay as text.
-- Fixed: after **Add to main chat** the cursor could be missing from the message box when VS Code showed the main chat late.
-- Fixed: when a question closed without an answer while you wrote a message, its words joined the message and the cursor jumped to the end. The cursor now stays.
-- A closed session with the open chat inside has a light gray row, so you see where you are.
-- A search or a tag filter that finds something inside a session shows it, and changes nothing about what you opened.
+- Buttons in the message box and on questions are plain, as **Send** is. **Dismiss** stays red.
+
+### Fixed
+
+- After **Add to main chat** the cursor could be missing from the message box when VS Code showed the main chat late.
+- When a question closed without an answer while you wrote a message, its words joined the message, the cursor jumped to the end and spaces at the end of your text were lost. Now both stay.
+- Removing a picture, file or quote above the text could end **Ctrl+Z** for what you had typed before.
+- **Find in session** finds every description when one picture has several, calls them "attachment" in its results and highlights them in the message.
 
 ## 0.3.23 — Prerelease
 
