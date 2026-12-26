@@ -415,12 +415,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       context.font = `400 ${style.fontSize} ${style.fontFamily}`;
       const traitsWidth = context.measureText(runtimeLabels[runtimeMode] ?? runtimeMode).width + 24
         + (state.worktrees && (state.draft.projectId || thread?.projectId) ? context.measureText(worktreeLabel).width + 44 : 0);
-      setCompactControls(modelWidth + traitsWidth + 12 > row.clientWidth);
+      const meterWidth = state.contextUsage ? context.measureText("100%").width + 27 : 0;
+      setCompactControls(modelWidth + traitsWidth + meterWidth + 12 > row.clientWidth);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(row); measure();
     return () => observer.disconnect();
-  }, [triggerLabel, speedLabel, runtimeMode, worktreeLabel, Boolean(state.worktrees), state.draft.projectId, thread?.projectId, state.appearance.fontSizeInterface]);
+  }, [triggerLabel, speedLabel, runtimeMode, worktreeLabel, Boolean(state.worktrees), state.draft.projectId, thread?.projectId, state.appearance.fontSizeInterface, !!state.contextUsage]);
   const running = Boolean(thread?.activeRunId || state.queue?.activeRunId || state.acknowledgedWorking);
   const canStop = running || Boolean(thread?.waitingOnSubagents || thread?.backgroundWork);
   // Stop shows "Stopping…" and ignores repeat clicks until the run stops, the run changes, or 10 s pass.
@@ -811,9 +812,9 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           <button ref={modelTrigger} className="model-trigger" title={triggerLabel} data-effort={effortValue || undefined} disabled={busy || thread?.providerNativeSubagent} onClick={() => setModelsOpen(!modelsOpen)} aria-expanded={modelsOpen} aria-label="Choose model">{isPremiumSpeed(speed?.current) ? <ZapIcon size={12} aria-hidden="true" /> : null}<span>{triggerLabel}</span><ChevronDownIcon size={12} /></button>
           {modelsOpen && modelTrigger.current ? <ModelPicker state={state} selection={selection} anchor={modelTrigger.current} onClose={closeModels} extras={pickerExtras} /> : null}
           {compactControls ? <details ref={overflow} className="composer-options-overflow" onKeyDown={(event) => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}><summary className="icon-button" aria-label={state.fork ? "Permissions" : "Permissions and worktree"} title={state.fork ? "Permissions" : "Permissions and worktree"}><MoreHorizontalIcon size={16} /></summary><div className="composer-options-popup">{traits}</div></details> : traits}
+          <ContextMeter usage={state.contextUsage} />
         </div>
         <div className="composer-send-controls">
-          <ContextMeter usage={state.contextUsage} />
           {sendBlock ? <span className="composer-shortcuts" role="status"><span>{sendBlock === "Send when it reconnects" ? "Your draft is kept" : sendBlock}</span><span>{sendBlock === "Send when it reconnects" ? sendBlock : "Your draft is kept"}</span></span>
             : <span className="composer-shortcuts" aria-hidden="true"><span>{hints.primary}</span><span>{hints.secondary}</span></span>}
           {thread?.forceStopRunId ? <button className="stop-button" title="Agent not responding to Stop" onClick={() => { void run("forceStop", { threadId: thread.id, runId: thread.forceStopRunId }); }}>Force stop</button> : null}

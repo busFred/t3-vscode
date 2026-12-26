@@ -812,7 +812,7 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .list-assist-toggle { border: 1px solid transparent; border-radius: 2px; padding: 4px; font-size: .625rem; color: inherit; background: transparent; white-space: nowrap; }
 .list-assist-toggle[aria-pressed="true"] { color: var(--vscode-inputOption-activeForeground, var(--primary)); background: var(--vscode-inputOption-activeBackground, var(--muted)); border-color: var(--vscode-inputOption-activeBorder, var(--ring)); }
 /* Hidden entirely until the active thread reports a sized context window (#8144); reserves no space otherwise. */
-.context-meter { display: inline-flex; align-items: center; gap: 3px; margin-right: 2px; font-size: .6875rem; color: var(--muted-foreground); cursor: default; }
+.context-meter { display: inline-flex; flex: none; align-items: center; gap: 3px; margin-left: 4px; font-size: .6875rem; color: var(--muted-foreground); cursor: default; }
 .context-meter[data-band="warning"] { color: var(--warning); }
 .context-meter[data-band="error"] { color: var(--destructive); }
 .context-meter-ring { transform: rotate(-90deg); }

@@ -29,5 +29,14 @@ export async function verifyForkComposer(page, evidence) {
   await page.setViewportSize(viewport);
   await page.evaluate(state => window.__replace({ fork: undefined, environments: undefined, worktrees: undefined, ...state }), original);
   await row.waitFor({ state: 'detached' });
+  // Context usage stands after the model and the mode, and touches nothing, however narrow the window is.
+  const used = await page.evaluate(() => window.__state.contextUsage), size = page.viewportSize(); await page.evaluate(() => window.__replace({ contextUsage: { usedTokens: 188_000, maxTokens: 200_000 } }));
+  for (const width of [1000, 420, 330, 260]) {
+    await page.setViewportSize({ width, height: 760 }); await page.locator('.composer-controls .context-meter').waitFor(); await page.waitForTimeout(120);
+    const at = await page.evaluate(() => { const box = selector => document.querySelector(selector).getBoundingClientRect(), last = document.querySelector('.composer-controls .composer-traits, .composer-controls .composer-options-overflow').getBoundingClientRect(); return { model: box('.model-trigger').right, mode: [last.left, last.right], meter: [box('.context-meter').left, box('.context-meter').right], send: box('.composer-send-controls').left, wide: document.documentElement.scrollWidth > innerWidth }; });
+    assert.ok(at.model <= at.mode[0] + 1 && at.mode[1] <= at.meter[0] + 1 && at.meter[1] <= at.send + 1 && !at.wide, `context usage at ${width}: ${JSON.stringify(at)}`);
+    if (evidence && width !== 330) await page.screenshot({ path: `${evidence}/composer-usage-${width}.png` });
+  }
+  await page.evaluate(used => window.__replace({ contextUsage: used }), used); await page.setViewportSize(size);
   console.log('PASS: machine, checkout and branch in one low row below the message box, wide and narrow, with their controls.');
 }
