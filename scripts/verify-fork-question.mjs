@@ -48,6 +48,13 @@ export async function verifyForkQuestion(page, evidence) {
   if (evidence) await page.screenshot({ path: `${evidence}/fork-question-note.png` });
   await choice('plant').click(); await page.waitForFunction(() => window.__held.words.answers.plant.notes?.Pepper === 'hot 1' && !window.__held.words.answers.plant.selectedOptionValues); assert.deepEqual(await page.evaluate(() => window.__held.words.files.map(({ name, option }) => [name, option])), [['pepper.png', 'Pepper']]);
   assert.equal(await page.getByRole('button', { name: /^Add a note/ }).count(), 1); await tabOf('exact').click(); assert.equal(await page.getByRole('button', { name: /^Add a note/ }).count(), 0, 'An exact answer takes none');
+  // Another view wrote a note meanwhile: the own change is refused, both are shown, and Submit sends both.
+  await tabOf('plant').click(); await page.evaluate(() => { const held = window.__held.words, { plant } = held.answers; window.__raise(held); held.answers = { ...held.answers, plant: { ...plant, notes: { ...plant.notes, Tomato: 'theirs' } } }; });
+  await note.fill('mine'); await page.locator('.question-card').getByText('This answer was changed in another place.').waitFor(); await page.evaluate(() => { const { base64: _, ...words } = window.__held.words; window.__replace({ answering: { ...window.__state.answering, held: { words } } }); });
+  const theirs = page.getByRole('textbox', { name: 'Note on Tomato' }); await theirs.waitFor(); assert.deepEqual([await note.inputValue(), await theirs.inputValue()], ['mine', 'theirs']);
+  await page.evaluate(() => { const push = window.__requests.push; window.__requests.push = function (...all) { if (all.some(({ method }) => method === 'submitAnswer')) window.__given = structuredClone(window.__held.words); return push.apply(this, all); }; });
+  await page.locator('.question-card').getByRole('button', { name: 'Submit answers' }).click(); await page.waitForFunction(() => window.__requests.some(({ method, params }) => method === 'submitAnswer' && params.requestId === 'words'));
+  assert.deepEqual(await page.evaluate(() => [window.__given.answers.plant.notes, window.__requests.findLast(({ method }) => method === 'submitAnswer').params.revision === window.__given.revision]), [{ Pepper: 'mine', Tomato: 'theirs' }, true]); await page.evaluate(() => { delete window.__requests.push; });
   await page.evaluate(() => {
     const option = label => ({ label, description: '' }), text = markdown => [{ type: 'markdown', markdown }];
     const prompt = { requestId: 'ask', createdAt: new Date().toISOString(), responseCapability: 'live', dismissible: true, context: text('Shared: **all of it** is about the new list.'), questions: [

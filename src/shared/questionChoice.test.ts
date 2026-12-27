@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { answerToSend, noteOption, readableAnswer, shownAnswer, isOptionPicked, pickOption, takesNotes, typedWords, typeWords } from "./questionChoice.js";
-import { noteFiles } from "./heldAnswers.js";
+import { mergeChoice, noteFiles } from "./heldAnswers.js";
 
 const options = [{ label: "Left side", value: "left" }, { label: "Right side", value: "right" }], one = { id: "q", options }, many = { ...one, multiSelect: true };
 
@@ -62,4 +62,12 @@ test("options may be named like what every object has", () => {
     assert.equal(typedWords(asked, { ...noted, ...noteFiles([{ key: "f", question: "q", name: "a.png", type: "image/png", option: name }], "q") }), `Note on "${name}": why (attached: a.png)`);
     assert.deepEqual(noteOption(noted, name, "").notes, undefined);
   }
+});
+
+test("A change made without knowing another one keeps what it did not touch", () => {
+  const from = { customAnswer: "a", selectedOptionValues: ["left"], notes: { left: "one", right: "two" } };
+  assert.deepEqual(mergeChoice(from, { ...from, notes: { left: "mine", right: "two" } }, { ...from, customAnswer: "theirs", notes: { left: "one", right: "theirs", far: "new" } }), { customAnswer: "theirs", selectedOptionValues: ["left"], notes: { left: "mine", right: "theirs", far: "new" } });
+  assert.deepEqual(mergeChoice(from, { customAnswer: "mine", notes: { right: "two" } }, { ...from, customAnswer: "theirs" }), { customAnswer: "mine", notes: { right: "two" } }, "where both changed the same, the one that is sent now");
+  assert.deepEqual(mergeChoice(from, { ...from, customAnswer: "mine" }, { notes: { left: "one", right: "two" } }), { customAnswer: "mine", notes: { left: "one", right: "two" } });
+  assert.deepEqual(mergeChoice({}, { notes: { __proto__x: "1", constructor: "mine" } }, { notes: { toString: "theirs" } }), { notes: { toString: "theirs", __proto__x: "1", constructor: "mine" } });
 });

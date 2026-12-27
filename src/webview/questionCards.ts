@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChatPosition, HostStateSnapshot } from "../shared/bridge";
-import type { AnswerEdit, HeldAnswer, HeldChoice } from "../shared/heldAnswers";
+import { mergeChoice, type AnswerEdit, type HeldAnswer, type HeldChoice } from "../shared/heldAnswers";
 import { firstRequestId } from "../shared/reopenedQuestions";
 import { bridge } from "./bridge-client";
 
@@ -11,64 +11,83 @@ const base64 = (file: File): Promise<string> => new Promise((resolve, reject) =>
   const reader = new FileReader(); reader.onload = () => { const url = String(reader.result); resolve(url.slice(url.indexOf(",") + 1)); }; reader.onerror = () => reject(new Error(`Could not read '${file.name}'.`)); reader.readAsDataURL(file);
 });
 const whyOf = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
-/** `revision`: the one that has it. None while it is on its way or was refused. */
-type Unsaved = { readonly edit: Exclude<AnswerEdit, { type: "show" }>; readonly revision?: number };
+/**
+ * `revision`: the one that has it. None while it is on its way or was refused. An answer goes out whole, so it knows what it was made
+ * `from`: another view may have changed another part of it. `before`: the one it was made from is still on its way.
+ */
+type Unsaved = { readonly edit: Exclude<AnswerEdit, { type: "show" }>; readonly revision?: number; from?: HeldChoice; before?: Unsaved | undefined; refused?: true };
 /** Outside the card, which goes with its chat: an edit stays, with why it was refused, until the extension has it or it is discarded. */
-interface Card { edits: Readonly<Record<string, Unsaved>>; error: string | null; known: number; queue: Promise<unknown> }
+interface Card { edits: Readonly<Record<string, Unsaved>>; error: string | null; /** The newest the extension is known to have. */ newest: Pick<HeldAnswer, "revision" | "answers">; queue: Promise<unknown> }
+const NOTHING = { revision: 0, answers: {} };
 const cards = new Map<string, Card>(), draws = new Set<() => void>();
 const cardId = (machine: string, threadId: string, requestId: string) => JSON.stringify([machine, threadId, firstRequestId(requestId)]);
-function cardOf(id: string): Card { let card = cards.get(id); if (!card) cards.set(id, card = { edits: {}, error: null, known: 0, queue: Promise.resolve() }); return card; }
+function cardOf(id: string): Card { let card = cards.get(id); if (!card) cards.set(id, card = { edits: {}, error: null, newest: NOTHING, queue: Promise.resolve() }); return card; }
 const keyOf = (edit: Unsaved["edit"]) => edit.type === "answer" ? `answer:${edit.question}` : `file:${edit.type === "add" ? edit.file.key : edit.key}`;
-const open = (card: Card) => Object.values(card.edits).filter(({ revision }) => revision === undefined).map(({ edit }) => edit);
+const open = (card: Card) => Object.values(card.edits).filter(({ revision }) => revision === undefined).map(({ edit, from }) => edit.type === "answer" && from ? { ...edit, from } : edit);
 type UnsavedAnswers = NonNullable<ChatPosition["unsaved"]>;
 export const captureUnsaved = (): UnsavedAnswers => [...cards].flatMap(([id, card]) => { const edits = open(card); return edits.length ? [[id, card.error, edits] as const] : []; });
 export function restoreUnsaved(all: UnsavedAnswers = []): void {
-  cards.clear(); for (const [id, error, edits] of all) Object.assign(cardOf(id), { error, edits: Object.fromEntries(edits.map((edit) => [keyOf(edit), { edit }])) }); draws.forEach((draw) => draw());
+  cards.clear(); for (const [id, error, edits] of all) Object.assign(cardOf(id), { error, edits: Object.fromEntries(edits.map((edit) => [keyOf(edit), { edit, refused: true, ...(edit.type === "answer" && edit.from ? { from: edit.from } : {}) }])) }); draws.forEach((draw) => draw());
 }
 export function forgetUnsaved(machine: string, threadId: string, requestId: string): void { cards.delete(cardId(machine, threadId, requestId)); }
 
-/** The answer as the extension holds it, with what it does not have yet on top. `machine` is the one this card belongs to. */
-export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadId: string, requestId: string) {
+/** The answer as the extension holds it, with what it does not have yet on top. `machine` is the one this card belongs to, `seeds` what a question starts with. */
+export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadId: string, requestId: string, seeds: Readonly<Record<string, HeldChoice>>) {
   const id = cardId(machine, threadId, requestId), card = cardOf(id), last = useRef<HeldAnswer | undefined>(undefined), [, setDrawn] = useState({});
   if (state.answering?.machine === machine) last.current = state.answering.held[firstRequestId(requestId)];
   const held = last.current;
   useEffect(() => { const draw = () => setDrawn({}); draws.add(draw); return () => { draws.delete(draw); }; }, []);
-  useEffect(() => { card.known = held ? Math.max(card.known, held.revision) : 0; }, [held, card]);
+  useEffect(() => { if (!held) card.newest = NOTHING; else if (held.revision > card.newest.revision) card.newest = held; }, [held, card]);
+  const newest = (question: string): HeldChoice => (held && held.revision > card.newest.revision ? held : card.newest).answers[question] ?? seeds[question] ?? {};
+  /** What a kept edit would be now. Only a refused one: while one is on its way, what the extension has is behind it. */
+  const current = ({ edit, from, refused }: Unsaved): HeldChoice => { const { question, answer } = edit as Extract<AnswerEdit, { type: "answer" }>; return refused ? mergeChoice(from ?? {}, answer, newest(question)) : answer; };
   const change = (patch: Partial<Card>) => { Object.assign(card, patch); draws.forEach((draw) => draw()); };
   // One after the other: each names the revision that the one before it made.
   const send = (edit: AnswerEdit | Promise<AnswerEdit>): Promise<void> => {
     const deliver = (ready: AnswerEdit) => {
-      const own = ready.type === "show" ? undefined : { edit: ready };
+      const own: Unsaved | undefined = ready.type === "show" ? undefined : { edit: ready }, last = own && card.edits[keyOf(own.edit)];
+      if (own?.edit.type === "answer") { const coming = last && last.revision === undefined && !last.refused ? last : undefined; own.before = coming; own.from = coming?.edit.type === "answer" ? coming.edit.answer : newest(own.edit.question); }
       if (own) change({ edits: { ...card.edits, [keyOf(own.edit)]: own } });
-      const sent = card.queue.then(() => bridge.request<number>("editAnswer", { machine, threadId, requestId, revision: card.known, edit: ready }, 60_000)).then((revision) => {
-        if (!own) return;
-        card.known = Math.max(card.known, revision);
-        if (card.edits[keyOf(own.edit)] === own) change({ edits: { ...card.edits, [keyOf(own.edit)]: { edit: own.edit.type === "add" ? { ...own.edit, base64: "" } : own.edit, revision } } });
+      let sends = ready;
+      const sent = card.queue.then(() => {
+        if (own && ready.type === "answer") {
+          if (own.before?.refused && own.before.from) own.from = own.before.from;
+          own.before = undefined; sends = { type: "answer", question: ready.question, answer: mergeChoice(own.from ?? {}, ready.answer, newest(ready.question)) };
+        }
+        return bridge.request<number>("editAnswer", { machine, threadId, requestId, revision: card.newest.revision, edit: sends }, 60_000);
+      }).then((revision) => {
+        if (!own || sends.type === "show") return;
+        if (revision > card.newest.revision) card.newest = { revision, answers: sends.type === "answer" ? { ...card.newest.answers, [sends.question]: sends.answer } : card.newest.answers };
+        if (card.edits[keyOf(own.edit)] === own) change({ edits: { ...card.edits, [keyOf(own.edit)]: { edit: sends.type === "add" ? { ...sends, base64: "" } : sends, revision } } });
         if (!open(card).length) change({ error: null });
-      });
+      }).catch((cause: unknown) => { if (own) own.refused = true; throw cause; });
       card.queue = sent.catch(() => undefined); return sent;
     };
     const work = edit instanceof Promise ? edit.then(deliver) : deliver(edit);
     edits.add(work); void work.catch((cause: unknown) => change({ error: whyOf(cause) })).finally(() => edits.delete(work));
     return work;
   };
+  const again = (own: Unsaved) => send(own.edit.type === "answer" ? { type: "answer", question: own.edit.question, answer: current(own) } : own.edit);
+  const refused = () => Object.values(card.edits).filter((own) => own.refused);
   /** The extension has all this card shows: what is still on its way first, then once more what was refused. */
-  const settle = async (): Promise<void> => { await Promise.all(edits); for (const edit of open(card)) await send(edit); };
-  const newer = Object.values(card.edits).filter(({ revision }) => revision === undefined || (held?.revision ?? 0) < revision).map(({ edit }) => edit);
+  const settle = async (): Promise<void> => { await Promise.all(edits); for (const own of refused()) await again(own); };
+  // A file that was on its way when the chat went out of view; it can take nothing from anyone.
+  useEffect(() => { for (const own of refused()) if (own.edit.type === "add") void again(own).catch(() => undefined); }, []);
+  const unseen = Object.values(card.edits).filter(({ revision }) => revision === undefined || (held?.revision ?? 0) < revision), newer = unseen.map(({ edit }) => edit);
   const files: ReadonlyArray<HeldAnswer["files"][number] & { readonly base64?: string }> = [...held?.files ?? [], ...newer.flatMap((edit) => edit.type === "add" && !held?.files.some(({ key }) => key === edit.file.key) ? [{ ...edit.file, base64: edit.base64 }] : [])];
   return {
     held, error: card.error, settle,
     files: files.filter(({ key }) => !newer.some((edit) => edit.type === "remove" && edit.key === key)),
-    choice: (question: string): HeldChoice | undefined => newer.flatMap((edit) => edit.type === "answer" && edit.question === question ? [edit.answer] : [])[0] ?? held?.answers[question],
+    choice: (question: string): HeldChoice | undefined => unseen.flatMap((own) => own.edit.type === "answer" && own.edit.question === question ? [current(own)] : [])[0] ?? held?.answers[question],
     set: (question: string, answer: HeldChoice) => send({ type: "answer", question, answer }),
-    add: (question: string, all: ReadonlyArray<File>, option?: string) => { for (const file of all) void send(base64(file).then((data) => ({ type: "add", base64: data, file: { key: crypto.randomUUID(), question, name: file.name || "image.png", type: file.type, ...(option === undefined ? {} : { option }) } }))).catch(() => undefined); },
+    add: (question: string, all: ReadonlyArray<File | Promise<File>>, option?: string) => { for (const one of all) void send(Promise.resolve(one).then(async (file) => [file, await base64(file)] as const).then(([file, data]) => ({ type: "add", base64: data, file: { key: crypto.randomUUID(), question, name: file.name || "image.png", type: file.type, ...(option === undefined ? {} : { option }) } }))).catch(() => undefined); },
     remove: (key: string) => { void send({ type: "remove", key }).catch(() => undefined); },
     show: (index: number) => { void send({ type: "show", index }).catch(() => undefined); },
     /** Goes back to what the extension has. Only while something was refused. */
     discard: card.error && open(card).length ? () => change({ edits: {}, error: null }) : undefined,
     /** Sends exactly what this card shows. */
     submit: async (side?: string): Promise<void> => {
-      try { await settle(); await bridge.request("submitAnswer", { machine, threadId, requestId, revision: card.known, ...(side === undefined ? {} : { side }) }, 600_000); change({ error: null }); }
+      try { await settle(); await bridge.request("submitAnswer", { machine, threadId, requestId, revision: card.newest.revision, ...(side === undefined ? {} : { side }) }, 600_000); change({ error: null }); }
       catch (cause) { change({ error: whyOf(cause) }); }
     },
   };

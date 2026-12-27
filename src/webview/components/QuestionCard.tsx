@@ -84,8 +84,8 @@ function AnswerFile({ file, machine, threadId, requestId, disabled, onRemove }: 
  */
 export function QuestionCard({ state, machine, prompt, threadId, open, folded, stop, onToggle }: { /** The user put it away, instead of not having opened it yet. */ readonly folded: boolean; readonly stop: ReactNode; readonly state: HostStateSnapshot; readonly machine: string; readonly prompt: ThreadPendingUserInput; readonly threadId: string; readonly open: boolean; readonly onToggle: () => void }) {
   const run = useActions(), held = useReconnecting(), { requestId, questions } = prompt;
-  const answer = useHeldAnswer(state, machine, threadId, requestId), { held: mine } = answer, [large, setLarge] = useQuestionPage(threadId, requestId);
-  const [seeds] = useState(() => seedUserInputDraftAnswers(questions, {})), [shownIndex, setIndex] = useState(mine?.index ?? 0);
+  const [seeds] = useState(() => seedUserInputDraftAnswers(questions, {})), answer = useHeldAnswer(state, machine, threadId, requestId, seeds), { held: mine } = answer, [large, setLarge] = useQuestionPage(threadId, requestId);
+  const [shownIndex, setIndex] = useState(mine?.index ?? 0);
   // Typed while fork features were off, when nothing holds an answer; the page shown last is none.
   useEffect(() => {
     const typed = recalledQuestionAnswers(threadId, requestId), own = questions.filter(({ id }) => typed?.[id] && JSON.stringify(typed[id]) !== JSON.stringify(seeds[id]));

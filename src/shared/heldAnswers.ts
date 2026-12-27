@@ -9,6 +9,13 @@ export function noteFiles(files: ReadonlyArray<HeldFile>, question: string): { r
   for (const file of files) if (file.question === question && file.option !== undefined) all.set(file.option, [...all.get(file.option) ?? [], file.name]);
   return all.size ? { noteFiles: Object.fromEntries(all) } : {};
 }
+/** `mine` was made from `from` without knowing `theirs`: what it did not touch is as they have it. */
+export function mergeChoice(from: HeldChoice, mine: HeldChoice, theirs: HeldChoice): HeldChoice {
+  const pick = <Value>(was: Value, is: Value, there: Value): Value => JSON.stringify(was) === JSON.stringify(is) ? there : is;
+  const customAnswer = pick(from.customAnswer, mine.customAnswer, theirs.customAnswer), selectedOptionValues = pick(from.selectedOptionValues, mine.selectedOptionValues, theirs.selectedOptionValues);
+  const notes = [...new Set([from, theirs, mine].flatMap((choice) => Object.keys(choice.notes ?? {})))].flatMap((option) => { const note = pick(own(from.notes, option), own(mine.notes, option), own(theirs.notes, option)); return note === undefined ? [] : [[option, note] as const]; });
+  return { ...(customAnswer === undefined ? {} : { customAnswer }), ...(selectedOptionValues === undefined ? {} : { selectedOptionValues }), ...(notes.length ? { notes: Object.fromEntries(notes) } : {}) };
+}
 /** A half-finished answer as the extension has it. A view shows it and sends edits; it keeps nothing of its own. */
 export interface HeldAnswer {
   /** Raised by every change of what would be sent. */
@@ -34,7 +41,7 @@ export interface Answering {
   readonly held: Readonly<Record<string, HeldAnswer>>;
 }
 export type AnswerEdit =
-  | { readonly type: "answer"; readonly question: string; readonly answer: HeldChoice }
+  | { readonly type: "answer"; readonly question: string; readonly answer: HeldChoice; /** What it was made from, for a view that kept it. */ readonly from?: HeldChoice }
   | { readonly type: "add"; readonly file: HeldFile; readonly base64: string }
   | { readonly type: "remove"; readonly key: string }
   | { readonly type: "show"; readonly index: number };
