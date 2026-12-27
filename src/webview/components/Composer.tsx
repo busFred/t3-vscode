@@ -54,7 +54,7 @@ import { ComposerRow } from "./ComposerRow";
 import { CloneBanner, MachineChip, draftMachineAway, draftSendBlock } from "./MachineChip";
 import { activeWorktreePreparations, WorktreePreparation } from "./WorktreePreparation";
 import { composerKeyIntent, composerShortcutHints } from "../../shared/sendShortcut";
-import { nextActiveSession } from "../../shared/sessionTree";
+import { nextActiveSession, stopTarget } from "../../shared/sessionTree";
 import { groupsSessions } from "../../shared/projectGroups";
 import { useSessionSort } from "../sessionSortPreference";
 
@@ -706,7 +706,9 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     <select aria-label="Permission mode" value={runtimeMode} disabled={busy || thread?.providerNativeSubagent || !selection} onChange={(event) => { void run("setModes", { ...target, runtimeMode: event.target.value }); }}>{(provider?.supportedRuntimeModes?.length ? provider.supportedRuntimeModes : RuntimeMode.literals).map((mode) => <option key={mode} value={mode} disabled={!!managedRuntimeModeDenial(state.managedPolicy, mode)} title={managedRuntimeModeDenial(state.managedPolicy, mode)}>{runtimeLabels[mode]}</option>)}</select>
     {state.remoteSession || state.fork ? null : <WorktreeSelector state={state} disabled={busy || state.sending || thread?.providerNativeSubagent === true} />}
   </div>;
-  const stopButton = canStop && thread ? <span className="stop-place"><HarmButton className={stopping ? "stop-button stopping" : "stop-button"} target={currentStopKey} hint={running ? "Still running. Click again to stop the agent." : "Still running. Click again to stop it."} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onConfirm={stopAgent}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</HarmButton>
+  // Beside the agent's turn this Stop ends the helpers and tasks too, unless the server lets them go on.
+  const stopEnds = canStop && thread && !(running && state.fork?.stopKeepsHelpers) ? `${currentStopKey} ${stopTarget(thread, state.threads)}` : currentStopKey;
+  const stopButton = canStop && thread ? <span className="stop-place"><HarmButton className={stopping ? "stop-button stopping" : "stop-button"} target={stopEnds} hint={running ? "Still running. Click again to stop the agent." : "Still running. Click again to stop it."} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onConfirm={stopAgent}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</HarmButton>
     {escapeStops ? <span className="harm-hint" role="status">Press Escape again to stop</span> : null}</span> : null;
   const requests = <PendingRequests key="requests" state={state} writing={recovery.ready ? !!(text.trim() || attachments.length || visibleContexts.length || keys.length) || Date.now() - typedAt.current < JUST_TYPED_MS : undefined} focusMessage={() => { if (asking) focusWhenBack.current = true; else textarea.current?.focus(); }} turns={questions} onAsking={setAsking} stop={stopButton} />;
   const activity = <ConversationActivity key={`activity:${draftKey}`} state={state} sendHeadNow={sendHeadNow} />;
