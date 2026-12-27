@@ -1021,6 +1021,10 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Compact composer
 
+#### Unreleased — List assist is a picture (fork features)
+
+- List assist stands as a picture after the list buttons, gray while on, as in T3 Code. Without fork features it stays the words at the right end.
+
 #### Unreleased — Add to chat for pictures (fork features)
 
 - A picture of the conversation goes through the same path as a pasted one, so it is one undo step and has a label. It goes into the

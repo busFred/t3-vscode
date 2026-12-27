@@ -820,6 +820,7 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .formatting-group { display: flex; align-items: center; flex: none; border-right: 1px solid color-mix(in srgb, currentColor 30%, transparent); padding-right: 3px; margin-right: 3px; }
 .formatting-group:last-of-type { border-right: 0; padding-right: 0; margin-right: 0; }
 .composer-formatting .icon-button { width: 23px; height: 24px; }
+.composer-formatting .icon-button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 20%, transparent); }
 .formatting-right { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .list-assist-toggle { border: 1px solid transparent; border-radius: 2px; padding: 4px; font-size: .625rem; color: inherit; background: transparent; white-space: nowrap; }
 .list-assist-toggle[aria-pressed="true"] { color: var(--vscode-inputOption-activeForeground, var(--primary)); background: var(--vscode-inputOption-activeBackground, var(--muted)); border-color: var(--vscode-inputOption-activeBorder, var(--ring)); }

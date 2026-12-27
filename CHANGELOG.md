@@ -23,6 +23,7 @@ Everything here needs **Fork Features** (Settings → Connection), which is off 
 - **Cite** replaces **Quote**: it puts the text at the cursor at once, into your message or the answer you are writing. The pencil on its chip adds a comment. A click on the chip, or on a quote in a sent message, goes back to where it is from, also in your own messages.
 - **Add to Chat** is in the menu of the editor and of the Explorer, for a selection, whole files and folders. **Add to chat** on a picture puts it into your message or answer.
 - **Pictures you sent** stand in one row, all of one size, also one alone. Pictures from the agent stay as they are.
+- **List assist** is a picture beside the list buttons, as in T3 Code.
 
 ### Lists and usage
 
