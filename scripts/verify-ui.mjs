@@ -8,6 +8,7 @@ import { verifyForkComposer } from "./verify-fork-composer.mjs";
 import { verifyPictureLabels } from "./verify-picture-labels.mjs";
 import { verifyQuestionWhileWriting } from "./verify-question-while-writing.mjs";
 import { verifyForkQuestion } from "./verify-fork-question.mjs";
+import { verifyForkFocus } from "./verify-fork-focus.mjs";
 import { verifyForkAnswerUndo } from "./verify-fork-answer-undo.mjs";
 import { answerStore } from "./answerFixture.mjs";
 /** Browser verification of the actual built webview, using deterministic host snapshots. */
@@ -1283,6 +1284,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await verifyQuestionWhileWriting(main, evidence);
   await verifyForkQuestion(main, evidence);
   await verifyForkAnswerUndo(main, evidence);
+  await verifyForkFocus(main, evidence);
   await verifyForkMedia(main, evidence);
   await verifyForkColumns(main, evidence);
   await main.evaluate((surface) => { if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; window.__replace({}); }, surface);

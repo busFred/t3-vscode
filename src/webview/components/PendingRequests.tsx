@@ -11,7 +11,9 @@ import { useActions } from "../actions";
 import { HeldNote, useReconnecting } from "../reconnecting";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { QuestionCard } from "./QuestionCard";
-import { clip, collapseOnEscape, CustomAnswer, QuestionContext, questionSummary, RequestHeading, useAnswerKeys } from "./questionParts";
+import { clip, collapseOnEscape, CustomAnswer, QuestionContext, questionSummary, RequestHeading, useAnswerKeys, type Turn } from "./questionParts";
+import { writesElsewhere } from "../borrowedFocus";
+import { questionPageShown } from "../questionCards";
 import { ComposerPendingApprovalPanel } from "./t3/ComposerPendingApprovalPanel";
 import type { SendShortcut } from "../../shared/sendShortcut";
 import { digitShortcutQuestion } from "../../shared/questionShortcuts";
@@ -26,7 +28,7 @@ function approvalSummary(approval: ThreadPendingApproval) {
   return line ? clip(line.trim()) : "Approval needed";
 }
 
-function UserInput({ byLabel, prompt, threadId, sideChatAvailable, sendShortcut, open, onToggle }: { byLabel: boolean; prompt: ThreadPendingUserInput; threadId: string; sideChatAvailable: boolean; sendShortcut: SendShortcut | undefined; open: boolean; onToggle: () => void }) {
+function UserInput({ byLabel, prompt, threadId, sideChatAvailable, sendShortcut, open, onTurn }: { byLabel: boolean; prompt: ThreadPendingUserInput; threadId: string; sideChatAvailable: boolean; sendShortcut: SendShortcut | undefined; open: boolean; onTurn: Turn }) {
   const run = useActions();
   const held = useReconnecting();
   const card = useRef<HTMLFormElement>(null);
@@ -68,8 +70,8 @@ function UserInput({ byLabel, prompt, threadId, sideChatAvailable, sendShortcut,
     const option = digitQuestion!.options[index]!;
     setDrafts(previous => ({ ...previous, [digitQuestion!.id]: pickOption(digitQuestion!, previous[digitQuestion!.id], option.value ?? option.label) }));
   });
-  return <form ref={card} className={open ? "question-card" : "question-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={(event) => { event.preventDefault(); submit(); }}>
-    <RequestHeading question={prompt.questions[0]} open={open} summary={questionSummary(prompt.questions[0])} onToggle={onToggle} />
+  return <form ref={card} className={open ? "question-card" : "question-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onTurn)} onSubmit={(event) => { event.preventDefault(); submit(); }}>
+    <RequestHeading question={prompt.questions[0]} open={open} summary={questionSummary(prompt.questions[0])} onTurn={onTurn} />
     {open ? <><QuestionContext parts={prompt.context} threadId={threadId} requestId={prompt.requestId} />
     {prompt.replies?.map((reply) => <div key={reply.runId} className="question-history"><strong>You asked: {reply.question}</strong><QuestionContext parts={reply.answer} threadId={threadId} requestId={prompt.requestId} /></div>)}
     {prompt.questions.map((question) => <fieldset key={question.id} data-question={question.id} disabled={disabled} onFocus={() => setFocusedQuestion(question.id)}><legend>{question.question}</legend>
@@ -96,10 +98,10 @@ function UserInput({ byLabel, prompt, threadId, sideChatAvailable, sendShortcut,
   </form>;
 }
 
-function ApprovalCard({ approval, pendingCount, threadId, sendShortcut, open, onToggle }: { approval: ThreadPendingApproval; pendingCount: number; threadId: string; sendShortcut: SendShortcut | undefined; open: boolean; onToggle: () => void }) {
+function ApprovalCard({ approval, pendingCount, threadId, sendShortcut, open, onTurn }: { approval: ThreadPendingApproval; pendingCount: number; threadId: string; sendShortcut: SendShortcut | undefined; open: boolean; onTurn: Turn }) {
   const run = useActions(); const held = useReconnecting(); const [responding, setResponding] = useState(false); const [feedback, setFeedback] = useState("");
-  return <div className={open ? "approval-card" : "approval-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)}>
-    <RequestHeading open={open} summary={approvalSummary(approval)} onToggle={onToggle} />
+  return <div className={open ? "approval-card" : "approval-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onTurn)}>
+    <RequestHeading open={open} summary={approvalSummary(approval)} onTurn={onTurn} />
     {open ? <>
       <ComposerPendingApprovalPanel approval={approval} pendingCount={pendingCount} />
       {approval.supportsFeedback ? <CustomAnswer sendShortcut={sendShortcut} aria-label="Optional decline feedback" placeholder="Optional feedback when declining…" value={feedback} disabled={responding} onChange={event => setFeedback(event.target.value)} /> : null}
@@ -120,7 +122,7 @@ function ApprovalCard({ approval, pendingCount, threadId, sendShortcut, open, on
  * text input masked with `-webkit-text-security` (as T3's web UI does; VS Code webviews are Chromium) rather than
  * `type="password"`, so password managers and "save password" prompts leave it alone.
  */
-function SecretRequestCard({ request, threadId, open, onToggle }: { request: PendingSecretRequest; threadId: string; open: boolean; onToggle: () => void }) {
+function SecretRequestCard({ request, threadId, open, onTurn }: { request: PendingSecretRequest; threadId: string; open: boolean; onTurn: Turn }) {
   const run = useActions();
   const held = useReconnecting();
   const card = useRef<HTMLFormElement>(null);
@@ -135,7 +137,7 @@ function SecretRequestCard({ request, threadId, open, onToggle }: { request: Pen
   const fill = useRef<(value: string) => boolean>(() => false);
   fill.current = (value) => {
     if (secret || busy) return false;
-    if (!open) onToggle();
+    onTurn(true);
     setSecret(value); setFailed(false);
     requestAnimationFrame(() => field.current?.focus());
     return true;
@@ -148,14 +150,14 @@ function SecretRequestCard({ request, threadId, open, onToggle }: { request: Pen
     }).catch(() => setFailed(true)).finally(() => setBusy(false));
   };
   // The fieldset is disabled while saving, which drops focus; give it back once a failed save re-enables the field.
-  useEffect(() => { if (failed && !busy) field.current?.focus(); }, [failed, busy]);
+  useEffect(() => { if (failed && !busy && !writesElsewhere(field.current)) field.current?.focus(); }, [failed, busy]);
   useLayoutEffect(() => {
     if (open && !wasOpen.current) field.current?.focus();
     wasOpen.current = open;
   }, [open]);
   const errorId = `secret-error-${request.turnItemId}`;
-  return <form ref={card} data-v2-item-type="secret_request" className={open ? "question-card secret-card" : "question-card secret-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={(event) => { event.preventDefault(); if (trimmed && !busy && !held) answer({ type: "save", secret: trimmed }); }}>
-    <RequestHeading open={open} summary={request.label} onToggle={onToggle} />
+  return <form ref={card} data-v2-item-type="secret_request" className={open ? "question-card secret-card" : "question-card secret-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onTurn)} onSubmit={(event) => { event.preventDefault(); if (trimmed && !busy && !held) answer({ type: "save", secret: trimmed }); }}>
+    <RequestHeading open={open} summary={request.label} onTurn={onTurn} />
     {open ? <>
       <fieldset disabled={busy}>
         <legend>{request.label}</legend>
@@ -234,12 +236,13 @@ export function PendingRequests({ state, writing, focusMessage, turns, onAsking,
   useEffect(() => {
     if (threadId && !fork) pruneQuestionAnswers(threadId, new Set([...openQuestions.split("\n"), ...unanswered.split("\n")].filter(Boolean)));
   }, [threadId, openQuestions, unanswered, fork]);
-  const asked = state.pending.userInputs, askedIds = asked.map(({ requestId }) => requestId), openId = threadId ? openQuestion(threadId, askedIds, writing) : undefined;
+  // Under a large question none opens by itself: it would take keys and pictures that are meant for the one on top.
+  const asked = state.pending.userInputs, askedIds = asked.map(({ requestId }) => requestId), openId = threadId ? openQuestion(threadId, askedIds, writing === false && questionPageShown() ? true : writing) : undefined;
   const boxed = (requestId: string) => fork || !!state.answering?.held[firstRequestId(requestId)], asking = fork && openId !== undefined;
   useLayoutEffect(() => { onAsking(asking); }, [asking, onAsking]);
   useLayoutEffect(() => () => onAsking(false), [onAsking]);
-  const turn = (requestId: string) => { const opens = openId !== requestId; turnQuestion(threadId!, askedIds, requestId, opens); redraw({}); if (!opens) focusMessage(); };
-  turns.current = { open: () => { const id = threadId ? questionToReopen(threadId, askedIds) : undefined; if (id && openId === undefined) turn(id); }, fold: () => { if (openId !== undefined) turn(openId); } };
+  const turn = (requestId: string, opens: boolean) => { turnQuestion(threadId!, askedIds, requestId, opens); redraw({}); if (!opens) focusMessage(); };
+  turns.current = { open: () => { const id = threadId ? questionToReopen(threadId, askedIds) : undefined; if (id && openId === undefined) turn(id, true); }, fold: () => { if (openId !== undefined) turn(openId, false); } };
   // With the focus beside the card Escape folds it, too; whatever is open above it closes first.
   useEffect(() => {
     if (!asking) return;
@@ -253,15 +256,15 @@ export function PendingRequests({ state, writing, focusMessage, turns, onAsking,
   // The machine stays the last one known, so a card whose machine went away says so instead of asking another one.
   if (state.answering) machine.current = state.answering.machine;
   const secret = state.pending.secrets[0];
-  const toggle = (requestId: string) => setCollapsed((previous) => ({ ...previous, [requestId]: !previous[requestId] }));
+  const collapse = (requestId: string, closed: boolean) => setCollapsed((previous) => ({ ...previous, [requestId]: closed }));
   return <div className={fork ? "pending-requests on-box" : "pending-requests"}>
-    {approval ? <ApprovalCard key={approval.requestId} approval={approval} pendingCount={state.pending.approvals.length} threadId={threadId} sendShortcut={state.sendShortcut} open={!collapsed[approval.requestId]} onToggle={() => toggle(approval.requestId)} /> : null}
+    {approval ? <ApprovalCard key={approval.requestId} approval={approval} pendingCount={state.pending.approvals.length} threadId={threadId} sendShortcut={state.sendShortcut} open={!collapsed[approval.requestId]} onTurn={(open) => collapse(approval.requestId, !open)} /> : null}
     {asked.map((prompt) => {
-      const card = { prompt, threadId, open: openId === prompt.requestId, onToggle: () => turn(prompt.requestId) };
+      const card = { prompt, threadId, open: openId === prompt.requestId, onTurn: (open: boolean) => turn(prompt.requestId, open) };
       return boxed(prompt.requestId) ? <QuestionCard key={`${machine.current} ${prompt.requestId}`} machine={machine.current} state={state} stop={stop} folded={isFolded(threadId, prompt.requestId)} {...card} />
         : <UserInput key={prompt.requestId} {...card} byLabel={state.answersByLabel === true} sideChatAvailable={state.threads.find(thread => thread.id === threadId)?.sideChatBlock === undefined} sendShortcut={state.sendShortcut} />;
     })}
-    {secret ? <SecretRequestCard key={secret.turnItemId} request={secret} threadId={threadId} open={!collapsed[secret.turnItemId]} onToggle={() => toggle(secret.turnItemId)} /> : null}
+    {secret ? <SecretRequestCard key={secret.turnItemId} request={secret} threadId={threadId} open={!collapsed[secret.turnItemId]} onTurn={(open) => collapse(secret.turnItemId, !open)} /> : null}
     {/* The conversation's own requests come first; a child's approval is someone else's turn. */}
     {(state.childRequests ?? []).map((request) => <ChildApprovalCard key={`${request.threadId}:${request.requestId}`} request={request} />)}
   </div>;

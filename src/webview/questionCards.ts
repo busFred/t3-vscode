@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ChatPosition, HostStateSnapshot } from "../shared/bridge";
 import { mergeChoice, type AnswerEdit, type HeldAnswer, type HeldChoice } from "../shared/heldAnswers";
 import { firstRequestId } from "../shared/reopenedQuestions";
 import { bridge } from "./bridge-client";
 import { asOneEdit } from "./ownUndo";
+import { openWhenItComes } from "./questionPlaces";
 
 const edits = new Set<Promise<unknown>>();
 /** Before the chat moves: the extension has to have the last words. */
@@ -106,19 +107,26 @@ export function useAnswerPicture(machine: string, threadId: string, requestId: s
   return file.type.startsWith("image/") ? url : undefined;
 }
 
-/** An editor tab opened for a question shows its page at once. */
-const pages = new Set<string>();
+/** The one question that is large. An editor tab opened for a question shows it at once, or as soon as it is there. */
+let page: string | null = null;
+const pageWatchers = new Set<() => void>(), showPage = (next: string | null) => { page = next; pageWatchers.forEach((look) => look()); };
+const watchPage = (look: () => void) => { pageWatchers.add(look); return () => { pageWatchers.delete(look); }; };
 const pageKey = (threadId: string, requestId: string) => `${threadId} ${requestId}`;
-export function openQuestionPage({ threadId, requestId }: { readonly threadId: string; readonly requestId: string }): void { pages.add(pageKey(threadId, requestId)); window.dispatchEvent(new Event("t3-question-page")); }
+export function openQuestionPage({ threadId, requestId }: { readonly threadId: string; readonly requestId: string }): void { openWhenItComes(requestId); showPage(pageKey(threadId, requestId)); }
 export function useQuestionPage(threadId: string, requestId: string) {
-  const [large, setLarge] = useState(false);
-  useEffect(() => { const look = () => { if (pages.delete(pageKey(threadId, requestId))) setLarge(true); }; look(); window.addEventListener("t3-question-page", look); return () => window.removeEventListener("t3-question-page", look); }, [threadId, requestId]);
+  const own = pageKey(threadId, requestId), large = useSyncExternalStore(watchPage, () => page === own);
+  const setLarge = (next: boolean) => { if (next) showPage(own); else if (page === own) showPage(null); };
+  useEffect(() => () => { if (page === own) showPage(null); }, [own]);
   return [large, setLarge] as const;
 }
+
+/** Whether one stands over the chat now; it can be on its way without its question. */
+export const questionPageShown = (): boolean => document.querySelector(".question-page, .question-plain-page") !== null;
 
 /** The answer field used last, while it is there: text cited from the chat goes into it instead of the message box. */
 let field: HTMLTextAreaElement | null = null;
 export const setAnswerField = (next: HTMLTextAreaElement | null): void => { field = next; };
+export const usedAnswerField = (): HTMLTextAreaElement | null => field?.isConnected ? field : null;
 export function citeInAnswer(text: string, target = field?.isConnected ? field : document.querySelector<HTMLTextAreaElement>(".answer-box .question-custom")): boolean {
   if (!target?.isConnected || target.disabled) return false;
   const quote = text.trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n"), before = target.value.slice(0, target.selectionStart), value = target.value;

@@ -53,12 +53,15 @@ export function questionSummary(question: ThreadPendingUserInput["questions"][nu
   return question.options.length ? `${label} · ${question.options.length} option${question.options.length === 1 ? "" : "s"}` : label;
 }
 
+/** Opens or closes a card. It is told which, as the card may have been turned since it was drawn. */
+export type Turn = (open: boolean) => void;
+
 /** The card's heading doubles as its collapse toggle; when collapsed it is the only row left. */
-export function RequestHeading({ open, summary, question, onToggle }: { open: boolean; summary: string; question?: ThreadPendingUserInput["questions"][number] | undefined; onToggle: () => void }) {
-  if (question && !open) return <button type="button" className="request-heading" aria-expanded={false} aria-label={`Agent needs your input: ${question.header}. ${question.question}`} title="Answer" onClick={onToggle}>
+export function RequestHeading({ open, summary, question, onTurn }: { open: boolean; summary: string; question?: ThreadPendingUserInput["questions"][number] | undefined; onTurn: Turn }) {
+  if (question && !open) return <button type="button" className="request-heading" aria-expanded={false} aria-label={`Agent needs your input: ${question.header}. ${question.question}`} title="Answer" onClick={() => onTurn(true)}>
     <CircleHelpIcon size={14} aria-hidden="true" /><strong>{question.header}</strong><span className="request-question">{question.question}</span><span className="request-answer">Answer</span>
   </button>;
-  return <button type="button" className="request-heading" aria-expanded={open} title={question ? "Back to my message" : open ? "Collapse" : "Expand"} onClick={onToggle}>
+  return <button type="button" className="request-heading" aria-expanded={open} title={question ? "Back to my message" : open ? "Collapse" : "Expand"} onClick={() => onTurn(!open)}>
     {open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
     <span>Agent needs your input</span>
     {open ? null : <span className="request-summary">{summary}</span>}
@@ -66,11 +69,11 @@ export function RequestHeading({ open, summary, question, onToggle }: { open: bo
 }
 
 /** Escape collapses an open card and moves focus to its heading so focus is not lost with the hidden controls. */
-export function collapseOnEscape(event: KeyboardEvent<HTMLElement>, open: boolean, onToggle: () => void) {
+export function collapseOnEscape(event: KeyboardEvent<HTMLElement>, open: boolean, onTurn: Turn) {
   if (event.key !== "Escape" || event.nativeEvent.isComposing || !open) return;
   event.stopPropagation();
   event.currentTarget.querySelector<HTMLElement>(".request-heading")?.focus();
-  onToggle();
+  onTurn(false);
 }
 
 /** What the agent put on the card for the reader to decide by, and what they asked meanwhile (fork 0.1.17-rev.4). */
