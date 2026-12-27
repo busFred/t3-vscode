@@ -2,6 +2,7 @@ import { memo, useEffect, useId, useRef, useState, type CSSProperties, type Poin
 import { createPortal } from "react-dom";
 import { ArrowDownIcon, ChevronUpIcon } from "lucide-react";
 import { exchangeAtPointer, exchangeAtRow, exchangeTimeLabel, type MessageExchange, type MessageNavigationPlacement } from "../../shared/messageNavigation";
+import { useEscapeCloses } from "../secondClick";
 import { useDateTimeFormat, useTimeFormat } from "../timeFormat";
 
 /** Where the rail is drawn: inside `host`, inset from its top and bottom edges. */
@@ -26,6 +27,8 @@ export function MessageNavigator({ exchanges, currentRow, placement, frame, atEn
   const found = exchanges.findIndex((item) => item.key === previewKey);
   const selected = found < 0 ? current : found;
   const preview = found >= 0 ? exchanges[found] : null;
+  // From the pointer or the focus, in the bar or in the preview itself.
+  useEscapeCloses(preview ? () => setPreviewKey(null) : null);
   const percent = (index: number) => exchanges.length <= 1 ? 0 : index / (exchanges.length - 1) * 100;
   const active = useRef({ exchanges, selected, onJump }); active.current = { exchanges, selected, onJump };
   useEffect(() => {
@@ -65,7 +68,7 @@ export function MessageNavigator({ exchanges, currentRow, placement, frame, atEn
             if (event.key === "ArrowUp") next--; else if (event.key === "ArrowDown") next++;
             else if (event.key === "Home") next = 0; else if (event.key === "End") next = exchanges.length - 1;
             else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onJump(exchanges[selected]!.key); return; }
-            else if (event.key === "Escape" && preview) { event.preventDefault(); setPreviewKey(null); return; } else return;
+            else return;
             event.preventDefault(); setPreviewKey(exchanges[Math.max(0, Math.min(exchanges.length - 1, next))]!.key);
           }}>
           {exchanges.map((exchange, index) => <Tick key={exchange.key} id={`${prefix}-${index}`} index={index} exchange={exchange} top={percent(index)} current={index === current} previewed={preview !== null && index === selected} selected={index === selected} />)}

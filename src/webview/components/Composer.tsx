@@ -302,14 +302,11 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const items = suggestions.data ?? [];
   const suggestionsOpen = triggerKey !== null && triggerKey !== dismissedTrigger && !disabled && !asking;
   // Wherever the focus is: Shift+Tab goes from the text into the list, and on from there.
-  useEffect(() => {
-    if (!suggestionsOpen) return;
-    const close = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || overChat()) return;
-      event.preventDefault(); if (document.activeElement?.closest("#composer-suggestions")) textarea.current?.focus(); setDismissedTrigger(triggerKey);
-    };
-    window.addEventListener("keydown", close); return () => window.removeEventListener("keydown", close);
-  }, [suggestionsOpen, triggerKey]);
+  useEscapeCloses(suggestionsOpen ? () => { if (document.activeElement?.closest("#composer-suggestions")) textarea.current?.focus(); setDismissedTrigger(triggerKey); } : null);
+  // A picture shown from its chip, by the pointer or the focus.
+  useEscapeCloses(attachments.some((file) => file.previewUrl) ? () => { const key = [...document.querySelectorAll<HTMLElement>(".composer-attachment:is(:hover, :focus-within)")].find((chip) => chip.dataset.peek !== "off" && chip.querySelector(".attachment-peek"))?.dataset.key; if (key === undefined) return false; setPeekDismissed(key); } : null);
+  // And the options of the narrow box.
+  useEscapeCloses(compactControls ? () => { const options = overflow.current; if (!options?.open) return false; if (options.contains(document.activeElement)) options.querySelector("summary")?.focus(); options.open = false; } : null);
   const highlighted = Math.min(suggestionIndex, Math.max(0, items.length - 1));
   useEffect(() => setSuggestionIndex(0), [triggerKey]);
   useEffect(() => { if (suggestionsOpen) document.getElementById(`composer-suggestion-${highlighted}`)?.scrollIntoView({ block: "nearest" }); }, [highlighted, suggestionsOpen]);
@@ -755,7 +752,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         {attachments.map((file) => {
           const lead = <>{file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : file.mimeType.startsWith("image/") ? <ImageIcon size={12} /> : <FileIcon size={12} />}{file.number === undefined ? null : <span className="picture-number" aria-hidden="true">{file.number}</span>}<span className="attachment-name">{file.number === undefined ? file.name : presentWords(file, labels) || "Picture"}</span></>;
           return <div className={`composer-chip composer-attachment${file.error ? " attachment-failed" : ""}`} key={file.key} data-peek={peekDismissed === file.key ? "off" : undefined} title={`${file.name} · ${formatAttachmentSize(file.sizeBytes, undefined, "en")}${file.error ? `\n${file.error}` : ""}`}
-            onKeyDown={(event) => { if (event.key !== "Escape" || !file.previewUrl || peekDismissed === file.key) return; event.preventDefault(); setPeekDismissed(file.key); }} onMouseLeave={() => setPeekDismissed(null)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPeekDismissed(null); }}>
+            data-key={file.key} onMouseLeave={() => setPeekDismissed(null)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPeekDismissed(null); }}>
             {file.previewUrl ? <button className="attachment-preview" aria-label={`Preview ${file.name}`} onClick={() => openVisual({ title: file.name, src: file.previewUrl!, draft: true })}>{lead}</button> : <span className="attachment-preview">{lead}</span>}
             <span className="attachment-state">{file.pending ? "Uploading…" : file.error ? "Upload failed" : formatAttachmentSize(file.sizeBytes, undefined, "en")}</span>
             {file.previewUrl ? <span className="attachment-peek" aria-hidden="true"><img src={file.previewUrl} alt="" /></span> : null}
@@ -870,7 +867,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         <div ref={controls} className="composer-controls">
           <button ref={modelTrigger} className="model-trigger" title={triggerLabel} data-effort={effortValue || undefined} disabled={busy || thread?.providerNativeSubagent} onClick={() => setModelsOpen(!modelsOpen)} aria-expanded={modelsOpen} aria-label="Choose model">{isPremiumSpeed(speed?.current) ? <ZapIcon size={12} aria-hidden="true" /> : null}<span>{triggerLabel}</span><ChevronDownIcon size={12} /></button>
           {modelsOpen && modelTrigger.current ? <ModelPicker state={state} selection={selection} anchor={modelTrigger.current} onClose={closeModels} extras={pickerExtras} /> : null}
-          {compactControls ? <details ref={overflow} className="composer-options-overflow" onKeyDown={(event) => { if (event.key === "Escape" && event.currentTarget.open) { event.preventDefault(); event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}><summary className="icon-button" aria-label={state.fork ? "Permissions" : "Permissions and worktree"} title={state.fork ? "Permissions" : "Permissions and worktree"}><MoreHorizontalIcon size={16} /></summary><div className="composer-options-popup">{traits}</div></details> : traits}
+          {compactControls ? <details ref={overflow} className="composer-options-overflow"><summary className="icon-button" aria-label={state.fork ? "Permissions" : "Permissions and worktree"} title={state.fork ? "Permissions" : "Permissions and worktree"}><MoreHorizontalIcon size={16} /></summary><div className="composer-options-popup">{traits}</div></details> : traits}
           <ContextMeter usage={state.contextUsage} />
         </div>
         <div className="composer-send-controls">
