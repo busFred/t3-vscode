@@ -8,6 +8,10 @@ export function installComposing(page: Document): void {
   page.addEventListener("compositionstart", (event) => { composing = event.target as Element; }, true);
   // After all that the field itself does with the word.
   page.addEventListener("compositionend", () => { composing = null; if (waiting.length) setTimeout(goOn); }, true);
+  // Some input methods stop without a word, as when the window loses the keyboard. All who wait for the end, the undo of an answer too, hear of it now.
+  const unsaid = () => { const field = composing; if (field) field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })); composing = null; };
+  window.addEventListener("blur", (event) => { if (event.target === window) unsaid(); });
+  page.addEventListener("keydown", (event) => { if (!event.isComposing && event.keyCode !== 229) unsaid(); }, true);
 }
 /** For all that comes in by itself and moves the focus or changes a text: at once, or in its turn when the word is written. */
 export function afterComposing(run: () => void): void {

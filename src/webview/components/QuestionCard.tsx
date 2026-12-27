@@ -11,7 +11,7 @@ import { parseSideChatCommand } from "../../shared/sideChats";
 import { useActions } from "../actions";
 import { own } from "../../shared/optionNotes";
 import { forgetQuestionAnswers, recalledQuestionAnswers } from "../questionAnswers";
-import { citeInAnswer, setAnswerField, useAnswerPicture, useHeldAnswer, questionPageShown, usedAnswerField, useQuestionPage } from "../questionCards";
+import { citeInAnswer, setAnswerField, useAnswerPicture, useHeldAnswer, usedAnswerField, useQuestionPage } from "../questionCards";
 import { noteFiles, type HeldAnswer, type HeldChoice } from "../../shared/heldAnswers";
 import { HeldNote, useReconnecting } from "../reconnecting";
 import { selectionMarkdown } from "../selectionMarkdown";
@@ -23,6 +23,7 @@ import { markdownField } from "../markdownField";
 import { useQuestionWindow } from "../questionWindow";
 import { useDateTimeFormat } from "../timeFormat";
 import { putAway, writesElsewhere } from "../borrowedFocus";
+import { questionPageShown, untilNextChoice } from "../questionPlaces";
 import { collapseOnEscape, CustomAnswer, QuestionContext, RequestHeading, useAnswerKeys, type Turn } from "./questionParts";
 
 type Question = ThreadPendingUserInput["questions"][number];
@@ -148,7 +149,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     if (!open) onTurn(true);
     focusAnswer();
     // What comes from the editor reveals this tab for the message box, which is out of reach now, so the writing goes on here.
-    const goOn = () => { requestAnimationFrame(() => { if (root.current?.contains(document.activeElement)) return; const used = usedAnswerField(); if (used && root.current?.contains(used)) used.focus({ preventScroll: true }); else focusAnswer(); }); };
+    const goOn = () => { requestAnimationFrame(() => { if (document.activeElement !== root.current && root.current?.contains(document.activeElement)) return; const used = usedAnswerField(); if (used && root.current?.contains(used)) used.focus({ preventScroll: true }); else focusAnswer(); }); };
     window.addEventListener("t3-focus-composer", goOn);
     return () => { window.removeEventListener("t3-focus-composer", goOn); if (chat) putAway(chat, false); requestAnimationFrame(() => { if (!writesElsewhere(null)) (root.current?.querySelector<HTMLElement>("[data-question-large]") ?? document.querySelector<HTMLElement>(".composer-box:not([hidden]) textarea[aria-label=\"Message\"]"))?.focus(); }); };
   }, [large]);
@@ -161,7 +162,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
 
   const enlarge = () => {
     // The narrow side bar has no room for the page, so an editor tab shows it.
-    if (document.body.dataset.secondaryChat === "true") void answer.settle().then(() => run("openInTab", { question: { threadId, requestId } }), () => undefined);
+    if (document.body.dataset.secondaryChat === "true") { const wanted = untilNextChoice(); void answer.settle().then(() => wanted() && run("openInTab", { question: { threadId, requestId } }), () => undefined); }
     else setLarge(true);
   };
   const tabs = <div className="question-tabs" role="tablist" aria-label="Questions" onKeyDown={(event) => {
@@ -208,12 +209,12 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   const asked = `asked ${dateTime(new Date(prompt.createdAt))}`;
   const context = <CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent>, enlargeButton = <button type="button" className="icon-button" data-question-large aria-label="Open the question large" title="Open large" onClick={enlarge}><Maximize2Icon size={13} /></button>;
   const leaveLarge = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setLarge(false); } };
-  if (large && !fork) return createPortal(<form ref={root} className="question-plain-page" aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={leaveLarge}>
+  if (large && !fork) return createPortal(<form ref={root} tabIndex={-1} className="question-plain-page" aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={leaveLarge}>
     <div className="question-plain-bar">{tabs}<button type="button" className="btn" onClick={() => setLarge(false)}>Back to the chat</button>{dismissButton}</div>
     <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2>{context}</div><div className="question-page-answer">{fields}{box}</div></div>
   </form>, document.body);
   if (large) return <>
-    {createPortal(<><div className="question-page-behind" /><form ref={root} className={frame.className} style={frame.style} aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={leaveLarge}>
+    {createPortal(<><div className="question-page-behind" /><form ref={root} tabIndex={-1} className={frame.className} style={frame.style} aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={leaveLarge}>
       <div className="question-page-bar" {...frame.topRow}><CircleHelpIcon size={14} aria-hidden="true" />{several ? tabs : <strong>{question.header}</strong>}<span className="question-asked">{asked}</span><button type="button" className="icon-button" aria-label="Back to the chat" title="Back to the chat" onClick={() => setLarge(false)}><Minimize2Icon size={14} /></button>{dismissButton}</div>
       <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2>{context}</div>
         <div className="question-page-answer" style={frame.answersStyle}>{frame.line}<div className="question-scroll">{fields}</div><div className="answer-fit">{box}</div></div></div>

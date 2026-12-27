@@ -13,13 +13,12 @@ import { useBridgeQuery } from "../useBridgeQuery";
 import { QuestionCard } from "./QuestionCard";
 import { clip, collapseOnEscape, CustomAnswer, QuestionContext, questionSummary, RequestHeading, useAnswerKeys, type Turn } from "./questionParts";
 import { writesElsewhere } from "../borrowedFocus";
-import { questionPageShown } from "../questionCards";
 import { ComposerPendingApprovalPanel } from "./t3/ComposerPendingApprovalPanel";
 import type { SendShortcut } from "../../shared/sendShortcut";
 import { digitShortcutQuestion } from "../../shared/questionShortcuts";
 import { answerToSend, isOptionPicked, pickOption, typeWords } from "../../shared/questionChoice";
 import { firstRequestId } from "../../shared/reopenedQuestions";
-import { isFolded, openQuestion, questionToReopen, turnQuestion } from "../questionPlaces";
+import { isFolded, openQuestion, questionPageShown, questionToReopen, turnQuestion } from "../questionPlaces";
 import { carryUnsentAnswersToDraft, forgetQuestionAnswers, noteUnansweredQuestions, pruneQuestionAnswers, recalledQuestionAnswers, rememberQuestionAnswers, restoreUnsentAnswers } from "../questionAnswers";
 
 /** Collapsed summary: the first non-empty line of the approval's command or prompt. */

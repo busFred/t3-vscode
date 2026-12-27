@@ -4,7 +4,7 @@ import { mergeChoice, type AnswerEdit, type HeldAnswer, type HeldChoice } from "
 import { firstRequestId } from "../shared/reopenedQuestions";
 import { bridge } from "./bridge-client";
 import { asOneEdit } from "./ownUndo";
-import { openWhenItComes } from "./questionPlaces";
+import { key, largePage, showPage, watchPage } from "./questionPlaces";
 
 const edits = new Set<Promise<unknown>>();
 /** Before the chat moves: the extension has to have the last words. */
@@ -107,28 +107,19 @@ export function useAnswerPicture(machine: string, threadId: string, requestId: s
   return file.type.startsWith("image/") ? url : undefined;
 }
 
-/** The one question that is large. An editor tab opened for a question shows it at once, or as soon as it is there. */
-let page: string | null = null;
-const pageWatchers = new Set<() => void>(), showPage = (next: string | null) => { page = next; pageWatchers.forEach((look) => look()); };
-const watchPage = (look: () => void) => { pageWatchers.add(look); return () => { pageWatchers.delete(look); }; };
-const pageKey = (threadId: string, requestId: string) => `${threadId} ${requestId}`;
-export function openQuestionPage({ threadId, requestId }: { readonly threadId: string; readonly requestId: string }): void { openWhenItComes(requestId); showPage(pageKey(threadId, requestId)); }
 export function useQuestionPage(threadId: string, requestId: string) {
-  const own = pageKey(threadId, requestId), large = useSyncExternalStore(watchPage, () => page === own, () => false);
-  const setLarge = (next: boolean) => { if (next) showPage(own); else if (page === own) showPage(null); };
-  useEffect(() => () => { if (page === own) showPage(null); }, [own]);
+  const own = key(threadId, requestId), large = useSyncExternalStore(watchPage, () => largePage() === own, () => false);
+  const setLarge = (next: boolean) => { if (next) showPage(own); else if (largePage() === own) showPage(null); };
+  useEffect(() => () => { if (largePage() === own) showPage(null); }, [own]);
   return [large, setLarge] as const;
 }
 
-/** Whether one stands over the chat now; it can be on its way without its question. */
-export const questionPageShown = (): boolean => typeof document !== "undefined" && document.querySelector(".question-page, .question-plain-page") !== null;
-
-/** The answer field used last, while it is there: text cited from the chat goes into it instead of the message box. */
+/** The answer field used last, while it is there: text cited from the chat goes into it, or nowhere while it takes none, instead of the message box. */
 let field: HTMLTextAreaElement | null = null;
 export const setAnswerField = (next: HTMLTextAreaElement | null): void => { field = next; };
 export const usedAnswerField = (): HTMLTextAreaElement | null => field?.isConnected ? field : null;
-export function citeInAnswer(text: string, target = field?.isConnected ? field : document.querySelector<HTMLTextAreaElement>(".answer-box .question-custom")): boolean {
-  if (!target?.isConnected || target.disabled) return false;
+export function citeInAnswer(text: string, target = field?.isConnected ? field : document.querySelector<HTMLTextAreaElement>(".answer-box .question-custom")): boolean | undefined {
+  if (!target?.isConnected) return undefined; if (target.disabled) return false;
   const quote = text.trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n"), before = target.value.slice(0, target.selectionStart), value = target.value;
   target.focus();
   // Like typing, so the field's own undo takes it back in one step.

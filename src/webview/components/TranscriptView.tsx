@@ -1,7 +1,7 @@
 import { ForkFeatures } from "../forkFeatures";
 import { readableText, sentPicturesByFile } from "../../shared/pictureLabels";
 import { shownAnswer, typedWords } from "../../shared/questionChoice";
-import { openWhenItComes } from "../questionPlaces";
+import { neverCame, openWhenItComes } from "../questionPlaces";
 import { savedAnchor } from "../chatPresentation";
 import { holdsAnything } from "../../shared/heldAnswers";
 import { forgetUnsaved } from "../questionCards";
@@ -188,7 +188,7 @@ function ClosedQuestion({ item, threadId }: { readonly item: QuestionItem; reado
   const run = useActions(), [opening, setOpening] = useState(false), byMessage = item.responseMode === "message";
   return <section className="question-history closed-question"><div><strong>{item.questions[0]?.question.split("\n\n")[0]}</strong><p className="subtle">{byMessage ? "You dismissed this question." : "This question got no answer."}</p></div>
     <button type="button" className="btn" disabled={opening} title={byMessage ? "Opens the question again. The agent gets your answer as a message." : "The agent no longer waits for this question. Your answer goes out as an ordinary message that quotes it."}
-      onClick={() => { setOpening(true); openWhenItComes(item.requestId); void run("reopenQuestion", { threadId, requestId: item.requestId }).finally(() => setOpening(false)); }}>Answer after all</button></section>;
+      onClick={() => { setOpening(true); openWhenItComes(item.requestId); void run("reopenQuestion", { threadId, requestId: item.requestId }).then((ok) => { if (!ok) neverCame(item.requestId); setOpening(false); }); }}>Answer after all</button></section>;
 }
 const AnsweringContext = createContext<HostStateSnapshot["answering"]>(undefined);
 /** Under a question that closed with an answer still here. Nothing moves until one of these is clicked. */

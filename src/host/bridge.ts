@@ -608,7 +608,7 @@ export class BridgeHandler {
           const threadId = id();
           const { text } = await this.hostState.revertConversation(threadId, stringParam(params, "sourceThreadId"), stringParam(params, "itemId"), viewId);
           // Attachments and inline references do not survive the rewind; the original text does.
-          this.registry.postWhenReady(viewId, Events.initializeDraft, { draftKey: threadId, draft: { text, contexts: [] } });
+          this.registry.postWhenReady(viewId, Events.initializeDraft, { draftKey: threadId, draft: { text, contexts: [] }, above: true });
           break;
         }
         case "dismissRewindMarker": await this.hostState.dismissRewindMarker(id(), viewId); break;

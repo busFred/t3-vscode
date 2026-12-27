@@ -13,7 +13,7 @@ import { PendingRequests, type QuestionTurns } from "./PendingRequests";
 import { applySideChatReferences, flushSidebarReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
-import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type FileReference } from "../../shared/composerContext";
+import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { applyClaudePromptEffortPrefix, getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
 import { effortDescriptor, effortOptionLabel, isPremiumSpeed, speedChoiceLabel, speedControl, steppedEffort, ultracodeOption } from "../../shared/modelOptions";
@@ -77,7 +77,7 @@ const openModifier = isMac ? "Cmd" : "Ctrl";
 /** After this without a key the user is not writing, as in T3 Code. */
 const JUST_TYPED_MS = 1500;
 const DESCRIBED = { useSelectedTextAsImageDescription: true };
-export function Composer({ state, onEditCitation, onUsage, onSelectionChange: notifySelection }: { readonly state: HostStateSnapshot; readonly onEditCitation: (citation: AssistantCitation, index: number) => void; readonly onUsage: () => void; readonly onSelectionChange: (selection: TextSelection) => void }) {
+export function Composer({ state, onEditCitation, onUsage, onSelectionChange: notifySelection }: { readonly state: HostStateSnapshot; readonly onEditCitation: (quote: AssistantQuoteContext) => void; readonly onUsage: () => void; readonly onSelectionChange: (selection: TextSelection) => void }) {
   const draftKey = state.activeThreadId ?? "new";
   const [editingPreferences, setEditingPreferences] = useComposerPreferences();
   const onSelectionChange = useCallback((selection: TextSelection) => { rememberDraftSelection(draftKey, selection); notifySelection(selection); }, [draftKey, notifySelection]);
@@ -630,9 +630,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       if (context?.type === "response") { window.dispatchEvent(new CustomEvent("t3-open-citation", { detail: context.record.citation })); return true; }
     }
     if (reference?.kind === "assistant-quote") {
-      const index = contexts.findIndex((context) => context.type === "assistant" && context.contextId === reference.contextId);
-      const context = contexts[index];
-      if (context?.type === "assistant") { if (state.fork) openQuote(context.citation); else onEditCitation(context.citation, index); return true; }
+      const context = contexts.find((context) => context.type === "assistant" && context.contextId === reference.contextId);
+      if (context?.type === "assistant") { if (state.fork) openQuote(context.citation); else onEditCitation(context); return true; }
     }
     const label = labels.find((label) => label.start <= position && position < label.end);
     return label ? openCaption(label.start) : false;
@@ -763,10 +762,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           <button className="icon-button" aria-label="Cancel reply" disabled={busy} onClick={() => updateDraft(draftKey, (draft) => ({ ...draft, text: removeContextReference(draft.text, context) }), "take-focus")}><XIcon size={12} /></button>
         </div> : <div className="composer-chip context-chip" key={index}>
           <button className="context-label" data-quoted={context.type === "assistant" && context.citation.comment === undefined} title={context.type === "file" ? context.text || context.path : `${context.citation.text}${context.citation.comment ? `\nComment: ${context.citation.comment}` : ""}`} onClick={() => {
-            if (context.type === "assistant") { if (state.fork) openQuote(context.citation); else onEditCitation(context.citation, index); }
+            if (context.type === "assistant") { if (state.fork) openQuote(context.citation); else onEditCitation(context); }
             else void openFileReference(context);
           }}>{context.type === "file" ? `@${fileReferenceLabel(context)}` : assistantQuoteLabel(context.citation, quoteNumbers[index] ?? index + 1)}</button>
-          {state.fork && context.type === "assistant" ? <button className="icon-button" aria-label={context.citation.comment === undefined ? "Comment on this quote" : "Edit the comment"} title={context.citation.comment === undefined ? "Comment on this quote" : "Edit the comment"} disabled={busy} onClick={() => onEditCitation(context.citation, index)}><PencilIcon size={12} /></button> : null}
+          {state.fork && context.type === "assistant" ? <button className="icon-button" aria-label={context.citation.comment === undefined ? "Comment on this quote" : "Edit the comment"} title={context.citation.comment === undefined ? "Comment on this quote" : "Edit the comment"} disabled={busy} onClick={() => onEditCitation(context)}><PencilIcon size={12} /></button> : null}
           {/* Disabled while a send owns the draft, like the attachment control: removing a chip mid-send
               would drop it from the draft while the message still carries its marker. */}
           <button className="icon-button" aria-label={`Remove reference ${index + 1}`} disabled={busy} onClick={() => updateDraft(draftKey, (draft) => ({ ...draft, text: removeContextReference(draft.text, context), contexts: draft.contexts.filter((_, position) => position !== index) }), "take-focus")}><XIcon size={12} /></button>

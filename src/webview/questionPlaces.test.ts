@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openQuestion, openWhenItComes, questionToReopen, turnQuestion } from "./questionPlaces.js";
+import { largePage, neverCame, openQuestion, openQuestionPage, openWhenItComes, questionToReopen, turnQuestion, untilNextChoice } from "./questionPlaces.js";
 
 test("A question opens by itself only over an empty message box, and stays as the user left it", () => {
   assert.equal(openQuestion("a", ["one"], undefined), undefined, "not before the draft is known");
@@ -21,4 +21,12 @@ test("Back from the message comes the one that was open last", () => {
   assert.equal(openQuestion("e", ["one", "two"], true), undefined); assert.equal(questionToReopen("e", ["one", "two"]), "one", "none was open yet");
   turnQuestion("e", ["one", "two"], "one", true); turnQuestion("e", ["one", "two"], "two", true); turnQuestion("e", ["one", "two"], "two", false);
   assert.equal(questionToReopen("e", ["one", "two"]), "two"); assert.equal(questionToReopen("e", ["one"]), "one", "the last one is gone");
+});
+test("A later choice ends what is still on its way, and one that failed leaves nothing", () => {
+  assert.equal(openQuestion("f", ["here"], false), "here");
+  openQuestionPage({ threadId: "f", requestId: "here" }); const wanted = untilNextChoice(); turnQuestion("f", ["here"], "here", false);
+  assert.deepEqual([openQuestion("f", ["here"], true), largePage(), wanted()], [undefined, null, false], "My message, after Enlarge");
+  openQuestionPage({ threadId: "f", requestId: "later" }); turnQuestion("f", ["here"], "here", true); assert.deepEqual([openQuestion("f", ["here", "later"], true), largePage()], ["here", null]);
+  openWhenItComes("lost"); neverCame("lost"); assert.equal(openQuestion("g", ["lost"], true), undefined);
+  openQuestionPage({ threadId: "g", requestId: "shown" }); assert.equal(openQuestion("g", ["shown"], true), "shown"); assert.notEqual(largePage(), null, "its own opening keeps it large");
 });

@@ -118,8 +118,10 @@ export function discardRendererSideChatDraft(key: string): void {
 }
 /** A draft from elsewhere as the message box shows it, never with a picture's link: a label for each picture it has, the words of one that is gone. */
 const asShown = (draft: ComposerDraft): ComposerDraft => { const { text, attachments } = toShortText(draft.text, draft.attachments); return { ...draft, text, ...(draft.attachments ? { attachments } : {}) }; };
-/** A message that was taken back, or the draft of a chat that moved here. */
-export function initializeDraft(key: string, draft: ComposerDraft): void { const shown = asShown(draft); updateDraft(key, () => shown); }
+/** The draft of a chat that moved here, or a message that was taken back: that one goes `above` what is written by now. */
+export function initializeDraft(key: string, draft: ComposerDraft, above = false): void {
+  const shown = asShown(draft); updateDraft(key, (current) => above ? { ...current, text: [shown.text, current.text].filter((text) => text.trim()).join("\n\n") } : shown, above ? "borrow-focus" : undefined);
+}
 export function clearDraft(key: string): void { selections.delete(key); outsideCursor.delete(key); pictureNumbers.delete(key); updateDraft(key, () => EMPTY); }
 interface DraftRecovery { readonly ready: boolean; readonly recovered: boolean; readonly error?: string }
 const RESTORING: DraftRecovery = { ready: false, recovered: false };

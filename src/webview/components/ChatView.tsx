@@ -12,7 +12,7 @@ import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { withAssistantCitationComment } from "../../shared/messageCitations.js";
 import { readDraft, updateDraft } from "../composerDrafts";
 import { aroundLabels } from "../../shared/composerAttachments";
-import { insertAssistantQuote, syncAssistantQuoteLabels, type ComposerContext } from "../../shared/composerContext";
+import { insertAssistantQuote, syncAssistantQuoteLabels, type AssistantQuoteContext, type ComposerContext } from "../../shared/composerContext";
 import type { TextSelection } from "../../shared/composerAttachments";
 import { ChatColumnsContext, useChatColumns, type ChatColumns } from "../chatColumns";
 import { citeInAnswer, setAnswerField } from "../questionCards";
@@ -64,7 +64,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   const [conversation, setConversation] = useState<HTMLElement | null>(null), columns = useChatColumns(conversation, state.fork?.columns, !!state.fork);
   const composerSelection = useRef<TextSelection | undefined>(undefined);
   const rememberSelection = useCallback((selection: TextSelection) => { composerSelection.current = selection; }, []);
-  const [commentTarget, setCommentTarget] = useState<{ citation: AssistantCitation; draftKey: string; index?: number; selection?: TextSelection; anchor?: AssistantCitationSourceAnchor } | null>(null);
+  const [commentTarget, setCommentTarget] = useState<{ citation: AssistantCitation; draftKey: string; quote?: AssistantQuoteContext; selection?: TextSelection; anchor?: AssistantCitationSourceAnchor } | null>(null);
   const [citationTarget, setCitationTarget] = useState<AssistantCitation | null>(null);
   useEffect(() => { setCommentTarget(null); setThreadMenu(null); composerSelection.current = undefined; }, [state.activeThreadId]);
   const run = useActions();
@@ -89,7 +89,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
     return cursor;
   }, []);
   const openComment = useCallback((citation: AssistantCitation, anchor: AssistantCitationSourceAnchor) => {
-    if (citeInAnswer(quoteDisplayText(citation.text, true))) return;
+    if (citeInAnswer(quoteDisplayText(citation.text, true)) !== undefined) return;
     const target = quoteTarget();
     if (!state.fork) { setCommentTarget({ citation, anchor, ...target }); return; }
     window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: target.draftKey, cursor: insertQuote(citation, target.draftKey, target.selection) } }));
@@ -142,16 +142,16 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
       <TranscriptView state={state} onViewport={setViewport} citationTarget={citationTarget} searchTarget={findOpen ? searchTarget : null} searchOptions={findOpen ? searchOptions : null} onNavigate={() => { setCitationTarget(null); setSearchTarget(null); }} />
       <AssistantSelectionMenu key={`${state.environment?.environmentId}:${state.activeThreadId}`} viewport={viewport} onQuote={openComment} />
       <div className="composer-dock">{thread ? <GuestPendingMessages key={thread.id} thread={thread} /> : null}
-      <Composer key={state.activeThreadId ?? "draft"} state={state} onSelectionChange={rememberSelection} onUsage={() => { void run("showUsage"); }} onEditCitation={(citation, index) => setCommentTarget({ citation, index, draftKey: state.activeThreadId ?? "new" })} /></div>
-      {commentTarget ? <CitationCommentEditor key={`${commentTarget.citation.messageId}:${commentTarget.citation.start}:${commentTarget.index ?? "new"}`} citation={commentTarget.citation} anchor={commentTarget.anchor} onClose={() => setCommentTarget(null)} onSave={(comment) => {
-        const context = { type: "assistant" as const, citation: withAssistantCitationComment(commentTarget.citation, comment) };
+      <Composer key={state.activeThreadId ?? "draft"} state={state} onSelectionChange={rememberSelection} onUsage={() => { void run("showUsage"); }} onEditCitation={(quote) => setCommentTarget({ citation: quote.citation, quote, draftKey: state.activeThreadId ?? "new" })} /></div>
+      {commentTarget ? <CitationCommentEditor key={`${commentTarget.citation.messageId}:${commentTarget.citation.start}:${commentTarget.quote ? commentTarget.quote.contextId : "new"}`} citation={commentTarget.citation} anchor={commentTarget.anchor} onClose={() => setCommentTarget(null)} onSave={(comment) => {
+        const citation = withAssistantCitationComment(commentTarget.citation, comment), { quote } = commentTarget;
         let cursor: number | undefined;
         // Both branches hand the composer the focus the edit needs to stay in the textarea's undo history.
-        if (commentTarget.index === undefined) cursor = insertQuote(context.citation, commentTarget.draftKey, commentTarget.selection);
+        if (!quote) cursor = insertQuote(citation, commentTarget.draftKey, commentTarget.selection);
         else updateDraft(commentTarget.draftKey, (draft) => {
           // The edited comment is part of its token's label, so this rewrites it here rather than leaving it to the composer,
           // which would reach the textarea once the comment editor had already taken the focus a native edit needs.
-          const contexts = draft.contexts.map((item, index) => index === commentTarget.index ? { ...item, ...context } : item);
+          const contexts = draft.contexts.map((item) => item === quote || quote.contextId && item.type === "assistant" && item.contextId === quote.contextId ? { ...quote, citation } : item);
           const synced = syncAssistantQuoteLabels(draft.text, contexts);
           if (synced) cursor = synced.map(composerSelection.current?.start ?? draft.text.length);
           return { ...draft, contexts, ...(synced ? { text: synced.text } : {}) };

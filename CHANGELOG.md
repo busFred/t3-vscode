@@ -9,6 +9,8 @@ Everything here needs **Fork Features** (Settings → Connection), which is off 
 - **A question and your answer are one block** inside one yellow line, with the tabs **Answer** and **My message**. Each has its own text and its own undo, in an answer word by word, also after you went to the other one, to the next question or to the large window and back. A file in an answer is no undo step, as before; remove it with its **×**.
 - A reference that you add from the editor while a question is large joins your message as one undo step, and you go on in your answer or note where you were.
 - While you write a word with an input method, references and pictures wait until it is finished.
+- **My message** right after opening a question large stays, and **Escape** closes the large question also after a click on empty space in it.
+- **Edit from here** puts your old message above what you have written since, instead of replacing it.
 - **+ note** beside an option takes your words on that option, with formatting, pictures and files. Notes go out with the answer, also for options you did not pick.
 - **The large question is a window.** Drag its title to move it, an edge or corner to resize it, and the line between text and answers to share the space. A double click on the title or the line brings the standard back. Size and place are kept.
 - **Whatever waits for you is yellow** in the session list and the worktrees, also while the agent works on. Blue is left for work and for the open chat.

@@ -1290,6 +1290,7 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .sheet > .question-page-body { display: block; overflow: auto; } .sheet .answer-fit { overflow: visible; } .sheet .question-page-content { overflow: visible; padding: 12px; } .sheet > .question-page-body > .question-page-answer { max-height: none; }
 /* Fork features off again: an answer begun with them, in the look this card had before. */
 .question-plain-bar > .btn, .question-plain-bar > .question-dismiss > .btn { flex: none; padding: 4px 11px; } .question-plain-page .request-actions { margin-top: auto; padding-top: 10px; }
+:is(.question-page, .question-plain-page):focus { outline: none; }
 .question-plain-page { position: fixed; inset: 0; z-index: 35; display: flex; flex-direction: column; min-width: 0; background: var(--background); container-type: inline-size; font-size: var(--font-size-prompt, 14px); }
 .question-plain-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-bottom: 1px solid var(--border); } .question-plain-bar > .question-tabs { flex: 1; align-self: stretch; border: 0; }
 .question-plain-page > .question-page-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 35%); } .question-plain-page > .question-page-body > .question-page-answer { overflow: auto; max-height: none; padding: 14px; border-top: 0; border-left: 1px solid var(--border); }

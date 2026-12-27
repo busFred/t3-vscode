@@ -1,17 +1,33 @@
 import { firstRequestId } from "../shared/reopenedQuestions";
 
 /** Whether a question's card is open. Outside the card, which goes with its chat; only the user changes it once it is there. */
-const places = new Map<string, "open" | "closed" | "folded">(), asked = new Set<string>(), last = new Map<string, string>();
-const key = (chat: string, requestId: string) => JSON.stringify([chat, requestId]);
+const places = new Map<string, "open" | "closed" | "folded">(), last = new Map<string, string>();
+export const key = (chat: string, requestId: string) => JSON.stringify([chat, requestId]);
+/** What the user asked for and is not there yet. Only the last choice counts, and any other one ends it. */
+let asked: string | null = null, choice = 0;
 /** The user asked for this one back, so it opens whatever else is open or being written. */
-export function openWhenItComes(requestId: string): void { asked.add(firstRequestId(requestId)); }
+export function openWhenItComes(requestId: string): void { asked = firstRequestId(requestId); choice++; }
+/** It does not come. */
+export function neverCame(requestId: string): void { if (asked === firstRequestId(requestId)) asked = null; }
+/** Something that opens later may, as long as the user chose nothing else. */
+export function untilNextChoice(): () => boolean { const at = choice; return () => at === choice; }
+/** The one question that is large, or that is to be as soon as it is there. */
+let page: string | null = null;
+const pageWatchers = new Set<() => void>();
+export const largePage = (): string | null => page;
+export function showPage(next: string | null): void { page = next; pageWatchers.forEach((look) => look()); }
+export const watchPage = (look: () => void) => { pageWatchers.add(look); return () => { pageWatchers.delete(look); }; };
+/** Whether one stands over the chat now; it can be on its way without its question. */
+export const questionPageShown = (): boolean => typeof document !== "undefined" && document.querySelector(".question-page, .question-plain-page") !== null;
+/** An editor tab was opened for this question. */
+export function openQuestionPage({ threadId, requestId }: { readonly threadId: string; readonly requestId: string }): void { openWhenItComes(requestId); showPage(key(threadId, requestId)); }
 /**
  * The question that is open, if any. A new one opens by itself only when no other is open and no message is being written; else it waits
  * as a closed row. `writing` is undefined until the draft is there to tell.
  */
 export function openQuestion(chat: string, requestIds: ReadonlyArray<string>, writing: boolean | undefined): string | undefined {
-  const wanted = requestIds.find((id) => asked.has(firstRequestId(id)));
-  if (wanted) { asked.delete(firstRequestId(wanted)); turnQuestion(chat, requestIds, wanted, true); }
+  const wanted = asked === null ? undefined : requestIds.find((id) => firstRequestId(id) === asked);
+  if (wanted) turnQuestion(chat, requestIds, wanted, true);
   const open = requestIds.find((id) => places.get(key(chat, id)) === "open");
   if (open || writing === undefined) return open;
   const fresh = requestIds.filter((id) => !places.has(key(chat, id)));
@@ -21,6 +37,8 @@ export function openQuestion(chat: string, requestIds: ReadonlyArray<string>, wr
 }
 /** At most one is open: opening one closes the others. */
 export function turnQuestion(chat: string, requestIds: ReadonlyArray<string>, requestId: string, open: boolean): void {
+  // The one that is large already closes by itself: text for the message can fold the card under it.
+  asked = null; choice++; if (page !== null && !(open && page === key(chat, requestId)) && !questionPageShown()) showPage(null);
   // One that was read and put away is told apart from one that nobody opened yet.
   for (const id of requestIds) places.set(key(chat, id), places.get(key(chat, id)) === "open" || isFolded(chat, id) ? "folded" : "closed");
   if (open) places.set(key(chat, requestId), "open");

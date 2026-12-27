@@ -88,7 +88,7 @@ async function uploadSlots(draftKey: string, slots: ReadonlyArray<UploadSlot>, t
     }
   }
 }
-export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, threadId?: string, selection?: TextSelection, onInsert?: (cursor: number) => void, options?: AttachmentInsertionOptions, /** It took its time: no paste runs any more, and the user may write elsewhere by now. */ late = false): Promise<void> {
+export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, threadId?: string, selection?: TextSelection, onInsert?: (cursor: number) => void, options?: AttachmentInsertionOptions, /** It took its time: no paste runs any more, and the user may write elsewhere by now. What is marked then was not marked for it. */ late = false): Promise<void> {
   return trackAttachmentWork(draftKey, (async () => {
     // VS Code invokes paste through execCommand. A nested insertText is rejected;
     // wait for that native command to finish before replaying the captured selection.
@@ -98,7 +98,7 @@ export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, t
     if (error) throw new Error(error);
     const added = inputs.map((input) => ({ key: crypto.randomUUID(), name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true }));
     // Insert the entire batch before reading/uploading so later typing cannot move image positions.
-    const insert = () => addDraftAttachments(draftKey, added, selection, options), cursor = late ? borrowFocus(insert) : insert();
+    const insert = () => addDraftAttachments(draftKey, added, late && selection ? { start: selection.end, end: selection.end } : selection, options), cursor = late ? borrowFocus(insert) : insert();
     if (cursor !== undefined) onInsert?.(cursor);
     await uploadSlots(draftKey, files.map((file, index) => ({ key: added[index]!.key, input: inputs[index]!, encode: () => dataUrl(file) })), threadId);
   })());

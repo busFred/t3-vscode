@@ -30,7 +30,7 @@ import { VisualDialog } from "./components/ChatMedia";
 import { settleDraftAttachments } from "./composerAttachments";
 import { receiveHostState } from "./latestHostState";
 import { maskBroadcastText } from "./broadcastMode";
-import { openQuestionPage } from "./questionCards";
+import { openQuestionPage } from "./questionPlaces";
 import { limitNativeMenu } from "./nativeMenu";
 
 export function App() {
@@ -107,7 +107,7 @@ export function App() {
     });
     const offDraft = bridge.on(Events.initializeDraft, (data) => {
       const transfer = data as DraftTransfer;
-      initializeDraft(transfer.draftKey, transfer.draft);
+      afterComposing(() => initializeDraft(transfer.draftKey, transfer.draft, transfer.above));
     });
     let notified = false;
     // A real focus always reports: hiding the view clears the host's keyboard focus without a blur here.

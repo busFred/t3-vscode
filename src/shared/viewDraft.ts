@@ -12,7 +12,7 @@ export interface ViewDraft {
   /** A new conversation's chosen paired machine, kept by the host so a reopened draft returns to it. */
   readonly environmentId?: string;
 }
-export interface DraftTransfer { readonly draftKey: string; readonly draft: ViewDraft }
+export interface DraftTransfer { readonly draftKey: string; readonly draft: ViewDraft; /** It goes above what is written there, instead of replacing it. */ readonly above?: boolean }
 export function parseDraftTransfer(raw: unknown, expectedKey: string, allowPending = false): DraftTransfer | undefined {
   if (!isObject(raw) || raw.draft === undefined) return undefined;
   if (raw.draftKey !== expectedKey) throw new Error("The conversation changed before its draft could be copied. Try opening it again.");
