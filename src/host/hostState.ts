@@ -2560,7 +2560,7 @@ export class HostState {
   referenceForView(reference: FileReference, viewId: string): FileReference {
     const root = this.remoteReferenceRoot(viewId) ?? this.referenceRoot(viewId);
     const label = root ? relative(root, reference.path).replaceAll("\\", "/") : reference.path;
-    return { ...reference, label: !root || label === ".." || label.startsWith("../") || isAbsolute(label) ? reference.path : label };
+    return { ...reference, label: !root || label === ".." || label.startsWith("../") || isAbsolute(label) ? reference.path : label || basename(reference.path) };
   }
   /**
    * For a conversation on another machine, local editor files are written as paths inside this computer's copy of the

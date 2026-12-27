@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import * as Schema from 'effect/Schema';
@@ -224,6 +224,7 @@ test('references and suggestions identify external checkouts and never leak anot
   assert.equal(f.host.referenceForView(reference, 'sidebar').label, reference.path);
   await f.host.selectThread('other-session');
   assert.equal(f.host.referenceForView(reference, 'sidebar').label, 'file.py');
+  assert.equal(f.host.referenceForView({ ...reference, uri: pathToFileURL(f.other).href, path: f.other, label: '' }, 'sidebar').label, basename(f.other), 'The folder itself has a name');
   f.client.pathEntries = { entries: [{ kind: 'file', path: 'file.py' }], truncated: false };
   const results = await f.host.composerSuggestions('path', 'file', false);
   assert(results.some(r => r.value === 'file.py' && r.uri === reference.uri));
