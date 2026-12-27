@@ -312,6 +312,8 @@ Supported MCP tool results can appear as interactive apps in the transcript. Fol
 
 ### Markdown, media and math
 
+Code in messages has the colors of your VS Code theme. The button below a table copies it as Markdown, CSV, HTML, a form for chat apps, or a picture. **Show code** above a diagram shows its source.
+
 Markdown images, video/audio, Mermaid diagrams and T3's `html_render` graphics render inside the transcript. HTML graphics keep their interactions and adapt to the native theme inside a sandbox. Inline math supports `$...$` or `\(...\)`; display math supports `$$...$$` or `\[...\]`, including matrices and aligned equations. Wide display equations scroll horizontally inside the message; click or keyboard-activate an equation for a floating preview. Right-click a rendered equation to copy **LaTeX**, **LaTeX with delimiters**, or **MathML**; MathML is useful for equation editors. Math fonts and the diagram renderer ship locally with the extension.
 
 ### Response diffs
