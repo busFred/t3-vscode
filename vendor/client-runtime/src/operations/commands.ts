@@ -23,6 +23,7 @@ import {
   type OrchestrationV2Command,
   type OrchestrationV2CreationSource,
   type OrchestrationV2GetThreadProjectionInput,
+  type QueuedSendChoice,
   type ThreadGroup,
 } from "@t3tools/contracts/orchestrationV2";
 import type {
@@ -41,6 +42,7 @@ import type { ThreadLinkedPullRequest } from "@t3tools/contracts/threadPullReque
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Context from "effect/Context";
 import * as Exit from "effect/Exit";
@@ -315,6 +317,15 @@ export interface CancelQueuedRunInput extends ThreadCommandInput {
   readonly runId: RunId;
 }
 
+export interface HoldQueuedRunForEditInput extends ThreadCommandInput {
+  readonly runId: RunId;
+  readonly held: boolean;
+}
+
+export interface SendQueueTogetherInput extends ThreadCommandInput {
+  readonly choice: QueuedSendChoice;
+}
+
 export interface ReorderQueuedRunInput extends ThreadCommandInput {
   readonly runId: RunId;
   readonly beforeRunId: RunId | null;
@@ -334,6 +345,8 @@ export interface EditQueuedRunInput extends ThreadCommandInput {
    */
   readonly edit?: {
     readonly messageId: MessageId;
+    /** When the message was last written as the edit opened it, so a later write is kept. */
+    readonly openedMessageUpdatedAt?: DateTime.Utc;
     readonly attachments: ReadonlyArray<ChatAttachment | UploadChatAttachment>;
     readonly context?: import("@t3tools/contracts/composerContext").OrchestrationMessageContext;
   };
@@ -1376,6 +1389,33 @@ export const cancelQueuedRun = Effect.fn("EnvironmentCommands.cancelQueuedRun")(
   });
 });
 
+export const holdQueuedRunForEdit = Effect.fn("EnvironmentCommands.holdQueuedRunForEdit")(
+  function* (input: HoldQueuedRunForEditInput) {
+    return yield* resendAfterSocketLoss(
+      dispatch({
+        type: "queued-run.hold-for-edit",
+        commandId: yield* allocateCommandId(input),
+        threadId: input.threadId,
+        runId: input.runId,
+        held: input.held,
+      }),
+    );
+  },
+);
+
+export const sendQueueTogether = Effect.fn("EnvironmentCommands.sendQueueTogether")(function* (
+  input: SendQueueTogetherInput,
+) {
+  return yield* resendAfterSocketLoss(
+    dispatch({
+      type: "queue.send-together",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      choice: input.choice,
+    }),
+  );
+});
+
 export const reorderQueuedRun = Effect.fn("EnvironmentCommands.reorderQueuedRun")(function* (
   input: ReorderQueuedRunInput,
 ) {
@@ -1402,10 +1442,19 @@ export const retryWorkspacePreparation = Effect.fn("EnvironmentCommands.retryWor
 export const editQueuedRun = Effect.fn("EnvironmentCommands.editQueuedRun")(function* (
   input: EditQueuedRunInput,
 ) {
+  // The server names an uploaded picture by this id, its place among the uploads and its bytes, so
+  // a second edit that adds the same picture must not share the id with the first.
+  const kept = input.edit?.attachments.findLast((attachment) => !("dataUrl" in attachment));
   const attachments =
     input.edit === undefined
       ? undefined
-      : yield* persistAttachments(input.threadId, input.edit.messageId, input.edit.attachments);
+      : yield* persistAttachments(
+          input.threadId,
+          kept && "id" in kept
+            ? MessageId.make(`${input.edit.messageId}:${kept.id}`)
+            : input.edit.messageId,
+          input.edit.attachments,
+        );
   return yield* dispatch({
     type: "queued-run.edit",
     commandId: yield* allocateCommandId(input),
@@ -1413,6 +1462,9 @@ export const editQueuedRun = Effect.fn("EnvironmentCommands.editQueuedRun")(func
     runId: input.runId,
     text: input.text,
     ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),
+    ...(input.edit?.openedMessageUpdatedAt
+      ? { openedMessageUpdatedAt: input.edit.openedMessageUpdatedAt }
+      : {}),
     ...(attachments === undefined ? {} : { attachments }),
     ...(input.edit?.context && attachments
       ? {

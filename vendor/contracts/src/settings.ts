@@ -404,6 +404,36 @@ export const LoadBalancingWeights = Schema.Record(
   Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
 );
 
+const TerminalColor = Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/));
+export const TerminalTextColors = Schema.Struct({
+  foreground: TerminalColor,
+  background: TerminalColor,
+});
+export type TerminalTextColors = typeof TerminalTextColors.Type;
+export const TerminalPalette = Schema.Array(TerminalColor).check(
+  Schema.isMinLength(16),
+  Schema.isMaxLength(16),
+);
+export type TerminalPalette = typeof TerminalPalette.Type;
+export const TANGO_TERMINAL_PALETTE: TerminalPalette = [
+  "#2e3436",
+  "#cc0000",
+  "#4e9a06",
+  "#c4a000",
+  "#3465a4",
+  "#75507b",
+  "#06989a",
+  "#d3d7cf",
+  "#555753",
+  "#ef2929",
+  "#8ae234",
+  "#fce94f",
+  "#729fcf",
+  "#ad7fa8",
+  "#34e2e2",
+  "#eeeeec",
+];
+
 export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
 
 export const LayoutMode = Schema.Literals(["native", "vscode"]);
@@ -567,6 +597,14 @@ export const ClientSettingsFields = Schema.Struct({
   notificationsOnlyWhenNeeded: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
+  /** Null follows the theme. The standard is GNOME Terminal's dark look with the Tango colors. */
+  terminalTextColors: Schema.NullOr(TerminalTextColors).pipe(
+    Schema.withDecodingDefault(Effect.succeed({ foreground: "#d0cfcc", background: "#171421" })),
+  ),
+  /** The 16 colors programs name by number, first the normal ones, then the bright ones. */
+  terminalPalette: Schema.NullOr(TerminalPalette).pipe(
+    Schema.withDecodingDefault(Effect.succeed(TANGO_TERMINAL_PALETTE)),
+  ),
   diffColorScheme: DiffColorScheme.pipe(
     Schema.withDecodingDefault(Effect.succeed("red-green" as const)),
   ),
@@ -653,6 +691,9 @@ export const ClientSettingsFields = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_QUIT_CONFIRMATION_MODE)),
   ),
   keepRunningInTray: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** The user's own Settle or Snooze also closes the session's tab. */
+  closeTabOnSettle: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  closeTabOnSnooze: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   confirmThreadArchive: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   confirmTerminalClose: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   confirmThreadDelete: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
@@ -729,6 +770,8 @@ export const ClientSettingsFields = Schema.Struct({
   composerFormattingButtons: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   stopNeedsSecondClick: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   composerListAssist: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** A picture that joins the message opens the window for its description at once. */
+  composerDescribePictures: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** How the tray icon says that sessions wait: all of it in the color, or a dot at its corner. */
   trayIconMark: Schema.Literals(["icon", "dot"]).pipe(
     Schema.withDecodingDefault(Effect.succeed("icon")),

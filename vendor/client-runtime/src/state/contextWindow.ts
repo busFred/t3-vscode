@@ -1,8 +1,9 @@
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type {
-  OrchestrationV2ProviderTurn,
-  OrchestrationV2ProviderTurnTokenUsage,
-  OrchestrationV2ProviderThread,
+import {
+  isRunBeingEdited,
+  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2ProviderTurnTokenUsage,
+  type OrchestrationV2ProviderThread,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ThreadTokenUsageSnapshot } from "@t3tools/contracts/providerRuntime";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -345,7 +346,9 @@ export function compactBeforeSendTokens(input: {
     !provider.slashCommands.some((command) => command.name === "compact") ||
     resolvePendingHandoff(projection, input.selection, input.providers) !== null ||
     projection.runtimeRequests.some((request) => request.status === "pending") ||
-    projection.runs.some((run) => run.status === "queued" && run.queueHeld === true) ||
+    projection.runs.some(
+      (run) => run.status === "queued" && (run.queueHeld === true || isRunBeingEdited(run)),
+    ) ||
     (!input.visibleTurnItems.some(
       ({ item }) =>
         item.type === "user_message" &&

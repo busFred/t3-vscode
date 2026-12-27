@@ -31,6 +31,8 @@
     "./themePreview": "./src/themePreview.ts",
     "./textDirection": "./src/textDirection.ts",
     "./projectFavicon": "./src/projectFavicon.ts",
+    "./queuedRunEditHold": "./src/queuedRunEditHold.ts",
+    "./queuedSendTogether": "./src/queuedSendTogether.ts",
     "./projectFaviconColorScheme": "./src/projectFaviconColorScheme.ts",
     "./projectMonogram": "./src/projectMonogram.ts",
     "./mobileSourceMaps": "./src/mobileSourceMaps.ts",

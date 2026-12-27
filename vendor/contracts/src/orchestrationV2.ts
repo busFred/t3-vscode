@@ -1037,6 +1037,8 @@ export const OrchestrationV2Run = Schema.Struct({
   queueStandalone: Schema.optional(Schema.Boolean),
   /** Never ran: its message started with others as one turn in this run. */
   batchedIntoRunId: Schema.optional(RunId),
+  /** While queued: someone has the message open for editing, so its text must not go out. */
+  editingSince: Schema.optional(Schema.DateTimeUtc),
 });
 export type OrchestrationV2Run = typeof OrchestrationV2Run.Type;
 
@@ -1045,6 +1047,12 @@ export function isRunHeldForLater(
   run: Pick<OrchestrationV2Run, "status" | "queueHeld" | "heldUntil">,
 ): boolean {
   return run.status === "queued" && run.queueHeld === true && run.heldUntil !== undefined;
+}
+
+export function isRunBeingEdited(
+  run: Pick<OrchestrationV2Run, "status" | "editingSince">,
+): boolean {
+  return run.status === "queued" && run.editingSince !== undefined;
 }
 
 export const OrchestrationV2RunOutputSubmitted = Schema.Struct({
@@ -3323,6 +3331,7 @@ export const OrchestrationV2RunJson = OrchestrationV2Run.mapFields((fields) => (
   completedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   workStartedAt: Schema.optional(Schema.DateTimeUtcFromString),
   heldUntil: Schema.optional(Schema.DateTimeUtcFromString),
+  editingSince: Schema.optional(Schema.DateTimeUtcFromString),
 }));
 export type OrchestrationV2RunJson = typeof OrchestrationV2RunJson.Type;
 
@@ -3713,6 +3722,13 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
   }),
 ]);
 export type OrchestrationV2DomainEventJson = typeof OrchestrationV2DomainEventJson.Type;
+
+/** Which queued messages go together: a person's own, or those of other agents and schedules. */
+export const QueuedSendChoice = Schema.Literals(["all", "mine", "agents"]);
+export type QueuedSendChoice = typeof QueuedSendChoice.Type;
+
+/** An agent's write: refused while a person has the message open for editing. */
+const QueuedWriteUnlessEdited = Schema.optional(Schema.Boolean);
 
 export const OrchestrationV2Command = Schema.Union([
   Schema.Struct({
@@ -4171,6 +4187,7 @@ export const OrchestrationV2Command = Schema.Union([
     targetRunId: RunId,
     /** A scheduled task's own promotion: refused unless it steers the turn as is. */
     unattended: Schema.optional(Schema.Boolean),
+    unlessEdited: QueuedWriteUnlessEdited,
   }),
   Schema.Struct({
     type: Schema.Literal("queue.resume"),
@@ -4184,6 +4201,13 @@ export const OrchestrationV2Command = Schema.Union([
     runId: RunId,
   }),
   Schema.Struct({
+    /** Sends the chosen queued messages now as one: into the running turn, or as the next turn. */
+    type: Schema.Literal("queue.send-together"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    choice: QueuedSendChoice,
+  }),
+  Schema.Struct({
     type: Schema.Literal("queued-run.reorder"),
     commandId: CommandId,
     threadId: ThreadId,
@@ -4195,6 +4219,15 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     runId: RunId,
+    unlessEdited: QueuedWriteUnlessEdited,
+  }),
+  Schema.Struct({
+    /** Keeps a queued message back while its edit is open. A saved edit ends the hold itself. */
+    type: Schema.Literal("queued-run.hold-for-edit"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+    held: Schema.Boolean,
   }),
   Schema.Struct({
     type: Schema.Literal("queued-run.edit"),
@@ -4206,6 +4239,9 @@ export const OrchestrationV2Command = Schema.Union([
     text: Schema.String,
     // Replaces all attachments; absent preserves them for older clients editing text.
     attachments: Schema.optional(Schema.Array(ChatAttachment)),
+    unlessEdited: QueuedWriteUnlessEdited,
+    /** When the message was last written as the edit opened it: a later write is not overwritten. */
+    openedMessageUpdatedAt: Schema.optional(Schema.DateTimeUtc),
   }),
   Schema.Struct({
     type: Schema.Literal("runtime-request.respond"),

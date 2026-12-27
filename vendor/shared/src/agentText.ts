@@ -233,7 +233,8 @@ export const answeredCardWithQuestions = ({ questions }: Pick<AnsweredCard, "que
     .join("\n\n");
 
 export interface CarriedMessageSender {
-  readonly kind: "agent" | "tools" | "scheduled-task" | "server";
+  /** "user" only among agents' messages that the user sent together with their own. */
+  readonly kind: "user" | "agent" | "tools" | "scheduled-task" | "server";
   readonly threadId?: string;
   readonly environmentId?: string;
   readonly scheduledTaskId?: string;
@@ -260,7 +261,7 @@ export interface CarriedMessage {
 
 const SENT = String.raw`sent (\d{4}-\d\d-\d\dT[\d:.]+Z)`;
 const BATCH_HEAD =
-  /^\[T3 Code: (\d+) queued messages from (?:other threads' agents|other agents and schedules|T3 Code and other agents), not the user, sent together by T3 Code, oldest first\.\]$/;
+  /^\[T3 Code: (\d+) queued messages (?:from (?:other threads' agents|other agents and schedules|T3 Code and other agents), not the user, sent together by T3 Code, oldest first\.|that the user sent together, in the order of the queue\. Each one says who wrote it\.)\]$/;
 const BATCH_ENTRY = new RegExp(
   String.raw`(?:^|\n\n)\[T3 Code: message (\d+) of (\d+), ${SENT} by (.*)\.\]\n(?:\[T3 Code: files sent with this message, .*\]\n)?`,
   "g",
@@ -288,6 +289,7 @@ const FINISHED_TASK = new RegExp(
 const unquote = (json: string): string => String(JSON.parse(json));
 
 function senderOf(text: string): CarriedMessageSender | null {
+  if (text === "the user") return { kind: "user" };
   if (text === TASKS_SENDER || text === "T3 Code") return { kind: "server" };
   if (text === "an agent outside T3 Code's threads, through its tools") return { kind: "tools" };
   const task = SCHEDULED_SENDER.exec(text)?.[1];

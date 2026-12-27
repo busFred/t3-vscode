@@ -239,6 +239,12 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   hostFileWrites: Schema.optionalKey(Schema.Boolean),
   /** Keeps drafts on a session (`sessionDrafts.*`) and sends them at their time. */
   sessionDrafts: Schema.optionalKey(Schema.Boolean),
+  /** Takes `queued-run.hold-for-edit`, so a queued message waits while it is edited.
+      A fork capability: upstream never sets it. */
+  queuedRunEditHold: Schema.optionalKey(Schema.Boolean),
+  /** Takes `queue.send-together`: several queued messages go out as one.
+      A fork capability: upstream never sets it. */
+  queueSendTogether: Schema.optionalKey(Schema.Boolean),
   /** Serves `agentFiles.*`: skill folders and instruction files, for Settings. */
   agentFiles: Schema.optionalKey(Schema.Boolean),
   /** Sends a linked skills repository and updates this machine's copies of its plugins. */
