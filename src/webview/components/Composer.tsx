@@ -9,8 +9,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon, FolderIcon, XIcon, FileIcon, ImageIcon, WandSparklesIcon, ZapIcon, ReplyIcon, MessagesSquareIcon } from "lucide-react";
 import { Events, type ComposerSuggestion, type HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
-import { PendingRequests } from "./PendingRequests";
-import { applySideChatReferences, flushSidebarReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit } from "../composerDrafts";
+import { PendingRequests, type QuestionTurns } from "./PendingRequests";
+import { applySideChatReferences, flushSidebarReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
 import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type FileReference } from "../../shared/composerContext";
@@ -30,6 +30,8 @@ import { replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerSuggestions } from "./ComposerSuggestions";
 import { HarmButton, useEscapeStop } from "../secondClick";
+import { insertNatively } from "../markdownField";
+import { AnswerTabs } from "./AnswerTabs";
 import { ConversationActivity } from "./ConversationActivity";
 import { idleStop, isStopDisabled, reconcileStop, STOP_PENDING_MAX_MS, stopClicked, stopKey, stopLabel, stopTimedOut } from "../../shared/stopPending";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
@@ -71,14 +73,9 @@ function localPathTarget(state: HostStateSnapshot) {
 }
 const DROPPED_PATHS = "Files over the upload limit were not added: the chat moved to another machine or left Full access.";
 const openModifier = isMac ? "Cmd" : "Ctrl";
-/** Native editing commands keep a programmatic change in the focused input's own undo stack; `setRangeText` is the last resort and does not. */
 /** After this without a key the user is not writing, as in T3 Code. */
 const JUST_TYPED_MS = 1500;
 const DESCRIBED = { useSelectedTextAsImageDescription: true };
-function insertNatively(input: HTMLTextAreaElement, start: number, end: number, value: string): void {
-  const before = input.value; input.setSelectionRange(start, end);
-  if (!document.execCommand(value ? "insertText" : "delete", false, value) && input.value === before) input.setRangeText(value, start, end, "end");
-}
 export function Composer({ state, onEditCitation, onUsage, onSelectionChange: notifySelection }: { readonly state: HostStateSnapshot; readonly onEditCitation: (citation: AssistantCitation, index: number) => void; readonly onUsage: () => void; readonly onSelectionChange: (selection: TextSelection) => void }) {
   const draftKey = state.activeThreadId ?? "new";
   const [editingPreferences, setEditingPreferences] = useComposerPreferences();
@@ -227,6 +224,12 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const inputDisabled = thread?.archived === true || thread?.providerNativeSubagent === true;
   const inputSelection = (): TextSelection => ({ start: textarea.current?.selectionStart ?? text.length, end: textarea.current?.selectionEnd ?? text.length });
   const editing = useRef(false);
+  /** A question has the place of the message box. The box stays there unseen, with its text, cursor and undo. */
+  const [asking, setAsking] = useState(false), questions = useRef<QuestionTurns | null>(null);
+  // Before the next key can come: a frame later one could be lost between the two boxes.
+  const focusWhenBack = useRef(false);
+  useLayoutEffect(() => { if (asking || !focusWhenBack.current) return; focusWhenBack.current = false; textarea.current?.focus(); }, [asking]);
+  const showMessage = useRef(() => {}); showMessage.current = () => { if (asking) questions.current?.fold(); };
   const numberingUndo = useRef<{ before: string; after: string; selection: TextSelection } | null>(null);
   const historyText = useRef<string | null>(null);
   const repairNumbering = () => {
@@ -247,9 +250,12 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   };
   // A draft write React applies by assigning `value` discards the undo history of this textarea, so every
   // programmatic change is replayed into it as an edit instead. Unfocused or unmounted, the store write still stands.
-  const editText = useCallback((previous: string, next: string, mode: DraftTextEdit) => {
+  const editText: DraftTextEditor = useCallback((previous: string, next: string, mode: DraftTextEdit) => {
     const input = textarea.current;
     if (!input || input.disabled || input.readOnly || !input.isConnected || input.value !== previous) return;
+    // A field that is away behind a question takes no focus, and so no native edit; nothing is drawn in between.
+    const away = input.closest<HTMLElement>(".composer-box[hidden]");
+    if (away) { away.hidden = false; try { return editText(previous, next, mode); } finally { away.hidden = true; } }
     // "borrow-focus" edits an unfocused field natively too, then hands focus back to whatever held it.
     const borrowing = mode === "borrow-focus" && document.activeElement !== input;
     const giveBackTo = borrowing && document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -364,6 +370,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       const outside = takeOutsideCursor(draftKey);
       const nextCursor = detail?.cursor ?? outside;
       const input = textarea.current;
+      showMessage.current();
       endWish?.(); endWish = outside !== undefined && document.body.dataset.secondaryChat !== "true" && input ? keepCursor(input) : undefined;
       requestAnimationFrame(() => {
         if (!input || input !== textarea.current) return;
@@ -682,17 +689,24 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     <select aria-label="Permission mode" value={runtimeMode} disabled={busy || thread?.providerNativeSubagent || !selection} onChange={(event) => { void run("setModes", { ...target, runtimeMode: event.target.value }); }}>{(provider?.supportedRuntimeModes?.length ? provider.supportedRuntimeModes : RuntimeMode.literals).map((mode) => <option key={mode} value={mode} disabled={!!managedRuntimeModeDenial(state.managedPolicy, mode)} title={managedRuntimeModeDenial(state.managedPolicy, mode)}>{runtimeLabels[mode]}</option>)}</select>
     {state.remoteSession || state.fork ? null : <WorktreeSelector state={state} disabled={busy || state.sending || thread?.providerNativeSubagent === true} />}
   </div>;
+  const stopButton = canStop && thread ? <span className="stop-place"><HarmButton className={stopping ? "stop-button stopping" : "stop-button"} target={currentStopKey} hint={running ? "Still running. Click again to stop the agent." : "Still running. Click again to stop it."} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onConfirm={stopAgent}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</HarmButton>
+    {escapeStops ? <span className="harm-hint" role="status">Press Escape again to stop</span> : null}</span> : null;
+  const requests = <PendingRequests key="requests" state={state} writing={recovery.ready ? !!(text.trim() || attachments.length || visibleContexts.length || keys.length) || Date.now() - typedAt.current < JUST_TYPED_MS : undefined} focusMessage={() => { if (asking) focusWhenBack.current = true; else textarea.current?.focus(); }} turns={questions} onAsking={setAsking} stop={stopButton} />;
+  const activity = <ConversationActivity key={`activity:${draftKey}`} state={state} sendHeadNow={sendHeadNow} />;
+  const waits = !!state.fork && state.pending.userInputs.length > 0;
   return <div className={state.fork ? "composer-area with-row" : "composer-area"}><div className="composer-column">
-    <PendingRequests state={state} writing={recovery.ready ? !!(text.trim() || attachments.length || visibleContexts.length || keys.length) || Date.now() - typedAt.current < JUST_TYPED_MS : undefined} focusMessage={() => textarea.current?.focus()} />
+    {state.fork ? null : requests}
     {recovery.error ? <p className="composer-attachment-error" role="alert">{recovery.error}</p> : null}
-    <ConversationActivity key={draftKey} state={state} sendHeadNow={sendHeadNow} />
+    {activity}
     {preparations.filter((item) => item.phase !== "ready" || item.backgroundRunning).map((preparation) => <WorktreePreparation key={preparation.id} preparation={preparation} />)}
     {thread?.archived ? <div className="archived-banner">This thread is archived.<button className="text-button" onClick={() => { void run("threadAction", { threadId: thread.id, action: "unarchive" }); }}>Restore thread</button></div> : null}
     {thread?.providerNativeSubagent ? <p className="subagent-readonly" role="status">This conversation is controlled by its provider. Send instructions in the parent conversation.</p> : null}
     {state.fork ? <CloneBanner state={state} /> : <MachineChip state={state} disabled={busy || state.sending} />}
-    <div className="composer-box" onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }} onDrop={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); addFiles([...event.dataTransfer.files]); } }}>
+    {/* Directly on the box, so that one line goes round both. */}
+    {state.fork ? requests : null}
+    <div className="composer-box" hidden={asking} data-outlined={waits ? "message" : undefined} onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }} onDrop={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); addFiles([...event.dataTransfer.files]); } }}>
       <ComposerResize height={chosenHeight} measure={() => textarea.current?.offsetHeight ?? MIN_COMPOSER_HEIGHT} onLive={setLiveHeight} onCommit={(height) => { setEditingPreferences({ height }); setLiveHeight(undefined); }} />
-      <ComposerFormatting disabled={disabled || picking} listAssist={editingPreferences.listAssist} onListAssist={() => setEditingPreferences({ listAssist: !editingPreferences.listAssist })} onAttach={pickFiles} onFormat={applyFormat} onIndent={(outdent) => applyEdit(indentMarkdown(text, inputSelection(), outdent, true), true)} />
+      <ComposerFormatting disabled={disabled || picking} listAssist={editingPreferences.listAssist} onListAssist={() => setEditingPreferences({ listAssist: !editingPreferences.listAssist })} onAttach={pickFiles} onFormat={applyFormat} onIndent={(outdent) => applyEdit(indentMarkdown(text, inputSelection(), outdent, true), true)} tabs={waits ? <AnswerTabs open="message" onOpen={() => questions.current?.open()} /> : undefined} />
       {promptSuggestion ? <div className="prompt-suggestion"><button type="button" className="prompt-suggestion-apply" title="Use this prompt" aria-label={`Use suggested prompt: ${promptSuggestion.text}`} onClick={() => {
         // Through applyEdit, so the insertion joins the textarea's own undo history.
         applyEdit({ start: 0, end: text.length, text: promptSuggestion.text, selection: { start: promptSuggestion.text.length, end: promptSuggestion.text.length } });
@@ -777,7 +791,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           const repair = !editing.current && editingPreferences.listAssist && changesListStructure(text, value, type);
           const automatic = numberingUndo.current;
           if (automatic && (type === "historyUndo" && value === automatic.before || type === "historyRedo" && value === automatic.after)) event.target.setSelectionRange(automatic.selection.start, automatic.selection.end);
-          if (type === "historyUndo" || type === "historyRedo") historyText.current = value;
+          if (type === "historyUndo" || type === "historyRedo") { historyText.current = value; showMessage.current(); }
           setText(value); setCursor(event.target.selectionStart); onSelectionChange({ start: event.target.selectionStart, end: event.target.selectionEnd }); setDismissedTrigger(null);
           if (repair) requestAnimationFrame(() => { if (textarea.current?.value === value) repairNumbering(); });
         }} onKeyDown={(event) => {
@@ -827,8 +841,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           {sendBlock ? <span className="composer-shortcuts" role="status"><span>{sendBlock === "Send when it reconnects" ? "Your draft is kept" : sendBlock}</span><span>{sendBlock === "Send when it reconnects" ? sendBlock : "Your draft is kept"}</span></span>
             : <span className="composer-shortcuts" aria-hidden="true"><span>{hints.primary}</span><span>{hints.secondary}</span></span>}
           {thread?.forceStopRunId ? <button className="stop-button" title="Agent not responding to Stop" onClick={() => { void run("forceStop", { threadId: thread.id, runId: thread.forceStopRunId }); }}>Force stop</button> : null}
-          {canStop && thread ? <span className="stop-place"><HarmButton className={stopping ? "stop-button stopping" : "stop-button"} target={currentStopKey} hint={running ? "Still running. Click again to stop the agent." : "Still running. Click again to stop it."} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onConfirm={stopAgent}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</HarmButton>
-            {escapeStops ? <span className="harm-hint" role="status">Press Escape again to stop</span> : null}</span> : null}
+          {stopButton}
           <button className="send-button" aria-label="Send message" title={policyBlock ?? shortcutHint} disabled={disabled || setupBlocked || picking || placingPicked || !selection || attachments.some((file) => !file.pending && !file.attachment) || (!text.trim() && !visibleContexts.length && !attachments.length)} onClick={(event) => { void send(event.ctrlKey || event.metaKey ? "alternate" : "send"); }}><ArrowUpIcon size={17} /></button>
         </div>
       </div>

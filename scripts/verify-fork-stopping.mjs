@@ -34,7 +34,7 @@ export async function verifyForkStopping(page, evidence) {
   await helper.focus(); await press('Enter'); await hint.waitFor(); await press('Enter'); assert.deepEqual((await sent('stopSubagent')).slice(before), [{ threadId: 'thread-one', subagentId: 'tests' }]);
   await bar.locator('.background-bar-row .background-stop').click(); await hint.getByText('Click again to stop them').waitFor(); await bar.locator('.background-bar-row .background-stop').click();
   assert.deepEqual((await sent('interrupt')).at(-1), { threadId: 'thread-one', everything: true });
-  await bar.getByRole('button', { name: 'Open question' }).click(); assert.deepEqual((await sent('selectThread')).at(-1), { threadId: 'guide' });
+  await bar.getByRole('button', { name: 'Open question' }).click(); assert.deepEqual((await sent('selectThread')).at(-1), { threadId: 'guide' }); await page.waitForTimeout(100);
   // The agent works again: its Stop leaves the helpers, and theirs in the bar rests.
   await page.evaluate(() => window.__replace(window.__work({}, { status: 'running', activeRunId: 'run-now' }))); await stop.waitFor(); await row.click();
   assert.equal(await bar.locator('.background-bar-row .background-stop').isDisabled(), true);

@@ -56,13 +56,13 @@ export async function verifyForkQuestion(page, evidence) {
   await card.getByRole('button', { name: 'Next' }).click();
   await card.getByText('Own part of the second question.').waitFor();
   assert.equal(await card.getByText('Own part of the first question.').count(), 0);
-  assert.equal(await page.locator('.pending-requests').evaluate(list => list.scrollTop), 0);
+  assert.equal(await card.locator('.question-scroll').evaluate(list => list.scrollTop), 0);
   assert.equal(await card.locator('details.question-shared').evaluate(shared => [shared.open, shared.firstChild.textContent].join()), 'false,What all three questions are about');
   // Dismissing asks; Escape and Keep leave the question.
   await card.getByRole('button', { name: 'Dismiss' }).click();
   const ask = page.getByRole('alertdialog', { name: 'Dismiss this question?' }); await ask.waitFor();
   assert.ok(await ask.getByRole('button', { name: 'Keep' }).evaluate(element => element === document.activeElement));
-  assert.ok(await page.locator('.pending-requests').evaluate(element => getComputedStyle(element).overflowY === 'auto' && element.getBoundingClientRect().bottom <= document.querySelector('.composer-box').getBoundingClientRect().top + 1), 'The card stays above the message box while it asks');
+  assert.ok(await card.evaluate(element => { const part = element.querySelector('.question-part').getBoundingClientRect(), box = element.querySelector('.answer-box').getBoundingClientRect(); return getComputedStyle(element.querySelector('.question-scroll')).overflowY === 'auto' && part.top >= 0 && part.bottom <= box.top + 1 && box.bottom <= innerHeight; }), 'The question stands on its answer box, both whole, while it asks');
   if (evidence) await page.screenshot({ path: `${evidence}/fork-question-dismiss.png` });
   await page.keyboard.press('Escape'); await ask.waitFor({ state: 'detached' });
   await card.getByRole('button', { name: 'Dismiss' }).click(); await ask.getByRole('button', { name: 'Keep' }).click();
@@ -108,7 +108,7 @@ export async function verifyForkQuestion(page, evidence) {
   assert.equal(await sheet.count(), 0);
   await card.getByRole('button', { name: 'Dismiss' }).click(); await ask.getByRole('button', { name: 'Dismiss' }).click();
   assert.deepEqual(await last(page, 'dismissRequest'), { threadId: await page.evaluate(() => window.__state.activeThreadId), requestId: 'again' });
-  const usage = card.getByRole('textbox', { name: 'Answer: Usage' }), message = page.getByRole('textbox', { name: 'Message', exact: true });
+  const usage = card.getByRole('textbox', { name: 'Answer: Usage' }), message = page.locator('textarea[aria-label="Message"]');
   const ready = count => page.waitForFunction(count => document.querySelectorAll('.answer-files .composer-chip').length === count && true, count);
   const answer = () => page.evaluate(() => { const { answers, files } = window.__held.later; return [answers.three?.customAnswer, files.map(file => file.name)]; });
   await page.evaluate(() => {

@@ -1,7 +1,7 @@
 import { firstRequestId } from "../shared/reopenedQuestions";
 
 /** Whether a question's card is open. Outside the card, which goes with its chat; only the user changes it once it is there. */
-const places = new Map<string, "open" | "closed">(), asked = new Set<string>();
+const places = new Map<string, "open" | "closed" | "folded">(), asked = new Set<string>();
 const key = (chat: string, requestId: string) => JSON.stringify([chat, requestId]);
 /** The user asked for this one back, so it opens whatever else is open or being written. */
 export function openWhenItComes(requestId: string): void { asked.add(firstRequestId(requestId)); }
@@ -21,6 +21,8 @@ export function openQuestion(chat: string, requestIds: ReadonlyArray<string>, wr
 }
 /** At most one is open: opening one closes the others. */
 export function turnQuestion(chat: string, requestIds: ReadonlyArray<string>, requestId: string, open: boolean): void {
-  for (const id of requestIds) places.set(key(chat, id), "closed");
+  // One that was read and put away is told apart from one that nobody opened yet.
+  for (const id of requestIds) places.set(key(chat, id), places.get(key(chat, id)) === "open" || isFolded(chat, id) ? "folded" : "closed");
   if (open) places.set(key(chat, requestId), "open");
 }
+export const isFolded = (chat: string, requestId: string): boolean => places.get(key(chat, requestId)) === "folded";

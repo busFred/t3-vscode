@@ -3,7 +3,7 @@ import { registerSecretFill } from "../secretFill";
 import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-requests";
 import { type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 /** T3's docked approval/question flow, with responses sent through the host. */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { ThreadPendingApproval, ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import type { ChildRequestSummary, HostStateSnapshot, PendingSecretRequest } from "../../shared/bridge";
 import { parseSideChatCommand } from "../../shared/sideChats";
@@ -17,7 +17,7 @@ import type { SendShortcut } from "../../shared/sendShortcut";
 import { digitShortcutQuestion } from "../../shared/questionShortcuts";
 import { answerToSend, isOptionPicked, pickOption, typeWords } from "../../shared/questionChoice";
 import { firstRequestId } from "../../shared/reopenedQuestions";
-import { openQuestion, turnQuestion } from "../questionPlaces";
+import { isFolded, openQuestion, turnQuestion } from "../questionPlaces";
 import { carryUnsentAnswersToDraft, forgetQuestionAnswers, noteUnansweredQuestions, pruneQuestionAnswers, recalledQuestionAnswers, rememberQuestionAnswers, restoreUnsentAnswers } from "../questionAnswers";
 
 /** Collapsed summary: the first non-empty line of the approval's command or prompt. */
@@ -215,8 +215,10 @@ function ChildApprovalCard({ request }: { readonly request: ChildRequestSummary 
   </section>;
 }
 
+/** The way between a question and the message box, for the box's own tabs. */
+export interface QuestionTurns { readonly open: () => void; readonly fold: () => void }
 /** `writing`: whether a message is being written, or undefined while its draft is still on its way. */
-export function PendingRequests({ state, writing, focusMessage }: { state: HostStateSnapshot; writing: boolean | undefined; focusMessage: () => void }) {
+export function PendingRequests({ state, writing, focusMessage, turns, onAsking, stop }: { state: HostStateSnapshot; writing: boolean | undefined; focusMessage: () => void; turns: RefObject<QuestionTurns | null>; /** A question with its own answer box is open, so the message box makes room. */ onAsking: (asking: boolean) => void; /** The agent's Stop, for the answer box. */ stop: ReactNode }) {
   // Approvals and secrets start expanded. A question has its own place, which is kept outside.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [, redraw] = useState({});
@@ -232,19 +234,31 @@ export function PendingRequests({ state, writing, focusMessage }: { state: HostS
   useEffect(() => {
     if (threadId && !fork) pruneQuestionAnswers(threadId, new Set([...openQuestions.split("\n"), ...unanswered.split("\n")].filter(Boolean)));
   }, [threadId, openQuestions, unanswered, fork]);
+  const asked = state.pending.userInputs, askedIds = asked.map(({ requestId }) => requestId), openId = threadId ? openQuestion(threadId, askedIds, writing) : undefined;
+  const boxed = (requestId: string) => fork || !!state.answering?.held[firstRequestId(requestId)], asking = openId !== undefined && boxed(openId);
+  useLayoutEffect(() => { onAsking(asking); }, [asking, onAsking]);
+  useLayoutEffect(() => () => onAsking(false), [onAsking]);
+  const turn = (requestId: string) => { const opens = openId !== requestId; turnQuestion(threadId!, askedIds, requestId, opens); redraw({}); if (!opens) focusMessage(); };
+  turns.current = { open: () => { const id = askedIds.find((id) => threadId && isFolded(threadId, id)) ?? askedIds[0]; if (id && openId === undefined) turn(id); }, fold: () => { if (openId !== undefined) turn(openId); } };
+  // With the focus beside the card Escape folds it, too; whatever is open above it closes first.
+  useEffect(() => {
+    if (!asking) return;
+    let closes = false;
+    const before = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") closes = document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], .question-page') !== null; };
+    const press = (event: globalThis.KeyboardEvent) => { if (event.key !== "Escape" || event.defaultPrevented || event.repeat || event.isComposing || closes) return; event.preventDefault(); turns.current?.fold(); };
+    window.addEventListener("keydown", before, true); window.addEventListener("keydown", press); return () => { window.removeEventListener("keydown", before, true); window.removeEventListener("keydown", press); };
+  }, [asking, turns]);
   if (!threadId) return null;
   const approval = state.pending.approvals[0];
-  const prompts = state.pending.userInputs, ids = prompts.map(({ requestId }) => requestId), openId = openQuestion(threadId, ids, writing);
   // The machine stays the last one known, so a card whose machine went away says so instead of asking another one.
   if (state.answering) machine.current = state.answering.machine;
   const secret = state.pending.secrets[0];
   const toggle = (requestId: string) => setCollapsed((previous) => ({ ...previous, [requestId]: !previous[requestId] }));
-  const turn = (requestId: string) => { const opens = openId !== requestId; turnQuestion(threadId, ids, requestId, opens); redraw({}); if (!opens) focusMessage(); };
-  return <div className="pending-requests">
+  return <div className={fork ? "pending-requests on-box" : "pending-requests"}>
     {approval ? <ApprovalCard key={approval.requestId} approval={approval} pendingCount={state.pending.approvals.length} threadId={threadId} sendShortcut={state.sendShortcut} open={!collapsed[approval.requestId]} onToggle={() => toggle(approval.requestId)} /> : null}
-    {prompts.map((prompt) => {
+    {asked.map((prompt) => {
       const card = { prompt, threadId, open: openId === prompt.requestId, onToggle: () => turn(prompt.requestId) };
-      return fork || state.answering?.held[firstRequestId(prompt.requestId)] ? <QuestionCard key={`${machine.current} ${prompt.requestId}`} machine={machine.current} state={state} {...card} />
+      return boxed(prompt.requestId) ? <QuestionCard key={`${machine.current} ${prompt.requestId}`} machine={machine.current} state={state} stop={stop} folded={isFolded(threadId, prompt.requestId)} {...card} />
         : <UserInput key={prompt.requestId} {...card} byLabel={state.answersByLabel === true} sideChatAvailable={state.threads.find(thread => thread.id === threadId)?.sideChatBlock === undefined} sendShortcut={state.sendShortcut} />;
     })}
     {secret ? <SecretRequestCard key={secret.turnItemId} request={secret} threadId={threadId} open={!collapsed[secret.turnItemId]} onToggle={() => toggle(secret.turnItemId)} /> : null}

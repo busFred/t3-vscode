@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CheckIcon, CopyIcon, FileIcon, Maximize2Icon, QuoteIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleHelpIcon, CopyIcon, FileIcon, Maximize2Icon, Minimize2Icon, QuoteIcon, Trash2Icon, XIcon } from "lucide-react";
 import { seedUserInputDraftAnswers, type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { HostStateSnapshot } from "../../shared/bridge";
@@ -13,7 +13,12 @@ import { type HeldAnswer } from "../../shared/heldAnswers";
 import { HeldNote, useReconnecting } from "../reconnecting";
 import { selectionMarkdown } from "../selectionMarkdown";
 import { RowMenu, type RowMenuRequest } from "./RowMenu";
-import { collapseOnEscape, CustomAnswer, QuestionContext, questionSummary, RequestHeading, useAnswerKeys } from "./questionParts";
+import { AnswerTabs } from "./AnswerTabs";
+import { ComposerFormatting } from "./ComposerFormatting";
+import { useComposerPreferences } from "../composerPreferences";
+import { markdownField } from "../markdownField";
+import { useDateTimeFormat } from "../timeFormat";
+import { collapseOnEscape, CustomAnswer, QuestionContext, useAnswerKeys } from "./questionParts";
 
 type Question = ThreadPendingUserInput["questions"][number];
 
@@ -34,7 +39,7 @@ function DismissQuestion({ disabled, reopens, onDismiss }: { readonly disabled: 
     element.querySelector("button")?.focus();
   }, []);
   return <div ref={root} className="question-dismiss" onKeyDown={(event) => { if (event.key !== "Escape" || !asking) return; event.stopPropagation(); setAsking(false); button.current?.focus(); }}>
-    <button ref={button} type="button" className="btn danger" disabled={disabled} aria-expanded={asking} onClick={() => setAsking(!asking)}>Dismiss</button>
+    <button ref={button} type="button" className="btn danger" disabled={disabled} aria-label="Dismiss" title="Dismiss the question" aria-expanded={asking} onClick={() => setAsking(!asking)}><Trash2Icon size={13} aria-hidden="true" /><span>Dismiss</span></button>
     {asking ? <div ref={showAsk} popover="manual" className="question-dismiss-ask" role="alertdialog" aria-label="Dismiss this question?"><p><strong>Dismiss this question?</strong>{reopens ? "You can still answer it later, from the chat." : "The agent gets no answer."}</p>
       <div><button type="button" className="btn" onClick={() => { setAsking(false); button.current?.focus(); }}>Keep</button><button type="button" className="btn danger" onClick={() => { setAsking(false); onDismiss(); }}>Dismiss</button></div></div> : null}
   </div>;
@@ -74,7 +79,7 @@ function AnswerFile({ file, machine, threadId, requestId, disabled, onRemove }: 
  * A question card with fork features: one question at a time, files in answers, a Dismiss that asks first, and a page
  * over the chat. Card and page are one component, so what was typed is the same in both.
  */
-export function QuestionCard({ state, machine, prompt, threadId, open, onToggle }: { readonly state: HostStateSnapshot; readonly machine: string; readonly prompt: ThreadPendingUserInput; readonly threadId: string; readonly open: boolean; readonly onToggle: () => void }) {
+export function QuestionCard({ state, machine, prompt, threadId, open, folded, stop, onToggle }: { /** The user put it away, instead of not having opened it yet. */ readonly folded: boolean; readonly stop: ReactNode; readonly state: HostStateSnapshot; readonly machine: string; readonly prompt: ThreadPendingUserInput; readonly threadId: string; readonly open: boolean; readonly onToggle: () => void }) {
   const run = useActions(), held = useReconnecting(), { requestId, questions } = prompt;
   const answer = useHeldAnswer(state, machine, threadId, requestId), { held: mine } = answer, [large, setLarge] = useQuestionPage(threadId, requestId);
   const [seeds] = useState(() => seedUserInputDraftAnswers(questions, {})), [shownIndex, setIndex] = useState(mine?.index ?? 0);
@@ -106,12 +111,18 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
     if (state.answering?.files) answer.add(question.id, files);
   };
 
-  const root = useRef<HTMLFormElement>(null), content = useRef<HTMLDivElement>(null), wasOpen = useRef(open);
+  const root = useRef<HTMLFormElement>(null), content = useRef<HTMLDivElement>(null), wasOpen = useRef(false);
+  const [preferences, setPreferences] = useComposerPreferences(), picker = useRef<HTMLInputElement>(null), { dateTime } = useDateTimeFormat();
   const answerField = () => root.current?.querySelector<HTMLTextAreaElement>("textarea.question-custom") ?? null;
   const focusAnswer = () => { const box = answerField(); if (!box || box.disabled) { if (!root.current?.contains(document.activeElement?.closest(".question-option") ?? null)) root.current?.querySelector<HTMLElement>(".question-option input")?.focus({ preventScroll: true }); return; } box.focus({ preventScroll: true }); box.setSelectionRange(box.value.length, box.value.length); };
   // A click on an option or a tab goes on in the field: typing is what comes next, and Space on an option would take it back.
-  // Only opening the card or its page moves the focus; the first render keeps it where it was.
-  useLayoutEffect(() => { if (open && !wasOpen.current) focusAnswer(); wasOpen.current = open; }, [open]);
+  // One that comes by itself takes over from the message box it stands in for, and else leaves the focus where it was.
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    const inMessage = !!document.activeElement?.closest(".composer-box");
+    if (open && !wasOpen.current && (first.current ? inMessage && document.hasFocus() : true)) focusAnswer();
+    wasOpen.current = open; first.current = false;
+  }, [open]);
   useLayoutEffect(() => {
     if (!large) return;
     const chat = document.querySelector<HTMLElement>(".chat-conversation");
@@ -120,7 +131,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
     return () => { if (chat) chat.inert = false; requestAnimationFrame(() => root.current?.querySelector<HTMLElement>("[data-question-large]")?.focus()); };
   }, [large]);
   // Each question starts at its top.
-  useLayoutEffect(() => { if (content.current) content.current.scrollTop = 0; const list = root.current?.closest(".pending-requests"); if (list) list.scrollTop = 0; }, [index, large]);
+  useLayoutEffect(() => { for (const part of root.current?.querySelectorAll(".question-scroll, .question-page-content") ?? []) part.scrollTop = 0; }, [index, large]);
   useEffect(() => () => setAnswerField(null), []);
   const choose = (value: string) => change(pickOption(question, answer.choice(question.id) ?? seeds[question.id], value));
   // Digits 1–9 pick an option of the question shown; picking only selects. In the page every letter goes into the answer.
@@ -148,28 +159,46 @@ export function QuestionCard({ state, machine, prompt, threadId, open, onToggle 
         <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={at < 9 ? `${at + 1} Alt+${at + 1}` : undefined} onClick={(event) => { choose(value); if (event.detail) focusAnswer(); }} readOnly />
         <span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>{at < 9 ? <kbd className="question-option-key" aria-hidden="true">{at + 1}</kbd> : null}</label>;
     })}</div>
-    {takesText ? <CustomAnswer sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Add words, or answer in your own…" : "Your answer…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
+  </fieldset>;
+  const editor = markdownField(answerField, preferences.listAssist), next = index < questions.length - 1;
+  const toMessage = () => { setLarge(false); onToggle(); };
+  const box = <div className="answer-box" data-outlined="answer">
+    <ComposerFormatting disabled={disabled || !takesText} listAssist={preferences.listAssist} onListAssist={() => setPreferences({ listAssist: !preferences.listAssist })} onAttach={() => picker.current?.click()} onFormat={editor.format} onIndent={editor.indent} tabs={<AnswerTabs open="answer" onOpen={toMessage} />} />
+    <input ref={picker} type="file" multiple hidden onChange={(event) => { addFiles([...event.target.files ?? []]); event.target.value = ""; focusAnswer(); }} />
+    {takesText ? <CustomAnswer key={question.id} disabled={disabled} onEditingKey={editor.key} sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Comment on the whole question" : "Your answer…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
       onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); addFiles([...event.clipboardData.files]); }}
-      onChange={(event) => change(typeWords(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : null}
+      onChange={(event) => change(typeWords(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : <p className="answer-none">Pick an option above.</p>}
     {filesOf(question.id).length ? <div className="answer-files" role="group" aria-label="Files of this answer">{filesOf(question.id).map((file) => <AnswerFile key={file.key} file={file} machine={machine} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={answer.remove} />)}</div> : null}
     {answer.error ? <p className="composer-attachment-error" role="alert">{answer.error}{answer.discard ? <> <button type="button" className="text-button" onClick={answer.discard}>Discard my change</button></> : null}</p> : null}{mine?.unsure && !mine.sending ? <p className="composer-attachment-error" role="status">This may have been sent. Look before you send again.</p> : null}
     {fileError ? <p className="composer-attachment-error" role="alert">{fileError}</p> : null}
-  </fieldset>;
-  const next = index < questions.length - 1;
-  const foot = <>{prompt.responseCapability === "not_resumable" ? <p className="subtle">The provider process has ended. Restart the turn to respond.</p> : null}<HeldNote held={held} />
-    <div className="request-actions">{next ? <button type="button" className={valid ? "btn" : "btn primary"} disabled={busy} onClick={() => { show(index + 1); requestAnimationFrame(focusAnswer); }}>Next</button> : null}
-      {!next || valid ? <button type="submit" className="btn primary" disabled={disabled || held || !valid} title={valid ? undefined : several ? "Answer every question first" : undefined}>{busy ? "Sending…" : several ? "Submit answers" : "Submit answer"}</button> : null}</div></>;
+    {prompt.responseCapability === "not_resumable" ? <p className="subtle">The provider process has ended. Restart the turn to respond.</p> : null}<HeldNote held={held} />
+    <div className="request-actions">{stop}{next ? <button type="button" className={valid ? "btn" : "btn primary"} disabled={busy} onClick={() => { show(index + 1); requestAnimationFrame(focusAnswer); }}>Next</button> : null}
+      {!next || valid ? <button type="submit" className="btn primary" disabled={disabled || held || !valid} title={valid ? undefined : several ? "Answer every question first" : undefined}>{busy ? "Sending…" : several ? "Submit answers" : "Submit answer"}</button> : null}</div>
+  </div>;
   const dismissButton = prompt.dismissible ? <DismissQuestion disabled={busy || held} reopens={!!state.answering?.reopen} onDismiss={dismiss} /> : null;
   const onSubmit = (event: { preventDefault: () => void }) => { event.preventDefault(); submit(); };
   const page = large ? document.querySelector(".chat-reading") : null;
-  if (page) return createPortal(<form ref={root} className="question-page" aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setLarge(false); } }}>
-    <div className="question-page-bar">{tabs}<button type="button" className="btn" onClick={() => setLarge(false)}>Back to the chat</button>{dismissButton}</div>
-    <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2><CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent></div>
-      <div className="question-page-answer">{fields}{foot}</div></div>
-  </form>, page);
-  return <form ref={root} className={open ? "question-card" : "question-card collapsed"} {...drop} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={onSubmit}>
-    <div className="question-head"><RequestHeading question={question} open={open} summary={questionSummary(question)} onToggle={onToggle} />
-      {open ? <><button type="button" className="icon-button" data-question-large aria-label="Open the question large" title="Open large" onClick={enlarge}><Maximize2Icon size={13} /></button>{dismissButton}</> : null}</div>
-    {open ? <>{several ? tabs : null}<CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent>{fields}{foot}</> : null}
+  const asked = `asked ${dateTime(new Date(prompt.createdAt))}`;
+  if (page) return <>
+    {createPortal(<form ref={root} className="question-page" aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setLarge(false); } }}>
+      <div className="question-page-bar"><CircleHelpIcon size={14} aria-hidden="true" />{several ? tabs : <strong>{question.header}</strong>}<span className="question-asked">{asked}</span><button type="button" className="icon-button" aria-label="Back to the chat" title="Back to the chat" onClick={() => setLarge(false)}><Minimize2Icon size={14} /></button>{dismissButton}</div>
+      <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2><CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent></div>
+        <div className="question-page-answer"><div className="question-scroll">{fields}</div>{box}</div></div>
+    </form>, page)}
+    <div className="question-card collapsed" aria-hidden="true"><span className="request-heading"><Maximize2Icon size={14} /><strong>Question</strong><span className="request-question">{question.question}</span></span></div>
+  </>;
+  if (!open) return <form ref={root} className="question-card collapsed" onSubmit={onSubmit}>
+    <button type="button" className="request-heading" aria-expanded={false} aria-label={`Agent needs your input: ${question.header}. ${question.question}`} title="Answer" onClick={onToggle}>
+      {folded ? <><ChevronRightIcon size={14} aria-hidden="true" /><strong>Question</strong><span className="request-question">{question.question}</span></>
+        : <><CircleHelpIcon size={14} aria-hidden="true" /><strong>{question.header}</strong><span className="request-question">{question.question}</span><span className="request-answer">Answer</span></>}
+    </button>
+  </form>;
+  return <form ref={root} className="question-card asks" {...drop} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={onSubmit}>
+    <div className="question-part">
+      <div className="question-head"><button type="button" className="request-heading" aria-expanded aria-label={`Agent needs your input. Question: ${question.header}`} title="Back to my message" onClick={onToggle}><ChevronDownIcon size={14} aria-hidden="true" /><strong>Question</strong><span className="request-question">· {question.header}<span className="question-asked"> · {asked}</span></span></button>
+        {several ? <small>{index + 1}/{questions.length}</small> : null}<button type="button" className="icon-button" data-question-large aria-label="Open the question large" title="Open large" onClick={enlarge}><Maximize2Icon size={13} /></button>{dismissButton}</div>
+      <div className="question-scroll">{several ? tabs : null}<CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent>{fields}</div>
+    </div>
+    {box}
   </form>;
 }

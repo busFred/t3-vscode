@@ -17,7 +17,7 @@ test("A question card shows its context, what was asked meanwhile, then each que
     context: [{ type: "markdown", markdown: "Card context" }],
     replies: [{ runId: "run", question: "Why now?", answer: [{ type: "markdown", markdown: "Because of rev.4" }] }],
     questions: [{ id: "q", header: "Look", question: "Which one?", options: [], context: [{ type: "markdown", markdown: "Own context" }] }] }] } } as unknown as HostStateSnapshot;
-  const html = renderToStaticMarkup(createElement(PendingRequests, { writing: false, focusMessage: () => undefined, state } as never));
+  const html = renderToStaticMarkup(createElement(PendingRequests, { writing: false, focusMessage: () => undefined, turns: { current: null }, onAsking: () => undefined, stop: null, state } as never));
   const places = ["Card context", "You asked: Why now?", "Because of rev.4", "Which one?", "Own context"].map((text) => html.indexOf(text));
   assert.ok(places.every((place) => place >= 0), html); assert.deepEqual(places, [...places].sort((a, b) => a - b));
 });
