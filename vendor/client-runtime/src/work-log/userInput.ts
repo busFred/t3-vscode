@@ -3,6 +3,8 @@ import type { UserInputAttachmentAnswerPayload } from "@t3tools/contracts/provid
 import { questionAnswerEntries } from "@t3tools/shared/questionAnswers";
 import { mSource, msg, type M } from "gt-i18n";
 
+export type QuestionItem = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
+
 export function userInputRequestQuestions(item: OrchestrationV2TurnItem | undefined) {
   return item?.type === "user_input_request" ? item.questions : undefined;
 }

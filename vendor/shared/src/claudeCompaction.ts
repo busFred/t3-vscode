@@ -1,3 +1,5 @@
+import { splitAnswerWithWords } from "./questionAnswers.ts";
+
 /** Adapter and client match these dialog strings; reword them only here. */
 export const CLAUDE_RESUME_COMPACTION_NEVER_ANSWER = "Don't ask again";
 export const CLAUDE_RESUME_COMPACTION_COMPACT_ANSWER = "Compact and continue";
@@ -20,6 +22,18 @@ export function isClaudeResumeCompactionQuestion(question: string): boolean {
   return CLAUDE_RESUME_COMPACTION_QUESTION_PATTERN.test(question);
 }
 
+/** The option an answer picks, also when the user added own words to it. */
+export const claudeResumeCompactionChoice = (answer: unknown): unknown =>
+  typeof answer === "string"
+    ? (splitAnswerWithWords(
+        [
+          { label: CLAUDE_RESUME_COMPACTION_COMPACT_ANSWER },
+          { label: CLAUDE_RESUME_COMPACTION_NEVER_ANSWER },
+        ],
+        answer,
+      )?.optionValue ?? answer)
+    : answer;
+
 /**
  * The session age from an answered resume question whose answer was to compact, or null. Answers
  * are keyed by question id, and the id may itself be the question text.
@@ -32,7 +46,7 @@ export function claudeResumeCompactionAge(questionAnswer: {
     const age = CLAUDE_RESUME_COMPACTION_QUESTION_PATTERN.exec(
       questionAnswer.questionTextById?.[id] ?? id,
     )?.[1];
-    const chosen = Array.isArray(answer) ? answer : [answer];
+    const chosen = Array.isArray(answer) ? answer : [claudeResumeCompactionChoice(answer)];
     if (age !== undefined && chosen.includes(CLAUDE_RESUME_COMPACTION_COMPACT_ANSWER)) return age;
   }
   return null;

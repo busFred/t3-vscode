@@ -1800,6 +1800,8 @@ export const ServerSelfUpdateInput = Schema.Struct({
   /** The target release's highest migration; the host refuses to leave Nightly without it. */
   targetDatabaseMigration: Schema.optionalKey(Schema.Int),
   stageOnly: Schema.optionalKey(Schema.Boolean),
+  /** The client knows the "waiting" stage. An older one fails on it, so it is sent on request. */
+  showsWaiting: Schema.optionalKey(Schema.Boolean),
 });
 export type ServerSelfUpdateInput = typeof ServerSelfUpdateInput.Type;
 
@@ -1823,6 +1825,12 @@ export const ServerSelfUpdateProgressEvent = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("progress"),
     stage: ServerSelfUpdateProgressStage,
+  }),
+  /** Agents finish the step they are in; `sessions` of them still do. */
+  Schema.Struct({
+    type: Schema.Literal("progress"),
+    stage: Schema.Literal("waiting"),
+    sessions: Schema.Int,
   }),
   Schema.Struct({
     type: Schema.Literal("complete"),

@@ -12,6 +12,7 @@ import {
   themeColorToHex,
   themeRgbToHexColor,
 } from "./themeColors.ts";
+import { composerThemeColors } from "./composerThemeColors.ts";
 import {
   getThemeModes,
   isReservedThemeId,
@@ -544,6 +545,28 @@ export function parseVsCodeThemeFile(value: unknown, resolve: M = mSource): Them
     solidOver(onTabs, "tab.border") ??
     byType("#252526", "#f3f3f3", null, null) ??
     solidOver(onTabs, "contrastBorder");
+  const composerBackground =
+    solidOver(canvas, "input.background") ?? byType("#3c3c3c", "#ffffff", "#000000", "#ffffff");
+  const onComposer = hexToRgb(composerBackground);
+  const composerBarBackground =
+    solidOver(canvas, "sideBarTitle.background", "sideBar.background") ??
+    byType("#252526", "#f3f3f3", "#000000", "#ffffff");
+  const composer = composerThemeColors({
+    background: composerBackground,
+    foreground: solidOver(onComposer, "input.foreground", "foreground") ?? derived.text,
+    placeholder: solidOver(onComposer, "input.placeholderForeground") ?? derived.placeholder,
+    border:
+      solidOver(onComposer, "input.border", "widget.border", "panel.border", "contrastBorder") ??
+      byType(null, null, "#6fc3df", "#0f4a85"),
+    barBackground: composerBarBackground,
+    barForeground:
+      solidOver(
+        hexToRgb(composerBarBackground),
+        "sideBarTitle.foreground",
+        "sideBar.foreground",
+        "foreground",
+      ) ?? derived.text,
+  });
   const workbench: ThemeWorkbench = {
     titleBarBackground,
     titleBarForeground: readableText(
@@ -570,6 +593,7 @@ export function parseVsCodeThemeFile(value: unknown, resolve: M = mSource): Them
     ...(tabActiveBorder ? { tabActiveBorder } : {}),
     ...(tabHoverBackground ? { tabHoverBackground } : {}),
     ...(tabBorder ? { tabBorder } : {}),
+    ...composer,
   };
 
   const name = resolveName(value, resolve);

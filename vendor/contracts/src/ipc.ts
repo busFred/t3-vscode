@@ -1,3 +1,8 @@
+import type {
+  DesktopComputerSetup,
+  DesktopComputerSetupChange,
+  DesktopComputerSetupResult,
+} from "./computerSetup.ts";
 import * as Schema from "effect/Schema";
 import type { DatabaseMigrationProgress } from "./server.ts";
 import type { PreviewCaptureFailureEncoded } from "./previewCapture.ts";
@@ -44,6 +49,46 @@ export const ThreadPopoutBounds = Schema.Struct({
   height: Schema.optionalKey(Schema.Finite),
 });
 export type ThreadPopoutBounds = typeof ThreadPopoutBounds.Type;
+
+const WorkspaceMarkId = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9-]{1,64}$/));
+
+/** What the taskbar shows for a workspace: its name, and one square picture for each size. */
+export const WorkspaceTaskbarMark = Schema.Struct({
+  id: WorkspaceMarkId,
+  name: Schema.String,
+  icons: Schema.Array(Schema.Struct({ size: Schema.Number, png: Schema.Uint8Array })),
+});
+export type WorkspaceTaskbarMark = typeof WorkspaceTaskbarMark.Type;
+
+/** What the tray icon and its menu show, as the main window's page knows it. */
+export const TrayMark = Schema.Struct({
+  /** Whether any machine answers. The icon is gray while none does. */
+  connected: Schema.Boolean,
+  /** The number of waiting sessions, drawn to lie over the icon at each size. Empty for none. */
+  badges: Schema.Array(Schema.Struct({ size: Schema.Number, png: Schema.Uint8Array })),
+  /** Every workspace, in the order the tray window has them. */
+  workspaces: Schema.Array(
+    Schema.Struct({ id: WorkspaceMarkId, name: Schema.String, png: Schema.Uint8Array }),
+  ),
+  /** The first of the sessions to see, for a menu that stands in for the tray window. */
+  sessions: Schema.Array(Schema.Struct({ threadKey: Schema.String, title: Schema.String })),
+});
+export type TrayMark = typeof TrayMark.Type;
+
+export interface TrayWindowState {
+  /** Counts each time the window is about to open. */
+  readonly opened: number;
+  /** Since when the app waits for the background service, in milliseconds. */
+  readonly serviceWaitingSince: number | null;
+  /** Whether the main window's page runs, so what it saved for this window is of now. */
+  readonly running: boolean;
+}
+
+export const TrayOpenTarget = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("app") }),
+  Schema.Struct({ kind: Schema.Literal("workspace"), id: WorkspaceMarkId }),
+]);
+export type TrayOpenTarget = typeof TrayOpenTarget.Type;
 
 export type QuitShortcutHintEvent =
   | { readonly state: "down"; readonly mode: Exclude<QuitConfirmationMode, "direct"> }
@@ -1140,6 +1185,38 @@ export const DesktopCopyFileInputSchema = Schema.Struct({
 });
 export type DesktopCopyFileInput = typeof DesktopCopyFileInputSchema.Type;
 
+export const DesktopRemoteFolderInputSchema = Schema.Struct({
+  /** As `ssh` takes it: a host name, an address or an alias of this computer. */
+  host: Schema.String,
+  username: Schema.optionalKey(Schema.String),
+  port: Schema.optionalKey(Schema.Number),
+  path: Schema.String,
+  /** Opens the folder the file is in. */
+  isFile: Schema.Boolean,
+});
+export type DesktopRemoteFolderInput = typeof DesktopRemoteFolderInputSchema.Type;
+
+/** What this computer opens another machine's folder with; `needs-*` names what is missing. */
+export const DesktopRemoteFileManagerSchema = Schema.Literals([
+  "ready",
+  "needs-winscp",
+  "needs-gvfs",
+  "none",
+]);
+export type DesktopRemoteFileManager = typeof DesktopRemoteFileManagerSchema.Type;
+
+/** `refused`: the host, user or path has something no address may have. */
+export const DesktopRemoteFolderResultSchema = Schema.Literals([
+  "opened",
+  "no-answer",
+  "refused",
+  "failed",
+  "needs-winscp",
+  "needs-gvfs",
+  "none",
+]);
+export type DesktopRemoteFolderResult = typeof DesktopRemoteFolderResultSchema.Type;
+
 /** `superseded`: a newer copy took over the clipboard before this one finished. */
 export const DesktopCopyFileResultSchema = Schema.Literals([
   "copied",
@@ -1214,7 +1291,22 @@ export interface DesktopBridge {
    * where to open it; without a place on a connected screen it opens on this window's screen.
    */
   allowThreadPopout: (name: string, bounds?: ThreadPopoutBounds) => Promise<void>;
+  /**
+   * Gives a pop-out, open or allowed, the picture of its workspace. Missing in older versions,
+   * and on macOS, whose Dock has one icon for an app.
+   */
+  setThreadPopoutWorkspace?: (name: string, workspace: WorkspaceTaskbarMark) => Promise<void>;
   revealThreadPopout: (name: string) => Promise<void>;
+  /** Tells what the tray icon and its menu show. Missing in older versions and on macOS. */
+  setTrayMark?: (mark: TrayMark) => Promise<void>;
+  /** In the tray window: its state now, and each time it changes. */
+  getTrayWindowState?: () => Promise<TrayWindowState>;
+  onTrayWindowState?: (listener: (state: TrayWindowState) => void) => () => void;
+  /** In the tray window: makes it as tall as its page, and shows it when it is to open. */
+  fitTrayWindow?: (pageHeight: number) => Promise<void>;
+  closeTrayWindow?: () => Promise<void>;
+  /** In the tray window: opens the main or a workspace's window, once the app is ready for it. */
+  openFromTray?: (target: TrayOpenTarget) => Promise<void>;
   /** Hears where each pop-out is: once as it opens, then after the user moves or resizes it. */
   onThreadPopoutBounds?: (
     listener: (name: string, bounds: ThreadPopoutBounds) => void,
@@ -1246,6 +1338,8 @@ export interface DesktopBridge {
    * when the app cannot answer any more.
    */
   isQuitting?: () => boolean;
+  /** Whether the app started at sign-in and the user has not opened its main window since. */
+  startsInTray?: () => boolean;
   /**
    * Whether the main window is on screen. `document.hidden` cannot tell while it draws other
    * windows: Electron reports a page without background throttling as visible.
@@ -1350,6 +1444,13 @@ export interface DesktopBridge {
   openSystemSettings: (pane: SystemSettingsPane) => Promise<boolean>;
   checkSystemPermission: (pane: SystemSettingsPane) => Promise<boolean>;
   probeRemoteEditors: () => Promise<readonly EditorId[]>;
+  /** Whether `openRemoteFolder` has a program here; both are absent in desktop versions without them. */
+  probeRemoteFileManager?: () => Promise<DesktopRemoteFileManager>;
+  /** Opens a folder of another machine in a file window on this computer. */
+  openRemoteFolder?: (input: DesktopRemoteFolderInput) => Promise<DesktopRemoteFolderResult>;
+  /** What "Set up this computer" shows, and one change to it. Both are absent in older versions. */
+  getComputerSetup?: () => Promise<DesktopComputerSetup>;
+  changeComputerSetup?: (change: DesktopComputerSetupChange) => Promise<DesktopComputerSetupResult>;
   /**
    * Pastes the clipboard in the focused page of the main window, or of the thread pop-out
    * `threadPopoutName`. Does nothing when another window has the keyboard by then.

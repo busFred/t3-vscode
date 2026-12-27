@@ -1284,6 +1284,12 @@ export function paceRemainingPercent(
   return elapsed === null ? null : Math.round((1 - elapsed) * 100);
 }
 
+/** Where the mark for an even pace stands on a bar; null for a limit just begun and still unused. */
+export function evenPaceMarkPercent(window: ServerProviderUsageWindow, now: number): number | null {
+  const pace = paceRemainingPercent(window, now);
+  return pace === 100 && window.usedPercent <= 0 ? null : pace;
+}
+
 export type LimitPace = "ahead" | "on" | "under";
 
 export function paceOf(window: ServerProviderUsageWindow, now: number): LimitPace | null {

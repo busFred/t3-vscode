@@ -21,6 +21,7 @@
     "./composerPullRequestMatches": "./src/composerPullRequestMatches.ts",
     "./themePalettes": "./src/themePalettes.ts",
     "./themeColors": "./src/themeColors.ts",
+    "./composerThemeColors": "./src/composerThemeColors.ts",
     "./themeFile": "./src/themeFile.ts",
     "./vscodeThemeImport": "./src/vscodeThemeImport.ts",
     "./openVsxThemes": "./src/openVsxThemes.ts",
@@ -67,6 +68,7 @@
     "./htmlRender": "./src/htmlRender.ts",
     "./favicon": "./src/favicon.ts",
     "./Struct": "./src/Struct.ts",
+    "./serviceEnv": "./src/serviceEnv.ts",
     "./serverSettings": "./src/serverSettings.ts",
     "./agentTools": "./src/agentTools.ts",
     "./backgroundActivitySettings": "./src/backgroundActivitySettings.ts",
@@ -112,6 +114,7 @@
     "./workflowRunLinks": "./src/workflowRunLinks.ts",
     "./composerContextReferences": "./src/composerContextReferences.ts",
     "./questionAnswers": "./src/questionAnswers.ts",
+    "./agentText": "./src/agentText.ts",
     "./diffExcerpt": "./src/diffExcerpt.ts",
     "./reviewCommentFormat": "./src/reviewCommentFormat.ts",
     "./composerContextLegacy": "./src/composerContextLegacy.ts",
@@ -225,6 +228,7 @@
     "./unaskedQuestion": "./src/unaskedQuestion.ts",
     "./bootServiceUnitPath": "./src/bootServiceUnitPath.ts",
     "./linuxAppImage": "./src/linuxAppImage.ts",
+    "./linuxBrowserHost": "./src/linuxBrowserHost.ts",
     "./desktopCliShim": "./src/desktopCliShim.ts"
   },
   "dependencies": {

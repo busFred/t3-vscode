@@ -56,33 +56,88 @@ if [ "$3" = remove-deb ] && ! /usr/bin/dpkg -r t3code; then
 fi
 mv -f "$tmp" "$profile"`;
 
-export const setupAppImage = Effect.fn("linuxAppImage.setup")(function* (
-  image: string,
-  action: "setup" | "sudo" | "pkexec",
-) {
+const removeProfile = `set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+profile=/etc/apparmor.d/"$1"
+[ -f "$profile" ] || exit 0
+# It may not be loaded. Only one that stays loaded is a failure.
+if ! apparmor_parser -R "$profile" && grep -qF "$1 (" /sys/kernel/security/apparmor/profiles; then exit 1; fi
+rm -f "$profile"`;
+
+const isRestricted = Effect.fn("linuxAppImage.isRestricted")(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const restricted =
-    (yield* fs.exists(restriction)) && (yield* fs.readFileString(restriction)).trim() === "1";
-  if (!restricted && action === "setup") return false;
-  const args: string[] = [];
-  if (restricted) {
-    const resolved = yield* fs.realPath(image);
-    // AppArmor expands patterns even in quoted attachment paths.
-    if (
-      !/^\/[^\0-\x1f\x7f*?[\]{}^\\"]+\.AppImage$/iu.test(resolved) ||
-      (yield* fs.stat(resolved)).type !== "File"
-    ) {
-      return yield* new AppImageSetupError({
-        reason: "This AppImage path cannot be used in an AppArmor profile.",
-      });
-    }
-    const name = `t3code-appimage-${yield* HostProcess.UserId}`;
-    const profile = `abi <abi/4.0>,
+  return yield* fs.readFileString(restriction).pipe(
+    Effect.map((value) => value.trim() === "1"),
+    Effect.orElseSucceed(() => false),
+  );
+});
+
+/** The AppArmor profile that lets this AppImage use Chromium's sandbox. */
+const appImageProfile = Effect.fn("linuxAppImage.profile")(function* (image: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const resolved = yield* fs.realPath(image);
+  // AppArmor expands patterns even in quoted attachment paths.
+  if (
+    !/^\/[^\0-\x1f\x7f*?[\]{}^\\"]+\.AppImage$/iu.test(resolved) ||
+    (yield* fs.stat(resolved)).type !== "File"
+  ) {
+    return yield* new AppImageSetupError({
+      reason: "This AppImage path cannot be used in an AppArmor profile.",
+    });
+  }
+  const name = `t3code-appimage-${yield* HostProcess.UserId}`;
+  return {
+    name,
+    text: `abi <abi/4.0>,
 include <tunables/global>
 profile "${name}" "${resolved}" flags=(unconfined) {
   userns,
 }
-`;
+`,
+  };
+});
+
+/**
+ * Whether the system lets this AppImage use the sandbox. Null where nothing blocks it, or where no
+ * profile can name this file.
+ */
+export const appImageSandbox = Effect.fn("linuxAppImage.sandbox")(function* (image: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const read = (file: string) =>
+    fs.readFileString(file).pipe(
+      Effect.map((text) => text.trim()),
+      Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("")),
+      Effect.orElseSucceed(() => null),
+    );
+  const blocked = yield* read(restriction);
+  if (blocked === null) return "unknown";
+  if (blocked !== "1") return null;
+  const profile = yield* appImageProfile(image).pipe(Effect.orElseSucceed(() => null));
+  if (profile === null) return null;
+  const text = yield* read(`/etc/apparmor.d/${profile.name}`);
+  return text === null ? "unknown" : text === profile.text.trim();
+});
+
+/** What `pkexec` runs to allow this AppImage the sandbox, or to take that back. */
+export const appImageSandboxCommand = Effect.fn("linuxAppImage.sandboxCommand")(function* (
+  image: string,
+  allow: boolean,
+) {
+  const { name, text } = yield* appImageProfile(image);
+  return allow
+    ? ["/bin/sh", "-ec", loadProfile, "t3", name, text, "keep-deb"]
+    : ["/bin/sh", "-ec", removeProfile, "t3", name];
+});
+
+export const setupAppImage = Effect.fn("linuxAppImage.setup")(function* (
+  image: string,
+  action: "setup" | "sudo" | "pkexec",
+) {
+  const restricted = yield* isRestricted();
+  if (!restricted && action === "setup") return false;
+  const args: string[] = [];
+  if (restricted) {
+    const { name, text: profile } = yield* appImageProfile(image);
     args.push(
       "/bin/sh",
       "-ec",

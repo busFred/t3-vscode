@@ -1,8 +1,13 @@
 import * as Schema from "effect/Schema";
-import { NonBlankString, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { NonBlankString, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 
 export const DEFAULT_TERMINAL_ID = "term-1";
+/**
+ * Owns a machine's terminals that belong to no thread. A server keeps terminals by thread id and
+ * never asks whether the thread exists, so older servers take this one too. No thread is made for it.
+ */
+export const MACHINE_TERMINALS_THREAD_ID = ThreadId.make("machine-terminals");
 export const DEFAULT_MAX_TERMINAL_BUFFER_BYTES = 512 * 1024;
 
 const historyEncoder = new TextEncoder();

@@ -17,6 +17,7 @@ import {
   PullRequestReactionContent,
   PullRequestState,
 } from "./pullRequest.ts";
+import { RepositoryFilter } from "./repositoryFilter.ts";
 
 /**
  * Which tracker an issue lives in. Git hosts reuse their `SourceControlProviderKind` spelling
@@ -327,6 +328,8 @@ export const IssueListInput = Schema.Struct({
   excludeProjectIds: Schema.optional(
     Schema.Array(ProjectId).check(Schema.isMaxLength(ISSUE_LIST_MAX_EXCLUDED_PROJECTS)),
   ),
+  /** Absent, or on a server that predates it, means every one. */
+  repositories: Schema.optional(RepositoryFilter),
   /** Narrows to one host, named as the host itself. Absent means every host the workspace has. */
   host: Schema.optional(TrimmedNonEmptyString),
   /** Rows per scope, which with a continuation is rows per slice. */

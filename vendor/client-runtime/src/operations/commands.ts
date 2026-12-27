@@ -251,6 +251,8 @@ export interface InterruptThreadTurnInput extends ThreadCommandInput {
   readonly runId?: RunId;
   readonly subagentId?: NodeId;
   readonly turnId?: string;
+  /** Ends only the thread's own turn; older servers end its helpers too. */
+  readonly keepHelpers?: boolean;
 }
 
 export interface RespondToThreadApprovalInput extends ThreadCommandInput {
@@ -264,6 +266,8 @@ export interface RespondToThreadUserInputInput extends ThreadCommandInput {
   readonly answers: ProviderUserInputAnswers;
   readonly modelSelection?: ModelSelection;
   readonly attachmentsByQuestionId?: import("@t3tools/contracts/providerPolicy").UserInputAttachments;
+  /** An answer that needs no waiting agent goes into the queue instead of the running turn. */
+  readonly afterTurn?: boolean;
 }
 
 export interface DismissThreadUserInputInput extends ThreadCommandInput {
@@ -1110,6 +1114,7 @@ export const interruptThreadTurn = Effect.fn("EnvironmentCommands.interruptThrea
         type: "thread.stop",
         commandId: yield* allocateCommandId(input),
         threadId,
+        ...(input.keepHelpers === true ? { keepHelpers: true } : {}),
       });
     }
   }
@@ -1190,6 +1195,7 @@ export const respondToThreadUserInput = Effect.fn("EnvironmentCommands.respondTo
       ...(input.attachmentsByQuestionId === undefined
         ? {}
         : { attachmentsByQuestionId: input.attachmentsByQuestionId }),
+      ...(input.afterTurn === true ? { afterTurn: true } : {}),
     });
   },
 );

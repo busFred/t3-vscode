@@ -75,6 +75,7 @@ const USED_WORKBENCH_COLORS = new Set([
   "foreground",
   "input.background",
   "input.border",
+  "input.foreground",
   "input.placeholderForeground",
   "list.activeSelectionBackground",
   "list.hoverBackground",
@@ -88,12 +89,15 @@ const USED_WORKBENCH_COLORS = new Set([
   "sideBar.background",
   "sideBar.border",
   "sideBar.foreground",
+  "sideBarTitle.background",
+  "sideBarTitle.foreground",
   "terminal.background",
   "terminal.foreground",
   "terminal.selectionBackground",
   "terminalCursor.foreground",
   "textCodeBlock.background",
   "textLink.foreground",
+  "widget.border",
 ]);
 
 export type OpenVsxThemeSort = "downloadCount" | "rating" | "timestamp" | "relevance";

@@ -110,7 +110,7 @@ export type ThemeSyntax = Readonly<
     Readonly<{ color?: string; font_style?: "italic" | "normal"; font_weight?: 400 | 700 }>
   >
 >;
-/** The tabs and the title bar of the VS Code-like layout, as a VS Code theme colors them. */
+/** The tabs, title bar and message box of the VS Code-like layout, as a VS Code theme colors them. */
 export const THEME_WORKBENCH_COLORS = {
   titleBarBackground: "--workbench-title-bar-background",
   titleBarForeground: "--workbench-title-bar-foreground",
@@ -123,6 +123,12 @@ export const THEME_WORKBENCH_COLORS = {
   tabInactiveForeground: "--workbench-tab-inactive-foreground",
   tabHoverBackground: "--workbench-tab-hover-background",
   tabBorder: "--workbench-tab-border",
+  composerBackground: "--workbench-composer-background",
+  composerForeground: "--workbench-composer-foreground",
+  composerPlaceholder: "--workbench-composer-placeholder",
+  composerBorder: "--workbench-composer-border",
+  composerBarBackground: "--workbench-composer-bar-background",
+  composerBarForeground: "--workbench-composer-bar-foreground",
 } as const;
 export type ThemeWorkbenchColor = keyof typeof THEME_WORKBENCH_COLORS;
 /** One the theme leaves out is not drawn. */

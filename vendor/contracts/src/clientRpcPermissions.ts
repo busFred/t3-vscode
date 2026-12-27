@@ -31,6 +31,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Stopping a server signals its processes, as closing a terminal does.
   [WS_METHODS.previewStopLocalServer]: AuthTerminalOperateScope,
   [WS_METHODS.serverRunStorageCleanup]: AuthSettingsWriteScope,
+  [WS_METHODS.serverUpdateNow]: AuthEnvironmentMaintainScope,
   // Restarts the server, as an update does.
   [WS_METHODS.serverReclaimDatabaseSpace]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverCheckOtlpEndpoint]: AuthSettingsWriteScope,
@@ -96,6 +97,13 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.homeWidgetsDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.homeWidgetsApplyEdits]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksRunNow]: AuthOrchestrationOperateScope,
+  // Reading takes the same right: a draft is a message its owner has not sent.
+  [WS_METHODS.sessionDraftsSubscribe]: AuthOrchestrationOperateScope,
+  [WS_METHODS.sessionDraftsSave]: AuthOrchestrationOperateScope,
+  [WS_METHODS.sessionDraftsOpen]: AuthOrchestrationOperateScope,
+  [WS_METHODS.sessionDraftsSetTime]: AuthOrchestrationOperateScope,
+  [WS_METHODS.sessionDraftsSendNow]: AuthOrchestrationOperateScope,
+  [WS_METHODS.sessionDraftsRemove]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksRotateWebhookToken]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.

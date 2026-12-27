@@ -47,13 +47,15 @@ const Entries = Schema.Record(Schema.String, EverywhereEntry);
 const KEY = /^[a-z][a-zA-Z0-9._-]{0,95}(@(machine|project):.+)?$/s;
 /**
  * One entry for each fact, so two computers that change different things both win. An item is a
- * project's key, or `<machine>/<thread>`.
+ * project's key, or `<machine>/<thread>`. A pin names its session in the value: versions that do not
+ * know pins refuse a whole update with an unknown `@item:` in it, but keep any plain key.
  */
 const WORKSPACE_KEY =
-  /^workspace\.([a-zA-Z0-9-]{1,64})\.(?:(name|deleted)|(project|thread|hidden)@item:(.+))$/s;
+  /^workspace\.([a-zA-Z0-9-]{1,64})\.(?:(name|color|deleted|pins)|pin\.([a-z0-9]{1,16})|(project|thread|hidden)@item:(.+))$/s;
 
 export type WorkspaceEntryKey =
-  | { readonly workspaceId: string; readonly fact: "name" | "deleted" }
+  | { readonly workspaceId: string; readonly fact: "name" | "color" | "deleted" | "pins" }
+  | { readonly workspaceId: string; readonly pin: string }
   | {
       readonly workspaceId: string;
       readonly member: "project" | "thread" | "hidden";
@@ -63,10 +65,11 @@ export type WorkspaceEntryKey =
 export function parseWorkspaceEntryKey(key: string): WorkspaceEntryKey | null {
   const match = WORKSPACE_KEY.exec(key);
   if (match === null) return null;
-  const [, workspaceId = "", fact, member, item = ""] = match;
+  const [, workspaceId = "", fact, pin, member, item = ""] = match;
+  if (pin !== undefined) return { workspaceId, pin };
   return fact === undefined
     ? { workspaceId, member: member as "project" | "thread" | "hidden", item }
-    : { workspaceId, fact: fact as "name" | "deleted" };
+    : { workspaceId, fact: fact as "name" | "color" | "deleted" | "pins" };
 }
 export const isWorkspaceEntry = (key: string) => WORKSPACE_KEY.test(key);
 /**
@@ -115,7 +118,7 @@ const rankOf = (key: string) => {
   const parsed = parseWorkspaceEntryKey(key);
   if (parsed === null) return key.includes("@") ? 1 : 0;
   if ("fact" in parsed) return 0;
-  return parsed.member === "project" ? 1 : 2;
+  return "member" in parsed && parsed.member === "project" ? 1 : 2;
 };
 const byRankThenNewest = (
   [leftKey, left]: readonly [string, EverywhereEntry],

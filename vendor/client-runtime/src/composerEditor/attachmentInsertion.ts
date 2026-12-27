@@ -1,5 +1,7 @@
-import type { Editor, EditorEvents } from "@tiptap/core";
-import { Selection } from "@tiptap/pm/state";
+import type { CommandProps, Editor, EditorEvents } from "@tiptap/core";
+import { Selection, TextSelection } from "@tiptap/pm/state";
+import { PICTURE_WORDS_MAX_CHARS } from "@t3tools/shared/composerContextReferences";
+import { collapseShownMarkdownSource } from "./markdownSource.ts";
 import {
   flatToMarkdown,
   flatToPm,
@@ -18,11 +20,35 @@ import { markAsClipboardEdit } from "./undoGrouping.ts";
 const INSERTION_ORDER_META = "composerAttachmentInsertionOrder";
 let nextInsertionOrder = 0;
 
+type PictureWords = { words: string; pictures: string[] };
+
+/**
+ * The marked words that become a picture's description. A marked picture gives its own words, and
+ * the new one takes its place. Several lines, or more than a label holds, stay in the text.
+ */
+function readPictureWords(editor: Editor, from: number, to: number): PictureWords | null {
+  const pictures: string[] = [];
+  const tr = editor.state.tr.setSelection(TextSelection.create(editor.state.doc, from, to));
+  // Its type asks for all command props, but it only reads the transaction.
+  collapseShownMarkdownSource({ tr } as CommandProps);
+  const { doc, selection } = tr;
+  const words = doc
+    .textBetween(selection.from, selection.to, "\n", (leaf) => {
+      if (leaf.attrs.kind === "image") pictures.push(String(leaf.attrs.contextId));
+      return typeof leaf.attrs.label === "string" ? leaf.attrs.label : "\n";
+    })
+    .trim();
+  return words === "" || words.includes("\n") || words.length > PICTURE_WORDS_MAX_CHARS
+    ? null
+    : { words, pictures };
+}
+
 export function captureComposerAttachmentInsertion(editor: Editor, readDraftKey: () => string) {
   const order = nextInsertionOrder++;
   const draftKey = readDraftKey();
   let { from, to } = editor.state.selection;
   let lost = false;
+  let replaced: string[] = [];
   let doc = editor.state.doc;
   // Switching threads swaps the draft without a transaction, so positions follow only this
   // draft's edits and carry across a swap back through its unchanged Markdown.
@@ -66,12 +92,25 @@ export function captureComposerAttachmentInsertion(editor: Editor, readDraftKey:
     editor.off("transaction", track);
   };
   return {
-    insert: (references: ReadonlyArray<ComposerContextReference>): boolean => {
+    /** Context ids of the pictures whose place the inserted ones took. */
+    replacedPictures: (): ReadonlyArray<string> => replaced,
+    insert: (added: ReadonlyArray<ComposerContextReference>): boolean => {
+      let references = added;
       dispose();
       if (editor.isDestroyed || !followDraft(editor.state.doc)) return false;
       if (lost || references.length === 0) return false;
       const nodeType = editor.schema.nodes["composer-context-reference"];
       if (!nodeType) return false;
+      const [first, ...others] = references;
+      if (from < to && first?.kind === "image") {
+        const marked = readPictureWords(editor, from, to);
+        if (marked) {
+          references = [{ ...first, label: marked.words }, ...others];
+          replaced = marked.pictures;
+        } else {
+          from = to = Selection.near(editor.state.doc.resolve(to), -1).to;
+        }
+      }
       const map = serializeEditorDoc(editor.state.doc);
       const edit = inlineContextReferenceReplacement(
         map.value,

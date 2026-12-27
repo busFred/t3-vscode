@@ -536,6 +536,20 @@ import {
   HomeWidgetListResult,
 } from "./homeWidget.ts";
 import {
+  SessionDraft,
+  SessionDraftError,
+  SessionDraftListInput,
+  SessionDraftListResult,
+  SessionDraftOpenInput,
+  SessionDraftOpenResult,
+  SessionDraftRemoveInput,
+  SessionDraftRemoveResult,
+  SessionDraftSaveInput,
+  SessionDraftSendNowInput,
+  SessionDraftSendNowResult,
+  SessionDraftSetTimeInput,
+} from "./sessionDrafts.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -706,6 +720,8 @@ export const WS_METHODS = {
   serverUpdateServer: "server.updateServer",
   serverUpdateServerWithProgress: "server.updateServerWithProgress",
   serverCommitDesktopUpdate: "server.commitDesktopUpdate",
+  serverUpdateNow: "server.updateNow",
+  serverWaitForSteps: "server.waitForSteps",
   serverGetDesktopApp: "server.getDesktopApp",
   serverUpdateDesktopApp: "server.updateDesktopApp",
   serverUpsertKeybinding: "server.upsertKeybinding",
@@ -776,6 +792,12 @@ export const WS_METHODS = {
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
+  sessionDraftsSubscribe: "sessionDrafts.subscribe",
+  sessionDraftsSave: "sessionDrafts.save",
+  sessionDraftsOpen: "sessionDrafts.open",
+  sessionDraftsSetTime: "sessionDrafts.setTime",
+  sessionDraftsSendNow: "sessionDrafts.sendNow",
+  sessionDraftsRemove: "sessionDrafts.remove",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
   scheduledTasksDelete: "scheduledTasks.delete",
@@ -1080,6 +1102,22 @@ const WsServerCommitDesktopUpdateRpc = Rpc.make(WS_METHODS.serverCommitDesktopUp
   payload: DesktopUpdateCommitInput,
   success: ServerSelfUpdateResult,
   error: Schema.Union([ServerSelfUpdateError, EnvironmentAuthorizationError]),
+});
+
+const WsServerUpdateNowRpc = Rpc.make(WS_METHODS.serverUpdateNow, {
+  payload: Schema.Struct({}),
+  error: EnvironmentAuthorizationError,
+});
+
+/**
+ * For a desktop app that hosts the server and is about to restart. After `ready` nothing runs, and
+ * nothing new starts for as long as the app keeps the stream open.
+ */
+const WsServerWaitForStepsRpc = Rpc.make(WS_METHODS.serverWaitForSteps, {
+  payload: Schema.Struct({}),
+  success: Schema.Struct({ sessions: Schema.Int, ready: Schema.optional(Schema.Boolean) }),
+  error: EnvironmentAuthorizationError,
+  stream: true,
 });
 
 const WsServerGetDesktopAppRpc = Rpc.make(WS_METHODS.serverGetDesktopApp, {
@@ -2926,6 +2964,45 @@ const WsHomeWidgetsApplyEditsRpc = Rpc.make(WS_METHODS.homeWidgetsApplyEdits, {
   error: Schema.Union([HomeWidgetError, EnvironmentAuthorizationError]),
 });
 
+const SessionDraftRpcError = Schema.Union([SessionDraftError, EnvironmentAuthorizationError]);
+
+const WsSessionDraftsSubscribeRpc = Rpc.make(WS_METHODS.sessionDraftsSubscribe, {
+  payload: SessionDraftListInput,
+  success: SessionDraftListResult,
+  error: SessionDraftRpcError,
+  stream: true,
+});
+
+const WsSessionDraftsSaveRpc = Rpc.make(WS_METHODS.sessionDraftsSave, {
+  payload: SessionDraftSaveInput,
+  success: SessionDraft,
+  error: SessionDraftRpcError,
+});
+
+const WsSessionDraftsOpenRpc = Rpc.make(WS_METHODS.sessionDraftsOpen, {
+  payload: SessionDraftOpenInput,
+  success: SessionDraftOpenResult,
+  error: SessionDraftRpcError,
+});
+
+const WsSessionDraftsSetTimeRpc = Rpc.make(WS_METHODS.sessionDraftsSetTime, {
+  payload: SessionDraftSetTimeInput,
+  success: SessionDraft,
+  error: SessionDraftRpcError,
+});
+
+const WsSessionDraftsSendNowRpc = Rpc.make(WS_METHODS.sessionDraftsSendNow, {
+  payload: SessionDraftSendNowInput,
+  success: SessionDraftSendNowResult,
+  error: SessionDraftRpcError,
+});
+
+const WsSessionDraftsRemoveRpc = Rpc.make(WS_METHODS.sessionDraftsRemove, {
+  payload: SessionDraftRemoveInput,
+  success: SessionDraftRemoveResult,
+  error: SessionDraftRpcError,
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -3041,6 +3118,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetNpmReleaseRpc,
   WsServerUpdateServerWithProgressRpc,
   WsServerCommitDesktopUpdateRpc,
+  WsServerUpdateNowRpc,
+  WsServerWaitForStepsRpc,
   WsServerGetDesktopAppRpc,
   WsServerUpdateDesktopAppRpc,
   WsServerUpsertKeybindingRpc,
@@ -3109,6 +3188,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,
+  WsSessionDraftsSubscribeRpc,
+  WsSessionDraftsSaveRpc,
+  WsSessionDraftsOpenRpc,
+  WsSessionDraftsSetTimeRpc,
+  WsSessionDraftsSendNowRpc,
+  WsSessionDraftsRemoveRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
   WsScheduledTasksDeleteRpc,

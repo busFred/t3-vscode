@@ -218,6 +218,14 @@ export function threadCanSteer(
   });
 }
 
+/** Whether the running turn itself can take a text, without being ended and started again. */
+export function threadTakesTextInTurn(projection: ProviderSessionSource | null): boolean {
+  return (
+    projection === null ||
+    resolveThreadProviderSession(projection)?.capabilities.turns.supportsActiveSteering !== false
+  );
+}
+
 export function threadSupportsProviderHandoff(
   projection: ProviderSessionSource | null | undefined,
 ): boolean {

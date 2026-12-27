@@ -359,7 +359,6 @@ export interface ThreadPendingUserInput {
   readonly dismissible: boolean;
   /** What the card shows above its question; each question can add its own. */
   readonly context?: UserInputRequestItem["context"];
-  readonly replies?: UserInputRequestItem["replies"];
 }
 
 export function questionAnswerModel(
@@ -584,7 +583,6 @@ export function derivePendingThreadRequests(
           ? { responseMode: "message" as const }
           : {}),
         ...(item.context === undefined ? {} : { context: item.context }),
-        ...(item.replies === undefined ? {} : { replies: item.replies }),
       });
       continue;
     }
@@ -622,23 +620,6 @@ export function derivePendingThreadRequests(
         Number(left.responseMode === "message") - Number(right.responseMode === "message"),
     ),
   };
-}
-
-/**
- * The question the composer answers. Setting a question aside leaves the composer to ordinary
- * messages, except for one the agent stands still for: that comes back once no other is open.
- */
-export function activeUserInput<
-  Input extends Pick<ThreadPendingUserInput, "requestId" | "responseMode">,
->(
-  userInputs: ReadonlyArray<Input>,
-  isSetAside: (requestId: RuntimeRequestId) => boolean,
-): Input | null {
-  return (
-    userInputs.find((input) => !isSetAside(input.requestId)) ??
-    userInputs.find((input) => input.responseMode !== "message") ??
-    null
-  );
 }
 
 export function createQuestionHistoryProjector<

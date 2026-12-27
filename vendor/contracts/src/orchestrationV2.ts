@@ -2409,16 +2409,6 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       answeredBy: Schema.optional(OrchestrationV2ThreadReference),
       responseMode: Schema.optional(Schema.Literal("message")),
       context: Schema.optional(OrchestrationV2QuestionContext),
-      /** What the user asked in the chat while the card was open, and the agent's answers. */
-      replies: Schema.optional(
-        Schema.Array(
-          Schema.Struct({
-            runId: RunId,
-            question: Schema.String,
-            answer: OrchestrationV2QuestionContext,
-          }),
-        ),
-      ),
     }),
     Schema.Struct({
       ...base,
@@ -3736,7 +3726,10 @@ export const OrchestrationV2Command = Schema.Union([
      * do under their caller's dispatch limit. Otherwise Stop also stops every task under the thread.
      */
     stopDelegatedTasks: Schema.optional(Schema.Boolean),
-    // Extension adapter: from fork 0.1.18-rev.1 on, ends only the thread's own turn.
+    /**
+     * Ends only the thread's own turn. Its delegated tasks and work of other provider threads go on,
+     * and their results reach the thread as usual. Absent, Stop ends them too.
+     */
     keepHelpers: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
@@ -4225,6 +4218,11 @@ export const OrchestrationV2Command = Schema.Union([
     /** Applies only when a message-mode answer starts a turn on an idle thread. */
     modelSelection: Schema.optional(ModelSelection),
     attachmentsByQuestionId: Schema.optional(UserInputAttachments),
+    /**
+     * A message-mode answer waits in the queue for the running turn to end, as a queued message
+     * does. Absent, it steers that turn.
+     */
+    afterTurn: Schema.optional(Schema.Boolean),
     /** Stamped by the server, before it stores the files under ids of their own. */
     answerUploadIds: Schema.optionalKey(Schema.Array(Schema.String)),
     /** Who answered, stamped by the server. Absent when the responder is unknown. */
@@ -5457,6 +5455,12 @@ export const OrchestrationV2SearchThreadInput = Schema.Struct({
   query: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
   /** The client's translation of an answered card's "None selected" label; English when omitted. */
   noneSelectedLabel: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+  /**
+   * What the client draws of messages worded for the agent: "readable" shows a person's words
+   * instead, "buttons" also draws each answered card where it was answered. The stored text when
+   * omitted, as older clients draw it.
+   */
+  agentText: Schema.optionalKey(Schema.Literals(["readable", "buttons"])),
   index: Schema.optionalKey(NonNegativeInt),
   offset: Schema.optionalKey(Schema.Int),
   start: Schema.optionalKey(

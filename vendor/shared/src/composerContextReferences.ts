@@ -27,6 +27,11 @@ const COMPOSER_CONTEXT_HREF_PREFIX = `${CONTEXT_PROTOCOL}//v1/`;
 const CONTEXT_KIND_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
 const CONTEXT_ID_PATTERN = /^[a-z0-9_-]{1,128}$/i;
 const MAX_LINK_LABEL_LENGTH = 512;
+/**
+ * A picture's words stand only in the message text, where older apps read up to 512 characters.
+ * A record's own label has the shorter limit of the contract.
+ */
+export const PICTURE_WORDS_MAX_CHARS = 500;
 const CONTEXT_LINK = new RegExp(
   String.raw`(!?)\[([^[\]\n]{0,${MAX_LINK_LABEL_LENGTH}})\]\((${COMPOSER_CONTEXT_HREF_PREFIX}[^\s)]{1,200})\)`,
   "g",
@@ -78,22 +83,30 @@ export function parseComposerContextHref(
   return { kind, contextId: contextId as ComposerContextId };
 }
 
-export function sanitizeComposerContextLabel(label: string, kind: ComposerContextKind): string {
+export function sanitizeComposerContextLabel(
+  label: string,
+  kind: ComposerContextKind,
+  maxChars = COMPOSER_CONTEXT_LABEL_MAX_CHARS,
+): string {
   const normalized = label
     .replace(/[[\]\\\r\n]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (normalized.length <= COMPOSER_CONTEXT_LABEL_MAX_CHARS) return normalized || kind;
+  if (normalized.length <= maxChars) return normalized || kind;
   // The contract limit counts UTF-16 units, so find the last code point that fits.
   const characters = Array.from(normalized);
   let end = 0;
-  for (let units = 0; units + characters[end]!.length <= COMPOSER_CONTEXT_LABEL_MAX_CHARS; end++) {
+  for (let units = 0; units + characters[end]!.length <= maxChars; end++) {
     units += characters[end]!.length;
   }
   end = graphemeCutIndex(characters, end);
   const cleaned = trimCutPrefix(characters.slice(0, end).join(""), characters[end] ?? "");
   return cleaned.length > 0 ? cleaned : kind;
 }
+
+/** A label as it stands in the message text. */
+export const sanitizeInlineContextLabel = (label: string, kind: ComposerContextKind): string =>
+  sanitizeComposerContextLabel(label, kind, kind === "image" ? PICTURE_WORDS_MAX_CHARS : undefined);
 
 /** One record per thread, so re-attaching a renamed thread reuses its chip. */
 export function threadContextRecord(ref: ScopedThreadRef, title: string): ThreadContextRecord {
@@ -189,7 +202,7 @@ export function formatComposerContextReference(reference: {
   contextId: ComposerContextId;
   label: string;
 }): string {
-  const label = sanitizeComposerContextLabel(reference.label, reference.kind);
+  const label = sanitizeInlineContextLabel(reference.label, reference.kind);
   const href = formatComposerContextHref(reference.kind, reference.contextId);
   return `${reference.kind === "image" ? "!" : ""}[${label}](${href})`;
 }
@@ -306,7 +319,7 @@ export function collectComposerContextReferences(
     if (!parsed) continue;
     occurrences.push({
       ...parsed,
-      label: sanitizeComposerContextLabel(match[2]!, parsed.kind),
+      label: sanitizeInlineContextLabel(match[2]!, parsed.kind),
       image: match[1] === "!",
       source: match[0],
       start,
@@ -526,14 +539,59 @@ function formatEnvelopeEntry(
   kind: ComposerContextKind,
   contextId: ComposerContextId,
   record: ComposerContextRecord | undefined,
+  pictureNumber: number | undefined,
 ): string {
   const open = `<${CONTEXT_ENTRY_TAG} kind="${escapeAttribute(kind)}" id="${escapeAttribute(contextId)}"`;
   if (!record) return `${open} unavailable="true"/>`;
   const body =
     "payload" in record
       ? JSON.stringify(record.payload)
-      : formatComposerContextProviderPayload(record);
+      : [
+          ...(pictureNumber === undefined ? [] : [`picture: ${pictureNumber}`]),
+          formatComposerContextProviderPayload(record),
+        ].join("\n");
   return `${open}>\n${escapeComposerContextPayloadText(body)}\n</${CONTEXT_ENTRY_TAG}>`;
+}
+
+/** The pictures of a message, as the text names them, then the others. */
+function pictureContextIds(
+  text: string,
+  records: ReadonlyArray<ComposerContextRecord>,
+): ReadonlyArray<ComposerContextId> {
+  const images = new Set(
+    records.flatMap((record) => (record.kind === "image" ? [record.contextId] : [])),
+  );
+  const named = collectComposerContextReferences(text).map(({ contextId }) => contextId);
+  return [...new Set([...named.filter((id) => images.has(id)), ...images])];
+}
+
+/** The same attachments with the images in the order of the numbers the agent reads. */
+export function attachmentsInPictureOrder<
+  Attachment extends { readonly id: string; readonly type: string },
+>(
+  attachments: ReadonlyArray<Attachment>,
+  text: string,
+  records: ReadonlyArray<ComposerContextRecord>,
+): ReadonlyArray<Attachment> {
+  const attachmentIds = new Map(
+    records.flatMap((record) =>
+      record.kind === "image" && "attachmentId" in record
+        ? [[record.contextId, record.attachmentId] as const]
+        : [],
+    ),
+  );
+  const order = pictureContextIds(text, records).map((id) => attachmentIds.get(id));
+  const place = ({ id }: Attachment) => {
+    const index = order.indexOf(id);
+    return index < 0 ? order.length : index;
+  };
+  const images = attachments
+    .filter(({ type }) => type === "image")
+    .sort((left, right) => place(left) - place(right));
+  let next = 0;
+  return attachments.map((attachment) =>
+    attachment.type === "image" ? images[next++]! : attachment,
+  );
 }
 
 export function projectComposerContextForProvider(input: {
@@ -564,6 +622,7 @@ export function projectComposerContextForProvider(input: {
     ),
     input.citationCommentAuthor,
   );
+  const pictures = pictureContextIds(input.text, input.records);
   const seen = new Set<ComposerContextId>();
   const entries: string[] = [];
   for (const occurrence of occurrences) {
@@ -574,6 +633,9 @@ export function projectComposerContextForProvider(input: {
       record?.kind ?? occurrence.kind,
       occurrence.contextId,
       record,
+      pictures.length > 1 && pictures.includes(occurrence.contextId)
+        ? pictures.indexOf(occurrence.contextId) + 1
+        : undefined,
     );
     entries.push(entry);
   }

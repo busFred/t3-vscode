@@ -155,7 +155,9 @@ export const updateOutdatedHost = Effect.fn("clientRuntime.connection.updateOutd
                 ? Ref.set(terminal, Option.some(event.result))
                 : Effect.sync(() => {
                     receivedProgress = true;
-                  }).pipe(Effect.andThen(onStage(event.stage))),
+                  }).pipe(
+                    Effect.andThen(event.stage === "waiting" ? Effect.void : onStage(event.stage)),
+                  ),
             ),
             Effect.exit,
           );

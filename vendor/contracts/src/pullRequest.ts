@@ -13,6 +13,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { RepositoryFilter } from "./repositoryFilter.ts";
 import { SourceControlFailureReason, SourceControlProviderKind } from "./sourceControl.ts";
 
 export const PullRequestInvolvement = Schema.Literals(["all", "reviewing", "authored"]);
@@ -424,6 +425,8 @@ export const PullRequestListInput = Schema.Struct({
     Schema.Array(ProjectId).check(Schema.isMaxLength(PULL_REQUEST_LIST_PROJECT_LIMIT)),
   ),
   host: Schema.optional(TrimmedNonEmptyString),
+  /** Absent, or on a server that predates it, means every one. */
+  repositories: Schema.optional(RepositoryFilter),
   limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 }))),
   cursors: Schema.optional(PullRequestListCursors),
   query: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
@@ -451,6 +454,17 @@ export const PullRequestListProjectError = Schema.Struct({
 });
 export type PullRequestListProjectError = typeof PullRequestListProjectError.Type;
 
+/**
+ * A repository the listed projects read. `original` when it is read for a fork of it; one that is
+ * a project of its own as well is listed twice.
+ */
+export const PullRequestListRepository = Schema.Struct({
+  host: TrimmedNonEmptyString,
+  repository: TrimmedNonEmptyString,
+  original: Schema.Boolean,
+});
+export type PullRequestListRepository = typeof PullRequestListRepository.Type;
+
 export const PullRequestListResult = Schema.Struct({
   /**
    * The signed-in account per host, for rows without a `viewer` of their own; a host read as
@@ -464,6 +478,8 @@ export const PullRequestListResult = Schema.Struct({
   errors: Schema.Array(PullRequestListProjectError),
   truncated: Schema.Boolean,
   nextCursors: PullRequestListCursors,
+  /** Everything `repositories` can pick from, picked or not. Absent from servers that predate it. */
+  repositories: Schema.optional(Schema.Array(PullRequestListRepository)),
 });
 export type PullRequestListResult = typeof PullRequestListResult.Type;
 

@@ -100,6 +100,9 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+alt+shift+a", command: "appearance.cycle", when: "!terminalFocus" },
   { key: "mod+alt+shift+t", command: "themeEditor.toggle" },
   { key: "mod+s", command: "composer.stash", when: "!terminalFocus" },
+  // Option+Q types a letter on a Mac.
+  { key: "alt+q", command: "composer.toggleQuestion", when: "!terminalFocus && !isMac" },
+  { key: "ctrl+q", command: "composer.toggleQuestion", when: "!terminalFocus && isMac" },
   {
     key: "escape",
     command: "thread.stop",

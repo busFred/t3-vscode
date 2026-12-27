@@ -1,3 +1,5 @@
+import type { OptionNote } from "@t3tools/shared/questionAnswers";
+
 /** The question fields answer handling reads. Web and mobile question types both fit it. */
 export interface PendingUserInputQuestion {
   readonly id: string;
@@ -12,6 +14,8 @@ export interface PendingUserInputQuestion {
 export interface PendingUserInputDraftAnswer {
   readonly selectedOptionValues?: ReadonlyArray<string>;
   readonly customAnswer?: string;
+  /** By option value, also for options that are not picked. */
+  readonly optionNotes?: Readonly<Record<string, OptionNote>>;
   readonly attachmentCount?: number;
   readonly attachmentsBlocked?: boolean;
 }

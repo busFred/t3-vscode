@@ -237,6 +237,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   conditionalFileWrites: Schema.optionalKey(Schema.Boolean),
   /** `projects.writeHostFile` saves files outside a workspace. */
   hostFileWrites: Schema.optionalKey(Schema.Boolean),
+  /** Keeps drafts on a session (`sessionDrafts.*`) and sends them at their time. */
+  sessionDrafts: Schema.optionalKey(Schema.Boolean),
   /** Serves `agentFiles.*`: skill folders and instruction files, for Settings. */
   agentFiles: Schema.optionalKey(Schema.Boolean),
   /** Sends a linked skills repository and updates this machine's copies of its plugins. */

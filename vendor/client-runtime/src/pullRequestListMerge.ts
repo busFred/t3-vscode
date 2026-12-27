@@ -5,6 +5,7 @@ import {
   type PullRequestListCursors,
   type PullRequestListEntry,
   type PullRequestListProjectError,
+  type PullRequestListRepository,
   type PullRequestListResult,
   type PullRequestProviderSummary,
 } from "@t3tools/contracts/pullRequest";
@@ -62,6 +63,8 @@ export interface MergedPullRequestList {
   readonly truncated: boolean;
   readonly nextCursors: Readonly<Record<string, PullRequestListCursors>>;
   readonly truncatedEnvironments: ReadonlyArray<string>;
+  /** What each environment can read, from the ones new enough to say. */
+  readonly repositories?: ReadonlyMap<EnvironmentId, ReadonlyArray<PullRequestListRepository>>;
 }
 
 /**
@@ -80,8 +83,14 @@ export function mergePullRequestLists(
   const entries = new Map<string, EnvironmentPullRequestEntry>();
   const errors: EnvironmentPullRequestError[] = [];
   const nextCursors: Record<string, PullRequestListCursors> = {};
+  const repositories = new Map<EnvironmentId, ReadonlyArray<PullRequestListRepository>>();
   let truncated = false;
   for (const [environmentId, answer] of answers) {
+    if (answer.repositories !== undefined)
+      repositories.set(environmentId, [
+        ...(repositories.get(environmentId) ?? []),
+        ...answer.repositories,
+      ]);
     for (const [host, login] of Object.entries(answer.viewers)) {
       viewers[`${environmentId} ${host}`] = login;
     }
@@ -138,6 +147,7 @@ export function mergePullRequestLists(
     truncated,
     nextCursors,
     truncatedEnvironments: [...truncatedEnvironments],
+    ...(repositories.size === 0 ? {} : { repositories }),
   };
 }
 

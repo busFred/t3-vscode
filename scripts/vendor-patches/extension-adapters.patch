@@ -109,13 +109,6 @@
 -  lastRunQueued: ScheduledTask.fields.lastRunQueued,
 +  lastRunQueued: ScheduledTask.schema.fields.lastRunQueued,
    webhookUrl: Schema.optional(Schema.String).annotate({
---- a/contracts/src/orchestrationV2.ts
-+++ b/contracts/src/orchestrationV2.ts
-@@ -3738,2 +3738,4 @@
-     stopDelegatedTasks: Schema.optional(Schema.Boolean),
-+    // Extension adapter: from fork 0.1.18-rev.1 on, ends only the thread's own turn.
-+    keepHelpers: Schema.optional(Schema.Boolean),
-   }),
 --- a/shared/src/relayJwt.ts
 +++ b/shared/src/relayJwt.ts
 @@ -1,3 +1,5 @@
