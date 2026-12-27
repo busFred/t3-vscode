@@ -17,7 +17,7 @@ import { AssistantCitationLink, AssistantCitationNumbersContext, citationKey } f
 import { ChatMedia } from "./ChatMedia";
 import { MermaidVisual } from "./MermaidVisual";
 import { CodeBlock } from "./CodeBlock";
-import { codeBlockLanguage } from "../../shared/codeBlock";
+import { codeBlockLanguage, isClosedCodeFence } from "../../shared/codeBlock";
 import type { ChatAssetSource } from "../../shared/chatVisuals";
 import { OrchestrationMessageContext, type ResponseContextRecord, type ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { type ChatAttachment } from "@t3tools/contracts/chatAttachment";
@@ -40,6 +40,8 @@ const sanitizeSchema = { ...defaultSchema, tagNames: [...(defaultSchema.tagNames
  */
 const userSanitizeSchema = { ...sanitizeSchema, attributes: { ...sanitizeSchema.attributes, span: [...(defaultSchema.attributes?.span ?? []), "dataLeadingWhitespace"] } };
 type MarkdownScope = { readonly threadId: string; readonly assetSource: ChatAssetSource | undefined; readonly streaming: boolean; readonly inlineAttachment: (href: string | undefined, label?: string) => ReactNode };
+/** The markdown a block was made from: only there can be seen whether a fence is closed. */
+const BlockTextContext = createContext("");
 const MarkdownScopeContext = createContext<MarkdownScope>({ threadId: "", assetSource: undefined, streaming: false, inlineAttachment: () => null });
 // Element overrides must keep stable component identities. Recreating them on every
 // render remounts media/diagrams, whose brief loading placeholders were measured by
@@ -63,7 +65,7 @@ const components: Components = {
   video: function MarkdownVideo({ src }) { const { threadId, assetSource } = useContext(MarkdownScopeContext); return src ? <ChatMedia src={src} alt="Video" kind="video" threadId={threadId} source={assetSource} /> : null; },
   audio: function MarkdownAudio({ src }) { const { threadId, assetSource } = useContext(MarkdownScopeContext); return src ? <ChatMedia src={src} alt="Audio" kind="audio" threadId={threadId} source={assetSource} /> : null; },
   pre: function MarkdownPre({ children, node }) {
-    const { streaming } = useContext(MarkdownScopeContext);
+    const { streaming } = useContext(MarkdownScopeContext), blockText = useContext(BlockTextContext);
     const code = node?.children[0];
     if (code?.type === "element" && code.tagName === "code" && Array.isArray(code.properties.className) && code.properties.className.includes("language-mermaid")) {
       const diagram = code.children.map((child) => child.type === "text" ? child.value : "").join("");
@@ -71,7 +73,8 @@ const components: Components = {
     }
     if (code?.type === "element" && code.tagName === "code") {
       const language = codeBlockLanguage(code.properties.className);
-      return <CodeBlock code={code.children.map((child) => child.type === "text" ? child.value : "").join("")} {...(language ? { language } : {})} />;
+      const source = code.children.map((child) => child.type === "text" ? child.value : "").join("");
+      return <CodeBlock code={source} finished={!streaming || isClosedCodeFence(node, blockText, source)} {...(language ? { language } : {})} />;
     }
     return <pre>{children}</pre>;
   },
@@ -164,7 +167,7 @@ function windowsFileLinks() {
 const USER_REMARK_PLUGINS = [remarkGfm, remarkKeepWindowsPaths, remarkEnableLeadingWhitespace, remarkKeepLeadingWhitespace, remarkMath];
 const REPLY_REMARK_PLUGINS = [remarkGfm, remarkKeepWindowsPaths, remarkMath];
 const MarkdownBlock = memo(function MarkdownBlock({ text, user }: { text: string; user: boolean }) {
-  return <ReactMarkdown remarkPlugins={user ? USER_REMARK_PLUGINS : REPLY_REMARK_PLUGINS} rehypePlugins={[rehypeRaw, windowsFileLinks, [rehypeSanitize, user ? userSanitizeSchema : sanitizeSchema], [rehypeKatex, { strict: "ignore", trust: false, throwOnError: false }]]}
+  return <BlockTextContext.Provider value={text}><ReactMarkdown remarkPlugins={user ? USER_REMARK_PLUGINS : REPLY_REMARK_PLUGINS} rehypePlugins={[rehypeRaw, windowsFileLinks, [rehypeSanitize, user ? userSanitizeSchema : sanitizeSchema], [rehypeKatex, { strict: "ignore", trust: false, throwOnError: false }]]}
     urlTransform={(url, key) => url.startsWith("file:") || url.startsWith("t3-citation:") || url.startsWith("t3-context:") || (key === "src" && /^data:(image|video|audio)\//i.test(url)) ? url : defaultUrlTransform(url)}
-    components={components}>{text}</ReactMarkdown>;
+    components={components}>{text}</ReactMarkdown></BlockTextContext.Provider>;
 });

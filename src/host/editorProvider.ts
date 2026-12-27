@@ -583,6 +583,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   private htmlFor(webview: vscode.Webview, surface: "sidebar" | "panel" | "task", secondary = false): string {
     const mathCssUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "math", "katex.css"));
     const visualsUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "mermaid.js"));
+    const highlightUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "highlight", "index.js"));
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "webview.js"));
     const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
     const csp = [
@@ -605,7 +606,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   <title>T3 VSCode</title>
   <link rel="stylesheet" href="${mathCssUri}" />
 </head>
-<body data-secondary-chat="${secondary}" data-surface="${surface}" data-mermaid-url="${visualsUri}">
+<body data-secondary-chat="${secondary}" data-surface="${surface}" data-mermaid-url="${visualsUri}" data-highlight-url="${highlightUri}">
   <div id="root"></div>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>

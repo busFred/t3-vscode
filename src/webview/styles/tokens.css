@@ -250,7 +250,8 @@ select, input { color: inherit; background: var(--card); }
 .code-block-tool[aria-pressed="true"] { color: var(--foreground); background: var(--muted); }
 .markdown .code-block-body { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; overflow-x: auto; line-height: 1.55; }
 .code-block-body:focus-visible { outline: 1px solid var(--ring); outline-offset: -1px; }
-.code-block-body code { display: block; width: max-content; min-width: 100%; }
+/* VS Code's own page style gives code the color for its inline badges, white in the light high contrast theme and unreadable on this background. */
+.code-block-body code { display: block; width: max-content; min-width: 100%; color: var(--foreground); }
 .code-block-line { display: grid; grid-template-columns: calc(var(--code-digits) * 1ch + 22px) minmax(0, 1fr); }
 .code-block-line:first-child > * { padding-top: 10px; }.code-block-line:last-child > * { padding-bottom: 10px; }
 .code-block-number { position: sticky; left: 0; padding-inline: 10px 12px; border-right: 1px solid var(--border); background: var(--code-background); color: var(--muted-foreground); text-align: right; font-variant-numeric: tabular-nums; user-select: none; }
