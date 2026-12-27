@@ -820,7 +820,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           const repair = !editing.current && editingPreferences.listAssist && changesListStructure(text, value, type);
           const automatic = numberingUndo.current;
           if (automatic && (type === "historyUndo" && value === automatic.before || type === "historyRedo" && value === automatic.after)) event.target.setSelectionRange(automatic.selection.start, automatic.selection.end);
-          if (type === "historyUndo" || type === "historyRedo") { historyText.current = value; showMessage.current(); }
+          if (type === "historyUndo" || type === "historyRedo") historyText.current = value;
           setText(value); setCursor(event.target.selectionStart); onSelectionChange({ start: event.target.selectionStart, end: event.target.selectionEnd }); setDismissedTrigger(null);
           if (repair) requestAnimationFrame(() => { if (textarea.current?.value === value) repairNumbering(); });
         }} onKeyDown={(event) => {

@@ -1,8 +1,10 @@
 import { useLayoutEffect, type RefObject } from "react";
 import { noteEdit, stepHistory, type History, type Shot } from "../shared/fieldHistory";
 
-const MAX_FIELDS = 40, histories = new Map<string, History>(), fields = new WeakMap<Element, { readonly step: (redo: boolean) => void; readonly asOne: (edit: () => void) => void }>();
-const shotOf = (field: HTMLTextAreaElement): Shot => ({ text: field.value, start: field.selectionStart, end: field.selectionEnd });
+const MAX_FIELDS = 40, histories = new Map<string, History>(), fields = new Map<HTMLTextAreaElement, { readonly step: (redo: boolean) => void; readonly asOne: (edit: () => void) => void; /** Takes back what the browser's undo did to the field. */ readonly takeBack: () => boolean }>();
+type Field = HTMLTextAreaElement | HTMLInputElement;
+const shotOf = (field: Field): Shot => ({ text: field.value, start: field.selectionStart ?? 0, end: field.selectionEnd ?? 0, ...(field.selectionDirection === "backward" ? { backward: true } : {}) });
+const select = (field: Field, { start, end, backward }: Omit<Shot, "text">): void => field.setSelectionRange(start, end, backward ? "backward" : "forward");
 /** Past React, which then hears of it as of typing. */
 const setText = (field: HTMLTextAreaElement, text: string): void => Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, text);
 
@@ -18,21 +20,39 @@ function showCaret(field: HTMLTextAreaElement): void {
   if (bottom > field.scrollTop + field.clientHeight) field.scrollTop = bottom - field.clientHeight; else if (bottom - 2 * line < field.scrollTop) field.scrollTop = bottom - 2 * line;
 }
 
-/** Undo and redo that come without a key go to the field in use too. */
+const AWAY = "[hidden], [inert]";
+/** Undo and redo that come without a key go to the field in use too, and the browser's own never reach a field with an undo of its own. */
 export function installOwnUndo(page: Document): void {
-  const inUse = () => page.activeElement ? fields.get(page.activeElement) : undefined, native = page.execCommand;
+  const own = (target: unknown) => fields.get(target as HTMLTextAreaElement), inUse = () => own(page.activeElement), native = page.execCommand;
+  // The browser counts edits of these fields as steps too, before those of the others. It forgets them when the field leaves the page for a moment.
+  const nativeStep = (command: string): boolean => {
+    for (const field of fields.keys()) {
+      const { parentNode, nextSibling, scrollTop } = field; if (!parentNode || field === page.activeElement) continue;
+      field.remove(); parentNode.insertBefore(field, nextSibling); field.scrollTop = scrollTop;
+    }
+    const inUse = page.activeElement, away = [...page.querySelectorAll<Field>("textarea, input")].filter((field) => field.selectionStart !== null && !own(field) && field.closest(AWAY)); if (!away.length) return native.call(page, command);
+    // The step can be one of a field that is away. The browser would use it up and change nothing, so it is made there unseen, and made good again.
+    const boxes: Array<readonly [HTMLElement, "hidden" | "inert"]> = [], shots = away.map(shotOf); let hit = false;
+    for (const field of away) for (let box = field.closest<HTMLElement>(AWAY); box; box = field.closest<HTMLElement>(AWAY)) { const how = box.hidden ? "hidden" : "inert"; boxes.push([box, how]); box[how] = false; }
+    const unheard = (event: Event) => { if (!away.includes(event.target as Field)) return; hit = true; event.stopImmediatePropagation(); };
+    window.addEventListener("input", unheard, true);
+    try { const done = native.call(page, command); if (hit) { native.call(page, command === "undo" ? "redo" : "undo"); away.forEach((field, at) => select(field, shots[at]!)); } return done && !hit; }
+    finally { window.removeEventListener("input", unheard, true); for (const [box, how] of boxes) box[how] = true; if (hit && inUse instanceof HTMLElement) inUse.focus({ preventScroll: true }); }
+  };
   // VS Code's own Undo and Redo call this and send no event before it. It would undo another field when this one has nothing.
   page.execCommand = function (command: string, ...rest: [boolean?, string?]) {
-    const name = command.toLowerCase(), own = name === "undo" || name === "redo" ? inUse() : undefined;
-    if (!own) return native.call(this, command, ...rest);
-    own.step(name === "redo"); return true;
+    const name = command.toLowerCase(); if (name !== "undo" && name !== "redo") return native.call(this, command, ...rest);
+    const field = inUse(); if (!field) return nativeStep(name);
+    field.step(name === "redo"); return true;
   };
   // The browser asks the field that its own last step was in, which can be another one than the one in use.
   page.addEventListener("beforeinput", (event) => {
     if (event.inputType !== "historyUndo" && event.inputType !== "historyRedo") return;
-    const own = inUse(); if (!own) return;
-    event.preventDefault(); event.stopImmediatePropagation(); own.step(event.inputType === "historyRedo");
+    const field = inUse(), redo = event.inputType === "historyRedo", theirs = own(event.target); if (!field && !theirs && !(event.target as Element).closest(AWAY)) return;
+    event.preventDefault(); event.stopImmediatePropagation(); if (field) field.step(redo); else if (theirs) nativeStep(redo ? "redo" : "undo");
   }, true);
+  // One that came without asking.
+  page.addEventListener("input", (event) => { if (/^history/u.test((event as InputEvent).inputType) && own(event.target)?.takeBack()) event.stopImmediatePropagation(); }, true);
 }
 
 /**
@@ -43,28 +63,29 @@ export function useOwnUndo(id: string | undefined, ref: RefObject<HTMLTextAreaEl
   useLayoutEffect(() => {
     const field = ref.current; if (!field || id === undefined) return;
     // `last`: as it was before an edit. Those of `execCommand`, as VS Code pastes, send no `beforeinput`.
+    // Not taken on focus: the browser's undo puts the focus in the field that it changed before it tells of it.
     let last = shotOf(field), busy = false, composing: Shot | null = null;
     const keep = (history: History) => { histories.delete(id); histories.set(id, history); if (histories.size > MAX_FIELDS) histories.delete(histories.keys().next().value!); };
     const note = (before: Shot, inputType?: string) => { last = shotOf(field); if (before.text !== last.text) keep(noteEdit(histories.get(id), before, last, inputType)); };
     const step = (redo: boolean) => {
       if (busy || composing || field.disabled || field.readOnly) return;
       const next = stepHistory(histories.get(id), field.value, redo); if (!next) return;
-      const { text, start, end } = next.shot; keep(next.history); busy = true;
-      try { setText(field, text); field.setSelectionRange(start, end); field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: redo ? "historyRedo" : "historyUndo" })); }
+      keep(next.history); busy = true;
+      try { setText(field, next.shot.text); select(field, next.shot); field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: redo ? "historyRedo" : "historyUndo" })); }
       finally { busy = false; }
-      field.setSelectionRange(start, end); last = shotOf(field); showCaret(field);
+      select(field, next.shot); last = shotOf(field); showCaret(field);
     };
     const asOne = (edit: () => void) => { if (busy) { edit(); return; } const before = shotOf(field); busy = true; try { edit(); } finally { busy = false; note(before); } };
     const seen = () => { if (!busy && !composing) last = shotOf(field); };
     const input = (event: Event) => { if (!busy && !composing) note(last, (event as InputEvent).inputType); };
     const key = (event: KeyboardEvent) => {
       // By key code, as VS Code knows these keys: its own listener on the window makes them its undo.
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.keyCode !== 90 && event.keyCode !== 89 || event.isComposing) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.keyCode !== 90 && (event.keyCode !== 89 || event.shiftKey) || event.isComposing) return;
       event.preventDefault(); event.stopPropagation(); step(event.shiftKey || event.keyCode === 89);
     };
     const begin = () => { composing = shotOf(field); }, finish = () => { const before = composing; composing = null; if (before) note(before); };
-    fields.set(field, { step, asOne });
-    const on = { beforeinput: seen, selectionchange: seen, focus: seen, paste: seen, cut: seen, input, keydown: key as EventListener, compositionstart: begin, compositionend: finish };
+    fields.set(field, { step, asOne, takeBack: () => { if (busy) return false; setText(field, last.text); select(field, last); return true; } });
+    const on = { beforeinput: seen, selectionchange: seen, paste: seen, cut: seen, input, keydown: key as EventListener, compositionstart: begin, compositionend: finish };
     for (const [type, listener] of Object.entries(on)) field.addEventListener(type, listener);
     return () => { fields.delete(field); for (const [type, listener] of Object.entries(on)) field.removeEventListener(type, listener); };
   }, [id]);

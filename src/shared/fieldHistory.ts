@@ -1,5 +1,5 @@
 /** A field's text and what is selected in it. */
-export interface Shot { readonly text: string; readonly start: number; readonly end: number }
+export interface Shot { readonly text: string; readonly start: number; readonly end: number; /** Set when it was selected towards its start. */ readonly backward?: true }
 type Selected = Omit<Shot, "text">;
 /** One undo step: at `at`, `out` became `into`. `kind`: what goes on with it, as typing with typing. */
 interface Step { readonly at: number; readonly out: string; readonly into: string; readonly before: Selected; readonly after: Selected; readonly kind: string }
@@ -7,7 +7,7 @@ interface Step { readonly at: number; readonly out: string; readonly into: strin
 export interface History { readonly text: string; readonly steps: ReadonlyArray<Step>; readonly done: number; readonly row?: true }
 const MAX_STEPS = 150, MAX_CHARACTERS = 1_000_000;
 
-const selected = ({ start, end }: Selected): Selected => ({ start, end });
+const selected = ({ start, end, backward }: Selected): Selected => ({ start, end, ...(backward ? { backward } : {}) });
 const forth = (text: string, { at, out, into }: Pick<Step, "at" | "out" | "into">) => text.slice(0, at) + into + text.slice(at + out.length);
 const back = (text: string, { at, out, into }: Step) => forth(text, { at, out: into, into: out });
 /** Typed letters in a row, and erased ones, are one step. A new word begins a new one. */

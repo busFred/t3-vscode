@@ -726,6 +726,10 @@ Session resources retain the current History selection for restoration. Opening 
   steps, a word being one, each with the selection before and after. It never uses the browser's, so opening one leaves what the
   message can undo and redo; only typing there ends the message's redo. Making the old edits again as native ones came first, and
   broke with an input method. A file in an answer was never an undo step.
+- The browser still counts typing in an answer as steps, and would undo them from Find. It asks the field of the step first, so that is
+  refused, the answers leave the page for an instant, which drops their steps, and Find's own step follows. `execCommand` asks nobody,
+  so there the same is done before it. A step of the message while it is hidden or inert would be used up without effect and break the
+  ones after it, so it is refused, or made and taken back at once.
 - A refused answer is merged part by part with what the other view changed: text, each note, and the selection, option by option
   where several can be chosen (`mergeChoice`).
 - Stacked, the answers keep 200 px, where T3 Code has 110: the box here has its own tools. In less, Submit stays and the rest scrolls.

@@ -93,7 +93,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     const typed = recalledQuestionAnswers(threadId, requestId), own = questions.filter(({ id }) => typed?.[id] && JSON.stringify(typed[id]) !== JSON.stringify(seeds[id]));
     if (typed && !(mine && (mine.files.length || Object.keys(mine.answers).length))) void Promise.all(own.map(({ id }) => answer.set(id, typed[id]!))).then(() => forgetQuestionAnswers(threadId, requestId), () => undefined);
   }, []);
-  const fork = !!state.fork, undoId = (option = "") => JSON.stringify([machine, threadId, firstRequestId(requestId), question.id, option]);
+  const fork = !!state.fork, undoId = (...option: ReadonlyArray<string>) => JSON.stringify([machine, threadId, firstRequestId(requestId), question.id, ...option]);
   const change = (next: PendingUserInputDraftAnswer) => { void answer.set(question.id, next).catch(() => undefined); };
   const [busy, setBusy] = useState(false), [fileError, setFileError] = useState<string | null>(null), [dropping, setDropping] = useState(false);
   const index = Math.min(shownIndex, questions.length - 1), question = questions[index]!, several = questions.length > 1;
