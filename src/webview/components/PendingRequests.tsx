@@ -235,7 +235,7 @@ export function PendingRequests({ state, writing, focusMessage, turns, onAsking,
     if (threadId && !fork) pruneQuestionAnswers(threadId, new Set([...openQuestions.split("\n"), ...unanswered.split("\n")].filter(Boolean)));
   }, [threadId, openQuestions, unanswered, fork]);
   const asked = state.pending.userInputs, askedIds = asked.map(({ requestId }) => requestId), openId = threadId ? openQuestion(threadId, askedIds, writing) : undefined;
-  const boxed = (requestId: string) => fork || !!state.answering?.held[firstRequestId(requestId)], asking = openId !== undefined && boxed(openId);
+  const boxed = (requestId: string) => fork || !!state.answering?.held[firstRequestId(requestId)], asking = fork && openId !== undefined;
   useLayoutEffect(() => { onAsking(asking); }, [asking, onAsking]);
   useLayoutEffect(() => () => onAsking(false), [onAsking]);
   const turn = (requestId: string) => { const opens = openId !== requestId; turnQuestion(threadId!, askedIds, requestId, opens); redraw({}); if (!opens) focusMessage(); };

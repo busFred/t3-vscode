@@ -191,8 +191,14 @@ export async function verifyForkQuestion(page, evidence) {
   await page.getByRole('button', { name: 'Answer after all' }).click();
   assert.deepEqual(await last(page, 'reopenQuestion'), { threadId: await page.evaluate(() => window.__state.activeThreadId), requestId: 'later' });
   await page.evaluate(() => window.__open('later:reopened:c1')); await usage.waitFor(); assert.equal(await usage.inputValue(), 'Not yet?'); await ready(1); assert.equal(await line.count(), 0);
-  // Fork features switched off: the question keeps this card and goes on.
+  // Fork features switched off: the question keeps what was begun and goes on, without anything they add.
   await page.evaluate(() => window.__replace({ fork: undefined })); await card.getByRole('button', { name: 'Open the question large' }).waitFor();
+  const added = '.asks, .answer-box, [data-outlined], .answer-tabs, .note-add, .question-page, .question-page-edge, .question-page-line, .question-card .stop-place';
+  assert.deepEqual([await page.locator(added).count(), await card.locator('.composer-formatting').count(), await message.isVisible(), await card.locator('.answer-files .composer-chip').count()], [0, 0, true, 1]);
+  await usage.click(); await page.keyboard.press('Control+b'); assert.equal(await usage.inputValue(), 'Not yet?', 'No editing keys either');
+  if (evidence) await page.screenshot({ path: `${evidence}/fork-question-off.png` });
+  await card.getByRole('button', { name: 'Open the question large' }).click(); const plain = page.locator('.question-plain-page'); await plain.waitFor(); assert.equal(await page.locator(added).count(), 0); if (evidence) await page.screenshot({ path: `${evidence}/fork-question-off-large.png` });
+  await plain.getByRole('button', { name: 'Back to the chat' }).click(); await plain.waitFor({ state: 'detached' });
   await usage.fill('Not yet?!'); await page.waitForFunction(() => window.__held.later.answers.three.customAnswer === 'Not yet?!'); await ready(1); await page.evaluate(() => window.__open('later:reopened:c1'));
   // Another view was first: the edit is refused, the card says why, and what was typed stays and goes with the next try.
   await page.waitForTimeout(150); await page.evaluate(() => { window.__raise(window.__held.later); }); await usage.fill('Mine'); await card.getByText('This answer was changed in another place.').waitFor(); assert.equal(await usage.inputValue(), 'Mine');

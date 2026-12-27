@@ -1241,10 +1241,10 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 @container (max-width: 400px) { .formatting-with-tabs > :not(.all) > .formatting-group:nth-of-type(n + 2) { display: none; } .answer-tabs > button { padding: 0 7px; } .question-asked { display: none; } }
 @container (max-width: 290px) { .formatting-with-tabs > :not(.all) .icon-button:nth-child(n + 3):not(.formatting-more) { display: none; } }
 /* Plain buttons in the message box and on questions, as Send is: the main one in the text's color, never the theme's button color. */
-:is(.composer-area, .question-page) .btn { border-radius: 3px; border-color: color-mix(in srgb, var(--foreground) 45%, var(--card)); }
-:is(.composer-area, .question-page) .btn.primary { background: var(--foreground); border-color: var(--foreground); color: var(--background); }
-:is(.composer-area, .question-page) .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 85%, var(--background)); }
-:is(.composer-area, .question-page) .btn.danger { border-color: var(--destructive); }
+:is(.composer-area, .question-page, .question-plain-page) .btn { border-radius: 3px; border-color: color-mix(in srgb, var(--foreground) 45%, var(--card)); }
+:is(.composer-area, .question-page, .question-plain-page) .btn.primary { background: var(--foreground); border-color: var(--foreground); color: var(--background); }
+:is(.composer-area, .question-page, .question-plain-page) .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 85%, var(--background)); }
+:is(.composer-area, .question-page, .question-plain-page) .btn.danger { border-color: var(--destructive); }
 .question-card .question-head > .request-heading { flex: 1; margin: 0; min-height: 28px; }
 .question-dismiss { position: relative; flex: none; display: flex; align-self: stretch; }
 .unsent-answer { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: -10px 0 16px; padding-left: 14px; font-size: .75rem; } .unsent-answer small { flex-basis: 100%; color: var(--destructive); }
@@ -1285,6 +1285,13 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-page-answer { display: flex; flex-direction: column; min-height: 0; padding: 12px; background: var(--sidebar); color: var(--sidebar-foreground); } .question-page-answer > .question-scroll { flex: 1; max-height: none; padding: 0 0 12px; } .question-page-answer > .answer-box { flex: none; }
 .question-page-answer fieldset { margin-bottom: 12px; } .question-page-answer legend { margin-bottom: 8px; font-weight: 600; }
 .sheet > .question-page-body { display: block; overflow: auto; } .sheet .question-page-content { overflow: visible; padding: 12px; } .sheet > .question-page-body > .question-page-answer { max-height: none; }
+/* Fork features off again: an answer begun with them, in the look this card had before. */
+.question-card:not(.asks) .question-dismiss, .question-plain-bar > .question-dismiss { align-self: center; } :is(.question-card:not(.asks) .question-dismiss, .question-plain-bar > .question-dismiss) > .btn { padding: 2px 10px; border-radius: 3px; }
+.question-plain-page { position: fixed; inset: 0; z-index: 35; display: flex; flex-direction: column; min-width: 0; background: var(--background); container-type: inline-size; font-size: var(--font-size-prompt, 14px); }
+.question-plain-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-bottom: 1px solid var(--border); } .question-plain-bar > .question-tabs { flex: 1; align-self: stretch; border: 0; }
+.question-plain-page > .question-page-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 35%); } .question-plain-page > .question-page-body > .question-page-answer { overflow: auto; max-height: none; padding: 14px; border-top: 0; border-left: 1px solid var(--border); }
+.question-plain-page .question-custom { min-height: 70px; max-height: none; background: var(--vscode-input-background, var(--card)); color: var(--vscode-input-foreground, var(--foreground)); }
+@container (max-width: 560px) { .question-plain-page > .question-page-body { display: block; overflow: auto; } .question-plain-page .question-page-content, .question-plain-page > .question-page-body > .question-page-answer { overflow: visible; } }
 /* Fork features: machine, checkout and branch below the message box. */
 .composer-area.with-row { padding-bottom: 2px; }
 .composer-row { display: flex; align-items: center; gap: 4px; height: 22px; min-width: 0; padding: 0 2px; font-size: .75rem; color: var(--foreground); }

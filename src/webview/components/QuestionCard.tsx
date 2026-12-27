@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleHelpIcon, CopyIcon, FileIcon, Maximize2Icon, Minimize2Icon, QuoteIcon, Trash2Icon, XIcon } from "lucide-react";
 import { seedUserInputDraftAnswers, type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
@@ -22,7 +22,7 @@ import { useComposerPreferences } from "../composerPreferences";
 import { markdownField } from "../markdownField";
 import { useQuestionWindow } from "../questionWindow";
 import { useDateTimeFormat } from "../timeFormat";
-import { collapseOnEscape, CustomAnswer, QuestionContext, useAnswerKeys } from "./questionParts";
+import { collapseOnEscape, CustomAnswer, QuestionContext, RequestHeading, useAnswerKeys } from "./questionParts";
 
 type Question = ThreadPendingUserInput["questions"][number];
 
@@ -81,7 +81,8 @@ function AnswerFile({ file, machine, threadId, requestId, disabled, onRemove }: 
 
 /**
  * A question card with fork features: one question at a time, files in answers, a Dismiss that asks first, and a page
- * over the chat. Card and page are one component, so what was typed is the same in both.
+ * over the chat. Card and page are one component, so what was typed is the same in both. With fork features off again it
+ * shows an answer that was begun with them, without what they add.
  */
 export function QuestionCard({ state, machine, prompt, threadId, open, folded, stop, onToggle }: { /** The user put it away, instead of not having opened it yet. */ readonly folded: boolean; readonly stop: ReactNode; readonly state: HostStateSnapshot; readonly machine: string; readonly prompt: ThreadPendingUserInput; readonly threadId: string; readonly open: boolean; readonly onToggle: () => void }) {
   const run = useActions(), held = useReconnecting(), { requestId, questions } = prompt;
@@ -92,7 +93,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     const typed = recalledQuestionAnswers(threadId, requestId), own = questions.filter(({ id }) => typed?.[id] && JSON.stringify(typed[id]) !== JSON.stringify(seeds[id]));
     if (typed && !(mine && (mine.files.length || Object.keys(mine.answers).length))) void Promise.all(own.map(({ id }) => answer.set(id, typed[id]!))).then(() => forgetQuestionAnswers(threadId, requestId), () => undefined);
   }, []);
-  const undoId = (option = "") => JSON.stringify([machine, threadId, firstRequestId(requestId), question.id, option]);
+  const fork = !!state.fork, undoId = (option = "") => JSON.stringify([machine, threadId, firstRequestId(requestId), question.id, option]);
   const change = (next: PendingUserInputDraftAnswer) => { void answer.set(question.id, next).catch(() => undefined); };
   const [busy, setBusy] = useState(false), [fileError, setFileError] = useState<string | null>(null), [dropping, setDropping] = useState(false);
   const index = Math.min(shownIndex, questions.length - 1), question = questions[index]!, several = questions.length > 1;
@@ -166,7 +167,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     onDragLeave: (event: DragEvent<HTMLElement>) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDropping(false); },
     onDrop: (event: DragEvent) => { setDropping(false); if (!event.dataTransfer.files.length) return; event.preventDefault(); event.stopPropagation(); addFiles([...event.dataTransfer.files]); },
   } : {};
-  const editor = markdownField(() => noteField() ?? answerField(), preferences.listAssist), next = index < questions.length - 1;
+  const editor = markdownField(() => noteField() ?? answerField(), preferences.listAssist), onEditingKey = fork ? editor.key : () => false, next = index < questions.length - 1;
   const fileList = (files: typeof answer.files) => files.length ? <div className="answer-files" role="group" aria-label="Files of this answer">{files.map((file) => <AnswerFile key={file.key} file={file} machine={machine} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={answer.remove} />)}</div> : null;
   const fields = <fieldset key={`answer:${question.id}`} disabled={disabled}><legend>{question.question}</legend>
     <div className="question-options">{question.options.map((option, at) => {
@@ -175,38 +176,48 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
       const row = <label className={selected ? "question-option selected" : "question-option"} key={value}>
         <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={at < 9 ? `${at + 1} Alt+${at + 1}` : undefined} onClick={(event) => { choose(value); if (event.detail) focusAnswer(); }} readOnly />
         <span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>{at < 9 ? <kbd className="question-option-key" aria-hidden="true">{large ? `Alt+${at + 1}` : at + 1}</kbd> : null}</label>;
-      return notes ? <div key={value}><div className="question-option-row">{row}<button type="button" className="note-add" style={noted ? { visibility: "hidden" } : undefined} aria-label={`Add a note to ${option.label}`} onClick={() => setNoting(id)}>+ note</button></div>
-        {noted ? <OptionNote undoId={undoId(value)} label={option.label} text={note} focus={noting === id} files={fileList(files)} onEditingKey={editor.key} onFiles={(files) => addFiles(files, value)} onFocus={(field) => { setNoting(id); setAnswerField(field); }}
+      return notes ? <div key={value}><div className="question-option-row">{row}{fork ? <button type="button" className="note-add" style={noted ? { visibility: "hidden" } : undefined} aria-label={`Add a note to ${option.label}`} onClick={() => setNoting(id)}>+ note</button> : null}</div>
+        {noted ? <OptionNote undoId={undoId(value)} label={option.label} text={note} focus={noting === id} files={fileList(files)} onEditingKey={onEditingKey} onFiles={(files) => addFiles(files, value)} onFocus={(field) => { setNoting(id); setAnswerField(field); }}
           onChange={(text) => { setNoting(id); change(noteOption(answer.choice(question.id) ?? seeds[question.id], value, text)); }} onLeave={() => setNoting((before) => before === id ? null : before)} onDone={focusAnswer} /> : null}</div> : row;
     })}</div>
   </fieldset>;
   const toMessage = () => { setLarge(false); onToggle(); };
-  const box = <div className="answer-box" data-outlined="answer">
-    <ComposerFormatting disabled={disabled || !takesText} listAssist={preferences.listAssist} onListAssist={() => setPreferences({ listAssist: !preferences.listAssist })} onAttach={() => { const note = noteField(); pickedFor.current = note ? noting?.slice(question.id.length + 1) : undefined; picker.current?.click(); }} onFormat={editor.format} onIndent={editor.indent} assistIcon tabs={<AnswerTabs open="answer" onOpen={toMessage} />} />
+  const box = <div className={fork ? "answer-box" : undefined} data-outlined={fork ? "answer" : undefined}>
+    {fork ? <ComposerFormatting disabled={disabled || !takesText} listAssist={preferences.listAssist} onListAssist={() => setPreferences({ listAssist: !preferences.listAssist })} onAttach={() => { const note = noteField(); pickedFor.current = note ? noting?.slice(question.id.length + 1) : undefined; picker.current?.click(); }} onFormat={editor.format} onIndent={editor.indent} assistIcon tabs={<AnswerTabs open="answer" onOpen={toMessage} />} /> : null}
     <input ref={picker} type="file" multiple hidden onChange={(event) => { addFiles([...event.target.files ?? []], pickedFor.current); event.target.value = ""; if (pickedFor.current === undefined) focusAnswer(); }} />
-    {takesText ? <CustomAnswer key={question.id} undoId={undoId()} disabled={disabled} onEditingKey={editor.key} sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Comment on the whole question" : "Your answer…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
+    {takesText ? <CustomAnswer key={question.id} undoId={undoId()} disabled={disabled} onEditingKey={onEditingKey} sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={!question.options.length ? "Your answer…" : fork ? "Comment on the whole question" : "Add words, or answer in your own…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
       onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); addFiles([...event.clipboardData.files]); }}
-      onChange={(event) => change(typeWords(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : <p className="answer-none">Pick an option above.</p>}
+      onChange={(event) => change(typeWords(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : fork ? <p className="answer-none">Pick an option above.</p> : null}
     {fileList(filesOf(question.id).filter((file) => file.option === undefined || !notes))}
     {answer.error ? <p className="composer-attachment-error" role="alert">{answer.error}{answer.discard ? <> <button type="button" className="text-button" onClick={answer.discard}>Discard my change</button></> : null}</p> : null}{mine?.unsure && !mine.sending ? <p className="composer-attachment-error" role="status">This may have been sent. Look before you send again.</p> : null}
     {fileError ? <p className="composer-attachment-error" role="alert">{fileError}</p> : null}
     {prompt.responseCapability === "not_resumable" ? <p className="subtle">The provider process has ended. Restart the turn to respond.</p> : null}<HeldNote held={held} />
-    <div className="request-actions">{stop}{next ? <button type="button" className={valid ? "btn" : "btn primary"} disabled={busy} onClick={() => { show(index + 1); requestAnimationFrame(focusAnswer); }}>Next</button> : null}
+    <div className="request-actions">{fork ? stop : null}{next ? <button type="button" className={valid ? "btn" : "btn primary"} disabled={busy} onClick={() => { show(index + 1); requestAnimationFrame(focusAnswer); }}>Next</button> : null}
       {!next || valid ? <button type="submit" className="btn primary" disabled={disabled || held || !valid} title={valid ? undefined : several ? "Answer every question first" : undefined}>{busy ? "Sending…" : several ? "Submit answers" : "Submit answer"}</button> : null}</div>
   </div>;
   const dismissButton = prompt.dismissible ? <DismissQuestion disabled={busy || held} reopens={!!state.answering?.reopen} onDismiss={dismiss} /> : null;
   const onSubmit = (event: { preventDefault: () => void }) => { event.preventDefault(); submit(); };
   const frame = useQuestionWindow(state.fork?.questionWindow, (value) => { void run("saveQuestionWindow", { value }); });
   const asked = `asked ${dateTime(new Date(prompt.createdAt))}`;
+  const context = <CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent>, enlargeButton = <button type="button" className="icon-button" data-question-large aria-label="Open the question large" title="Open large" onClick={enlarge}><Maximize2Icon size={13} /></button>;
+  const leaveLarge = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setLarge(false); } };
+  if (large && !fork) return createPortal(<form ref={root} className="question-plain-page" aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={leaveLarge}>
+    <div className="question-plain-bar">{tabs}<button type="button" className="btn" onClick={() => setLarge(false)}>Back to the chat</button>{dismissButton}</div>
+    <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2>{context}</div><div className="question-page-answer">{fields}{box}</div></div>
+  </form>, document.body);
   if (large) return <>
-    {createPortal(<><div className="question-page-behind" /><form ref={root} className={frame.className} style={frame.style} aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setLarge(false); } }}>
+    {createPortal(<><div className="question-page-behind" /><form ref={root} className={frame.className} style={frame.style} aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={leaveLarge}>
       <div className="question-page-bar" {...frame.topRow}><CircleHelpIcon size={14} aria-hidden="true" />{several ? tabs : <strong>{question.header}</strong>}<span className="question-asked">{asked}</span><button type="button" className="icon-button" aria-label="Back to the chat" title="Back to the chat" onClick={() => setLarge(false)}><Minimize2Icon size={14} /></button>{dismissButton}</div>
-      <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2><CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent></div>
+      <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2>{context}</div>
         <div className="question-page-answer" style={frame.answersStyle}>{frame.line}<div className="question-scroll">{fields}</div>{box}</div></div>
       {frame.edges}
     </form></>, document.body)}
     <div className="question-card collapsed" aria-hidden="true"><span className="request-heading"><Maximize2Icon size={14} /><strong>Question</strong><span className="request-question">{question.question}</span></span></div>
   </>;
+  if (!fork) return <form ref={root} className={open ? "question-card" : "question-card collapsed"} {...drop} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={onSubmit}>
+    <div className="question-head"><RequestHeading question={question} open={open} summary="" onToggle={onToggle} />{open ? <>{enlargeButton}{dismissButton}</> : null}</div>
+    {open ? <>{several ? tabs : null}{context}{fields}{box}</> : null}
+  </form>;
   if (!open) return <form ref={root} className="question-card collapsed" onSubmit={onSubmit}>
     <button type="button" className="request-heading" aria-expanded={false} aria-label={`Agent needs your input: ${question.header}. ${question.question}`} title="Answer" onClick={onToggle}>
       {folded ? <><ChevronRightIcon size={14} aria-hidden="true" /><strong>Question</strong><span className="request-question">{question.question}</span></>
@@ -216,8 +227,8 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   return <form ref={root} className="question-card asks" {...drop} onKeyDown={(event) => collapseOnEscape(event, open, onToggle)} onSubmit={onSubmit}>
     <div className="question-part">
       <div className="question-head"><button type="button" className="request-heading" aria-expanded aria-label={`Agent needs your input. Question: ${question.header}`} title="Back to my message" onClick={onToggle}><ChevronDownIcon size={14} aria-hidden="true" /><strong>Question</strong><span className="request-question">· {question.header}<span className="question-asked"> · {asked}</span></span></button>
-        {several ? <small>{index + 1}/{questions.length}</small> : null}<button type="button" className="icon-button" data-question-large aria-label="Open the question large" title="Open large" onClick={enlarge}><Maximize2Icon size={13} /></button>{dismissButton}</div>
-      <div className="question-scroll">{several ? tabs : null}<CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent>{fields}</div>
+        {several ? <small>{index + 1}/{questions.length}</small> : null}{enlargeButton}{dismissButton}</div>
+      <div className="question-scroll">{several ? tabs : null}{context}{fields}</div>
     </div>
     {box}
   </form>;
