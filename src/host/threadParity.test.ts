@@ -18,7 +18,7 @@ test("Stop dispatches thread.stop for active, background-only, subagent-only and
   ]) {
     client.shell = { ...client.shell, snapshotSequence: client.shell.snapshotSequence + 1, threads: client.shell.threads.map((thread) => thread.id === "first" ? Schema.decodeUnknownSync(OrchestrationV2ThreadShell)({ ...Schema.encodeSync(OrchestrationV2ThreadShell)(thread), ...fields }) : thread) };
     client.shellHandler!({ kind: "snapshot", snapshot: client.shell });
-    await host.interrupt("first");
+    await host.interrupt("first", false, null);
     const command = client.commands.at(-1)!;
     assert.equal(command.type, "thread.stop");
     assert.equal(command.threadId, "first");
@@ -31,7 +31,7 @@ test("Stop beside Send leaves the helpers where the server can, and stops them t
   let on = true; const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => on }); t.after(() => host.dispose());
   const stop = async (serverVersion: string, everything?: boolean) => {
     client.config = { ...client.config, environment: { ...client.config.environment, serverVersion } as NonNullable<typeof client.config.environment> };
-    await host.interrupt("first", everything); return (client.commands.at(-1) as { keepHelpers?: boolean }).keepHelpers;
+    await host.interrupt("first", everything === true, on ? await host.nameStop("first", { everything: everything === true }) : null); return (client.commands.at(-1) as { keepHelpers?: boolean }).keepHelpers;
   };
   assert.deepEqual([await stop("0.1.18-rev.1"), await stop("0.1.18-rev.1", true), await stop("0.1.18-rev.0"), await stop("0.1.18")], [true, undefined, undefined, undefined]);
   on = false; assert.equal(await stop("0.1.18-rev.1"), undefined);
@@ -125,7 +125,7 @@ test("Stop right after Send cancels the still-queued run instead of holding it",
   assert.ok(host.snapshot().acknowledgedWorking, "the composer shows Working for the just-sent message");
   // thread.stop would only hold a queued run; the host must cancel it and clear the accepted state.
   client.getThreadProjection = async () => ({ runs: [{ id: "queued-run", userMessageId: sent.messageId, status: "queued" }] }) as never;
-  await host.interrupt(id);
+  await host.interrupt(id, false, null);
   assert.deepEqual(client.commands.at(-1) && { type: client.commands.at(-1)!.type, runId: (client.commands.at(-1) as { runId?: string }).runId }, { type: "queued-run.cancel", runId: "queued-run" });
   assert.equal(client.commands.some((command) => command.type === "thread.stop"), false);
   assert.equal(host.snapshot().acknowledgedWorking, undefined, "Working clears once the queued run is cancelled");
@@ -133,11 +133,11 @@ test("Stop right after Send cancels the still-queued run instead of holding it",
   await host.sendMessage("second", id);
   const second = client.commands.findLast((command) => command.type === "message.dispatch") as { messageId: string };
   client.getThreadProjection = async () => ({ runs: [{ id: "running-run", userMessageId: second.messageId, status: "running" }] }) as never;
-  await host.interrupt(id);
+  await host.interrupt(id, false, null);
   assert.equal(client.commands.at(-1)?.type, "thread.stop");
   // An unreadable projection still stops the thread.
   client.getThreadProjection = async () => { throw new Error("offline"); };
   const before = client.commands.length;
-  await host.interrupt(id);
+  await host.interrupt(id, false, null);
   assert.equal(client.commands.length, before + 1); assert.equal(client.commands.at(-1)?.type, "thread.stop");
 });

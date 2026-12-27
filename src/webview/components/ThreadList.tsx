@@ -11,7 +11,7 @@ import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import type { HostStateSnapshot, ThreadSearchMatch, ThreadSummary } from "../../shared/bridge";
 import { searchThreads } from "../../shared/composerSuggestions";
 import { useActions } from "../actions";
-import { StopButton } from "../secondClick";
+import { StopButton, type EndStop } from "../stops";
 import { bridge, Events } from "../bridge-client";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
@@ -103,9 +103,9 @@ export function ThreadList({ state, onSelect, compact = false }: {
     if (pinBusy) return;
     setPinBusy(true); await run("reorderPins", { threadId, beforeThreadId }); setPinBusy(false); setDraggingPin(null); setDropPin(null);
   };
-  const stopAgent = async (thread: ThreadSummary) => {
-    if (!thread.stopSubagent || stopping) return;
-    setStopping(thread.id); await run("stopSubagent", thread.stopSubagent); setStopping(null);
+  const stopAgent = async (id: string, end: EndStop) => {
+    if (stopping) return;
+    setStopping(id); await end(); setStopping(null);
   };
   const matching = useMemo(() => searchThreads(sessionThreads, query, new Set(hits.data?.map((hit) => hit.threadId))), [sessionThreads, query, hits.data]);
   // The history picker keeps its flat list; without fork features both give the same shelves.
@@ -205,7 +205,7 @@ export function ThreadList({ state, onSelect, compact = false }: {
           const index = pins.findIndex(thread => thread.id === node.thread.id);
           if (event.key === "ArrowUp" && index > 0) { event.preventDefault(); void reorderPin(node.thread.id, pins[index - 1]!.id); }
           if (event.key === "ArrowDown" && index < pins.length - 1) { event.preventDefault(); void reorderPin(node.thread.id, pins[index + 2]?.id ?? null); }
-        }}><GripVerticalIcon size={12} /></button> : null}{!compact || node.children.length || !state.archiveLoaded ? <button className="session-tree-toggle icon-button" aria-label={`${open ? "Collapse" : "Expand"} ${compact && !sideChats.length ? "subagents" : "session"} of ${node.thread.title || "Untitled"}`} aria-expanded={open} onClick={() => { if (found) return; if (!open && !state.archiveLoaded) void run("loadArchive"); turn(id, "", !open); }}><ChevronRightIcon size={12} className={open ? "rotate-90" : ""} /></button> : <span className="session-tree-spacer" />}<ThreadRow thread={node.thread} match={matchesById.get(node.thread.id)} brand={brandsById.get(node.thread.modelSelection.instanceId) ?? FALLBACK_BRAND} asks={asks} low={!!fork} movable={place === "pinned"} project={onTop && groups ? projectNames.get(node.thread.projectId) : undefined} selected={node.thread.id === state.activeThreadId} holdsActive={holdsActive} compact={compact} now={now} selectionOnly={!!onSelect} openThread={openThread} setMenu={setMenu} />{!compact && node.thread.stopSubagent ? <StopButton className="icon-button subagent-stop" thread={node.thread} threads={sessionThreads} hint="Still running. Click again to stop it." aria-label={`Stop subagent ${node.thread.title}`} title="Stop subagent" disabled={stopping !== null} onConfirm={() => { void stopAgent(node.thread); }}><CircleStopIcon size={13} /></StopButton> : null}</div>
+        }}><GripVerticalIcon size={12} /></button> : null}{!compact || node.children.length || !state.archiveLoaded ? <button className="session-tree-toggle icon-button" aria-label={`${open ? "Collapse" : "Expand"} ${compact && !sideChats.length ? "subagents" : "session"} of ${node.thread.title || "Untitled"}`} aria-expanded={open} onClick={() => { if (found) return; if (!open && !state.archiveLoaded) void run("loadArchive"); turn(id, "", !open); }}><ChevronRightIcon size={12} className={open ? "rotate-90" : ""} /></button> : <span className="session-tree-spacer" />}<ThreadRow thread={node.thread} match={matchesById.get(node.thread.id)} brand={brandsById.get(node.thread.modelSelection.instanceId) ?? FALLBACK_BRAND} asks={asks} low={!!fork} movable={place === "pinned"} project={onTop && groups ? projectNames.get(node.thread.projectId) : undefined} selected={node.thread.id === state.activeThreadId} holdsActive={holdsActive} compact={compact} now={now} selectionOnly={!!onSelect} openThread={openThread} setMenu={setMenu} />{!compact && node.thread.stopSubagent ? <StopButton className="icon-button subagent-stop" stop={node.thread.stopSubagent} hint="Still running. Click again to stop it." aria-label={`Stop subagent ${node.thread.title}`} title="Stop subagent" disabled={stopping !== null} onStop={(end) => { void stopAgent(node.thread.id, end); }}><CircleStopIcon size={13} /></StopButton> : null}</div>
       {open ? compact ? node.children.length ? <div className="session-tree-children" aria-label={`${sideChats.length ? "Related chats" : "Subagents"} of ${node.thread.title || "Untitled"}`}>{node.children.map((child) => treeRow(child, section, depth + 1))}</div> : null
         : <div className="session-expanded-groups">{named?.map(entry => <Fragment key={entry.name}>{group(entry.name, entry.open.length, sectionRows(entry), false, true, "section")}</Fragment>)}{sideChats.length ? group("Side chats", sideChats.length, childRows("Side chats", sideChats), false, !named) : null}{group("Subagents", subagents.length, childRows("Subagents", subagents), false, !named)}{group("Scheduled tasks", tasks.length, <ScheduledTaskRows state={state} tasks={tasks} />, false, !named)}</div> : null}
     </div>;

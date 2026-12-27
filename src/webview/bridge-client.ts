@@ -32,7 +32,7 @@ class Bridge {
   private resyncing = false;
 
   constructor() {
-    window.addEventListener("message", this.handleMessage);
+    if (typeof window !== "undefined") window.addEventListener("message", this.handleMessage);
   }
 
   private handleMessage = (event: MessageEvent): void => {

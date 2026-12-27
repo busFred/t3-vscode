@@ -89,6 +89,9 @@ function mockBridge() {
       window.__sideChatFixture.onAdd();
       window.postMessage({ id: request.id, result: true }, "*"); return;
     }
+    // The host names what a Stop would end, and refuses the name when something new began.
+    if (request.method === "nameStop") { const result = `named-${window.__names = (window.__names ?? 0) + 1}`; setTimeout(() => window.postMessage({ id: request.id, result }, "*"), window.__nameDelay ?? 0); return; }
+    if (window.__refuseStop && ["interrupt", "stopSubagent"].includes(request.method)) { window.postMessage({ id: request.id, error: "Something new started. Click Stop again to stop it too." }, "*"); return; }
     if (request.method === "restoreComposerDraft" && window.__holdRestore) return;
     if (request.method === "restoreComposerDraft") { setTimeout(() => window.postMessage({ id: request.id, result: { draft: window.__drafts[params.draftKey]?.draft ?? { text: "", contexts: [] }, selection: window.__drafts[params.draftKey]?.selection } }, '*'), window.__restoreDelay ?? 0); return; }
     // Replies with a value rather than a state, as a dialog outcome would; the view must keep its state.

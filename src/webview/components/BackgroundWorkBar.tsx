@@ -3,7 +3,7 @@ import { ChevronRightIcon, CircleDashedIcon, SquareTerminalIcon, TerminalIcon } 
 import type { ThreadSummary } from "../../shared/bridge";
 import { subagentElapsed } from "../../shared/sessionTree";
 import { useActions } from "../actions";
-import { StopButton } from "../secondClick";
+import { StopButton, type EndStop } from "../stops";
 
 /** What the conversation waits for, as a bar on the message box. A click anywhere opens the list, and only then Stop is there. */
 export function BackgroundWorkBar({ thread, threads, running }: { readonly thread: ThreadSummary; readonly threads: ReadonlyArray<ThreadSummary>; /** The agent's own turn, which has the Stop beside Send. */ readonly running: boolean }) {
@@ -23,14 +23,14 @@ export function BackgroundWorkBar({ thread, threads, running }: { readonly threa
   const helpersOnly = rows.every(({ kind }) => kind === "subagent"), one = total === 1, left = thread.status === "interrupted";
   const title = left && helpersOnly ? `${total} ${one ? "helper is" : "helpers are"} still running` : work.title ?? "Background work";
   const names = one && !(left && helpersOnly) ? "" : rows.map(({ label }) => label).join(", "), Icon = helpersOnly ? CircleDashedIcon : TerminalIcon;
-  const stop = async (id: string, method: "interrupt" | "stopSubagent", params: object) => { setStopping(id); await run(method, params); setStopping(null); };
+  const stop = async (id: string, end: EndStop) => { setStopping(id); await end(); setStopping(null); };
   return <section className="background-bar" aria-label="Background work">
     <div className="background-bar-row"><button type="button" className="activity-summary" aria-expanded={open} onClick={() => setOpen(!open)}><ChevronRightIcon size={13} className={open ? "rotate-90" : ""} /><Icon size={14} /><strong title={title}>{title}</strong>{open || !names ? null : <span className="background-bar-names">{names}</span>}<time>{one ? elapsed(rows[0]?.child) : ""}</time></button>
-      {open ? <StopButton className="background-stop" thread={thread} threads={threads} hint={`Still running. Click again to stop ${one ? "it" : "them"}.`} disabled={running || stopping !== null} title={running ? "The agent works itself. Its Stop is beside Send." : undefined}
-        onConfirm={() => { void stop(thread.id, "interrupt", { threadId: thread.id, everything: true }); }}>{stopping === thread.id ? "Stopping…" : left ? one ? "Stop it too" : "Stop them too" : "Stop"}</StopButton> : null}</div>
+      {open ? <StopButton className="background-stop" stop={{ threadId: thread.id, everything: true }} hint={`Still running. Click again to stop ${one ? "it" : "them"}.`} disabled={running || stopping !== null} title={running ? "The agent works itself. Its Stop is beside Send." : undefined}
+        onStop={(end) => { void stop(thread.id, end); }}>{stopping === thread.id ? "Stopping…" : left ? one ? "Stop it too" : "Stop them too" : "Stop"}</StopButton> : null}</div>
     {open ? <ul className="background-bar-list">{rows.map(({ index, kind, label, child, asks }) => <li key={index}>
       {child ? <><button type="button" className="background-open" title={`Open ${label}`} onClick={() => { void run("selectThread", { threadId: child.id }); }}><i className={asks ? "asks" : ""} aria-hidden="true" /><span>{label}</span>{asks ? <strong>{asks}</strong> : <time>{elapsed(child)}</time>}</button>
-        {child.stopSubagent ? <StopButton className="background-stop" thread={child} threads={threads} aria-label={`Stop ${label}`} hint="Still running. Click again to stop it." disabled={stopping !== null} onConfirm={() => { void stop(child.id, "stopSubagent", child.stopSubagent!); }}>{stopping === child.id ? "Stopping…" : "Stop"}</StopButton> : null}</>
+        {child.stopSubagent ? <StopButton className="background-stop" stop={child.stopSubagent} aria-label={`Stop ${label}`} hint="Still running. Click again to stop it." disabled={stopping !== null} onStop={(end) => { void stop(child.id, end); }}>{stopping === child.id ? "Stopping…" : "Stop"}</StopButton> : null}</>
         : <div className="background-open">{kind === "subagent" ? <i aria-hidden="true" /> : <SquareTerminalIcon size={13} />}<span className={kind === "command" ? "command" : ""} title={label}>{label}</span><small>{kind === "monitor" ? "Monitor" : kind === "command" ? "Command" : kind === "subagent" ? "Helper" : "Task"}</small></div>}
     </li>)}{items.length < total ? <li className="background-more">{total - items.length} more</li> : null}</ul> : null}
   </section>;

@@ -36,7 +36,7 @@ import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-
 import type { ViewDraft } from "../shared/viewDraft.js";
 import type { TextSelection } from "../shared/composerAttachments.js";
 /** Shared T3 connection and projections, with navigation and drafts owned by each webview. */
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -234,6 +234,9 @@ interface ThreadState {
 }
 const MAX_TEXT_DELTA_RESYNCS = 2;
 const encodeTurnItem = Schema.encodeSync(OrchestrationV2TurnItemJson);
+/** What a Stop is about: the agent's own turn, `everything` under it too, or one helper of it. */
+export type StopScope = { readonly everything?: boolean; readonly subagentId?: string };
+const NAMED_STOP_MS = 30_000, stopTargetKey = (id: string, { everything, subagentId }: StopScope) => JSON.stringify([id, everything === true, subagentId]);
 function conversationDetails(projection: OrchestrationV2ThreadProjection | null) {
   return {
     ...conversationActivity(projection),
@@ -2784,8 +2787,66 @@ export class HostState {
         interactionMode: Schema.decodeUnknownSync(ProviderInteractionMode)(input.interactionMode) });
     });
   }
+  private get stopsNeedSecondClick(): boolean { return this.forkOn && this.client.config?.settings?.everywhere?.["client.stopNeedsSecondClick"]?.value !== false; }
+  /**
+   * What a Stop would end now, each part by every name it can have, so that an accepted message is known again once it has a run. The whole
+   * tree counts, not only what a window shows. `stopped` is a conversation that is stopped itself; `read` are conversations fetched for this.
+   */
+  private stopWork(id: string, scope: StopScope, read: ReadonlyMap<string, OrchestrationV2ThreadProjection>, stopped = id): string[][] {
+    const work: string[][] = [], under = new Set(stopped === id ? [] : [stopped]);
+    const known = (at: string) => [this.boundThread(at)?.projection, read.get(at)].filter(projection => projection != null);
+    const add = (agent: OrchestrationV2ThreadProjection["subagents"][number]) => {
+      if (statusIsWorking(agent.status)) work.push([`agent:${agent.id}:${agent.runId}`]);
+      const child = agent.remoteChild?.threadId ?? agent.childThreadId; if (child) under.add(child);
+    };
+    if (scope.subagentId === undefined) under.add(id); else for (const { subagents } of known(id)) for (const agent of subagents) if (agent.id === scope.subagentId) add(agent);
+    // A set goes on with what is added on the way, so helpers of helpers come too.
+    for (const at of under) {
+      const thread = this.allThreads().find(entry => entry.id === at), accepted = this.acceptedMessages.get(at), projections = known(at);
+      const runs = projections.flatMap(({ runs }) => runs), active = new Set<string | null | undefined>([thread?.activeRunId, ...projections.map(projection => deriveThreadQueueWorkflowState(projection).activeRun?.id)]);
+      const ownTurn = scope.subagentId === undefined && !scope.everything && this.stopKeepsHelpers(id);
+      // Without a run it can still work, as while it waits for its tasks: that belongs to its last run.
+      if (!ownTurn && ![...active].some(Boolean) && thread && threadIsWorking({ status: thread.status, activityRunStatus: thread.activityRunStatus ?? null })) active.add(thread.latestRunId ?? at);
+      for (const run of active) if (run) work.push([`run:${run}`, ...runs.filter(entry => entry.id === run).map(entry => `message:${entry.userMessageId}`)]);
+      if (accepted) work.push([`message:${accepted.messageId}`]);
+      if (ownTurn) break;
+      for (const { taskId } of thread?.pendingBackgroundTasks ?? []) work.push([`task:${at}:${taskId}`]);
+      for (const { subagents } of projections) subagents.forEach(add);
+      for (const { id: child, lineage, delegatedFrom } of this.allThreads())
+        if (delegatedFrom?.threadId === at || lineage.parentThreadId === at && lineage.relationshipToParent === "subagent" && lineage.sideChat !== true) under.add(child);
+    }
+    return work;
+  }
+  private readonly namedStops = new Map<string, { readonly target: string; readonly work: ReadonlySet<string>; readonly at: number }>();
+  /** The first click of a Stop: what it would end now gets a name, and the second click ends that and nothing else. */
+  async nameStop(id: string, scope: StopScope): Promise<string> {
+    this.requireThread(id);
+    const read = await this.readForStop(id), name = randomUUID(), now = Date.now();
+    for (const [old, { at }] of this.namedStops) if (now - at > NAMED_STOP_MS) this.namedStops.delete(old);
+    this.namedStops.set(name, { target: stopTargetKey(id, scope), work: new Set(this.stopWork(id, scope, read).flat()), at: now });
+    return name;
+  }
+  private async readForStop(id: string) { return new Map(this.boundThread(id)?.projection ? [] : [[id, await this.client.getThreadProjection(id)]]); }
+  /**
+   * The only way to send what stops an agent. With a name it looks again right before each command, and refuses when anything is there that
+   * was not at the first click. `name` is null for one click, which is refused where a second one is asked for. One gap is left: thread.stop
+   * cannot say which run it means, so one that starts after this look and before the server's answer is stopped too.
+   */
+  private stopSender(id: string, scope: StopScope, name: string | null): (command: { readonly type: string; readonly threadId: string; readonly [field: string]: unknown }) => Promise<void> {
+    const named = name === null ? undefined : this.namedStops.get(name); if (name !== null) this.namedStops.delete(name);
+    if (name === null && !this.stopsNeedSecondClick) return command => this.client.dispatch(command);
+    if (!named || named.target !== stopTargetKey(id, scope) || Date.now() - named.at > NAMED_STOP_MS) throw new Error("Stop needs two clicks. Click Stop again.");
+    return async command => {
+      const read = await this.readForStop(id), somethingNew = () => this.stopWork(id, scope, read, command.threadId).some(names => !names.some(entry => named.work.has(entry)));
+      // Only the conversation says that a run is the one of a message that was named without it.
+      if (somethingNew()) for (const [at, { messageId }] of this.acceptedMessages) if (named.work.has(`message:${messageId}`)) read.set(at, await this.client.getThreadProjection(at));
+      if (somethingNew()) throw new Error("Something new started. Click Stop again to stop it too.");
+      return this.client.dispatch(command);
+    };
+  }
   /** The agent's own turn, or with `everything` also its helpers and commands. */
-  interrupt(id: string, everything = false): Promise<void> {
+  async interrupt(id: string, everything: boolean, name: string | null): Promise<void> {
+    const send = this.stopSender(id, { everything }, name);
     return this.enqueue(async () => {
       this.requireThread(id);
       // thread.stop only holds a run that is still queued, so a just-sent message is cancelled instead.
@@ -2795,13 +2856,13 @@ export class HostState {
         const cancelled = await (async () => {
           const run = (await this.client.getThreadProjection(id)).runs.find(run => run.userMessageId === accepted.messageId);
           if (run?.status !== "queued") return false;
-          await this.client.dispatch({ type: "queued-run.cancel", commandId: randomUUID(), threadId: id, runId: run.id });
+          await send({ type: "queued-run.cancel", commandId: randomUUID(), threadId: id, runId: run.id });
           return true;
         })().catch(() => false);
         if (cancelled) { this.acceptedMessages.delete(id); this.emit(); return; }
       }
       // Thread-wide Stop includes work omitted from paginated history and delegated tasks.
-      await this.client.dispatch({ type: "thread.stop", commandId: randomUUID(), threadId: id, ...(!everything && this.stopKeepsHelpers(id) ? { keepHelpers: true } : {}) });
+      await send({ type: "thread.stop", commandId: randomUUID(), threadId: id, ...(!everything && this.stopKeepsHelpers(id) ? { keepHelpers: true } : {}) });
     });
   }
   private forceStopRun(id: string) {
@@ -3692,7 +3753,8 @@ export class HostState {
     const child = childId && (!agent.remoteChild || this.remoteThread(childId)?.environmentId === agent.remoteChild.environmentId) ? this.findThread(childId) : undefined;
     return canStopSubagent(agent, child);
   }
-  stopSubagent(id: string, subagentId: string): Promise<void> {
+  async stopSubagent(id: string, subagentId: string, name: string | null): Promise<void> {
+    const send = this.stopSender(id, { subagentId }, name);
     return this.enqueue(async () => {
       this.requireThread(id);
       const projection = this.boundThread(id)?.projection ?? await this.client.getThreadProjection(id);
@@ -3700,14 +3762,14 @@ export class HostState {
       if (!agent || !this.stoppableSubagent(agent)) throw new Error("This subagent cannot be stopped.");
       let parentStopError: unknown;
       if (agent.runId !== null) {
-        try { await this.client.dispatch({ type: "subagent.stop", commandId: randomUUID(), threadId: id, runId: agent.runId, subagentId: agent.id }); }
+        try { await send({ type: "subagent.stop", commandId: randomUUID(), threadId: id, runId: agent.runId, subagentId: agent.id }); }
         catch (error) { if (agent.origin !== "app_owned") throw error; parentStopError = error; }
       }
       // App-owned tasks also stop their child, including a remote child on its owning machine.
       if (agent.origin === "app_owned") {
         const childId = agent.remoteChild?.threadId ?? agent.childThreadId;
         if (childId && this.findThread(childId) && (!agent.remoteChild || this.remoteThread(childId)?.environmentId === agent.remoteChild.environmentId))
-          await this.client.dispatch({ type: "thread.stop", commandId: randomUUID(), threadId: childId });
+          await send({ type: "thread.stop", commandId: randomUUID(), threadId: childId });
         else if (parentStopError) throw parentStopError;
         else if (agent.runId === null) throw new Error("This subagent's owning environment is unavailable.");
       }
@@ -4041,7 +4103,7 @@ export class HostState {
     const everywhere = this.client.config?.settings?.everywhere;
     const accountNames = this.memo("accountNames", [everywhere], () => Object.fromEntries(Object.entries(everywhere ?? {}).filter(([key]) => isAccountNameEntry(key))));
     return { fork: { window, groups, ...(workspaces ? { workspaces } : {}),
-      ...(columns ? { columns } : {}), ...(questionWindow ? { questionWindow } : {}), ...(this.stopKeepsHelpers(activeThreadId) ? { stopKeepsHelpers: true as const } : {}), ...(everywhere?.["client.stopNeedsSecondClick"]?.value === false ? { oneClickStops: true as const } : {}), ...(Object.keys(accountNames).length ? { accountNames } : {}) } satisfies ForkState };
+      ...(columns ? { columns } : {}), ...(questionWindow ? { questionWindow } : {}), ...(this.stopKeepsHelpers(activeThreadId) ? { stopKeepsHelpers: true as const } : {}), ...(this.stopsNeedSecondClick ? {} : { oneClickStops: true as const }), ...(Object.keys(accountNames).length ? { accountNames } : {}) } satisfies ForkState };
   }
   private threadList(threads: readonly OrchestrationV2ThreadShell[], now: number) {
     return this.memo("threadList", [threads, this.client.config, this.options.forkFeaturesEnabled?.() === true, this.nextSnooze(threads, now),
@@ -4180,7 +4242,7 @@ export class HostState {
               ...(task.awaited === true ? { awaited: true } : {}),
               ...(task.kind === "subagent" && task.childThreadId ? { threadId: task.childThreadId } : {}),
             })),
-            ...(this.forkOn ? { title: presentPendingBackgroundWork(pendingBackgroundTasks)!.title, taskKey: createHash("sha256").update(JSON.stringify(pendingBackgroundTasks.map(({ taskId }) => taskId).sort())).digest("base64url") } : {}),
+            ...(this.forkOn ? { title: presentPendingBackgroundWork(pendingBackgroundTasks)!.title } : {}),
           } } : {}),
           pendingRuntimeRequest: (() => {
             const request = thread.pendingRuntimeRequest ?? projection?.runtimeRequests.find((request) => request.status === "pending");

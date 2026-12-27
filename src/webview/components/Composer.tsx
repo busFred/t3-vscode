@@ -29,7 +29,8 @@ import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerSuggestions } from "./ComposerSuggestions";
-import { StopButton, useEscapeCloses, useEscapeStop } from "../secondClick";
+import { useEscapeCloses } from "../secondClick";
+import { StopButton, useEscapeStop, type EndStop } from "../stops";
 import { insertNatively } from "../markdownField";
 import { AnswerTabs } from "./AnswerTabs";
 import { ConversationActivity } from "./ConversationActivity";
@@ -452,13 +453,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     return () => clearTimeout(timer);
   }, [stop.phase, currentStopKey]);
   const stopping = isStopDisabled(stop);
-  const stopAgent = () => {
+  const stopAgent = (end: EndStop) => {
     if (stopping || !thread) return;
     setStoredStop(stopClicked(currentStopKey));
     // A stop the host could not send leaves nothing to wait for, so allow another try.
-    void run("interrupt", { threadId: thread.id, ...(running ? {} : { everything: true }) }).then((ok) => { if (!ok) setStoredStop((current) => current.key === currentStopKey ? idleStop(currentStopKey) : current); });
+    void end().then((ok) => { if (!ok) setStoredStop((current) => current.key === currentStopKey ? idleStop(currentStopKey) : current); });
   };
-  const escapeStops = useEscapeStop(state.fork?.stopKeepsHelpers && running && !stopping ? currentStopKey : null, stopAgent);
+  const escapeStops = useEscapeStop(thread && state.fork?.stopKeepsHelpers && running && !stopping ? { threadId: thread.id } : null, currentStopKey, stopAgent);
   const hints = composerShortcutHints({ isMac, sendShortcut: state.sendShortcut, prompt: text, running, canSteer: state.queue?.canSteer === true, isNewChat: !thread });
   // The tab's History order, so "next session" is the row below this one there.
   const [sessionSort] = useSessionSort();
@@ -715,7 +716,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     {state.remoteSession || state.fork ? null : <WorktreeSelector state={state} disabled={busy || state.sending || thread?.providerNativeSubagent === true} />}
   </div>;
   // Beside the agent's turn this Stop ends the helpers and tasks too, unless the server lets them go on.
-  const stopButton = canStop && thread ? <span className="stop-place"><StopButton className={stopping ? "stop-button stopping" : "stop-button"} thread={running && state.fork?.stopKeepsHelpers ? undefined : thread} threads={state.threads} also={currentStopKey} hint={running ? "Still running. Click again to stop the agent." : "Still running. Click again to stop it."} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onConfirm={stopAgent}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</StopButton>
+  const stopButton = canStop && thread ? <span className="stop-place"><StopButton className={stopping ? "stop-button stopping" : "stop-button"} stop={{ threadId: thread.id, ...(running ? {} : { everything: true as const }) }} hint={running ? "Still running. Click again to stop the agent." : "Still running. Click again to stop it."} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onStop={stopAgent}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</StopButton>
     {escapeStops ? <span className="harm-hint" role="status">Press Escape again to stop</span> : null}</span> : null;
   const requests = <PendingRequests key="requests" state={state} writing={recovery.ready ? !!(text.trim() || attachments.length || visibleContexts.length || keys.length) || Date.now() - typedAt.current < JUST_TYPED_MS : undefined} focusMessage={() => { if (asking) focusWhenBack.current = true; else textarea.current?.focus(); }} turns={questions} onAsking={setAsking} stop={stopButton} />;
   const activity = <ConversationActivity key={`activity:${draftKey}`} state={state} sendHeadNow={sendHeadNow} />;

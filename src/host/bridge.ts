@@ -536,7 +536,7 @@ export class BridgeHandler {
           }
           break;
         }
-        case "stopSubagent": await this.hostState.stopSubagent(id(), stringParam(params, "subagentId")); break;
+        case "stopSubagent": await this.hostState.stopSubagent(id(), stringParam(params, "subagentId"), params.name === undefined ? null : stringParam(params, "name")); break;
         case "reorderPins": {
           if (params.beforeThreadId !== null && typeof params.beforeThreadId !== "string") throw new Error("Invalid pinned destination.");
           await this.hostState.reorderPins(id(), params.beforeThreadId as string | null); break;
@@ -558,7 +558,7 @@ export class BridgeHandler {
         case "setModes": await this.hostState.setModes(params.threadId === undefined ? undefined : id(), params, viewId); break;
         case "openSettings": await this.showSettings(); break;
         case "forceStop": await this.hostState.forceStop(id(), stringParam(params, "runId")); break;
-        case "interrupt": await this.hostState.interrupt(id(), params.everything === true); break;
+        case "interrupt": await this.hostState.interrupt(id(), params.everything === true, params.name === undefined ? null : stringParam(params, "name")); break;
         case "respondToRequest": {
           if (params.decision !== undefined && typeof params.decision !== "string") throw new Error("Invalid approval decision.");
           if (params.feedback !== undefined && typeof params.feedback !== "string") throw new Error("Invalid approval feedback.");
@@ -665,6 +665,7 @@ export class BridgeHandler {
           if (!value || value.length > 4096) throw new Error("Paste a key of at most 4,096 characters.");
           return { id: message.id, result: await this.hostState.storePastedSecret(value, viewId) };
         }
+        case "nameStop": return { id: message.id, result: await this.hostState.nameStop(id(), { everything: params.everything === true, ...(params.subagentId === undefined ? {} : { subagentId: stringParam(params, "subagentId") }) }) };
         case "threadLink": return { id: message.id, result: this.hostState.threadLink(stringParam(params, "threadId")) };
         case "childRequestDetail": return { id: message.id, result: await this.hostState.childRequestDetail(stringParam(params, "threadId"), stringParam(params, "requestId"), viewId) };
         case "openWebUi": await (await import("vscode")).env.openExternal((await import("vscode")).Uri.parse(this.hostState.webUiUrl(viewId))); break;

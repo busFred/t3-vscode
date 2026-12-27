@@ -46,7 +46,7 @@ export const Methods = {
   loadHistory: "loadHistory", loadItemDetail: "loadItemDetail",
   createGuestShare: "createGuestShare", threadAction: "threadAction", forkFromResponse: "forkFromResponse", forkLatest: "forkLatest", openLink: "openLink", startServer: "startServer", copyText: "copyText", saveImage: "saveImage", openImage: "openImage", openInTab: "openInTab", openSessionTab: "openSessionTab", keepTab: "keepTab", openTaskManager: "openTaskManager", closeTaskTab: "closeTaskTab",
   searchThreads: "searchThreads", composerSuggestions: "composerSuggestions", openTurnDiff: "openTurnDiff", turnDiffSummary: "turnDiffSummary", openMergeDiff: "openMergeDiff", refreshUsage: "refreshUsage",
-  queueAction: "queueAction", reorderPins: "reorderPins", stopSubagent: "stopSubagent",
+  queueAction: "queueAction", reorderPins: "reorderPins", stopSubagent: "stopSubagent", nameStop: "nameStop",
   revertConversation: "revertConversation", dismissRewindMarker: "dismissRewindMarker", restorePreview: "restorePreview", restoreFiles: "restoreFiles", openRestoreDiff: "openRestoreDiff", compareRestoredFile: "compareRestoredFile",
   openWebUi: "openWebUi", threadLink: "threadLink", storePastedSecret: "storePastedSecret", childRequestDetail: "childRequestDetail", configureUsage: "configureUsage", setUsagePanelAccounts: "setUsagePanelAccounts", showUsage: "showUsage",
   watchSessions: "watchSessions",
@@ -230,8 +230,6 @@ export interface ThreadSummary {
     readonly startedAt: string | null;
     /** The roster itself, so a reader can see what is still running rather than only how much. */
     readonly items?: ReadonlyArray<{ readonly kind: string; readonly label: string; readonly awaited?: boolean; /** The helper's own conversation. */ readonly threadId?: string }>;
-    /** Every task of it, also beyond those listed: what Stop acts on. */
-    readonly taskKey?: string;
     /** One line for all of it, in T3 Code's words. */
     readonly title?: string;
   };

@@ -261,17 +261,6 @@ export function withSubagentWorkingState<T extends Pick<ThreadSummary, "id" | "p
     return { ...entry, waitingOnSubagents: true, workingStartedAt: earliest ?? entry.workingStartedAt };
   });
 }
-/** All that a Stop of this conversation ends: its turn, its tasks, and every helper that works under it. A click meant for these never ends others. */
-export function stopTarget(thread: ThreadSummary, threads: ReadonlyArray<ThreadSummary>): string {
-  const under = new Set([thread.id]), helpers: Array<ReadonlyArray<string | null | undefined>> = [];
-  // A set goes on with what is added on the way, so helpers of helpers come too.
-  for (const id of under) for (const entry of threads) {
-    if (entry.parentThreadId !== id || entry.relationshipToParent !== "subagent" || under.has(entry.id)) continue;
-    under.add(entry.id); if (threadIsWorking(entry) || entry.backgroundWork) helpers.push([entry.id, entry.activeRunId, entry.backgroundWork?.taskKey]);
-  }
-  const remote = thread.remoteSubagents?.filter(({ status }) => statusIsWorking(status)).map(({ id }) => id) ?? [];
-  return JSON.stringify([thread.id, thread.stopSubagent?.subagentId, thread.activeRunId, thread.backgroundWork?.taskKey, helpers.sort(([a], [b]) => a! < b! ? -1 : 1), remote.sort()]);
-}
 
 export function subagentStatus(item: Extract<WireTurnItem, { type: "subagent" }>, child?: ThreadSummary): string {
   if (child?.pendingRuntimeRequest) return "input";

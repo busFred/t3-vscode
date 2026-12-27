@@ -927,16 +927,19 @@ Session resources retain the current History selection for restoration. Opening 
 #### Unreleased — what still runs, with its own Stop (fork features)
 
 - A bar on the message box names helpers, commands and tasks. Stop appears only in the opened list, away from the arrow at the left.
-- What stops asks for a second click, and an armed button forgets it when its target changes. The bar's Stop acts on all it lists, so
-  any change of that list counts. T3 Code's setting turns this off.
+- What stops asks for a second click, and an armed button forgets it when its target changes. T3 Code's setting turns this off.
+- A Stop ends what was there at the first click, and the host decides what that is, never the window: a list can hide a helper by its tag, and a
+  card may not know its conversation. The first click asks for a name (`nameStop`), the second gives it back, and `stopSender` in
+  `hostState.ts` looks again right before each command. Whatever began since, on any level, stops nothing more and says so. Without a name both
+  stop methods refuse. An accepted message that got its run is no new work. One gap is the server's: `thread.stop` cannot say
+  which run it means, so a run that starts while the command is on its way is stopped too.
 - `keepHelpers` goes out only to 0.1.18-rev.1 and later. An older server would stop the helpers too, so Escape does not stop there.
 - Escape twice counts only while the user just writes: the focus is in the message or an answer, and nothing is open in the header, on the
-  message box or over the page, no approval waits and no queued message is edited (`onlyWriting` in `secondClick.tsx`). The rule asks what
+  message box or over the page, no approval waits and no queued message is edited (`onlyWriting` in `stops.tsx`). The rule asks what
   is there, not what closes, so a new surface blocks the stop without being named; the button of one in the header or on the box has
   `aria-expanded`. `verify-fork-escape.mjs` presses every button there. What shows without having the focus, such as suggestions, a
-  hovered picture or the scheduled tasks, closes on Escape from wherever the focus is (`useEscapeCloses`). Every Stop is a `StopButton`. A second click on Stop counts only
-  while all that it ends is the same: the turn, the tasks by their ids (`taskKey`), and every helper below (`stopTarget`).
-- Validation: `threadParity.test.ts`, `subagents.test.ts`, `verify-fork-stopping.mjs`, `verify-fork-escape.mjs`, `verify-fork-focus.mjs`.
+  hovered picture or the scheduled tasks, closes on Escape from wherever the focus is (`useEscapeCloses`).
+- Validation: `namedStops.test.ts`, `threadParity.test.ts`, `verify-fork-stopping.mjs`, `verify-fork-escape.mjs`, `verify-fork-focus.mjs`.
 
 #### Unreleased — the parent shows what it is approving
 

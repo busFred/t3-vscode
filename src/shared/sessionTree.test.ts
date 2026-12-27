@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { holdsThread, nextActiveSession, sessionInbox, sessionTree, sessionShelves, statusIsWorking, stopTarget, subagentStatus, threadIsWorking, threadIsWaiting, waitingSummary, withSubagentWorkingState } from "./sessionTree.js";
+import { holdsThread, nextActiveSession, sessionInbox, sessionTree, sessionShelves, statusIsWorking, subagentStatus, threadIsWorking, threadIsWaiting, waitingSummary, withSubagentWorkingState } from "./sessionTree.js";
 import type { ThreadSummary, WireTurnItem } from "./bridge.js";
 
 const thread = (id: string, fields: Partial<ThreadSummary> = {}): ThreadSummary => ({ id, projectId: "project", title: id, status: "idle", modelSelection: { instanceId: "codex", model: "test" }, runtimeMode: "auto", interactionMode: "default", updatedAt: "2026-10-06T00:00:00Z", archived: false, pinned: false, activeRunId: null, ...fields });
@@ -258,14 +258,4 @@ test("Needs you lists each open session once, standing still before working on, 
   assert.deepEqual(sessionInbox(threads, threads, "date-desc", true).needsYou, []);
   const order = []; for (let id: string | null | undefined = "old"; id; id = nextActiveSession(threads, id)) order.push(id);
   assert.deepEqual(order, ["old", "helped", "owner", "member", "new", "unknown", "beside", "quiet"]);
-});
-
-test("What a Stop ends is named down to the helpers of helpers, whatever order they come in", () => {
-  const own = thread("main"), helper = child("helper", "main", { status: "running", activeRunId: "one" }), deep = child("deep", "helper", { status: "running", activeRunId: "two" }), other = child("other", "elsewhere", { status: "running", activeRunId: "three" });
-  const known = stopTarget(own, [own, helper, deep, other]);
-  assert.equal(stopTarget(own, [deep, helper, own]), known, "others do not count");
-  assert.notEqual(stopTarget(own, [own, helper, { ...deep, activeRunId: "next" }]), known); assert.notEqual(stopTarget(own, [own, helper]), known);
-  const work = { subagents: 0, monitors: 0, tasks: 1, commands: 0, holdsCompletion: true, startedAt: null };
-  assert.notEqual(stopTarget({ ...own, backgroundWork: { ...work, taskKey: "a" } }, []), stopTarget({ ...own, backgroundWork: { ...work, taskKey: "b" } }, []));
-  assert.notEqual(stopTarget({ ...own, stopSubagent: { subagentId: "a" } } as typeof own, []), stopTarget({ ...own, stopSubagent: { subagentId: "b" } } as typeof own, []));
 });
