@@ -1,0 +1,107 @@
+import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
+import { answeredCardOfMessage } from "@t3tools/shared/agentText";
+import { indexOfStandaloneTerminalLabel, legacyReviewCommentSpans } from "@t3tools/shared/composerContextLegacy";
+import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT, collectComposerContextReferences, formatComposerContextReference, toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
+import { collectComposerInlineTokens, restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
+import { trimMessageText } from "@t3tools/shared/model";
+import { stripRenderedAssistantQuotes } from "./assistantQuoteText.js";
+import type { TranscriptItem } from "./bridge.js";
+import { assistantQuoteLabel, fileReferenceLabel, fileReferenceLink, fileReferenceToken, syncAssistantQuoteLabels, type ComposerContext, type FileReference } from "./composerContext.js";
+import type { MachineFileRecord } from "./machineFiles.js";
+import { collectAssistantCitations } from "./messageCitations.js";
+import { sentFileReferences, splitMessageReferences } from "./messageReferences.js";
+
+/** A sent message as the message box can hold it. */
+export interface RecalledMessage { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext> }
+export interface SentMessage extends RecalledMessage { readonly id: string }
+/** Which one stands in the box. It is known again when an earlier page changed the list. */
+export interface HistoryPosition { readonly id: string; readonly text: string }
+
+const ULTRATHINK = "Ultrathink:\n", PLAN = "PLEASE IMPLEMENT THIS PLAN:\n", FILE_LINK = /\[@((?:[^[\]\\]|\\.)*)\]\((file:[^\s()]*)\)/g;
+const LEGACY_TAGS = ["terminal_context", "element_context", "preview_annotation"] as const;
+const trimmedEnd = (text: string, end: number): number => { while (end > 0 && /\s/.test(text[end - 1]!)) end -= 1; return end; };
+
+/**
+ * What T3 Code's own message box appended before 0.1.8: blocks of context at the end. Ported from T3 Code `recallableComposerPrompt`
+ * (apps/web/src/components/chat/composerPromptHistory.ts, 0.1.18), which leaves a block the user wrote before them.
+ */
+function withoutLegacyContext(text: string): string {
+  const reviews = legacyReviewCommentSpans(text), headers: string[] = []; let end = text.length;
+  for (;;) {
+    const review = reviews.at(-1);
+    if (review && review.end >= end) { reviews.pop(); if (review.end === end) end = trimmedEnd(text, review.start); continue; }
+    const tag = LEGACY_TAGS.find((tag) => text.endsWith(`\n</${tag}>`, end)); if (!tag) break;
+    const open = `<${tag}>\n`, close = `\n</${tag}>`, closeAt = end - close.length, previous = closeAt > 0 ? text.lastIndexOf(close, closeAt - 1) : -1;
+    const lineBreak = previous < 0 && text.startsWith(open) ? -1 : text.indexOf(`\n${open}`, Math.max(previous, 0)), start = lineBreak + 1;
+    if (lineBreak < 0 && !(previous < 0 && text.startsWith(open)) || start + open.length > closeAt) break;
+    const body = text.slice(start + open.length, closeAt), named = Array.from(body.matchAll(/^- (.+):$/gm), (match) => match[1]!);
+    if (tag === "preview_annotation" ? /^<preview_annotation>\s*$/m.test(body) && !/^(?:Id|Page|Comment|Targets): /m.test(body) : !named.length) break;
+    if (tag === "terminal_context") headers.push(...named);
+    end = trimmedEnd(text, start);
+  }
+  let result = text.slice(0, end);
+  for (const header of headers) {
+    const match = /^(.+?) lines? (\d+(?:-\d+)?)$/.exec(header); if (!match) continue;
+    const label = `@${match[1]!.trim().toLowerCase().replace(/\s+/g, "-")}:${match[2]}`, at = indexOfStandaloneTerminalLabel(result, label); if (at < 0) continue;
+    const after = result[at + label.length] === " ";
+    result = result.slice(0, !after && result[at - 1] === " " ? at - 1 : at) + result.slice(at + label.length + (after ? 1 : 0));
+  }
+  return result;
+}
+
+/** The inverse of `formatComposerMessage`: sending the result again gives the same text. As in T3 Code, files, pictures and replies do not come back. */
+export function recallMessage(id: string, sent: string, records: ReadonlyArray<unknown> = []): RecalledMessage {
+  const text = trimMessageText(sent), files = sentFileReferences(text), found: Array<{ readonly start: number; readonly context: ComposerContext }> = [];
+  let body = trimMessageText(stripRenderedAssistantQuotes(splitMessageReferences(text).text)); if (body.startsWith(ULTRATHINK)) body = body.slice(ULTRATHINK.length);
+  body = withoutLegacyContext(body);
+  const edits: Array<{ start: number; end: number; text: string }> = [];
+  collectAssistantCitations(body).forEach(({ start, end, citation }, index) => {
+    const contextId = toKindScopedComposerContextId("assistant-quote", `${id}_${index}`); found.push({ start, context: { type: "assistant", contextId, citation } });
+    edits.push({ start, end, text: formatComposerContextReference({ kind: "assistant-quote", contextId, label: assistantQuoteLabel(citation, index + 1) }) });
+  });
+  const known = new Map<string, FileReference>();
+  for (const match of body.matchAll(FILE_LINK)) {
+    const label = match[1]!.replace(/\\(.)/g, "$1"), file = files.find((file) => fileReferenceLink(file) === match[0]) ?? { type: "file" as const, uri: match[2]!, path: label, label };
+    const token = fileReferenceToken(fileReferenceLabel(file)), same = known.get(token);
+    if (fileReferenceLink(file) !== match[0] || same && fileReferenceLink(same) !== match[0]) continue;
+    if (!same) { known.set(token, file); found.push({ start: match.index, context: { ...file, inlineText: token } }); }
+    edits.push({ start: match.index, end: match.index + match[0].length, text: token });
+  }
+  for (const reference of collectComposerContextReferences(body)) {
+    const record = (records as ReadonlyArray<{ readonly kind: string; readonly contextId: string }>).find(({ kind, contextId }) => kind === reference.kind && contextId === reference.contextId);
+    if (record?.kind === "thread" || record?.kind === "environment" && "file" in record) {
+      if (!found.some(({ context }) => "record" in context && context.record.contextId === record.contextId)) found.push({ start: reference.start, context: record.kind === "thread" ? { type: "thread", record: record as ThreadContextRecord } : { type: "environment", record: record as MachineFileRecord } });
+      continue;
+    }
+    // A label with nothing behind it would only say that it is gone.
+    const { start, end } = reference, after = body[end] === " ";
+    edits.push({ start: !after && body[start - 1] === " " ? start - 1 : start, end: after ? end + 1 : end, text: "" });
+  }
+  for (const edit of edits.sort((a, b) => b.start - a.start)) body = body.slice(0, edit.start) + edit.text + body.slice(edit.end);
+  body = trimMessageText(body); if (body === ATTACHMENT_ONLY_BOOTSTRAP_PROMPT || body.startsWith(PLAN)) return { text: "", contexts: [] };
+  // In this order the formatter writes what it puts below the text.
+  const contexts = found.sort((a, b) => a.start - b.start).map(({ context }) => context);
+  body = restoreTrailingTokenSpace(syncAssistantQuoteLabels(body, contexts)?.text ?? body, collectComposerInlineTokens);
+  return { text: body, contexts };
+}
+/** What the user wrote in this chat, oldest first. Messages of agents, tasks and guests are not theirs; of an answered question only their words are. */
+export function sentMessages(rows: ReadonlyArray<TranscriptItem>): ReadonlyArray<SentMessage> {
+  const sent: SentMessage[] = [];
+  for (const { item, fromOther, key } of rows) {
+    if (item.type !== "user_message" || fromOther) continue;
+    const card = answeredCardOfMessage({ id: item.messageId, text: item.text });
+    const recalled = recallMessage(item.messageId, card ? card.questions.map(({ words }) => words).filter(Boolean).join("\n\n") : item.text, item.context?.records);
+    if (!recalled.text) continue;
+    if (sent.at(-1)?.text === recalled.text) sent.pop();
+    sent.push({ id: key, ...recalled });
+  }
+  return sent;
+}
+/** One press of a key. Null where it has nothing to do: at the oldest, and in a text that is not one of these any more. Below the newest is the empty box. */
+export function stepHistory(sent: ReadonlyArray<SentMessage>, position: HistoryPosition | null, text: string, back: boolean): SentMessage | "empty" | null {
+  let at = -1;
+  if (position?.text === text) { at = sent.findIndex(({ id }) => id === position.id); if (at < 0) at = sent.findLastIndex((entry) => entry.text === text); }
+  if (at < 0 && (!back || text)) return null;
+  const next = back ? (at < 0 ? sent.length : at) - 1 : at + 1;
+  return sent[next] ?? (back ? null : "empty");
+}

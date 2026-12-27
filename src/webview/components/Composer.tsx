@@ -15,7 +15,7 @@ import { PendingRequests, type QuestionTurns } from "./PendingRequests";
 import { flushWaiting, holdDraft, useDraftIsBeingSent, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
-import { assistantQuoteNumbers, contextIsReferenced, formatComposerMessage, insertFileReference, insertRecordReference, insertSideChatReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
+import { assistantQuoteNumbers, contextIsReferenced, sameContext, formatComposerMessage, insertFileReference, insertRecordReference, insertSideChatReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { applyClaudePromptEffortPrefix, getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
 import { effortDescriptor, effortOptionLabel, isPremiumSpeed, speedChoiceLabel, speedControl, steppedEffort, ultracodeOption } from "../../shared/modelOptions";
@@ -29,6 +29,7 @@ import { PastedKeyChips } from "./PastedKeyChips";
 import { fillPendingSecretRequest } from "../secretFill";
 import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { replaceTextRange } from "@t3tools/shared/composerTrigger";
+import { useRecall } from "../recallSent";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerSuggestions } from "./ComposerSuggestions";
 import { MentionFilterRow } from "./MentionFilterRow";
@@ -326,6 +327,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   }, [text, contexts, referenceCheckoutRoot, recovery.ready, draftKey, onSelectionChange, settled]);
   const placeCursor = (position: number, focus = false) => { pendingCaret.current = { position, focus }; };
   const focusCursor = (position: number) => placeCursor(position, true);
+  const canRecall = () => !disabled && !picking && !state.pending.userInputs.length && !attachments.length && !keys.length && contexts.every((context) => !contextIsReferenced("", context))
+    && field.current?.focused === true;
+  const recall = useRecall(run, canRecall, () => field.current?.value ?? text, ({ text, contexts }) => {
+    markTouched(); updateDraft(draftKey, (draft) => ({ ...draft, text, contexts: [...draft.contexts.filter((context) => !contexts.some((next) => sameContext(context, next))), ...contexts] }), "take-focus");
+    // Its last word can look like one that is being typed.
+    const typed = detectComposerTrigger(text, text.length); setCursor(text.length); setDismissedTrigger(typed ? keyOf(typed) : null); focusCursor(text.length);
+  });
   /** Puts another filter behind the `@`, as one step of the field's own undo; the menu stays open. */
   const filterMentions = (query: string) => {
     if (!trigger) return;
@@ -737,6 +745,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         // With nothing to pick, the key keeps its usual meaning, as in T3 Code's composer.
         if (items[highlighted] && ((event.key === "Enter" && !event.shiftKey && (intent === "send" || intent === "newline")) || (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey))) { chooseSuggestion(items[highlighted]); return true; }
       }
+      if ((event.key === "ArrowUp" || event.key === "ArrowDown") && thread && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { const back = event.key === "ArrowUp"; if (canRecall() && field.current?.onEdgeLine(back ? "first" : "last") && recall(thread.id, back)) return true; }
       if (event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) { const edit = indentMarkdown(text, at, event.shiftKey); if (edit) applyEdit(edit); return !!edit; }
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && ["b", "i"].includes(event.key.toLowerCase())) { applyFormat(event.key.toLowerCase() === "b" ? "bold" : "italic"); return true; }
       if (intent === "sendQueuedNow") { sendHeadNow.current?.(event.repeat); return true; }

@@ -278,6 +278,8 @@ export interface TranscriptItem {
   readonly checkpointRunStatus?: string;
   /** True on a user message when its thread supports rollback and the turn just before it has a ready checkpoint. */
   readonly canRevert?: boolean;
+  /** True on a user message that an agent, a scheduled task or a guest sent. */
+  readonly fromOther?: boolean;
   readonly revertTurnCount?: number;
 }
 /** Kept per-thread after "Edit from here" so files can still be restored once the conversation has moved on. */

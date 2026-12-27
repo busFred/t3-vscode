@@ -99,6 +99,13 @@ export class MessageField {
       this.dispatch(state.tr.setSelection(TextSelection.between(state.doc.resolve(from), state.doc.resolve(Math.max(from, to)))));
     }
   }); }
+  /** Whether the cursor stands on the first or the last line as it is drawn, where an arrow has nowhere to go. */
+  onEdgeLine(edge: "first" | "last"): boolean {
+    const { view, state: { doc, selection } } = this.editor; if (!selection.empty) return false;
+    if (this.value === "") return true;
+    const at = view.coordsAtPos(selection.head), end = view.coordsAtPos((edge === "first" ? TextSelection.atStart(doc) : TextSelection.atEnd(doc)).head);
+    return Math.abs(at.top + at.bottom - end.top - end.bottom) < at.bottom - at.top;
+  }
   scrollToCaret(): void { this.dispatch(this.editor.state.tr.scrollIntoView()); }
 
   /** The browser tells of a moved cursor a moment later, and a key can come before that. The observer is the editor's own, only its type is missing. */

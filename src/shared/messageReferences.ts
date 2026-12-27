@@ -17,6 +17,8 @@ export interface MessageReference {
   readonly preview: string;
 }
 export interface SentMessage { readonly text: string; readonly references: ReadonlyArray<MessageReference> }
+/** The references of a sent message as the composer had them, to edit the message again. */
+export const sentFileReferences = (text: string): ReadonlyArray<FileReference> => sections(text.split("\n").map(withoutReturn)).map(({ file }) => file);
 
 const LINK = /^\[@((?:[^[\]\\]|\\.)*)\]\((file:[^\s()]*)\)$/;
 const ANCHOR = /#L(\d+)(?:-L(\d+))?$/;
@@ -46,7 +48,7 @@ function describe(label: string, snapshot: string | undefined): Pick<MessageRefe
  * itself carries. Every reading of the lines is tried and the formatter decides, so parsing stays loose
  * and attribution stays exact: prose that merely looks like a section regenerates as something else.
  */
-function sectionAt(lines: ReadonlyArray<string>, at: number): { reference: Omit<MessageReference, "key">; end: number } | null {
+function sectionAt(lines: ReadonlyArray<string>, at: number): { reference: Omit<MessageReference, "key">; file: FileReference; end: number } | null {
   const link = LINK.exec(lines[at] ?? ""); if (!link) return null;
   const title = link[1]!.replace(/\\(.)/g, "$1"), href = link[2]!;
   const anchor = ANCHOR.exec(href), uri = anchor ? href.slice(0, anchor.index) : href;
@@ -70,9 +72,22 @@ function sectionAt(lines: ReadonlyArray<string>, at: number): { reference: Omit<
     const label = title.slice(0, title.length - suffix.length);
     const candidate: FileReference = { type: "file", uri, path: label, label, ...(range ? { range } : {}), ...(snapshot === undefined ? {} : { text: snapshot }) };
     if (formatComposerMessage("", [candidate]) !== lines.slice(at, end + 1).join("\n")) continue;
-    return { end, reference: { label: `@${title}`, href, detail, snapshot: snapshot ?? "", ...(range ? { startLine: range.start.line } : {}), ...describe(label, snapshot) } };
+    return { end, file: candidate, reference: { label: `@${title}`, href, detail, snapshot: snapshot ?? "", ...(range ? { startLine: range.start.line } : {}), ...describe(label, snapshot) } };
   }
   return null;
+}
+function sections(lines: ReadonlyArray<string>) {
+  const found: Array<{ start: number } & NonNullable<ReturnType<typeof sectionAt>>> = [];
+  let open = "";
+  for (let at = 0; at < lines.length; at += 1) {
+    if (open) { if (closesFence(lines[at]!, open)) open = ""; continue; }
+    // Sections are joined with a blank line, so one always starts a block; a block inside a fence the
+    // message itself opened is the user's code, and removing lines from it would break their markdown.
+    const section = at === 0 || lines[at - 1] === "" ? sectionAt(lines, at) : null;
+    if (section) { found.push({ start: at, ...section }); at = section.end; continue; }
+    open = opensFence(lines[at]!);
+  }
+  return found;
 }
 /**
  * Split a sent message into the prose the user typed and the reference sections the composer appended.
@@ -83,17 +98,7 @@ function sectionAt(lines: ReadonlyArray<string>, at: number): { reference: Omit<
  */
 export function splitMessageReferences(text: string): SentMessage {
   if (!text.includes("](file:")) return { text, references: [] };
-  const lines = text.split("\n").map(withoutReturn);
-  const found: Array<{ start: number; end: number; reference: Omit<MessageReference, "key"> }> = [];
-  let open = "";
-  for (let at = 0; at < lines.length; at += 1) {
-    if (open) { if (closesFence(lines[at]!, open)) open = ""; continue; }
-    // Sections are joined with a blank line, so one always starts a block; a block inside a fence the
-    // message itself opened is the user's code, and removing lines from it would break their markdown.
-    const section = at === 0 || lines[at - 1] === "" ? sectionAt(lines, at) : null;
-    if (section) { found.push({ start: at, end: section.end, reference: section.reference }); at = section.end; continue; }
-    open = opensFence(lines[at]!);
-  }
+  const lines = text.split("\n").map(withoutReturn), found = sections(lines);
   if (!found.length) return { text, references: [] };
   let kept = lines;
   for (const section of [...found].reverse()) {

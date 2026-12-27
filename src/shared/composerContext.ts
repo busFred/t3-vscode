@@ -187,6 +187,11 @@ export function syncAssistantQuoteLabels(text: string, contexts: ReadonlyArray<C
     return position + shift;
   } };
 }
+/** Whether a draft can hold only one of the two, as a label in the text would name both. */
+export function sameContext(a: ComposerContext, b: ComposerContext): boolean {
+  return a.type === "file" ? b.type === "file" && !!a.inlineText && a.inlineText === b.inlineText : a.type === "assistant" ? b.type === "assistant" && !!a.contextId && a.contextId === b.contextId
+    : a.type === b.type && a.record.contextId === (b as typeof a).record.contextId;
+}
 export function contextIsReferenced(text: string, context: ComposerContext): boolean {
   if (isRecordContext(context)) return collectComposerContextReferences(text).some((reference) => reference.kind === context.type && reference.contextId === context.record.contextId);
   if (context.type === "file") return !context.inlineText || fileReferenceOccurrences(text, [context]).length > 0;

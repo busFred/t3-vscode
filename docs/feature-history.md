@@ -1098,6 +1098,16 @@ Session resources retain the current History selection for restoration. Opening 
 - Validation: `verify-fork-message.mjs`, `messageDocument.test.ts`, and the undo and composer checks that were there before. `scripts/messageBox.mjs` gives those checks the
   field's `value` and selection.
 
+#### Unreleased — the up arrow brings back sent messages
+
+- As in T3 Code: Up in an empty message box brings back the last message the user sent in this chat, more presses go further back, Down goes forward again and
+  empties the box after the newest. It goes on only while the text is unchanged and the cursor is on the first (or last) line, so a message that was edited is
+  a draft of its own. A press at the oldest loaded message loads one older page.
+- `messageHistory.ts` turns a sent message back into what the box held: quotes, files, sessions and files of other machines are labels again, and sending it
+  unchanged gives the same text. Pictures, attached files and replies do not come back, as in T3 Code. Messages of agents, scheduled tasks and guests are left out
+  (`fromOther`, worked out by the host); of an answered question only the user's own words count.
+- Each press is one undo step (`verify-fork-recall.mjs`, and `sent message brought back` in `verify-native-undo.mjs`).
+
 #### Unreleased — permissions beside the model, always
 
 - The permission mode was a browser list with its own font, arrow and spacing, and in a narrow box it hid in an overflow menu. It is now a button like the model's (`PermissionPicker`), with T3 Code's names, a hint and a menu that says what each mode does; a narrow box shows its icon. The overflow menu holds only the worktree.

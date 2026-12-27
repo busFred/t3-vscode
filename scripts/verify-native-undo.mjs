@@ -43,7 +43,7 @@ export async function verifyNativeUndo(options) {
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
 const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the window', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
-  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: cut label`, SIDEBAR];
+  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
   try { await verifyParts(options, failures, pass); } catch (error) { failures.push(error); console.error(error.message); }
@@ -270,6 +270,18 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     try { await reset(view, before); await insert(); return await roundTrip(view, label, before); }
     catch (error) { failures.push(error); console.error(error.message); }
   };
+  /** Up in the empty box brings a sent message back and Down empties it again: one step each, with the typing that was cleared before them. */
+  const broughtBack = async (view, label) => {
+    try {
+      await reset(view); await workbench.keyboard.press('Control+a'); await workbench.keyboard.press('Delete'); await expected(view, '');
+      await workbench.keyboard.press('ArrowUp'); await view.wait(`document.querySelector('${message}').messageField.value !== ''`, 5_000); const sent = await value(view); assert.notEqual(sent, baseline);
+      for (const text of ['', baseline]) { await workbench.keyboard.press('Control+z'); await expected(view, text); }
+      await workbench.keyboard.press('Control+y'); await expected(view, ''); await workbench.keyboard.press('Control+Shift+z'); await expected(view, sent);
+      await workbench.keyboard.press('Control+End'); await workbench.keyboard.press('ArrowDown'); await expected(view, '');
+      for (const text of [sent, '', baseline]) { await workbench.keyboard.press('Control+z'); await expected(view, text); }
+      pass(`${label}: sent message brought back`, '; Up and Down are one undo step each');
+    } catch (error) { failures.push(error); console.error(`${label}: sent message brought back: ${error.message}`); }
+  };
   // Last, because it takes the image off the clipboard that the scenarios before it paste.
   const cutLabel = async (view, label) => {
     // A label is cut and pasted by the browser: one step each, and it is the same picture again.
@@ -458,6 +470,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
   await new Promise((resolve) => setTimeout(resolve, 2000));
   await typeAndUndo(existing, 'existing session (preview tab)');
   await insertions(existing, EXISTING);
+  await broughtBack(existing, EXISTING);
   await cutLabel(existing, EXISTING);
 
   // Also after a failure above: this part has its own result.

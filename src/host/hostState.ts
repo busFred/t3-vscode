@@ -82,6 +82,7 @@ import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests
 import { withSubagentWorkingState, statusIsWorking } from "../shared/sessionTree.js";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { indexBy } from "./projectionIndex.js";
+import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import { turnCheckpointRange, turnDiffFiles, turnDiffFileRequest, type TurnDiff, type TurnDiffFile } from "./turnDiff.js";
 import { attachMergesToTurns, extractFilePatch, type MergeRecord } from "./mergeRecords.js";
 import { conversationActivity } from "./conversationActivity.js";
@@ -4126,8 +4127,14 @@ export class HostState {
       key: `${row.sourceThreadId}:${row.sourceItemId}`, sourceThreadId: row.sourceThreadId, sourceItemId: row.sourceItemId, visibility: row.visibility,
       ...this.presentItem(row.item), canFork: threads.has(row.sourceThreadId) && this.canForkRow(projection, row, threads),
       ...(status ? { checkpointRunStatus: status } : {}),
+      ...(row.item.type === "user_message" && this.sentByOther(source, row.item) ? { fromOther: true } : {}),
       ...this.transcriptRevertFields(projection, row, projection.thread.id, threads),
     });
+  }
+  /** A message of an older page can come without its own record, but the item names its sender too. */
+  private sentByOther({ messages }: OrchestrationV2ThreadProjection, item: Extract<OrchestrationV2TurnItem, { type: "user_message" }>): boolean {
+    const message = indexBy(messages, "id", ({ id }) => id as string).get(item.messageId);
+    return !!item.senderThreadId || !!item.linkedSender || resolveUserMessagePresentation({ role: "user", id: item.messageId, text: item.text, context: item.context, scheduledTaskId: item.scheduledTaskId, ...(message ? { createdBy: message.createdBy, creationSource: message.creationSource } : {}) }).attribution !== null;
   }
   /** Reuses the previous row object when nothing in it changed, so the bridge can send only changed rows. */
   private stableRow(row: TranscriptItem): TranscriptItem {
