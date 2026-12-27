@@ -316,7 +316,7 @@ export interface HostStateSnapshot {
   readonly machineCheckouts?: Readonly<Record<string, RemoteCheckouts>>;
   readonly scheduledTasks?: ScheduledTasksState;
   readonly acknowledgedWorking?: { readonly messageId: string; readonly startedAt: string };
-  /** The conversation that this view's last first message began. */
+  /** The conversation in which this view went on after its last first message. */
   readonly startedThreadId?: string;
   readonly sessionSearch?: SessionSearchState;
   readonly searchPreferences?: SearchPreferences;

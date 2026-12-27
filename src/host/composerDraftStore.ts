@@ -34,7 +34,7 @@ export class ComposerDraftStore {
           const selection = Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end >= start
             ? { start: Math.min(start, parsed.draft.text.length), end: Math.min(end, parsed.draft.text.length) } : undefined;
           this.lastUpdate = Math.max(this.lastUpdate, raw.updatedAt);
-          this.records.set(raw.id, { id: raw.id, scope: raw.scope, threadId: raw.threadId, updatedAt: raw.updatedAt, draft: parsed.draft, selection, next: parseDraftTransfer({ draftKey: raw.threadId, draft: raw.next }, raw.threadId)?.draft });
+          this.records.set(raw.id, this.rejoin({ id: raw.id, scope: raw.scope, threadId: raw.threadId, updatedAt: raw.updatedAt, draft: parsed.draft, selection, next: parseDraftTransfer({ draftKey: raw.threadId, draft: raw.next }, raw.threadId)?.draft }));
         }
       } catch { /* A damaged record is left intact; it must not prevent other drafts from opening. */ }
     }
@@ -59,10 +59,12 @@ export class ComposerDraftStore {
   sending(scope: string, threadId: string, owner: string): StoredComposerDraft | undefined { const record = this.owned(scope, threadId, owner); return record && this.sends.has(record.id) ? record : undefined; }
   /** Until the result is called. */
   send(record: StoredComposerDraft): () => void { this.sends.add(record.id); return () => { this.sends.delete(record.id); }; }
-  sent(record: StoredComposerDraft, threadId = record.threadId): void {
-    const { next } = record; record.next = undefined; (record as { threadId: string }).threadId = threadId;
+  sent(record: StoredComposerDraft): void {
+    const { next } = record; record.next = undefined;
     this.save(record, next ?? { text: "", contexts: [] }); this.flush();
   }
+  /** For a view that is gone. One that is there takes its text along itself. */
+  move(record: StoredComposerDraft, threadId: string): void { (record as { threadId: string }).threadId = threadId; this.save(record, record.draft, record.selection); }
   /** What waited for a message that was not sent after all, or whose tab closed, belongs to it again. */
   private rejoin(record: StoredComposerDraft): StoredComposerDraft {
     if (record.next && !this.sends.has(record.id)) { record.draft = joinDrafts(record.draft, record.next); record.next = undefined; }
@@ -114,7 +116,7 @@ export class ComposerDraftStore {
     this.load();
     for (const record of this.records.values()) {
       if (record.scope !== scope || record.threadId !== threadId) continue;
-      if (record.draft.text || record.draft.contexts.length || record.draft.attachments?.length) return true;
+      if (record.next || record.draft.text || record.draft.contexts.length || record.draft.attachments?.length) return true;
     }
     return false;
   }
@@ -127,7 +129,7 @@ export class ComposerDraftStore {
       if (!mine && !this.lease(record.id)) continue;
       try {
         const attachmentIds = (record.draft.attachments ?? []).flatMap(file => file.attachment ? [file.attachment.id] : []);
-        this.save(record, { text: "", contexts: [] });
+        record.next = undefined; this.save(record, { text: "", contexts: [] });
         this.flush();
         cleared.push({ id: record.id, attachmentIds });
       } finally { if (!mine) this.releaseLease(record.id); }
@@ -168,6 +170,7 @@ export class ComposerDraftStore {
     }
   }
   release(owner: string): void {
+    for (const [key, id] of this.claims) if (JSON.parse(key)[0] === owner) { const record = this.records.get(id)!; if (record.next) { this.rejoin(record); this.save(record, record.draft, record.selection); } }
     this.flush();
     for (const [key, id] of this.claims) if (JSON.parse(key)[0] === owner) {
       this.claims.delete(key);

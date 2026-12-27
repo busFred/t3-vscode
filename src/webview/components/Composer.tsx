@@ -10,7 +10,7 @@ import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon
 import { Events, type ComposerSuggestion, type HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests, type QuestionTurns } from "./PendingRequests";
-import { flushWaiting, holdDraft, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
+import { flushWaiting, holdDraft, useDraftIsBeingSent, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
 import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
@@ -115,7 +115,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     return () => { if (chatId === bridge.chatId) void bridge.request("composerState", { threadId, active: false }).catch(() => undefined); };
   }, [state.activeThreadId]);
   useEffect(() => { if (text.length || contexts.length || attachments.length) markTouched(); }, [text, contexts, attachments]);
-  const [busy, setBusy] = useState(false);
+  const [working, setBusy] = useState(false), busy = useDraftIsBeingSent(draftKey) || working;
   /** How long a send waits for in-flight uploads before handing the composer back to the user. */
   const UPLOAD_WAIT_MS = 30_000;
   // T3 0.1.8 predicts a next prompt once a run finishes. Dismissal is per run, so a later
@@ -221,7 +221,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   // Restoring a draft holds the field read-only for the same reason. The first send in a new chat
   // moves the draft key from "new" to the thread's id, and the new key starts out restoring; as a
   // `disabled` toggle that wiped the undo stack on every first send. Insertions still refuse while
-  // restoring: paste and files check `disabled`, and programmatic edits bail on `readOnly`.
+  // restoring: paste and files check `disabled`, and no editor is registered.
   const restoring = !recovery.ready;
   const inputDisabled = thread?.archived === true || thread?.providerNativeSubagent === true;
   const inputSelection = (): TextSelection => ({ start: textarea.current?.selectionStart ?? text.length, end: textarea.current?.selectionEnd ?? text.length });
@@ -255,7 +255,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   // programmatic change is replayed into it as an edit instead. Unfocused or unmounted, the store write still stands.
   const editText: DraftTextEditor = useCallback((previous: string, next: string, mode: DraftTextEdit) => {
     const input = textarea.current;
-    if (!input || input.disabled || input.readOnly || !input.isConnected || input.value !== previous) return;
+    if (!input || input.disabled || !input.isConnected || input.value !== previous) return;
     // A field that is away behind a question, or under its window, takes no focus, and so no native edit; nothing is drawn in between.
     if (isAway(input)) return reachAway(input, () => editText(previous, next, mode));
     const borrowing = mode === "borrow-focus" && document.activeElement !== input;
@@ -268,9 +268,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       input.focus(); if (document.activeElement !== input) return;
     }
     const edit = textReplacement(previous, next), { selectionStart, selectionEnd } = input;
-    editing.current = true;
+    // During a send the box is locked for the user only: assigning the text would cost every undo step, also when nothing is sent after all.
+    const locked = input.readOnly; input.readOnly = false; editing.current = true;
     insertNatively(input, edit.start, edit.end, edit.text);
-    editing.current = false;
+    editing.current = false; input.readOnly = locked;
     // Text that comes in by itself while the user is writing leaves the cursor where they write.
     if (mode === "borrow-focus") {
       const kept = (at: number) => at <= edit.start ? at : Math.max(edit.start, at - edit.end + edit.start) + edit.text.length;
@@ -279,7 +280,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   }, []);
   // Draft recovery can finish before React commits the restored value and clears readOnly.
   // Advertise an editor only after that commit, while the field can record native edits.
-  const editable = !disabled && !picking;
+  const editable = recovery.ready && !inputDisabled && !picking;
   useLayoutEffect(() => {
     if (editable) return registerDraftTextEditor(draftKey, editText);
   }, [draftKey, editText, editable]);
@@ -387,7 +388,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     // What came before this box was there.
     if (hasOutsideCursor(draftKey)) focus(new CustomEvent("t3-focus-composer", { detail: { draftKey } }));
     return () => { endWish?.(); window.removeEventListener("t3-focus-composer", focus); };
-  }, [draftKey, onSelectionChange, editable, editText]);
+  }, [draftKey, onSelectionChange, editable, inFlight, editText]);
   // A height dragged with the grip holds while the text changes; otherwise the box grows with the text.
   const [liveHeight, setLiveHeight] = useState<number | null | undefined>(undefined);
   const chosenHeight = liveHeight !== undefined ? liveHeight : editingPreferences.height === null ? null : clampComposerHeight(editingPreferences.height);
@@ -462,21 +463,19 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     && suggested.runId !== dismissedSuggestionRun && suggested.text.trim() ? suggested : null;
   /** After something that took its time: the user may write in an answer or in Find by now. */
   const focusBack = () => { if (!writesElsewhere(textarea.current)) textarea.current?.focus(); };
+  /** A composer that is gone cannot show what went wrong with a send or a picked file, so the view's banner does. */
+  const showError = (message: string) => {
+    if (mounted.current) setAttachmentError(message || null);
+    else if (message) window.dispatchEvent(new CustomEvent("t3-composer-error", { detail: message }));
+  };
   const send = async (intent: "send" | "alternate" | "next" = "send") => {
     if (keys.length && !disabled) { setAttachmentError(pendingKeysBlock(keys, savedKeyNames)); textarea.current?.focus(); return; }
     if ((!message() && !attachments.length) || disabled || setupBlocked || !selection || picking || placingPicked) return;
-    setBusy(true); const settle = holdDraft(draftKey); let to: string | undefined;
+    const settle = holdDraft(draftKey); let to: string | undefined;
     try { to = await deliver(intent); } finally { settle(to); }
   };
-  /** Says which chat a first message began. */
+  /** Says in which chat this view goes on after a first message. */
   const deliver = async (intent: "send" | "alternate" | "next"): Promise<string | undefined> => {
-    // T3 0.1.17 `/fork`: a new chat from the last completed reply, through the Response forks path.
-    if (thread && !attachments.length && isForkComposerCommand(message())) {
-      if (await run("forkLatest", { threadId: thread.id })) clearDraft(draftKey);
-      setBusy(false);
-      if (mounted.current) focusBack();
-      return;
-    }
     // T3 0.1.9 sends while attachments upload. The server still needs every attachment id, so the
     // send waits out the in-flight uploads instead of the button refusing the click. The draft and
     // its text stay put meanwhile, so a failure below leaves the message recoverable.
@@ -485,31 +484,34 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       // Bounded: the composer is read-only while this send owns it, so a stalled upload must not
       // hold it indefinitely. The uploads continue regardless, so sending again later still works.
       if (!await settleDraftAttachmentsWithin(draftKey, UPLOAD_WAIT_MS)) {
-        setAttachmentError("Still uploading. Send again once the attachments finish, or remove them.");
-        setBusy(false); focusBack(); return;
+        showError("Still uploading. Send again once the attachments finish, or remove them.");
+        focusBack(); return;
       }
     }
     // Read after settling: files that were on their way have their place and their id only now.
     const draft = readDraft(draftKey);
     const settled = liveAttachments(draft.text, draft.attachments);
     const outgoing = toSentMessage(draft.text, settled), value = formatComposerMessage(outgoing.text, draft.contexts ?? contexts);
+    // T3 0.1.17 `/fork`: a new chat from the last completed reply, through the Response forks path. With a picture it is a message.
+    if (thread && !settled.length && isForkComposerCommand(value)) {
+      if (await run("forkLatest", { threadId: thread.id })) clearDraft(draftKey);
+      focusBack(); return;
+    }
     const unusable = settled.filter((file) => file.pending || !file.attachment);
     if (unusable.length) {
       // Never send a message that silently drops the files it refers to.
       const failed = unusable.find((file) => file.error);
-      setAttachmentError(failed?.error ?? `Could not upload ${unusable.map((file) => file.name).join(", ")}.`);
-      setBusy(false); focusBack(); return;
+      showError(failed?.error ?? `Could not upload ${unusable.map((file) => file.name).join(", ")}.`);
+      focusBack(); return;
     }
     // Read before sending: the send makes this session the most recent, which can move it in the list.
     const advance = intent === "next" && thread ? nextActiveSession(state.threads, thread.id, sessionSort, groupsSessions(state.fork) ? state.fork!.groups : undefined) : undefined;
     const mode = resolveComposerDispatchMode({ running, activeTurnDefault: "queue", alternateModifier: intent === "alternate" && state.queue?.canSteer === true });
     const sent = await run("sendMessage", { text: value, mode, attachmentIds: outgoing.attachments.map((file) => file.attachment!.id), attachmentReferences: outgoing.attachments.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: file.attachment!.id }] : []), responseRecords: responseRecordsForMessage(value, draft.contexts ?? contexts), threadRecords: sideChatRecordsForMessage(value, draft.contexts ?? contexts), ...(state.activeThreadId ? { threadId: state.activeThreadId } : {}) });
-    const began = sent && !state.activeThreadId ? latestHostState()?.startedThreadId : undefined;
     if (sent) { clearDraft(draftKey); typedAt.current = -Infinity; }
-    setBusy(false);
     // Past the last session T3 Code opens a new conversation rather than wrapping to the top.
     if (sent && advance !== undefined && mounted.current) { void run(advance ? "selectThread" : "newChatTab", advance ? { threadId: advance } : undefined); return undefined; }
-    focusBack(); return began;
+    focusBack(); return state.activeThreadId ? undefined : latestHostState()?.startedThreadId;
   };
   const removeKey = (id: number) => updatePendingKeys(draftKey, (current) => current.filter((key) => key.id !== id));
   const renameKey = (id: number, name: string) => updatePendingKeys(draftKey, (current) => current.map((key) => key.id === id ? { ...key, name } : key));
@@ -568,11 +570,6 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (!clip || !writeComposerClipboard(event.nativeEvent, clip)) return;
     if (cut) applyEdit({ start: clip.range.start, end: clip.range.end, text: "", selection: { start: clip.range.start, end: clip.range.start } });
   };
-  // A composer that is gone cannot show the picker's message (e.g. paths the host withdrew), so the view's banner does.
-  const showPickerError = (message: string) => {
-    if (mounted.current) setAttachmentError(message || null);
-    else if (message) window.dispatchEvent(new CustomEvent("t3-composer-error", { detail: message }));
-  };
   const pickFiles = () => {
     const selection = { start: textarea.current?.selectionStart ?? text.length, end: textarea.current?.selectionEnd ?? text.length };
     setPicking(true); setAttachmentError(null);
@@ -587,8 +584,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         // machine and permissions; the uploaded files still go to the draft, the local paths do not.
         else { addDraftAttachments(draftKey, result.attachments, selection, DESCRIBED, []); if (paths.length) reportDroppedPaths(); }
       }
-      showPickerError(result.errors.join("\n"));
-    })).catch((cause) => showPickerError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); focusBack(); });
+      showError(result.errors.join("\n"));
+    })).catch((cause) => showError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); focusBack(); });
   };
   const openQuote = (citation: AssistantCitation) => window.dispatchEvent(new CustomEvent("t3-open-citation", { detail: citation }));
   // "Add to chat" on a picture: into this draft, wherever the user is once the picture is ready. An open question takes it into its answer instead.
@@ -600,7 +597,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       const shown = mounted.current && liveDraftKey.current === draftKey, input = shown ? textarea.current : null;
       done(pasteAttachments(draftKey, [file], activeThreadId, input ? { start: input.selectionStart, end: input.selectionEnd } : readDraftSelection(draftKey) ?? clicked, (cursor) => {
         if (shown && liveDraftKey.current === draftKey) { setCursor(cursor); placeCursor(cursor); }
-      }, DESCRIBED, true).catch((cause: unknown) => showPickerError(cause instanceof Error ? cause.message : String(cause))));
+      }, DESCRIBED, true).catch((cause: unknown) => showError(cause instanceof Error ? cause.message : String(cause))));
     })), () => undefined));
     return true;
   };

@@ -2,6 +2,7 @@ import { retryDelay } from "./renderScheduling";
 /** Renderer-local drafts are independent in each webview, including contexts for inactive conversations. */
 import { useEffect, useSyncExternalStore } from "react";
 import { bridge } from "./bridge-client";
+import { latestHostState } from "./latestHostState";
 import type { ComposerContext } from "../shared/composerContext";
 import { joinDrafts, type ViewDraft } from "../shared/viewDraft";
 import { insertFileReference, insertResponseReply, insertSideChatReference, type FileReference } from "../shared/composerContext";
@@ -34,6 +35,8 @@ type DraftChange = (draft: ComposerDraft, /** The end of what went in just befor
 const waiting = new Map<string, Array<{ readonly update: DraftChange; readonly edit: DraftTextEdit | undefined; readonly outside: boolean }>>();
 const beingSent = new Set<string>();
 export const draftIsBeingSent = (key: string): boolean => beingSent.has(key);
+/** The same for what is drawn. A message box that is drawn anew meanwhile knows it, too. */
+export const useDraftIsBeingSent = (key: string): boolean => useSyncExternalStore(listener => subscribe(key, listener), () => beingSent.has(key));
 function wait(key: string, update: DraftChange, edit: DraftTextEdit | undefined, outside = false): void {
   waiting.set(key, [...(waiting.get(key) ?? []), { update, edit, outside }]); persist(key);
 }
@@ -51,15 +54,37 @@ export function flushWaiting(key: string, boxless = false): void {
   }
   if (queue.some(({ outside }) => outside)) window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: key } }));
 }
-/** From the click on Send the draft stays as it is sent, but for what the send itself does. The result ends that; `to` is the chat that a first message began. */
+/** From the click on Send the draft stays as it is sent, but for what the send itself does. The result ends that; `to` is the chat in which this view goes on after a first message. */
 export function holdDraft(key: string): (to?: string) => void {
-  beingSent.add(key);
-  return (to = key) => {
-    beingSent.delete(key); const queue = waiting.get(key); if (!queue) return;
-    if (to !== key) { waiting.delete(key); waiting.set(to, [...(waiting.get(to) ?? []), ...queue]); persist(key); }
+  beingSent.add(key); notify(key);
+  return (to = key) => { beingSent.delete(key); notify(key); handOver(key, to); };
+}
+function handOver(from: string, to: string): void {
+  if (to !== from) {
+    const queue = [...(mutations.get(from) ?? []).map(update => ({ update, edit: undefined, outside: false })), ...(waiting.get(from) ?? [])];
+    mutations.delete(from); waiting.delete(from); if (queue.length) { waiting.set(to, [...(waiting.get(to) ?? []), ...queue]); persist(from); }
     afterComposing(() => flushWaiting(to));
-    setTimeout(() => { if (waiting.has(to) && !listeners.has(to)) void restore(to).then(() => flushWaiting(to, true)); }, 1_000);
-  };
+  }
+  // The box that sent it takes it as soon as it has drawn the end of the send.
+  if (waiting.has(to)) seek(to);
+}
+const seeking = new Map<string, ReturnType<typeof setTimeout>>();
+/**
+ * What no message box here takes goes into its draft without one. That is tried until it is done, as the connection may be gone. The chat
+ * itself may be gone, too: then it goes to the one that is shown.
+ */
+function seek(key: string, after = 1_000, failures = 0): void {
+  clearTimeout(seeking.get(key));
+  seeking.set(key, setTimeout(async () => {
+    if (beingSent.has(key) || !(waiting.has(key) || mutations.has(key))) return;
+    if (!listeners.has(key)) {
+      if (!draftReady(key)) await restore(key);
+      const state = latestHostState();
+      if (failures > 4 && key !== "new" && !draftReady(key) && state && !state.threads.some(({ id }) => id === key)) { handOver(key, state.activeThreadId ?? "new"); return; }
+    }
+    afterComposing(() => flushWaiting(key, !listeners.has(key)));
+    seek(key, retryDelay(failures), failures + 1);
+  }, after));
 }
 /** What waits, as a message of its own. The host keeps it in case this view closes first. */
 function waitingDraft(key: string): ComposerDraft | undefined {
@@ -76,7 +101,8 @@ function insertFromOutside(key: string, insert: (draft: ComposerDraft, at: TextS
     selections.set(key, { start: cursor, end: cursor }); outsideCursor.set(key, cursor);
     return { ...draft, text, contexts };
   }, "take-focus", true);
-  afterComposing(() => flushWaiting(key));
+  // The box of this chat may still be on its way, and with it this is a step that undo knows.
+  afterComposing(() => flushWaiting(key)); seek(key, 10_000);
 }
 export const addEditorReference = (key: string, reference: FileReference): void => insertFromOutside(key, (draft, at) => insertFileReference(draft.text, draft.contexts, reference, at));
 export const addSideChatReference = (key: string, record: ThreadContextRecord): void => insertFromOutside(key, (draft, at) => insertSideChatReference(draft.text, draft.contexts, record, at));
@@ -109,7 +135,7 @@ export function draftReady(key: string): boolean { return recovery.get(key)?.rea
 /** `own` is for what belongs to a message that is being sent: its files, its text and its end. All else waits. */
 export function updateDraft(key: string, update: DraftChange, edit?: DraftTextEdit, own = false): void {
   if (!own && beingSent.has(key)) { wait(key, update, edit); return; }
-  if (!recovery.get(key)?.ready) { const queued = mutations.get(key) ?? []; queued.push(update); mutations.set(key, queued); }
+  if (!recovery.get(key)?.ready) { const queued = mutations.get(key) ?? []; queued.push(update); mutations.set(key, queued); seek(key, 10_000); }
   const previous = readDraft(key), next = update(previous);
   // Store first: replaying the change into the input notifies React, which must already see the text it will read back.
   drafts.set(key, next);
@@ -149,7 +175,8 @@ export async function finishDraftSaves(): Promise<void> {
   if (beingSent.size) throw new Error("Wait for the message to send before changing tabs.");
   await Promise.all([...restores.values()]);
   await Promise.all([...saving]);
-  if (failedSaves.size || mutations.size || waiting.size)
+  // What waits in a restored draft is saved with it.
+  if (failedSaves.size || mutations.size || [...waiting.keys()].some(key => !draftReady(key)))
     throw new Error("Wait for draft recovery to finish before changing tabs.");
 }
 /** A sidebar webview is reused. Even two unbound drafts named "new" belong to different host views. */
@@ -157,7 +184,7 @@ export function resetDraftCache(): void {
   generation++;
   drafts.clear(); recovery.clear(); selections.clear(); outsideCursor.clear(); pictureNumbers.clear();
   restores.clear(); mutations.clear(); failedSaves.clear(); saveVersions.clear();
-  waiting.clear();
+  waiting.clear(); for (const timer of seeking.values()) clearTimeout(timer);
 }
 const saveVersions = new Map<string, number>();
 let saveRetry: ReturnType<typeof setTimeout> | undefined;

@@ -519,7 +519,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
       }
     }
     const threadId = this.host.snapshot(id).activeThreadId;
-    if (threadId) await this.host.composerState(threadId, undefined, true, id);
+    if (threadId) { this.host.assertWritable(threadId); await this.host.composerState(threadId, undefined, true, id); }
     this.registry.postWhenReady(id, Events.insertReference, { draftKey: this.host.snapshot(id).activeThreadId ?? "new", reference: this.host.referenceForView(reference, id) });
     const panel = this.panels.get(id);
     if (panel) panel.reveal(panel.viewColumn);

@@ -18,6 +18,7 @@ test("Subagent lineage remains scoped and native children are read-only while ap
   assert.equal(child.parentThreadId, "first"); assert.equal(child.providerNativeSubagent, true); assert.equal(child.activityRunStatus, "running");
   const sidebarId = host.snapshot().activeThreadId;
   await assert.rejects(host.sendMessage("Cannot send to native child", "second", "editor"), /controlled by its provider/);
+  assert.throws(() => host.assertWritable("second"), /controlled by its provider/, "nor does it take a reference from an editor"); host.assertWritable("first");
   await host.selectThread("first", "editor"); assert.equal(host.snapshot().activeThreadId, sidebarId);
   client.shell = { ...client.shell, snapshotSequence: client.shell.snapshotSequence + 1, threads: client.shell.threads.map((entry) => entry.id === "second" ? { ...entry, creationSource: "mcp" as const } : entry) };
   client.shellHandler!({ kind: "snapshot", snapshot: client.shell });

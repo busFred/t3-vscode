@@ -173,6 +173,9 @@ test("A sent draft leaves what came meanwhile: for the next message, for this on
   await open("new-tab"); host.saveComposerDraft("new", text("begin"), undefined, "new-tab"); during(() => {}); await host.sendDraft("begin", undefined, "new-tab"); assert.equal(host.snapshot("new-tab").startedThreadId, host.snapshot("new-tab").activeThreadId);
   await open("gone"); host.saveComposerDraft("new", text("begin"), undefined, "gone"); let began = ""; during(async () => { host.saveComposerDraft("new", text("begin"), undefined, "gone", text("later")); void host.removeView("gone"); });
   await host.sendDraft("begin", undefined, "gone").catch(() => undefined); began = (client.commands.findLast(({ type }) => type === "message.dispatch") as unknown as { threadId: string }).threadId; assert.equal(await open("back", began), "later");
+  // Nothing was sent, as the chat takes no message any more: with the tab closed what waits is found again, also by a window that opens after a crash.
+  await open("waits", "second"); host.saveComposerDraft("second", text(""), undefined, "waits", text("later")); assert.equal(host.hasUnsentDraft("second"), true); host["composerDrafts"].flush();
+  assert.equal(new ComposerDraftStore(directory).hasContent(host["draftScope"](), "second"), true); await host.removeView("waits"); assert.equal(await open("found", "second"), "later"); host.saveComposerDraft("second", text(""), undefined, "found"); await host.removeView("found");
   // A message that is not the draft's, as from an app in the conversation, takes nothing out of it.
   await open("app", "second"); host.saveComposerDraft("second", text("mine"), undefined, "app"); during(() => {}); await host.sendMessage("from an app", "second", "app"); assert.equal((await host.restoreComposerDraft("second", "app")).draft.text, "mine");
 });

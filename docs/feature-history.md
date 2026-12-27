@@ -743,6 +743,15 @@ Session resources retain the current History selection for restoration. Opening 
   this one when it was not sent, and with a first message into the new chat, each as one undo step. References from outside wait in the
   same list until the message box can take them, so there is no second one. Each save tells the host what waits (`next`), and the host
   clears only what was sent, so a tab that closes meanwhile loses nothing. This holds without fork features too.
+- What waited goes where the view goes on. The host says so (`startedThreadId`) only when it moved the view, as a chat on another machine
+  may not be listed when the connection goes; then the view and the text stay in the new chat, and a closed tab leaves it there as well
+  (`followStarted`). Nothing waits without an end: `seek` tries again until the text is in, and only text the host does not have yet keeps
+  a tab from moving. A chat that takes no message (archived, or a provider's own helper) refuses a reference with the reason.
+- That a message is being sent is known by the hold, not by the message box, so a box drawn anew stays locked. The lock is for the user:
+  a picture that reaches the text during the send is a native edit, so undo still works when the message was not sent after all.
+- A picture on its way counts for `/fork` as one that is there: it is a message then, and forks nothing.
+- Coming back from Send, a file choice or a secret that could not be saved no longer takes the focus from another text field, such as Find
+  or an answer. This holds without fork features too, as does Escape from elsewhere for the options of the narrow box.
 - A refused answer is merged part by part with what the other view changed: text, each note, and the selection, option by option
   where several can be chosen (`mergeChoice`).
 - Stacked, the answers keep 200 px, where T3 Code has 110: the box here has its own tools. In less, Submit stays and the rest scrolls.
@@ -940,9 +949,9 @@ Session resources retain the current History selection for restoration. Opening 
   which run it means, so a run that starts while the command is on its way is stopped too.
 - `keepHelpers` goes out only to 0.1.18-rev.1 and later. An older server would stop the helpers too, so Escape does not stop there.
 - Escape twice counts only while the user just writes: the focus is in the message or an answer, and nothing is open in the header, on the
-  message box or over the page, no approval waits and no queued message is edited (`onlyWriting` in `stops.tsx`). The rule asks what
+  message box or over the page, nothing waits for the user but a question, and no queued message is edited (`onlyWriting` in `stops.tsx`). The rule asks what
   is there, not what closes, so a new surface blocks the stop without being named; the button of one in the header or on the box has
-  `aria-expanded`. `verify-fork-escape.mjs` presses every button there. What shows without having the focus, such as suggestions, a
+  `aria-expanded`, and all that `PendingRequests` draws counts as waiting. `verify-fork-escape.mjs` presses every button there. What shows without having the focus, such as suggestions, a
   hovered picture or the scheduled tasks, closes on Escape from wherever the focus is (`useEscapeCloses`).
 - Validation: `namedStops.test.ts`, `threadParity.test.ts`, `verify-fork-stopping.mjs`, `verify-fork-escape.mjs`, `verify-fork-focus.mjs`.
 

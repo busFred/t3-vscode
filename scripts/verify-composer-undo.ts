@@ -76,6 +76,23 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
     `a failed send must leave typing undoable, not ${JSON.stringify(afterFailedSend)}`);
   assert.equal(await disabledSeen(), false, "a failed send must not toggle the textarea's disabled attribute, which would clear its undo stack");
 
+  // Send is clicked before a pasted picture has reached the text. It does so while the box is locked: a step of its own all the same.
+  await reset(""); await message.focus();
+  await message.pressSequentially("typed before a picture");
+  client.failNextDispatch = "fixture refused this dispatch";
+  await message.evaluate((field: HTMLTextAreaElement) => {
+    const canvas = document.createElement("canvas"), data = new DataTransfer(); canvas.width = canvas.height = 8;
+    data.items.add(new File([Uint8Array.from(atob(canvas.toDataURL().split(",")[1]!), c => c.charCodeAt(0))], "late.png", { type: "image/png" }));
+    field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    document.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')!.click();
+  });
+  await page.waitForFunction(() => { const field = document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement; return /\[Image/.test(field.value) && !field.readOnly; });
+  const withPicture = await message.inputValue(); assert.match(withPicture, /^typed before a picture ?\[Image/);
+  await message.press("Control+z"); assert.equal((await message.inputValue()).trim(), "typed before a picture");
+  await message.press("Control+z"); assert.ok((await message.inputValue()).length < "typed before a picture".length, "the typing before it still undoes");
+  await message.press("Control+y"); await message.press("Control+y"); await expected(withPicture);
+  await page.getByRole("button", { name: /^Remove / }).first().click(); await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
+
   // The same guard across a send that succeeds and clears the draft.
   await reset(""); await message.focus();
   await message.pressSequentially("typed before a successful send");

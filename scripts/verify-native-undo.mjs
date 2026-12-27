@@ -42,7 +42,7 @@ export async function verifyNativeUndo(options) {
 
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
-const PARTS = [`${FRESH}: send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the strip', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
+const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the strip', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
   'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: cut label`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
@@ -157,6 +157,25 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     await view.evaluate(`(() => { const input = document.querySelector('${message}');
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, '');
       input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  };
+
+  /** Send is clicked while the pasted OS picture is still on its way into the text, and the host refuses it: a side chat needs a first message. */
+  const refusedPicture = async (view, label) => {
+    try {
+      await instrument(view); await click(view, message); await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`);
+      await view.evaluate(`(() => { const input=document.querySelector('${message}'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,''); input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+      const words = '/side one two'; await workbench.keyboard.type(words, { delay: 30 }); await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(words)}`);
+      await view.evaluate(`window.addEventListener('paste', () => { document.querySelector('button[aria-label="Send message"]').click(); }, { once: true }); document.querySelector('${message}').addEventListener('input', event => { window.__sendHeld = !!document.querySelector('button[aria-label="Send message"]').disabled; }, { once: true })`);
+      await workbench.keyboard.press('Control+v');
+      await view.wait(`/\\[Image/.test(document.querySelector('${message}').value) && !document.querySelector('${message}').readOnly && !!document.querySelector('.error-banner, [role="alert"]')`, 40_000);
+      assert.equal(await view.evaluate('window.__sendHeld'), true, `${label}: the picture came during the send`);
+      const value = () => view.evaluate(`document.querySelector('${message}').value`), inserted = await value();
+      await workbench.keyboard.press('Control+z'); await view.wait(`document.querySelector('${message}').value.trim() === ${JSON.stringify(words)}`, 5_000);
+      await workbench.keyboard.press('Control+z'); await view.wait(`document.querySelector('${message}').value.length < ${words.length}`, 5_000); const prior = await value(); assert.ok(words.startsWith(prior), `${label}: earlier typing remains undoable: ${JSON.stringify(prior)}`);
+      await workbench.keyboard.press('Control+y'); await workbench.keyboard.press('Control+y'); await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(inserted)}`, 5_000);
+      pass(`${label}: picture during a refused send`, '; one step, and the typing before it still undoes');
+    } catch (error) { failures.push(error); console.error(`${label}: picture during a refused send: ${error.message}; ${await view.evaluate(`JSON.stringify({ value: document.querySelector('${message}').value, log: window.__undoLog?.slice(-12), alerts: [...document.querySelectorAll('[role="alert"]')].map(node => node.textContent) })`)}`); }
+    await view.evaluate(`document.querySelectorAll('.composer-attachment button[aria-label^="Remove "]').forEach(button => button.click())`);
   };
 
   const fixture = JSON.parse(await readFile(join(home, 'rich-chat-fixture.json'), 'utf8'));
@@ -426,6 +445,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
   const fresh = await findWebview('panel');
   await fresh.wait(`document.querySelector('${message}')`);
   await typeAndUndo(fresh, 'new chat tab');
+  await refusedPicture(fresh, FRESH);
   await sendKeepsUndo(fresh, FRESH);
   await insertions(fresh, FRESH);
 

@@ -56,6 +56,7 @@ class RemoteTransport extends FakeTransport {
         this.launches.push({ environmentId, input: input as never });
         const threadId = ThreadId.make(`launched-${this.launches.length}`);
         this.threadOwners.set(threadId, { environmentId, label: status.label });
+        this.onLaunch?.(); if (!this.connected) return { threadId, projection: null, resumed: false };
         this.shell = { ...this.shell, threads: [...this.shell.threads, { ...v2ThreadShell, id: threadId, projectId: ProjectId.make(input.projectId), title: input.title, modelSelection: input.modelSelection as never }] };
         this.shellHandler?.({ kind: "snapshot", snapshot: this.shell });
         return { threadId, projection: null, resumed: false };
@@ -74,6 +75,8 @@ class RemoteTransport extends FakeTransport {
       deleteProject: async (projectId: string) => { this.cloneActions.push(`delete:${projectId}`); },
     } as never;
   };
+  /** Happens while a first message is on its way. A connection that goes then leaves its chat onLaunch. */
+  onLaunch: (() => void) | undefined;
   cloneStarts: Array<{ environmentId: string; input: { projectId: string; destinationPath: string; remoteUrl: string; protocol?: string; title: string } }> = [];
   cloneHandlers = new Map<string, (clones: ReadonlyArray<unknown>) => void>();
   cloneActions: string[] = [];
@@ -416,6 +419,22 @@ test("A new chat can run on a paired machine with the same repository; its serve
   // The next new chat in this view starts on the same machine.
   f.host.registerView("next", SIDEBAR_VIEW_ID, false);
   assert.equal(f.host.snapshot("next").draft.environmentId, "studio");
+});
+
+test("A first message whose chat is not listed, as the connection went, leaves the view and what came meanwhile in the new chat, also when the tab closes", async (t) => {
+  const f = await fixture(); t.after(f.cleanup); const text = (value: string) => ({ text: value, contexts: [] });
+  await f.host.chooseMachine("studio");
+  for (const listed of [true, false]) for (const closes of [false, true]) {
+    const view = `view-${listed}-${closes}`; f.host.registerView(view, SIDEBAR_VIEW_ID, false); await f.host.restoreComposerDraft("new", view);
+    f.client.onLaunch = () => { f.host.saveComposerDraft("new", text("begin"), undefined, view, text("later")); if (closes) void f.host.removeView(view); if (!listed) f.client.connected = false; };
+    await f.host.sendDraft("begin", undefined, view); f.client.connected = true; const id = `launched-${f.client.launches.length}`;
+    if (!closes) {
+      assert.deepEqual([f.host.snapshot(view).activeThreadId, f.host.snapshot(view).startedThreadId], listed ? [id, id] : [undefined, undefined]);
+      assert.equal(f.host["composerDrafts"].owned(f.host["draftScope"](), "new", view)?.draft.text, "later"); f.host.saveComposerDraft("new", text(""), undefined, view); await f.host.removeView(view); continue;
+    }
+    f.host.registerView("back", SIDEBAR_VIEW_ID, false); if (listed) await f.host.selectThread(id, "back");
+    assert.equal((await f.host.restoreComposerDraft(listed ? id : "new", "back")).draft.text, "later", view); f.host.saveComposerDraft(listed ? id : "new", text(""), undefined, "back"); await f.host.removeView("back");
+  }
 });
 
 test("New Chat can reuse the secondary sidebar after a remote send or a local session", async (t) => {
