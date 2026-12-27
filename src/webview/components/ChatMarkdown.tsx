@@ -17,6 +17,7 @@ import { AssistantCitationLink, AssistantCitationNumbersContext, citationKey } f
 import { ChatMedia } from "./ChatMedia";
 import { MermaidVisual } from "./MermaidVisual";
 import { CodeBlock } from "./CodeBlock";
+import { MarkdownTable } from "./MarkdownTable";
 import { codeBlockLanguage, isClosedCodeFence } from "../../shared/codeBlock";
 import type { ChatAssetSource } from "../../shared/chatVisuals";
 import { OrchestrationMessageContext, type ResponseContextRecord, type ThreadContextRecord } from "@t3tools/contracts/composerContext";
@@ -78,6 +79,7 @@ const components: Components = {
     }
     return <pre>{children}</pre>;
   },
+  table: ({ node: _node, ...props }) => <MarkdownTable {...props} />,
 };
 export const ChatMarkdown = memo(function ChatMarkdown({ text, threadId, source, assetSource, streaming = false, context, attachments = EMPTY_ATTACHMENTS }: {
   text: string; threadId: string; source?: { environmentId: string; threadId: string; messageId: string; author?: "user" }; assetSource?: ChatAssetSource; streaming?: boolean; context?: unknown; attachments?: ReadonlyArray<Pick<ChatAttachment, "id" | "name" | "mimeType" | "sizeBytes">>;

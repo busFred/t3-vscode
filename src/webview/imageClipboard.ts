@@ -39,12 +39,13 @@ export async function imagePngBlob(src: string): Promise<Blob> {
     catch { reject(new Error("The image's host does not allow copying it.")); }
   });
 }
-/** The promise goes straight into ClipboardItem so the user gesture is still valid while the image decodes. */
-export async function copyImage(src: string): Promise<void> {
+/** VS Code's own clipboard takes only plain text, so pictures and formatted text go through the page's. Promises go straight into ClipboardItem so the user gesture is still valid while an image decodes. */
+export async function writeClipboard(types: Record<string, Blob | Promise<Blob>>): Promise<void> {
   if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("Image copy is not supported here.");
-  try { await navigator.clipboard.write([new ClipboardItem({ "image/png": imagePngBlob(src) })]); }
+  try { await navigator.clipboard.write([new ClipboardItem(types)]); }
   catch (cause) {
     if (cause instanceof DOMException && cause.name === "NotAllowedError") throw new Error("Clipboard access was denied.");
     throw cause;
   }
 }
+export function copyImage(src: string): Promise<void> { return writeClipboard({ "image/png": imagePngBlob(src) }); }

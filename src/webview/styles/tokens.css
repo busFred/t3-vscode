@@ -260,7 +260,9 @@ select, input { color: inherit; background: var(--card); }
 .code-block[data-wrap="true"] .code-block-body { overflow-x: hidden; }
 .code-block[data-wrap="true"] code { width: auto; }
 .code-block[data-wrap="true"] .code-block-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.markdown table { border-collapse: collapse; display: block; overflow: auto; margin: 12px 0; font-size: 0.75rem; }.markdown th, .markdown td { border: 1px solid var(--border); padding: 6px 9px; text-align: left; }
+.markdown-table { width: fit-content; max-width: 100%; margin: 12px 0; } .markdown-table-scroll { overflow-x: auto; }
+.markdown-table-tools, .visual-tools { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-height: 23px; user-select: none; } .markdown-table-tools { margin-top: 2px; }
+.markdown table { border-collapse: collapse; font-size: 0.75rem; }.markdown th, .markdown td { border: 1px solid var(--border); padding: 6px 9px; text-align: left; }
 .work-entry { color: var(--foreground); }.work-entry.failed { border-left: 2px solid var(--destructive); padding-left: 6px; }
 .work-status { font-size: 0.625rem; }.work-entry .command-input { color: var(--foreground); }
 .tool-output { max-height: 360px; }
