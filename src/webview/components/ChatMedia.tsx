@@ -37,7 +37,7 @@ export function useChatAsset(threadId: string, source: ChatAssetSource | undefin
 
 export function ExpandedVisual({ title, children, onClose, className = "" }: { title: string; children: React.ReactNode; onClose: () => void; className?: string }) {
   useEffect(() => {
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    const close = (event: KeyboardEvent) => { if (event.key !== "Escape") return; event.preventDefault(); onClose(); };
     document.addEventListener("keydown", close); return () => document.removeEventListener("keydown", close);
   }, [onClose]);
   return createPortal(<div className="visual-expanded" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}><div className={`visual-expanded-content ${className}`} onClick={(event) => event.stopPropagation()}><button type="button" className="icon-button" autoFocus aria-label="Close preview" onClick={onClose}><XIcon size={17} /></button>{children}</div></div>, document.body);

@@ -918,6 +918,8 @@ Session resources retain the current History selection for restoration. Opening 
 
 #### Unreleased — the parent shows what it is approving
 
+- Whatever closes on Escape uses the press, with `preventDefault` or `stopPropagation`; only a press nobody used is one of the two.
+  There is no list of what closes. A second click on Stop counts only while the tasks are the same ones, by their ids (`taskKey`).
 - The card no longer offers a blind **Approve**. It showed only the request kind and the child's
   title, so a reader could approve a command they never saw. Approve appears only once the request
   itself is on screen, behind an explicit **Show request**; Decline and Open conversation stay.
