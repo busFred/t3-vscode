@@ -10,6 +10,7 @@ import { verifyForkMentions } from "./verify-fork-mentions.mjs";
 import { verifyForkMessage } from "./verify-fork-message.mjs";
 import { verifyForkRecall } from "./verify-fork-recall.mjs";
 import { verifyForkLongPaste } from "./verify-fork-long-paste.mjs";
+import { verifyForkShrink } from "./verify-fork-shrink.mjs";
 import { verifyPictureLabels } from "./verify-picture-labels.mjs";
 import { verifyQuestionWhileWriting } from "./verify-question-while-writing.mjs";
 import { verifyForkQuestion } from "./verify-fork-question.mjs";
@@ -151,12 +152,14 @@ function mockBridge() {
   } });
 }
 const visualsJs = await readFile(new URL("../dist/mermaid.js", import.meta.url));
+const heicJs = await readFile(new URL("../dist/heic.js", import.meta.url));
 const js = await readFile(new URL("../dist/webview.js", import.meta.url));
 const json = (value) => JSON.stringify(value).replaceAll("<", "\\u003c");
 const server = createServer((request, response) => {
   if (request.url?.startsWith("/math/") && !request.url.includes("..")) {
     readFile(new URL(`../dist${request.url}`, import.meta.url)).then((content) => { response.writeHead(200, { "Content-Type": request.url.endsWith('.css') ? 'text/css' : 'font/woff2' }); response.end(content); }, () => { response.writeHead(404); response.end(); }); return;
   }
+  if (request.url === "/heic.js") { response.writeHead(200, { "Content-Type": "text/javascript" }); response.end(heicJs); return; }
   if (request.url === "/mermaid.js") { response.writeHead(200, { "Content-Type": "text/javascript" }); response.end(visualsJs); return; }
   if (request.url === "/image.svg") { response.writeHead(200, { "Content-Type": "image/svg+xml" }); response.end('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80"><rect width="240" height="80" fill="#165ba8"/><text x="20" y="48" fill="white">Inline graphic</text></svg>'); return; }
   if (request.url === "/visual.html") {
@@ -178,7 +181,7 @@ const server = createServer((request, response) => {
     response.writeHead(200, { "Content-Type": "text/html" }); response.end('<!doctype html><body data-surface="panel"><div id="root"></div><script>const nativeParent=window.parent;window.parent=window;window.acquireVsCodeApi=()=>({getState:()=>null,setState:()=>{},postMessage:message=>nativeParent.postMessage(message,location.origin)})</script><script src="/webview.js"></script>'); return;
   }
   response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-  response.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'nonce-preview'; style-src 'self' 'unsafe-inline'; img-src data: blob: http: https:; font-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:*; media-src data: http: https:"><link rel="stylesheet" href="/math/katex.css"></head><body class="vscode-dark" data-surface="panel"><div id="root"></div><script nonce="preview">window.__state=${json(initial)};window.__fixtures=${json(fixtures)};window.__answerStore=${answerStore.toString()};(${mockBridge.toString()})();</script><script nonce="preview" src="/webview.js"></script></body></html>`);
+  response.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'nonce-preview'; style-src 'self' 'unsafe-inline'; img-src data: blob: http: https:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; frame-src http://127.0.0.1:*; media-src data: http: https:"><link rel="stylesheet" href="/math/katex.css"></head><body class="vscode-dark" data-surface="panel"><div id="root"></div><script nonce="preview">window.__state=${json(initial)};window.__fixtures=${json(fixtures)};window.__answerStore=${answerStore.toString()};(${mockBridge.toString()})();</script><script nonce="preview" src="/webview.js"></script></body></html>`);
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 // `--expose-gc` lets the broadcast-mode check prove that masking holds no removed elements.
@@ -1312,6 +1315,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await verifyForkMessage(main, evidence);
   await verifyForkRecall(main);
   await verifyForkLongPaste(main, evidence);
+  await verifyForkShrink(main);
   await main.evaluate((surface) => { if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; window.__replace({}); }, surface);
   await verifyForkSessions(main, evidence);
   assert.deepEqual(errors, []);

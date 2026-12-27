@@ -2,11 +2,12 @@ import { afterComposing, borrowFocus } from "./borrowedFocus";
 import { useSyncExternalStore } from "react";
 import { getProviderAttachmentLimitError } from "@t3tools/contracts/chatAttachment";
 import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
-import { aroundLabels, attachmentUploadInput, insertAttachmentReferences, insertLocalFilePaths, type TextSelection, type DraftAttachment, type AttachmentInsertionOptions } from "../shared/composerAttachments";
+import { aroundLabels, attachmentUploadInput, insertAttachmentReferences, insertLocalFilePaths, type TextSelection, type DraftAttachment, type AttachmentInsertionOptions, type PickedPicture } from "../shared/composerAttachments";
 import { planComposerPaste, type ComposerClipboardPayload } from "../shared/composerClipboard";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { draftFields, forgottenPictures, withoutPicture, isPicture, liveAttachments, namedWords, pictureId, withWords } from "../shared/pictureLabels";
 import { bridge } from "./bridge-client";
+import { plannedFile, prepareFile } from "./pictures/preparePicture";
 import { draftIsBeingSent, readDraft, takePictureNumber, updateDraft } from "./composerDrafts";
 
 const pending = new Map<string, Set<Promise<unknown>>>();
@@ -72,17 +73,17 @@ export async function removeDraftAttachment(draftKey: string, key: string): Prom
 const dataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
   const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error(`Could not read '${file.name}'.`)); reader.readAsDataURL(file);
 });
-interface UploadSlot { readonly key: string; readonly input: AttachmentCreateUploadUrlInput; readonly encode: () => Promise<string>; readonly pastedText?: boolean | undefined }
+interface UploadSlot { readonly key: string; readonly input: AttachmentCreateUploadUrlInput; readonly file: File; readonly pastedText?: boolean | undefined }
 const existingTypes = (draftKey: string) => liveAttachments(readDraft(draftKey).text, readDraft(draftKey).attachments).map((file) => ({ ...file, type: file.attachment?.type ?? (file.mimeType.startsWith("image/") ? "image" : "file") }));
 async function uploadSlots(draftKey: string, slots: ReadonlyArray<UploadSlot>, threadId?: string): Promise<void> {
-  for (const { key, input, encode, pastedText } of slots) {
+  for (const { key, input, file, pastedText } of slots) {
     try {
-      const encoded = await encode();
-      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key && input.type === "image" ? { ...attachment, previewUrl: encoded } : attachment) }), undefined, true);
+      const ready = await prepareFile(file), encoded = await dataUrl(ready), name = ready === file ? input.name : ready.name, mimeType = ready === file ? input.mimeType : ready.type;
+      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key && input.type === "image" ? { ...attachment, name, mimeType, sizeBytes: ready.size, previewUrl: encoded } : attachment) }), undefined, true);
       if (!readDraft(draftKey).attachments?.some((attachment) => attachment.key === key)) continue;
-      const ready = await bridge.request<DraftAttachment>("uploadAttachment", { slotKey: key, name: input.name, mimeType: input.mimeType, base64: encoded.slice(encoded.indexOf(",") + 1), ...(pastedText ? { pastedText } : {}), ...(threadId ? { threadId } : {}) }, 6 * 60_000);
-      if (!readDraft(draftKey).attachments?.some((attachment) => attachment.key === key)) { if (ready.attachment) await bridge.request("releaseAttachment", { attachmentId: ready.attachment.id }); continue; }
-      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...ready, key, ...draftFields(attachment) } : attachment) }), undefined, true);
+      const uploaded = await bridge.request<DraftAttachment>("uploadAttachment", { slotKey: key, name, mimeType, base64: encoded.slice(encoded.indexOf(",") + 1), ...(pastedText ? { pastedText } : {}), ...(threadId ? { threadId } : {}) }, 6 * 60_000);
+      if (!readDraft(draftKey).attachments?.some((attachment) => attachment.key === key)) { if (uploaded.attachment) await bridge.request("releaseAttachment", { attachmentId: uploaded.attachment.id }); continue; }
+      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...uploaded, key, ...draftFields(attachment) } : attachment) }), undefined, true);
     } catch (cause) {
       updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...attachment, pending: false, error: cause instanceof Error ? cause.message : String(cause) } : attachment) }), undefined, true);
     }
@@ -93,15 +94,27 @@ export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, t
     // VS Code invokes paste through execCommand. A nested insertText is rejected;
     // wait for that native command to finish before replaying the captured selection.
     if (!late) await new Promise<void>(resolve => setTimeout(() => afterComposing(resolve), 0));
-    const inputs = files.map((file) => attachmentUploadInput(file.name || "image.png", file.type, file.size));
+    const inputs = files.map((file) => { const { name, type, size } = plannedFile(file); return attachmentUploadInput(name, type, size); });
     const error = getProviderAttachmentLimitError([...existingTypes(draftKey), ...inputs.map((input) => ({ ...input, type: input.type ?? "image" }))]);
     if (error) throw new Error(error);
     const added = inputs.map((input) => ({ key: crypto.randomUUID(), name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true, ...(options?.pastedText ? { pastedText: true } : {}) }));
     // Insert the entire batch before reading/uploading so later typing cannot move image positions.
     const insert = () => addDraftAttachments(draftKey, added, late && selection ? { start: selection.end, end: selection.end } : selection, options), cursor = late ? borrowFocus(insert) : insert();
     if (cursor !== undefined) onInsert?.(cursor);
-    await uploadSlots(draftKey, files.map((file, index) => ({ key: added[index]!.key, input: inputs[index]!, encode: () => dataUrl(file), pastedText: options?.pastedText })), threadId);
+    await uploadSlots(draftKey, files.map((file, index) => ({ key: added[index]!.key, input: inputs[index]!, file, pastedText: options?.pastedText })), threadId);
   })());
+}
+/** Files the user chooses in a dialog. The extension uploads them, but gives pictures here first, where they can be made smaller. */
+export async function pickAttachments(params: { readonly localPathFallback?: boolean; readonly picture?: boolean }, threadId?: string): Promise<{ attachments: DraftAttachment[]; errors: string[]; paths: string[] }> {
+  const picked = await bridge.request<{ attachments: Array<DraftAttachment | PickedPicture>; errors: string[]; paths?: string[] }>("pickAttachments", params, 10 * 60_000), attachments: DraftAttachment[] = [], errors = [...picked.errors];
+  for (const entry of picked.attachments) {
+    if (!("base64" in entry)) { attachments.push(entry); continue; }
+    try {
+      const file = await prepareFile(new File([Uint8Array.from(atob(entry.base64), (letter) => letter.charCodeAt(0))], entry.name)), encoded = await dataUrl(file);
+      attachments.push(await bridge.request<DraftAttachment>("uploadAttachment", { name: file.name, mimeType: file.type, base64: encoded.slice(encoded.indexOf(",") + 1), ...(threadId ? { threadId } : {}) }, 6 * 60_000));
+    } catch (cause) { errors.push(cause instanceof Error ? cause.message : String(cause)); }
+  }
+  return { attachments, errors, paths: picked.paths ?? [] };
 }
 /** Pastes the quotes, replies and files that a copy in another composer (or this one) carried. */
 export function pasteComposerClipboard(draftKey: string, payload: ComposerClipboardPayload, selection: TextSelection, onInsert?: (cursor: number) => void): Promise<void> {

@@ -176,6 +176,7 @@ export interface HostStateOptions {
   readonly messageNavigation?: () => MessageNavigationPlacement;
   readonly sendShortcut?: () => unknown;
   readonly broadcastMode?: () => unknown;
+  readonly resizePictures?: () => unknown;
   readonly taskDefaultSpeed?: () => unknown;
   readonly usagePanelAccounts?: () => unknown;
   readonly saveUsagePanelAccounts?: (value: AccountsDisplay) => PromiseLike<void>;
@@ -1225,7 +1226,9 @@ export class HostState {
     const record = this.composerDrafts.owned(this.draftScope(), draftThreadId, viewId);
     if (record) {
       const key = slotKey ?? randomUUID();
-      const file: DraftAttachment = record.draft.attachments?.find(file => file.key === key) ?? { key, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true, ...(pastedText ? { pastedText } : {}), ...(draftThreadId === "new" ? {} : { environmentId }), contextId: `${input.type === "image" ? "image" : "file"}_${randomUUID()}` };
+      const waiting = record.draft.attachments?.find(file => file.key === key);
+      // A picture can have become another file since its place was taken.
+      const file: DraftAttachment = waiting ? { ...waiting, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes } : { key, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true, ...(pastedText ? { pastedText } : {}), ...(draftThreadId === "new" ? {} : { environmentId }), contextId: `${input.type === "image" ? "image" : "file"}_${randomUUID()}` };
       if (!record.draft.attachments?.some(file => file.key === key)) this.composerDrafts.save(record, { ...record.draft, attachments: [...(record.draft.attachments ?? []), file] }, record.selection);
       this.composerDrafts.keepFile(record, key, bytes); this.composerDrafts.flush();
       // The file is already kept here; while the chosen machine is away it waits and is uploaded once it reconnects.
@@ -4147,7 +4150,7 @@ export class HostState {
     return {
       searchPreferences: this.searchPreferences,
       messageNavigation: resolveMessageNavigation(this.options.messageNavigation?.()), sendShortcut: resolveSendShortcut(this.options.sendShortcut?.()),
-      broadcastMode: this.options.broadcastMode?.() === true, taskDefaultSpeed: resolveTaskDefaultSpeed(this.options.taskDefaultSpeed?.()),
+      broadcastMode: this.options.broadcastMode?.() === true, resizePictures: this.options.resizePictures?.() !== false, taskDefaultSpeed: resolveTaskDefaultSpeed(this.options.taskDefaultSpeed?.()),
       usagePanelAccounts: resolveAccountsDisplay(this.options.usagePanelAccounts?.() ?? this.usagePanelAccounts),
       dateFormat: resolveDateFormat(this.options.dateFormat?.()), timeFormat: resolveTimeFormat(this.options.timeFormat?.()),
       appearance: resolveAppearance(this.options.appearance?.() ?? DEFAULT_APPEARANCE),

@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { insertAttachmentReferences, attachmentMessageContext, attachmentByteLimit, canInsertLocalFilePaths, insertLocalFilePaths } from "./composerAttachments.js";
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts/chatAttachment";
+import { insertAttachmentReferences, attachmentMessageContext, canInsertLocalFilePaths, insertLocalFilePaths } from "./composerAttachments.js";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 
 test("Pasted images use selected prose as their description and deliver it with the owned attachment", () => {
@@ -62,8 +61,6 @@ test("Attaching after an image preview preserves references, also when one is pa
 });
 
 test("A too-large file becomes its local path only in Full access on this machine, as in T3 Code", () => {
-  assert.equal(attachmentByteLimit("shot.png"), PROVIDER_SEND_TURN_MAX_IMAGE_BYTES);
-  assert.equal(attachmentByteLimit("data.zip"), PROVIDER_SEND_TURN_MAX_FILE_BYTES);
   assert.equal(canInsertLocalFilePaths({ runtimeMode: "full-access", fullAccessDenied: false, local: true }), true);
   for (const runtimeMode of ["approval-required", "auto-accept-edits", "auto"]) assert.equal(canInsertLocalFilePaths({ runtimeMode, fullAccessDenied: false, local: true }), false, runtimeMode);
   assert.equal(canInsertLocalFilePaths({ runtimeMode: "full-access", fullAccessDenied: true, local: true }), false);

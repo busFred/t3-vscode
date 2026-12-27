@@ -34,6 +34,8 @@ export interface DraftAttachment {
 }
 /** The uploaded file as the message names it. */
 export const uploadedAs = (attachment: ChatAttachment, pastedText: boolean | undefined): ChatAttachment => pastedText && attachment.type === "file" ? { ...attachment, source: { _tag: "pasted-text" } } as ChatAttachment : attachment;
+/** A picture from the file dialog, before the page made it smaller. */
+export interface PickedPicture { readonly name: string; readonly base64: string }
 export interface AttachmentReference { readonly contextId: string; readonly attachmentId: string }
 export interface TextSelection { readonly start: number; readonly end: number }
 export interface AttachmentInsertionOptions { readonly useSelectedTextAsImageDescription?: boolean; readonly pastedText?: boolean }
@@ -101,10 +103,6 @@ export function attachmentMessageContext(text: string, attachments: ReadonlyArra
 const fileTypes: Record<string, string> = { pdf: "application/pdf", json: "application/json", csv: "text/csv", txt: "text/plain", md: "text/markdown", py: "text/x-python", js: "text/javascript", ts: "text/plain", html: "text/html", css: "text/css", zip: "application/zip" };
 export function attachmentMimeType(name: string, reported = ""): string {
   return reported.trim().toLowerCase() || mediaMimeType(name) || fileTypes[name.split(".").at(-1)?.toLowerCase() ?? ""] || "application/octet-stream";
-}
-/** T3's upload limit for a file of this name and type: images have their own, smaller one. */
-export function attachmentByteLimit(name: string, mimeType = ""): number {
-  return isProviderSendTurnSupportedImageMimeType(attachmentMimeType(name, mimeType)) ? PROVIDER_SEND_TURN_MAX_IMAGE_BYTES : PROVIDER_SEND_TURN_MAX_FILE_BYTES;
 }
 /**
  * T3 Code inserts a too-large file's local path instead of failing, but only where the agent can open it:

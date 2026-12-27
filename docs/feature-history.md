@@ -1116,6 +1116,15 @@ Session resources retain the current History selection for restoration. Opening 
   upload has to be made again on another machine.
 - The answer fields of question cards keep long text as text.
 
+#### Unreleased — large pictures get smaller, HEIC photos work
+
+- As in T3 Code: a PNG or JPEG over 2,000 pixels on its longest side is made that long before it is uploaded, a picture over 10 MB is compressed, and a HEIC
+  photo becomes a JPEG. It holds for pasted, dropped, cited and chosen pictures and for files in answers. The setting "Resize Image Attachments" keeps the size.
+- `src/webview/pictures` is a port of T3 Code's `imageCompression` (color profiles kept, work done in a worker). The file dialog is the extension's, so
+  `pickAttachments` gives pictures to the page, which prepares them and uploads them.
+- The HEIC decoder (`heic-to`, LGPL-3.0, 3 MB, as in T3 Code) is `dist/heic.js`, which only the first HEIC photo loads.
+- A file that cannot be read as a picture keeps its label and says why, where T3 Code adds nothing.
+
 #### Unreleased — permissions beside the model, always
 
 - The permission mode was a browser list with its own font, arrow and spacing, and in a narrow box it hid in an overflow menu. It is now a button like the model's (`PermissionPicker`), with T3 Code's names, a hint and a menu that says what each mode does; a narrow box shows its icon. The overflow menu holds only the worktree.

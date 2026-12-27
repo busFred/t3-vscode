@@ -43,7 +43,7 @@ import { AnswerTabs } from "./AnswerTabs";
 import { ConversationActivity } from "./ConversationActivity";
 import { idleStop, isStopDisabled, reconcileStop, STOP_PENDING_MAX_MS, stopClicked, stopKey, stopLabel, stopTimedOut } from "../../shared/stopPending";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
-import { addDraftAttachments, hasPendingAttachmentWork, pasteAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
+import { addDraftAttachments, hasPendingAttachmentWork, pasteAttachments, pickAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
 import { buildComposerClipboard, parseComposerClipboardHtml, type ComposerClipboardPayload } from "../../shared/composerClipboard";
 import { writeComposerClipboard } from "../composerClipboard";
 import { canInsertLocalFilePaths, type AttachmentInsertionOptions, type DraftAttachment, type TextSelection } from "../../shared/composerAttachments";
@@ -586,8 +586,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     setPicking(true); setAttachmentError(null);
     // In Full access, as in T3 Code, a file over the upload limit is inserted as its local path instead.
     const { allowed: localPathFallback, destination } = localPathTarget(latestHostState() ?? state);
-    void trackAttachmentWork(draftKey, bridge.request<{ attachments: DraftAttachment[]; errors: string[]; paths?: string[] }>("pickAttachments", { localPathFallback }, 10 * 60_000).then((result) => {
-      const paths = result.paths ?? [];
+    void trackAttachmentWork(draftKey, pickAttachments({ localPathFallback }, state.activeThreadId).then((result) => {
+      const { paths } = result;
       if (result.attachments.length || paths.length) {
         markTouched();
         if (mounted.current) { pickedFiles.current = { draftKey, attachments: result.attachments, paths, selection, destination }; setPlacingPicked(true); }
@@ -652,7 +652,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const replacePicture = async (at: NonNullable<typeof caption>, value: string): Promise<void> => {
     setAttachmentError(null);
     try {
-      const result = await trackAttachmentWork(draftKey, bridge.request<{ attachments: DraftAttachment[]; errors: string[] }>("pickAttachments", { picture: true }, 10 * 60_000));
+      const result = await trackAttachmentWork(draftKey, pickAttachments({ picture: true }, state.activeThreadId));
       const next = result.attachments[0];
       if (result.errors.length) setAttachmentError(result.errors.join("\n"));
       if (!next?.attachment) return;

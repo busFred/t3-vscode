@@ -19,7 +19,7 @@ import { basename, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { imageFileName, parseImageBytes } from "./imageFiles.js";
 import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
-import { attachmentByteLimit } from "../shared/composerAttachments.js";
+import { imageMimeType, isHeicImage } from "@t3tools/shared/image";
 import { searchPreferencePatch } from "../shared/sessionSearchPresentation.js";
 import { parseCustomSnooze } from "../shared/threadAttention.js";
 import { TranscriptEncoder, type WireState } from "../shared/transcriptWire.js";
@@ -419,7 +419,7 @@ export class BridgeHandler {
         }
         case "pickAttachments": {
           const vscode = await import("vscode");
-          const files = await vscode.window.showOpenDialog({ title: "Attach files to T3 VSCode", openLabel: "Attach", canSelectFiles: true, canSelectFolders: false, canSelectMany: true, ...(params.picture === true ? { title: "Replace picture", openLabel: "Replace", canSelectMany: false, filters: { Pictures: ["png", "jpg", "jpeg", "gif", "webp"] } } : {}) });
+          const files = await vscode.window.showOpenDialog({ title: "Attach files to T3 VSCode", openLabel: "Attach", canSelectFiles: true, canSelectFolders: false, canSelectMany: true, ...(params.picture === true ? { title: "Replace picture", openLabel: "Replace", canSelectMany: false, filters: { Pictures: ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif"] } } : {}) });
           const attachments = []; const errors: string[] = []; const paths: string[] = [];
           const threadId = this.hostState.snapshot(viewId).activeThreadId;
           // The composer asks for this only in Full access; the host checks that and the conversation's machine itself.
@@ -428,9 +428,11 @@ export class BridgeHandler {
             try {
               if (file.scheme !== "file") throw new Error("Choose a file on this machine.");
               const info = await stat(file.fsPath);
-              if (localPaths && info.isFile() && info.size > attachmentByteLimit(basename(file.fsPath))) { paths.push(file.fsPath); continue; }
+              if (localPaths && info.isFile() && info.size > PROVIDER_SEND_TURN_MAX_FILE_BYTES) { paths.push(file.fsPath); continue; }
               if (!info.isFile() || info.size > PROVIDER_SEND_TURN_MAX_FILE_BYTES) throw new Error("Choose a file of at most 50 MB.");
-              attachments.push(await this.hostState.uploadAttachment(basename(file.fsPath), "", await readFile(file.fsPath), viewId, threadId));
+              const name = basename(file.fsPath), bytes = await readFile(file.fsPath);
+              // Pictures go to the page first, which can make them smaller, and come back as an upload.
+              attachments.push(imageMimeType({ name, mimeType: "" }) !== null || isHeicImage({ name, mimeType: "" }) ? { name, base64: bytes.toString("base64") } : await this.hostState.uploadAttachment(name, "", bytes, viewId, threadId));
             } catch (cause) { errors.push(`${basename(file.fsPath)}: ${cause instanceof Error ? cause.message : String(cause)}`); }
           }
           // Uploads take time: a conversation, machine or permission change meanwhile withdraws the paths.

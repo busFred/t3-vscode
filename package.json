@@ -484,6 +484,11 @@
             "default": false,
             "markdownDescription": "**Beta.** Broadcast mode for screen sharing: hide detected emails, IP addresses and API keys on screen. Some details may still be visible. Sent and copied text stays unchanged. **T3 VSCode: Toggle Broadcast Mode (Beta)** switches it from the Command Palette."
           },
+          "t3-vscode.resizeImageAttachments": {
+            "type": "boolean",
+            "default": true,
+            "description": "Scale attached images to at most 2000px on the longest edge. Turn off to keep original dimensions up to 10 MB; some providers reject oversized images in long threads."
+          },
           "t3-vscode.sendShortcut": {
             "type": "string",
             "enum": [
@@ -712,7 +717,7 @@
   "scripts": {
     "build": "pnpm run build:extension && pnpm run build:webview",
     "build:extension": "tsdown",
-    "build:webview": "vite build && vite build -c vite.visuals.config.ts && node scripts/build-math.mjs",
+    "build:webview": "vite build && vite build -c vite.visuals.config.ts && node scripts/build-math.mjs && node scripts/build-heic.mjs",
     "build:spike": "tsdown -c tsdown.spike.config.ts",
     "spike": "pnpm run build:spike && node dist-spike/spike.mjs",
     "dev:extension": "tsdown --watch",
@@ -734,6 +739,7 @@
     "dompurify": "3.4.16",
     "effect": "4.2.2",
     "gt-i18n": "12.0.0",
+    "heic-to": "^1.5.2",
     "katex": "0.16.25",
     "lucide-react": "0.564.0",
     "mermaid": "11.17.2",

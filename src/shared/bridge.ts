@@ -348,6 +348,8 @@ export interface HostStateSnapshot {
   readonly pastedSecretFiles?: boolean;
   /** `t3-vscode.broadcastMode` (beta): mask detected emails, IP addresses and keys on screen. */
   readonly broadcastMode?: boolean;
+  /** `t3-vscode.resizeImageAttachments`: pictures are made at most 2000 pixels long. */
+  readonly resizePictures?: boolean;
   /** When Enter sends a message (`t3-vscode.sendShortcut`). */
   readonly sendShortcut?: SendShortcut;
   /** Speed new scheduled tasks start with (`t3-vscode.scheduledTasks.defaultSpeed`). */
