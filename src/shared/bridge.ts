@@ -230,6 +230,8 @@ export interface ThreadSummary {
     readonly startedAt: string | null;
     /** The roster itself, so a reader can see what is still running rather than only how much. */
     readonly items?: ReadonlyArray<{ readonly kind: string; readonly label: string; readonly awaited?: boolean; /** The helper's own conversation. */ readonly threadId?: string }>;
+    /** Every task of it, also beyond those listed: what Stop acts on. */
+    readonly taskKey?: string;
     /** One line for all of it, in T3 Code's words. */
     readonly title?: string;
   };

@@ -36,7 +36,7 @@ import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-
 import type { ViewDraft } from "../shared/viewDraft.js";
 import type { TextSelection } from "../shared/composerAttachments.js";
 /** Shared T3 connection and projections, with navigation and drafts owned by each webview. */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -4180,7 +4180,7 @@ export class HostState {
               ...(task.awaited === true ? { awaited: true } : {}),
               ...(task.kind === "subagent" && task.childThreadId ? { threadId: task.childThreadId } : {}),
             })),
-            ...(this.forkOn ? { title: presentPendingBackgroundWork(pendingBackgroundTasks)!.title } : {}),
+            ...(this.forkOn ? { title: presentPendingBackgroundWork(pendingBackgroundTasks)!.title, taskKey: createHash("sha256").update(JSON.stringify(pendingBackgroundTasks.map(({ taskId }) => taskId).sort())).digest("base64url") } : {}),
           } } : {}),
           pendingRuntimeRequest: (() => {
             const request = thread.pendingRuntimeRequest ?? projection?.runtimeRequests.find((request) => request.status === "pending");

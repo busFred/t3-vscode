@@ -36,9 +36,12 @@ export async function verifyForkStopping(page, evidence) {
   assert.deepEqual((await sent('interrupt')).at(-1), { threadId: 'thread-one', everything: true });
   // What was clicked for this list never stops another one.
   const all = bar.locator('.background-bar-row .background-stop'), sentStops = (await sent('interrupt')).length;
-  await all.click(); await hint.waitFor(); await page.evaluate(() => window.__replace(window.__work({}, { backgroundWork: { ...window.__work().threads[0].backgroundWork, items: [{ kind: 'command', label: 'pnpm run deploy' }, ...window.__work().threads[0].backgroundWork.items.slice(1)] } })));
+  await all.click(); await hint.waitFor(); await page.evaluate(() => window.__replace(window.__work({}, { backgroundWork: { ...window.__work().threads[0].backgroundWork, taskKey: 'deploy', items: [{ kind: 'command', label: 'pnpm run deploy' }, ...window.__work().threads[0].backgroundWork.items.slice(1)] } })));
   await bar.getByText('pnpm run deploy').waitFor(); assert.equal(await hint.count(), 0, 'Another list asks again'); await all.click(); assert.equal((await sent('interrupt')).length, sentStops); await press('Escape');
   await page.evaluate(() => window.__replace(window.__work())); await bar.getByText('pnpm run dev').waitFor();
+  // Also when it reads the same: another task with the same words, or one beyond those that are listed.
+  const tasks = key => page.evaluate(key => window.__replace(window.__work({}, { backgroundWork: { ...window.__work().threads[0].backgroundWork, taskKey: key } })), key);
+  await tasks('one'); await all.click(); await hint.waitFor(); await tasks('one'); await page.waitForTimeout(60); assert.equal(await hint.count(), 1, 'The same tasks'); await tasks('two'); await hint.waitFor({ state: 'detached' }); await all.click(); assert.equal((await sent('interrupt')).length, sentStops); await press('Escape');
   await bar.getByRole('button', { name: 'Open question' }).click(); assert.deepEqual((await sent('selectThread')).at(-1), { threadId: 'guide' }); await page.waitForTimeout(100);
   // The agent works again: its Stop leaves the helpers, and theirs in the bar rests.
   await page.evaluate(() => window.__replace(window.__work({}, { status: 'running', activeRunId: 'run-now' }))); await stop.waitFor(); await row.click();
