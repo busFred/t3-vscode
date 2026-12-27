@@ -1245,6 +1245,15 @@ Typed composer text uses the editor foreground for stronger contrast, while plac
 
 ### Slash commands and file suggestions
 
+#### Unreleased — filters and files of other machines in the `@` menu (fork features)
+
+- A row above the `@` list narrows it: **All**, **Files** and **Sessions**. Only kinds the list really has are shown; Sessions are this chat's side chats, as the list never had other conversations, projects or models. `@:`, `@:file` and `@:session` do the same by typing, with the parser of T3 Code. The filter lives only in the text, so choosing in the row is one native undo step and there is no other state to keep.
+- At the right end of the row, or with `@:file{machine}`, the list searches the same project on another connected machine. It is the same project when both have the same repository; without a repository no other machine has it. Machines that are not connected are gray.
+- The chosen file is a chip with its name and its machine: an `environment` context record with `file`, written as T3 Code writes it, so a message reads the same in both. The host takes the copy when the message is sent, over this computer's own connection to that machine and only with a pairing that may read files, and uploads it to the chat's machine as an ordinary attachment. The chat's machine never gets access to the other one.
+- A folder, an empty file and one over the attachment limit go as machine and path only, which the chip says before. When the machine is not connected or the file cannot be read, nothing is sent and the message stays.
+- Offered from T3 Code fork 0.1.18-rev.3 on: an older server drops the machine and the path without an error.
+- A waiting message keeps the copy it was sent with, also after an edit. T3 Code takes a new one then.
+
 #### v0.3.14 — upstream slash detection
 
 - Slash detection is T3 Code 0.1.10's (`16ff4b45ee`, `f41e8b3c10`): `/model` is an ordinary command
