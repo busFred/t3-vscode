@@ -12,12 +12,13 @@ export function OptionNote({ undoId, label, text, focus, files, onEditingKey, on
   readonly onFocus: (field: HTMLTextAreaElement) => void; readonly onLeave: () => void; readonly onDone: () => void;
 }) {
   const field = useRef<HTMLTextAreaElement>(null); useOwnUndo(undoId, field);
+  const latest = useRef(onLeave); latest.current = onLeave;
   useLayoutEffect(() => { if (focus) field.current?.focus(); }, []);
   useLayoutEffect(() => { const input = field.current; if (!input) return; input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight + 2, 200)}px`; }, [text]);
   return <div className="question-note-box" onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); event.stopPropagation(); onFiles([...event.dataTransfer.files]); }}>
     <textarea ref={field} rows={1} className="question-note" aria-label={`Note on ${label}`} value={text} onChange={(event) => onChange(event.target.value)} onFocus={(event) => onFocus(event.currentTarget)}
-      // The window lost the keyboard, as to a file dialog or another tab, and not the note.
-      onBlur={(event) => { if (document.hasFocus() && document.activeElement !== event.currentTarget) onLeave(); }}
+      // Left for something else here. Else the keyboard may have gone to a file dialog or an editor: VS Code empties the focus before the window tells of it.
+      onBlur={(event) => { if (event.relatedTarget) onLeave(); else setTimeout(() => { if (field.current && document.hasFocus() && document.activeElement !== field.current) latest.current(); }, 150); }}
       onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); onFiles([...event.clipboardData.files]); }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return;

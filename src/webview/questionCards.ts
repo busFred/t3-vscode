@@ -114,14 +114,14 @@ const watchPage = (look: () => void) => { pageWatchers.add(look); return () => {
 const pageKey = (threadId: string, requestId: string) => `${threadId} ${requestId}`;
 export function openQuestionPage({ threadId, requestId }: { readonly threadId: string; readonly requestId: string }): void { openWhenItComes(requestId); showPage(pageKey(threadId, requestId)); }
 export function useQuestionPage(threadId: string, requestId: string) {
-  const own = pageKey(threadId, requestId), large = useSyncExternalStore(watchPage, () => page === own);
+  const own = pageKey(threadId, requestId), large = useSyncExternalStore(watchPage, () => page === own, () => false);
   const setLarge = (next: boolean) => { if (next) showPage(own); else if (page === own) showPage(null); };
   useEffect(() => () => { if (page === own) showPage(null); }, [own]);
   return [large, setLarge] as const;
 }
 
 /** Whether one stands over the chat now; it can be on its way without its question. */
-export const questionPageShown = (): boolean => document.querySelector(".question-page, .question-plain-page") !== null;
+export const questionPageShown = (): boolean => typeof document !== "undefined" && document.querySelector(".question-page, .question-plain-page") !== null;
 
 /** The answer field used last, while it is there: text cited from the chat goes into it instead of the message box. */
 let field: HTMLTextAreaElement | null = null;
