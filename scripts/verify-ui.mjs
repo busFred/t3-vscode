@@ -543,7 +543,7 @@ try {
   await page.evaluate(() => {
     const at = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString();
     const account = (email, values) => ({ id: `${email}.json`, driver: "claudeAgent", email, plan: "Claude Subscription", usageLimits: { checkedAt: at(0), windows: [
-      { id: "five_hour", kind: "session", label: "Session", usedPercent: values[0], resetsAt: at(4) }, { id: "seven_day", kind: "weekly", label: "Weekly", usedPercent: values[1], resetsAt: at(100) }, { id: "seven_day_fable", kind: "weekly", label: "Fable", usedPercent: values[2], resetsAt: at(102) }] } });
+      { id: "five_hour", kind: "session", label: "Session", usedPercent: values[0], resetsAt: at(4), windowDurationMins: 300 }, { id: "seven_day", kind: "weekly", label: "Weekly", usedPercent: values[1], resetsAt: at(100), windowDurationMins: 10080 }, { id: "seven_day_fable", kind: "weekly", label: "Fable", usedPercent: values[2], resetsAt: at(102), windowDurationMins: 10080 }] } });
     window.__replace({ usagePanelAccounts: "perAccount", environments: { local: { label: "Local workstation", host: "localhost" }, indicator: "ok", rows: ["Build machine", "GPU box"].map((label, index) => ({ environmentId: `compact-${index}`, label, host: `compact-${index}.example`, status: "connected", expiresAt: null, ignored: false })) },
       usageLimitSources: [{ id: "hub", kind: "cliproxy", label: "CLI Proxy", checkedAt: at(0), accounts: [account("a@example.test", [3, 47, 2]), account("b@example.test", [0, 100, 0]), account("c@example.test", [100, 100, 4])] }] });
   });
@@ -553,6 +553,11 @@ try {
   await page.screenshot({ path: `${evidence}/sidebar-compact.png` });
   const rowGap = await page.locator('.account-limit-account').evaluateAll(rows => rows.length > 1 ? rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().bottom : 0);
   assert.ok(rowGap >= 2 && rowGap <= 5, `per-account usage bars keep a small gap: ${rowGap}px apart`);
+  // With fork features a line on each bar shows an even pace; the rows stay where they are.
+  const usageHeight = () => page.locator('.account-usage-body').evaluate(body => body.scrollHeight), plainHeight = await usageHeight(); assert.equal(await page.locator('.even-pace-mark').count(), 0);
+  const forkBefore = await page.evaluate(() => { const before = window.__state.fork; window.__replace({ fork: { window: 'one', groups: [] } }); return before; }); await page.locator('.even-pace-mark').nth(8).waitFor();
+  assert.ok(await page.locator('.even-pace-mark').first().evaluate(mark => { const bar = mark.parentElement.getBoundingClientRect(), line = mark.getBoundingClientRect(); return line.top < bar.top && line.bottom > bar.bottom && Math.abs(line.left + line.width / 2 - bar.left - bar.width * .8) <= 2; }), 'The line stands at 80 %, four of five hours left');
+  assert.match(await page.locator('.account-limit-account').first().getAttribute('title'), /97% left · .+ · At an even pace: 80% left$/); assert.equal(await usageHeight(), plainHeight); await page.evaluate(fork => window.__replace({ fork }), forkBefore); await page.locator('.even-pace-mark').first().waitFor({ state: 'detached' });
   // Each window folds to its title, which then shows the lowest remaining share.
   const sessionGroup = page.locator('.account-limit-group').filter({ hasText: 'Session' });
   await sessionGroup.locator('summary').click();

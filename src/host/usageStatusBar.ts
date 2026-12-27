@@ -77,7 +77,7 @@ export class UsageStatusBar implements vscode.Disposable {
       const alias = siblings.length > 1 ? ` ${siblings.findIndex((other) => other.account === account) + 1}` : "";
       const text = meterText(account, windows, now);
       const hover = { account, group, now, notices: usageNotices(state, account.driver), dateFormat: state.dateFormat, timeFormat: state.timeFormat,
-        dark, choices, open };
+        dark, choices, open, pace: state.fork !== undefined };
       const hoverKey = `${nativeUi.broadcastOn()}:${usageHoverKey(hover, nextReset)}`;
       // Broadcast mode masks account emails and amounts in what VS Code draws for the meter.
       const name = nativeUi.mask(`T3 VSCode · ${group ? groupTitle(group) : account.label}`);

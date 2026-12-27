@@ -1,6 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerProvider } from "@t3tools/contracts/server";
-import { collectLimitAccounts, collectLimitPools, remainingPercent, type LimitAccount, type LimitPoolWindow, type LimitPresentations } from "@t3tools/shared/usageLimits";
+import { collectLimitAccounts, collectLimitPools, paceRemainingPercent, remainingPercent, type LimitAccount, type LimitPoolWindow, type LimitPresentations } from "@t3tools/shared/usageLimits";
 import { collectLimitNotices } from "@t3tools/shared/usageLimitsCopy";
 import type { HostStateSnapshot } from "./bridge.js";
 
@@ -82,7 +82,7 @@ export function usageAccounts(state: HostStateSnapshot): ReadonlyArray<UsageAcco
 }
 type UsageWindow = LimitAccount["limits"]["windows"][number];
 type WaitingWindow = Pick<UsageWindow, "id" | "kind" | "label"> & { readonly usedPercent: null; readonly resetsAt?: undefined };
-type MeterWindowValue = (UsageWindow | WaitingWindow) & { readonly resetAccountKey?: string | undefined };
+type MeterWindowValue = (UsageWindow | WaitingWindow) & { readonly resetAccountKey?: string | undefined; /** Several accounts: the mean of their even paces. */ readonly pooledPace?: number | null };
 export type UsageMeterAccount = Omit<UsageAccount, "limits"> & {
   readonly limits: Omit<UsageAccount["limits"], "windows"> & { readonly windows: ReadonlyArray<MeterWindowValue> };
 };
@@ -294,11 +294,17 @@ export function pooledAccount(group: UsageGroup, now = Date.now()): UsageMeterAc
     return {
       ...(next?.window ?? window.members[0]!.window),
       id: window.id, kind: window.kind, label: window.label, usedPercent: window.usedPercent,
-      resetAccountKey: next?.account.key,
+      resetAccountKey: next?.account.key, pooledPace: window.paceRemainingPercent,
     };
   });
   return { ...group.reporting[0]!, key: group.key, label: group.label, email: undefined, plan: group.plan, sourceLabel: null,
     instanceIds: group.accounts.flatMap((account) => account.instanceIds), limits: { checkedAt, windows } };
+}
+/** What would be left at an even pace, for the mark on its bar; null when unknown, or for a limit just begun and still unused. */
+export function evenPace(window: MeterWindowValue | null | undefined, now: number): number | null {
+  if (!window || window.usedPercent === null) return null;
+  const pace = window.pooledPace !== undefined ? window.pooledPace : paceRemainingPercent(window as UsageWindow, now);
+  return pace === 100 && window.usedPercent <= 0 ? null : pace;
 }
 /** The reporting account whose window resets first, to name it on hover. */
 export function soonestReset(group: UsageGroup, window: MeterWindowValue): UsageAccount | undefined {

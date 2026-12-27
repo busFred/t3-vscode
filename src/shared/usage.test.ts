@@ -6,7 +6,7 @@ import { setAccountName } from "@t3tools/shared/accountNames";
 import { collectLimitAccounts } from "@t3tools/shared/usageLimits";
 import { maskSensitiveText } from "./broadcastText.js";
 import { harness, provider } from "../host/testing/fakeTransport.js";
-import { limitPresentations, accountPinMatches, updatedAccountPins, usageAccountName, accountWindows, groupOf, groupTitle, meterText, perAccountRows, pooledAccount, resolveMeterWindows, selectedUsageAccounts, soonestReset, statusMeters, usageAccounts, usageGroups, usageNotices, usageRefreshTarget } from "./usage.js";
+import { evenPace, limitPresentations, accountPinMatches, updatedAccountPins, usageAccountName, accountWindows, groupOf, groupTitle, meterText, perAccountRows, pooledAccount, resolveMeterWindows, selectedUsageAccounts, soonestReset, statusMeters, usageAccounts, usageGroups, usageNotices, usageRefreshTarget } from "./usage.js";
 
 test("Meters keep subscriptions separate, deduplicate shared accounts and preserve missing quota windows", async (t) => {
   const { host } = await harness(); t.after(() => host.dispose());
@@ -302,6 +302,25 @@ test("Expired quotas wait for a new report and do not block current pooled sessi
   assert.match(open, /alt="Automatic"[^\]]*\]\(command:t3-vscode\.pickUsageProvider\?%5Bnull%5D /);
   assert.ok(!open.includes("](command:evil)"), "names cannot add a link");
   assert.notEqual(usageHoverKey(input, null), usageHoverKey({ ...input, open: true }, null));
+});
+
+test("the mark for an even pace: each account's own, the mean of several, none where it says nothing", async (t) => {
+  const { host } = await harness(); t.after(() => host.dispose());
+  const now = Date.UTC(2026, 11, 16, 12), hour = 3_600_000;
+  const account = (name: string, used: number, resetIn: number) => ({ ...provider, instanceId: ProviderInstanceId.make(name), driver: ProviderDriverKind.make("codex"), auth: { status: "authenticated" as const, email: `${name}@example.test` },
+    usageLimits: { checkedAt: new Date(now).toISOString(), windows: [{ id: "five_hour", kind: "session" as const, label: "Session", usedPercent: used, resetsAt: new Date(now + resetIn * hour).toISOString(), windowDurationMins: 300 }] } });
+  const paces = (...providers: ReturnType<typeof account>[]) => { const group = usageGroups({ ...host.snapshot(), providers }, now)[0]!; return [evenPace(pooledAccount(group, now).limits.windows[0], now), ...group.reporting.map(({ limits }) => evenPace(limits.windows[0], now))]; };
+  assert.deepEqual(paces(account("one", 20, 2)), [40, 40]);
+  assert.deepEqual(paces(account("one", 20, 1), account("two", 60, 4)), [50, 20, 80]);
+  assert.deepEqual(paces(account("new", 0, 5)), [null, null], "just begun and unused");
+  assert.equal(evenPace({ id: "w", kind: "weekly", label: "Week", usedPercent: 10 }, now), null, "no reset reported");
+
+  const group = usageGroups({ ...host.snapshot(), providers: [account("one", 20, 1), account("two", 60, 4)] }, now)[0]!;
+  const input = { account: pooledAccount(group, now), group, notices: [], now };
+  assert.match(usageHoverMarkdown(input), /height=8\)/); assert.doesNotMatch(usageHoverMarkdown(input), /even pace/);
+  assert.match(usageHoverMarkdown({ ...input, pace: true }), /height=12\)[\s\S]*Line: at an even pace/);
+  const key = (minutes: number, pace: boolean) => usageHoverKey({ ...input, pace, now: now + minutes * 60_000 }, null);
+  assert.equal(key(1, true), key(0, true), "a minute later nothing is redrawn"); assert.notEqual(key(30, true), key(0, true)); assert.equal(key(30, false), key(0, false));
 });
 
 test("usage provider choice persists, falls back when missing and can follow configured meters", async (t) => {

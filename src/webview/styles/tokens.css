@@ -499,6 +499,11 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 /* The track follows the text colour; the input border colour was indistinguishable on light themes. */
 .account-limit-bar { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--foreground) 36%, transparent); margin: 2px 0 0; overflow: hidden; }
 .account-limit-bar i { display: block; height: 100%; background: var(--vscode-progressBar-background, var(--primary)); }
+/* Where the bar would end at an even pace: a line higher than the bar, cut out of it by edges in the ground's color. Whole pixels, or it is 1 px wide in one bar and 2 px in the next. */
+.account-limit-track { position: relative; }
+.even-pace-mark { position: absolute; inset-block: -2px; box-sizing: border-box; width: 6px; margin-inline-start: -3px; border-inline: 2px solid var(--sidebar); background: var(--foreground); background-clip: padding-box; pointer-events: none; }
+.account-limit > .account-limit-track { margin-top: 2px; } .account-limit-track > .account-limit-bar { margin: 0; }
+@media (forced-colors: active) { .even-pace-mark { forced-color-adjust: none; border-color: Canvas; background-color: CanvasText; } }
 .account-limit small { color: var(--muted-foreground); font-size: .5625rem; white-space: nowrap; }
 /* Shares the provider row at that select's height, keeping its own width and font. */
 /* Sizes to its two options so the account select keeps the slack; everything else is inherited from

@@ -1,20 +1,21 @@
 import { useDateTimeFormat, useTimeFormat } from "../timeFormat";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { deadlineStore } from "@t3tools/client-runtime/clock";
 import { ChevronDownIcon, ChevronRightIcon, RefreshCwIcon, Settings2Icon } from "lucide-react";
 import { useCollapsedUsageSections } from "../usageSections";
 import { collectExternalUsageLinks, remainingPercent } from "@t3tools/shared/usageLimits";
 import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 import type { HostStateSnapshot } from "../../shared/bridge";
-import { usageAccountName, accountWindows, groupOf, groupTitle, limitPresentations, nextUsageReset, perAccountRows, pooledAccount, soonestReset, usageGroups, usageNotices, WAITING_TO_REFRESH, type AccountRow, type AccountsDisplay, type MeterRow, type UsageGroup } from "../../shared/usage";
+import { usageAccountName, accountWindows, evenPace, groupOf, groupTitle, limitPresentations, nextUsageReset, perAccountRows, pooledAccount, soonestReset, usageGroups, usageNotices, WAITING_TO_REFRESH, type AccountRow, type AccountsDisplay, type MeterRow, type UsageGroup } from "../../shared/usage";
 import { meterResetLabel } from "../../shared/usageMeter";
 import { ProviderIcon } from "./ProviderIcon";
 import { useActions } from "../actions";
+import { ForkFeatures } from "../forkFeatures";
 
 export function AccountUsage({ state, request }: { readonly state: HostStateSnapshot; readonly request: { accountKey?: string } | null }) {
   const timeOptions = useTimeFormat();
   const { dateTime } = useDateTimeFormat();
-  const details = useRef<HTMLDetailsElement>(null);
+  const details = useRef<HTMLDetailsElement>(null), fork = useContext(ForkFeatures);
   const groups = useMemo(() => usageGroups(state), [state.environment, state.providers, state.usageLimitSources]);
   const [key, setKey] = useState<string>();
   const [display, setDisplay] = useState<AccountsDisplay>(state.usagePanelAccounts ?? "pooled");
@@ -45,6 +46,13 @@ export function AccountUsage({ state, request }: { readonly state: HostStateSnap
   const notices = usageNotices(state, group?.driver);
   const links = collectExternalUsageLinks(limitPresentations(state));
   const run = useActions();
+  const paceOf = (window: MeterRow["window"] | undefined) => fork ? evenPace(window, now) : null;
+  const paceText = (pace: number | null) => pace === null ? "" : `At an even pace: ${pace}% left`;
+  const track = (window: MeterRow["window"] | undefined, label: string) => {
+    const known = window?.usedPercent != null ? window : undefined, pace = paceOf(known);
+    const bar = <div className="account-limit-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={known ? remainingPercent(known) : undefined}>{known ? <i style={{ width: `${remainingPercent(known)}%` }} /> : null}</div>;
+    return pace === null ? bar : <div className="account-limit-track">{bar}<span className="even-pace-mark" style={{ insetInlineStart: `round(${pace}%, 1px)` }} aria-hidden /></div>;
+  };
   const chooseDisplay = (value: AccountsDisplay) => { setDisplay(value); void run("setUsagePanelAccounts", { value }); };
   // Two lines at most: value and reset share one, the bar owns the other, and an unreported window keeps only its label.
   const limit = (group: UsageGroup, row: MeterRow) => {
@@ -57,8 +65,8 @@ export function AccountUsage({ state, request }: { readonly state: HostStateSnap
       ? <span className="account-limit-value"><span>{remainingPercent(window)}% left</span>{reset ? <small title={resetTitle || undefined}>{reset}</small> : null}</span>
       : row.window ? <span className="account-limit-missing">{WAITING_TO_REFRESH}</span>
       : <span className="account-limit-missing" title="This account does not report usage">unavailable</span>}</>;
-    const bar = window ? <div className="account-limit-bar" role="meter" aria-label={`${account?.label} ${label} remaining`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={remainingPercent(window)}><i style={{ width: `${remainingPercent(window)}%` }} /></div> : null;
-    return <div className="account-limit" key={row.window?.id ?? label}><div>{heading}</div>{bar}</div>;
+    const bar = window ? track(window, `${account?.label} ${label} remaining`) : null;
+    return <div className="account-limit" key={row.window?.id ?? label} title={paceText(paceOf(window)) || undefined}><div>{heading}</div>{bar}</div>;
   };
   /** One usage window that folds to its title line; only offered when the provider reports more than one window. */
   const fold = (group: UsageGroup, label: string, key: string, heading: (open: boolean) => ReactNode, body: ReactNode) => {
@@ -74,9 +82,9 @@ export function AccountUsage({ state, request }: { readonly state: HostStateSnap
       const name = usageAccountName(account);
       if (window?.usedPercent === null) return <div className="account-limit-account" key={account.key} title={`${name} · ${WAITING_TO_REFRESH}`}><span className="account-limit-missing">{WAITING_TO_REFRESH}</span></div>;
       const reset = window ? meterResetLabel(window.resetsAt, now) : "";
-      const title = window ? [`${name} · ${remainingPercent(window)}% left`, formatResetsIn(window, now)].filter(Boolean).join(" · ") : `${name} · not reported`;
+      const title = window ? [`${name} · ${remainingPercent(window)}% left`, formatResetsIn(window, now), paceText(paceOf(window))].filter(Boolean).join(" · ") : `${name} · not reported`;
       return <div className="account-limit-account" key={account.key} title={title}>
-        <div className="account-limit-bar" role="meter" aria-label={`${name} ${row.label} remaining`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={window ? remainingPercent(window) : undefined}>{window ? <i style={{ width: `${remainingPercent(window)}%` }} /> : null}</div>
+        {track(window, `${name} ${row.label} remaining`)}
         <span className="account-limit-value">{window ? <>{remainingPercent(window)}%{reset ? <small>{reset}</small> : null}</> : <span className="account-limit-missing">—</span>}</span>
       </div>;
     })}</div>;

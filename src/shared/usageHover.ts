@@ -1,6 +1,6 @@
 import { formatDate, timeFormatOptions, type DateFormat, type TimeFormat } from "./timeFormat.js";
 import { providerIcons } from "./providerIcons.js";
-import { accountWindows, perAccountRows, WAITING_TO_REFRESH, type ProviderBrand, type UsageMeterAccount, type UsageGroup } from "./usage.js";
+import { accountWindows, evenPace, perAccountRows, WAITING_TO_REFRESH, type ProviderBrand, type UsageMeterAccount, type UsageGroup } from "./usage.js";
 
 export const TOGGLE_USAGE_CHOICES = "t3-vscode.toggleUsageChoices";
 export const PICK_USAGE_PROVIDER = "t3-vscode.pickUsageProvider";
@@ -20,11 +20,14 @@ interface UsageHoverInput {
   readonly open?: boolean;
   /** An image cannot use theme colors, so the bars are drawn for the kind of theme. */
   readonly dark?: boolean;
+  /** Fork features: a line on each bar shows what would be left at an even pace. */
+  readonly pace?: boolean;
 }
-export function usageHoverKey({ account, group, notices, dateFormat, timeFormat, choices, open, dark }: UsageHoverInput, nextReset: number | null): string {
-  // The hover changes with the clock only when a reported reset passes, and not when a check finds the same usage.
+export function usageHoverKey({ account, group, notices, dateFormat, timeFormat, choices, open, dark, pace, now = Date.now() }: UsageHoverInput, nextReset: number | null): string {
+  // The hover changes with the clock only when a reported reset passes or an even pace moves by 5 %, and not when a check finds the same usage.
   const shown = ({ checkedAt: _checkedAt, ...limits }: UsageMeterAccount["limits"]) => limits;
   return JSON.stringify([nextReset, dateFormat, timeFormat, notices, choices, open, dark,
+    pace && (group?.reporting ?? [account]).map(({ limits }) => limits.windows.map((window) => Math.round((evenPace(window, now) ?? -5) / 5))),
     account.label, account.email, account.plan, shown(account.limits), group?.label, group?.plan,
     group && group.reporting.length > 1
       ? group.reporting.map(({ key, workspaceId, email, label, limits }) => [key, workspaceId, email, label, shown(limits)])
@@ -35,7 +38,7 @@ export function usageHoverKey({ account, group, notices, dateFormat, timeFormat,
  * `mask` (broadcast mode) applies to each raw value before Markdown escaping: escaping first turns
  * `alice@example.com` into `alice@example\.com`, which no longer reads as an email.
  */
-export function usageHoverMarkdown({ account, group, notices, dateFormat = "yyyy-MM-dd", timeFormat = "automatic", now = Date.now(), choices = [], open = false, dark = false }: UsageHoverInput, mask: (value: string) => string = (value) => value): string {
+export function usageHoverMarkdown({ account, group, notices, dateFormat = "yyyy-MM-dd", timeFormat = "automatic", now = Date.now(), choices = [], open = false, dark = false, pace = false }: UsageHoverInput, mask: (value: string) => string = (value) => value): string {
   const text = (value: string) => escape(mask(value));
   const pooled = group && group.reporting.length > 1;
   const members = pooled ? group.reporting : [account];
@@ -53,10 +56,13 @@ export function usageHoverMarkdown({ account, group, notices, dateFormat = "yyyy
     : !rows.length ? "Usage unavailable" : undefined;
   const details = (availability ? [availability, ...notices] : notices).map(text);
   const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", ...timeFormatOptions(timeFormat) });
+  let marked = false;
   const limits = rows.map(({ label, window }) => {
     const columns = pooledRows.find(row => row.window?.kind === window.kind && row.window.id === window.id)?.columns;
     const remaining = columns ? columns.map((column) => column.window ? left(column.window.usedPercent) : undefined) : window.usedPercent === null ? undefined : [left(window.usedPercent)];
-    const bar = remaining && usageBar(mask(label), remaining, dark);
+    const marks = pace ? (columns ? columns.map((column) => column.window) : [window]).map((shown) => evenPace(shown, now)) : undefined;
+    if (marks?.some((mark) => mark !== null)) marked = true;
+    const bar = remaining && usageBar(mask(label), remaining, dark, marks);
     const usage = window.usedPercent === null ? WAITING_TO_REFRESH : `${Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)))}% left`;
     const at = new Date(window.resetsAt ?? NaN);
     const reset = Number.isFinite(at.getTime()) ? `Resets ${formatDate(at, dateFormat)} ${clock.format(at)}` : "Reset unavailable";
@@ -73,7 +79,7 @@ export function usageHoverMarkdown({ account, group, notices, dateFormat = "yyyy
   const actions = [...links].map(([url, label]) => mask(url) === url ? `[${text(label)}](<${url}>)` : text(label));
   actions.push("[Account & Usage](command:t3-vscode.showUsage)");
   actions.push("[Configure meters](command:t3-vscode.configureUsage)");
-  const legend = [hasWaiting ? "Dashed: waiting to refresh" : undefined, hasMissing ? "Outlined: not reported" : undefined].filter(Boolean).join(" · ");
+  const legend = [hasWaiting ? "Dashed: waiting to refresh" : undefined, hasMissing ? "Outlined: not reported" : undefined, marked ? "Line: at an even pace" : undefined].filter(Boolean).join(" · ");
   const title = choices.length ? choiceRow({ kind: open ? "open" : "closed", label: mask(heading), brand: account.brand, dark, command: `command:${TOGGLE_USAGE_CHOICES}`, hint: open ? "Close the list" : "Choose what to show" }) : `**${text(heading)}**`;
   const list = open ? choices.map((choice, index) => choiceRow({ kind: index === choices.length - 1 ? "last" : "row", label: mask(choice.label), brand: choice.brand, current: choice.current, dark,
     command: `command:${PICK_USAGE_PROVIDER}?${encodeURIComponent(JSON.stringify([choice.driver])).replace(/[()]/g, (part) => part === "(" ? "%28" : "%29")}`, hint: choice.driver === null ? "Follow your settings and the active chat" : `Show ${mask(choice.label)}` })) : [];
@@ -115,7 +121,7 @@ const left = (used: number | null) => used === null ? null : Math.round(100 - Ma
 const BAR_GAP = 3;
 /** VS Code reads an image's text as written, escapes included, so special characters are dropped from it.
  * One segment per account: the filled part is what is left. Null waits for a new report, undefined was never reported. */
-function usageBar(label: string, segments: ReadonlyArray<number | null | undefined>, dark: boolean): string {
+function usageBar(label: string, segments: ReadonlyArray<number | null | undefined>, dark: boolean, marks?: ReadonlyArray<number | null>): string {
   const color = dark ? { left: "#4d94ff", used: "#5a5a5a" } : { left: "#0b4fc4", used: "#a0a0a0" };
   const width = (BAR_WIDTH - BAR_GAP * (segments.length - 1)) / segments.length;
   const shapes = segments.map((value, index) => {
@@ -123,7 +129,12 @@ function usageBar(label: string, segments: ReadonlyArray<number | null | undefin
     if (value == null) return `<rect x="${(x + 0.5).toFixed(2)}" y="1.5" width="${(width - 1).toFixed(2)}" height="5" fill="none" stroke="${color.used}"${value === null ? ' stroke-dasharray="3 2"' : ""}/>`;
     return `<rect x="${x.toFixed(2)}" y="1" width="${width.toFixed(2)}" height="6" fill="${color.used}"/><rect x="${x.toFixed(2)}" y="1" width="${(width * value / 100).toFixed(2)}" height="6" fill="${color.left}"/>`;
   }).join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${BAR_WIDTH}" height="8">${shapes}</svg>`;
+  // The line is higher than the bar, with a gap in the bar at both sides: the hover's own ground shows through it.
+  const lines = marks?.flatMap((mark, index) => mark === null ? [] : [Math.round(Math.max(1, Math.min(BAR_WIDTH - 1, index * (width + BAR_GAP) + width * mark / 100)))]);
+  const height = lines ? 12 : 8;
+  const cut = (fill: string, x: number, wide: number) => `<rect x="${x - wide / 2}" y="0" width="${wide}" height="12" fill="${fill}"/>`;
+  const drawn = lines ? `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${BAR_WIDTH}" height="12"><rect width="${BAR_WIDTH}" height="12" fill="#fff"/>${lines.map((x) => cut("#000", x, 6)).join("")}</mask><g mask="url(#m)"><g transform="translate(0 2)">${shapes}</g></g>${lines.map((x) => cut(dark ? "#e6e6e6" : "#1f1f1f", x, 2)).join("")}` : shapes;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${BAR_WIDTH}" height="${height}">${drawn}</svg>`;
   const values = segments.map((value) => value === undefined ? "not reported" : value === null ? "waiting" : `${value}%`).join(", ");
-  return `![${label.replace(/[^\p{L}\p{N} ]/gu, " ")} left, ${values}](${dataUrl(svg)}|width=${BAR_WIDTH},height=8)`;
+  return `![${label.replace(/[^\p{L}\p{N} ]/gu, " ")} left, ${values}](${dataUrl(svg)}|width=${BAR_WIDTH},height=${height})`;
 }
