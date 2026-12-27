@@ -77,3 +77,11 @@ test("A side question sends its own text and leaves the rest; with a file it is 
   revision = edit({ type: "answer", question: "side", answer: { customAnswer: "/side Why?", selectedOptionValues: ["Left"], notes: { Left: "near the door" } } }); await answers.submit(ref, revision, still, async () => {}, "side");
   assert.deepEqual(at()?.answers.side, { selectedOptionValues: ["Left"], notes: { Left: "near the door" } }, "only what was sent is gone");
 });
+
+test("Two lost files of one name come back one by one, and Submit waits for both", async () => {
+  const picture = (key: string): AnswerEdit => ({ type: "add", file: { key, question: "q", name: "image.png", type: "image/png", option: "Left" }, base64: "eA==" });
+  const first = book(); first.edit(picture("a"), picture("b")); const { answers, edit, at } = book(first.log.saved);
+  edit(picture("c")); assert.deepEqual(at()!.files.map(({ key, missing }) => [key, missing]), [["b", true], ["c", undefined]]);
+  await assert.rejects(answers.submit(ref, at()!.revision, still, async () => assert.fail()), /image\.png was not kept/);
+  const revision = edit(picture("d")); assert.deepEqual(at()!.files.map(({ key }) => key), ["c", "d"]); await answers.submit(ref, revision, still, async (_, files) => { assert.equal(files.q?.length, 2); });
+});

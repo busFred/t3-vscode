@@ -61,10 +61,11 @@ export class HeldAnswers<Attachment> {
     const entry = this.entry(ref);
     if (edit.type === "show") { this.put({ ...entry, index: edit.index }); return entry.revision; }
     this.current(entry, revision);
+    // Attached again: it takes the place of one that a reload lost.
+    const lost = edit.type === "add" ? entry.files.find((file) => !file.bytes && file.question === edit.file.question && file.option === edit.file.option && file.name === edit.file.name) : undefined;
     const change = edit.type === "answer" ? { answers: { ...entry.answers, [edit.question]: edit.answer } }
       : { files: edit.type === "remove" ? entry.files.filter(({ key }) => key !== edit.key)
-        // Attached again: it takes the place of the one a reload lost.
-        : [...entry.files.filter((file) => file.bytes || file.question !== edit.file.question || file.option !== edit.file.option || file.name !== edit.file.name), { ...edit.file, bytes: Buffer.from(edit.base64, "base64") }] };
+        : [...entry.files.filter((file) => file !== lost), { ...edit.file, bytes: Buffer.from(edit.base64, "base64") }] };
     this.put({ ...entry, ...change, revision: ++this.revisions, updatedAt: Date.now() }); return this.revisions;
   }
   private current(entry: Entry, revision: number): void {
