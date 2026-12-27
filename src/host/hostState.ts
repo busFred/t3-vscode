@@ -115,7 +115,7 @@ import { resolveSendShortcut } from "../shared/sendShortcut.js";
 import { resolveTaskDefaultSpeed } from "../shared/scheduledTasks.js";
 import { resolveAccountsDisplay, type AccountsDisplay } from "../shared/usage.js";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
-import { attachmentMessageContext, attachmentUploadInput, canInsertLocalFilePaths, type AttachmentReference, type DraftAttachment } from "../shared/composerAttachments.js";
+import { attachmentMessageContext, attachmentUploadInput, uploadedAs, canInsertLocalFilePaths, type AttachmentReference, type DraftAttachment } from "../shared/composerAttachments.js";
 
 import { SessionSearchJob, supportsThreadFindStream, type SearchRow } from "./sessionSearch.js";
 import type { SessionSearchOptions } from "../shared/sessionSearch.js";
@@ -1185,7 +1185,7 @@ export class HostState {
     this.draftUploads.add(key);
     const releaseLease = this.composerDrafts.retain(record);
     try {
-      const attachment = await this.client.uploadAttachment(attachmentUploadInput(file.name, file.mimeType, bytes.byteLength), bytes, target);
+      const attachment = uploadedAs(await this.client.uploadAttachment(attachmentUploadInput(file.name, file.mimeType, bytes.byteLength), bytes, target), file.pastedText);
       const stillAttached = record.draft.attachments?.some(current => current.key === file.key);
       if (!stillAttached || this.attachmentEnvironment(threadId, viewId) !== environmentId) {
         await this.client.deleteAttachment(attachment.id, target).catch(() => undefined); throw new Error("The file was removed before its upload finished.");
@@ -1214,7 +1214,7 @@ export class HostState {
   attachmentsAreLocal(viewId = SIDEBAR_VIEW_ID): boolean {
     return !this.remoteTarget(this.attachmentEnvironment(this.requireView(viewId).activeThreadId, viewId));
   }
-  async uploadAttachment(name: string, mimeType: string, bytes: Uint8Array, viewId = SIDEBAR_VIEW_ID, threadId?: string, slotKey?: string): Promise<DraftAttachment> {
+  async uploadAttachment(name: string, mimeType: string, bytes: Uint8Array, viewId = SIDEBAR_VIEW_ID, threadId?: string, slotKey?: string, pastedText = false): Promise<DraftAttachment> {
     const view = this.requireView(viewId);
     if (!this.client.connected || !this.server) throw new Error("T3 is disconnected. Retry after reconnecting.");
     if (threadId && view.activeThreadId !== threadId) throw new Error("The conversation changed before the file could be attached.");
@@ -1225,14 +1225,14 @@ export class HostState {
     const record = this.composerDrafts.owned(this.draftScope(), draftThreadId, viewId);
     if (record) {
       const key = slotKey ?? randomUUID();
-      const file: DraftAttachment = record.draft.attachments?.find(file => file.key === key) ?? { key, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true, ...(draftThreadId === "new" ? {} : { environmentId }), contextId: `${input.type === "image" ? "image" : "file"}_${randomUUID()}` };
+      const file: DraftAttachment = record.draft.attachments?.find(file => file.key === key) ?? { key, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true, ...(pastedText ? { pastedText } : {}), ...(draftThreadId === "new" ? {} : { environmentId }), contextId: `${input.type === "image" ? "image" : "file"}_${randomUUID()}` };
       if (!record.draft.attachments?.some(file => file.key === key)) this.composerDrafts.save(record, { ...record.draft, attachments: [...(record.draft.attachments ?? []), file] }, record.selection);
       this.composerDrafts.keepFile(record, key, bytes); this.composerDrafts.flush();
       // The file is already kept here; while the chosen machine is away it waits and is uploaded once it reconnects.
       if (target && !this.machineConnected(target)) return { ...file, pending: true, error: "Waiting for the machine to reconnect." };
       return this.completeDraftUpload(record, file, bytes, viewId, draftThreadId);
     }
-    const attachment = await this.client.uploadAttachment(input, bytes, target);
+    const attachment = uploadedAs(await this.client.uploadAttachment(input, bytes, target), pastedText);
     if (!this.views.has(viewId) || this.attachmentEnvironment(draftThreadId, viewId) !== environmentId) {
       await this.client.deleteAttachment(attachment.id, target).catch(() => undefined); throw new Error("The chat closed before its file could be attached.");
     }

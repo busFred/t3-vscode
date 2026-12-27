@@ -1108,6 +1108,14 @@ Session resources retain the current History selection for restoration. Opening 
   (`fromOther`, worked out by the host); of an answered question only the user's own words count.
 - Each press is one undo step (`verify-fork-recall.mjs`, and `sent message brought back` in `verify-native-undo.mjs`).
 
+#### Unreleased — long pasted text becomes a file
+
+- As in T3 Code (the shared `text-paste`), pasted text of 32 KB or more, or less when the message has no room for it, is attached as `pasted-text.txt`, with its label
+  at the cursor. A line above the box says so for eight seconds; Ctrl/Cmd+Shift+V keeps a paste as text.
+- The upload is named `pasted-text` to the server (`uploadedAs`), so an agent gets it as the text it is. The mark stays with the draft (`pastedText`), also when the
+  upload has to be made again on another machine.
+- The answer fields of question cards keep long text as text.
+
 #### Unreleased — permissions beside the model, always
 
 - The permission mode was a browser list with its own font, arrow and spacing, and in a narrow box it hid in an overflow menu. It is now a button like the model's (`PermissionPicker`), with T3 Code's names, a hint and a menu that says what each mode does; a narrow box shows its icon. The overflow menu holds only the worktree.

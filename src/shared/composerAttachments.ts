@@ -29,10 +29,14 @@ export interface DraftAttachment {
   readonly given?: ReadonlyArray<string>;
   /** Its label was taken out of the text, or another picture took its place. It is only there while an undo shows its label. */
   readonly aside?: boolean;
+  /** Text that was pasted and too long for the message. The server gives it to the agent as the text it is. */
+  readonly pastedText?: boolean;
 }
+/** The uploaded file as the message names it. */
+export const uploadedAs = (attachment: ChatAttachment, pastedText: boolean | undefined): ChatAttachment => pastedText && attachment.type === "file" ? { ...attachment, source: { _tag: "pasted-text" } } as ChatAttachment : attachment;
 export interface AttachmentReference { readonly contextId: string; readonly attachmentId: string }
 export interface TextSelection { readonly start: number; readonly end: number }
-export interface AttachmentInsertionOptions { readonly useSelectedTextAsImageDescription?: boolean }
+export interface AttachmentInsertionOptions { readonly useSelectedTextAsImageDescription?: boolean; readonly pastedText?: boolean }
 /** The selection with every picture label it touches whole, and a cursor inside one behind it. */
 export function aroundLabels(draft: { readonly text: string; readonly attachments?: ReadonlyArray<DraftAttachment> | undefined }, { start, end }: TextSelection): TextSelection {
   // Read before the text got shorter, as when it was sent.

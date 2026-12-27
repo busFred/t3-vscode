@@ -72,15 +72,15 @@ export async function removeDraftAttachment(draftKey: string, key: string): Prom
 const dataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
   const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error(`Could not read '${file.name}'.`)); reader.readAsDataURL(file);
 });
-interface UploadSlot { readonly key: string; readonly input: AttachmentCreateUploadUrlInput; readonly encode: () => Promise<string> }
+interface UploadSlot { readonly key: string; readonly input: AttachmentCreateUploadUrlInput; readonly encode: () => Promise<string>; readonly pastedText?: boolean | undefined }
 const existingTypes = (draftKey: string) => liveAttachments(readDraft(draftKey).text, readDraft(draftKey).attachments).map((file) => ({ ...file, type: file.attachment?.type ?? (file.mimeType.startsWith("image/") ? "image" : "file") }));
 async function uploadSlots(draftKey: string, slots: ReadonlyArray<UploadSlot>, threadId?: string): Promise<void> {
-  for (const { key, input, encode } of slots) {
+  for (const { key, input, encode, pastedText } of slots) {
     try {
       const encoded = await encode();
       updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key && input.type === "image" ? { ...attachment, previewUrl: encoded } : attachment) }), undefined, true);
       if (!readDraft(draftKey).attachments?.some((attachment) => attachment.key === key)) continue;
-      const ready = await bridge.request<DraftAttachment>("uploadAttachment", { slotKey: key, name: input.name, mimeType: input.mimeType, base64: encoded.slice(encoded.indexOf(",") + 1), ...(threadId ? { threadId } : {}) }, 6 * 60_000);
+      const ready = await bridge.request<DraftAttachment>("uploadAttachment", { slotKey: key, name: input.name, mimeType: input.mimeType, base64: encoded.slice(encoded.indexOf(",") + 1), ...(pastedText ? { pastedText } : {}), ...(threadId ? { threadId } : {}) }, 6 * 60_000);
       if (!readDraft(draftKey).attachments?.some((attachment) => attachment.key === key)) { if (ready.attachment) await bridge.request("releaseAttachment", { attachmentId: ready.attachment.id }); continue; }
       updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...ready, key, ...draftFields(attachment) } : attachment) }), undefined, true);
     } catch (cause) {
@@ -96,11 +96,11 @@ export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, t
     const inputs = files.map((file) => attachmentUploadInput(file.name || "image.png", file.type, file.size));
     const error = getProviderAttachmentLimitError([...existingTypes(draftKey), ...inputs.map((input) => ({ ...input, type: input.type ?? "image" }))]);
     if (error) throw new Error(error);
-    const added = inputs.map((input) => ({ key: crypto.randomUUID(), name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true }));
+    const added = inputs.map((input) => ({ key: crypto.randomUUID(), name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true, ...(options?.pastedText ? { pastedText: true } : {}) }));
     // Insert the entire batch before reading/uploading so later typing cannot move image positions.
     const insert = () => addDraftAttachments(draftKey, added, late && selection ? { start: selection.end, end: selection.end } : selection, options), cursor = late ? borrowFocus(insert) : insert();
     if (cursor !== undefined) onInsert?.(cursor);
-    await uploadSlots(draftKey, files.map((file, index) => ({ key: added[index]!.key, input: inputs[index]!, encode: () => dataUrl(file) })), threadId);
+    await uploadSlots(draftKey, files.map((file, index) => ({ key: added[index]!.key, input: inputs[index]!, encode: () => dataUrl(file), pastedText: options?.pastedText })), threadId);
   })());
 }
 /** Pastes the quotes, replies and files that a copy in another composer (or this one) carried. */

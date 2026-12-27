@@ -22,6 +22,14 @@ test("Pasted and picked uploads are bound to their chat and reach queue/steer di
   assert.equal(client.deletedAttachments.includes(image.attachment!.id), false, "Sent attachments must remain available in the transcript");
 });
 
+test("Long pasted text goes out named as what it is, so the agent gets it as text", async (t) => {
+  const { host, client } = await viewsHarness(); t.after(() => host.dispose());
+  const file = await host.uploadAttachment("pasted-text.txt", "text/plain", new Uint8Array([65]), "sidebar", "first", undefined, true);
+  await host.sendMessage("Read this", "first", "sidebar", "queue", [file.attachment!.id]);
+  const sent = client.commands.findLast((command) => command.type === "message.dispatch");
+  assert.deepEqual(sent?.attachments, [{ ...file.attachment, source: { _tag: "pasted-text" } }]);
+});
+
 test("Removing a shared draft attachment keeps other views intact and deletes abandoned pending uploads", async (t) => {
   const { host, client } = await viewsHarness(); t.after(() => host.dispose());
   const image = await host.uploadAttachment("pasted.png", "image/png", new Uint8Array([1]));

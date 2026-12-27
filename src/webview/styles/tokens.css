@@ -726,6 +726,7 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .context-label[data-quoted="true"] { font-style: italic; color: var(--muted-foreground); }
 /* While Ctrl/Cmd is held a click opens the reference under it rather than placing the caret. */
 .composer-field[data-opening] .message-text { cursor: pointer; }
+.composer-note { padding: 6px 4px 0; color: var(--muted-foreground); font-size: 0.75rem; }
 .composer-attachment-error { padding: 6px 12px; color: var(--destructive); font-size: 0.75rem; white-space: pre-wrap; }
 .user-bubble .attachments { margin: 0 0 8px; }
 .attachment-thumbnail { display: flex; flex-direction: column; width: 96px; max-width: 100%; gap: 3px; }

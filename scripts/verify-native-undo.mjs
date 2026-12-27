@@ -43,7 +43,7 @@ export async function verifyNativeUndo(options) {
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
 const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the window', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
-  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, SIDEBAR];
+  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: long paste as a file`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
   try { await verifyParts(options, failures, pass); } catch (error) { failures.push(error); console.error(error.message); }
@@ -472,6 +472,13 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
   await insertions(existing, EXISTING);
   await broughtBack(existing, EXISTING);
   await cutLabel(existing, EXISTING);
+  // By the clipboard of the computer, which the box itself fills here: 40,000 characters are too long to stay text.
+  await reset(existing); await existing.evaluate(`document.querySelector('${message}').messageField.replace(0, ${baseline.length}, 'long words '.repeat(3_700))`);
+  await workbench.keyboard.press('Control+a'); await workbench.keyboard.press('Control+x'); await expected(existing, '');
+  await scenario(existing, `${EXISTING}: long paste as a file`, async () => {
+    await workbench.keyboard.press('Control+v');
+    await existing.wait(`/pasted-text\\.txt/.test(document.querySelector('.message-text .composer-attachment')?.textContent ?? '') && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
+  });
 
   // Also after a failure above: this part has its own result.
   // Close the last chat tab so Ctrl+K must reveal T3 Chat and restore this session's draft.

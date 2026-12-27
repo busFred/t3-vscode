@@ -30,7 +30,7 @@ export const pictureId = (number: number): string => `image_${number}_${crypto.r
 export const pictureNumber = (contextId: string | undefined): number | undefined => { const number = /^image_(\d{1,3})_/.exec(contextId ?? "")?.[1]; return number === undefined ? undefined : Number(number); };
 
 /** What only the draft knows about a file. An upload's answer, or an older copy of the file, must not take it away. */
-export const draftFields = ({ contextId, number, words, given, aside }: DraftAttachment) => ({ ...(contextId ? { contextId } : {}), ...(number === undefined ? {} : { number }), ...(words ? { words } : {}), ...(given ? { given } : {}), ...(aside ? { aside } : {}) });
+export const draftFields = ({ contextId, number, words, given, aside, pastedText }: DraftAttachment) => ({ ...(pastedText ? { pastedText } : {}), ...(contextId ? { contextId } : {}), ...(number === undefined ? {} : { number }), ...(words ? { words } : {}), ...(given ? { given } : {}), ...(aside ? { aside } : {}) });
 
 export interface PictureLabel { readonly start: number; readonly end: number; readonly file: DraftAttachment; readonly words: string }
 export function pictureLabels(text: string, attachments: ReadonlyArray<DraftAttachment> = []): PictureLabel[] {

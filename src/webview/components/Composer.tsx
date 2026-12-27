@@ -27,7 +27,9 @@ import { appendEdit, pastedKeyEdit, pastedSecretReferenceFiles, pendingKeysBlock
 import { addPendingKeys, isPendingKey, updatePendingKeys, usePendingKeys } from "../pendingKeys";
 import { PastedKeyChips } from "./PastedKeyChips";
 import { fillPendingSecretRequest } from "../secretFill";
-import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
+import { isPasteAsTextShortcut, nextPastedTextFileName, pastedTextDisposition, wouldTextPasteExceedLimit } from "@t3tools/client-runtime/text-paste";
+import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS, PROVIDER_SEND_TURN_MAX_FILE_BYTES, PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
 import { replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { useRecall } from "../recallSent";
 import { useBridgeQuery } from "../useBridgeQuery";
@@ -161,6 +163,9 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     }));
   }, [picking]);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [pasteNote, setPasteNote] = useState<string | null>(null);
+  // It is only news: it goes by itself.
+  useEffect(() => { if (!pasteNote) return; const timer = setTimeout(() => setPasteNote(null), 8_000); return () => clearTimeout(timer); }, [pasteNote]);
   const [modelsOpen, setModelsOpen] = useState(false);
   const [cursor, setCursor] = useState(text.length);
   const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);
@@ -552,6 +557,18 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       setCursor(cursor); placeCursor(cursor);
     }, options).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause)));
   };
+  /** As in T3 Code, 32 KB of pasted text become a file, and less when the message has no room for it. Ctrl/Cmd+Shift+V keeps it text. */
+  const foldPaste = (pasted: string): boolean => {
+    const wouldExceedInputLimit = wouldTextPasteExceedLimit({ valueLength: (field.current?.value ?? text).length, selection: inputSelection(), textLength: pasted.length, maxLength: PROVIDER_SEND_TURN_MAX_INPUT_CHARS });
+    if (disabled || pastedTextDisposition({ text: pasted, canAttach: true, wouldExceedInputLimit }) === "inline") return false;
+    const file = new File([pasted], nextPastedTextFileName(attachments.map(({ name }) => name)), { type: "text/plain" });
+    const error = attachments.length >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS ? "Pasted text is too large for this message. Remove some text or an attachment, then paste again."
+      : file.size > PROVIDER_SEND_TURN_MAX_FILE_BYTES ? "Pasted text is too large to attach. Reduce the clipboard contents or save a smaller excerpt as a file." : null;
+    if (error) { if (wouldExceedInputLimit) setAttachmentError(error); return wouldExceedInputLimit; }
+    addFiles([file], { pastedText: true });
+    setPasteNote(`Large paste attached as ${file.name} (${formatAttachmentSize(file.size, undefined, "en")}). Use ${isMac ? "Cmd" : "Ctrl"}+Shift+V to keep a large paste as text.`);
+    return true;
+  };
   const pasteClipboard = (payload: ComposerClipboardPayload) => {
     if (disabled) return;
     markTouched(); setAttachmentError(null);
@@ -729,7 +746,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       const pasted = !asText && !disabled && !picking ? pastedKeyEdit(data.getData("text/plain"), inputSelection()) : null;
       // T3 0.1.17: one key alone fills an open secret request's empty field; the draft is untouched.
       if (pasted && thread && pasted.keys.length === 1 && !pasted.rest && fillPendingSecretRequest(thread.id, pasted.keys[0]!.value)) return true;
-      if (!pasted || !state.pastedSecretFiles) return false;
+      if (!pasted || !state.pastedSecretFiles) return !asText && foldPaste(data.getData("text/plain").replace(/\r\n?/g, "\n"));
       // Otherwise detected keys become chips and only the rest is pasted, as one step.
       markTouched(); setAttachmentError(null); addPendingKeys(draftKey, pasted.keys); if (pasted.edit) applyEdit(pasted.edit);
       return true;
@@ -780,6 +797,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       {looseFiles.length ? <div className="composer-chips" role="group" aria-label="Attached files">{looseFiles.map((file) => <div className="composer-chip composer-attachment" key={file.key} title={file.name}>
         {file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : <FileIcon size={12} />}<span className="attachment-name">{file.name}</span>
         <button className="icon-button remove-attachment" aria-label={`Remove ${file.name}`} disabled={busy} onClick={() => { void removeDraftAttachment(draftKey, file.key).catch((cause) => setAttachmentError(String(cause))); }}><XIcon size={12} /></button></div>)}</div> : null}
+      {pasteNote ? <div className="composer-note" role="status">{pasteNote}</div> : null}
       {attachmentError ? <div className="composer-attachment-error" role="alert">{attachmentError}</div> : null}
       <div className="composer-field" data-opening={opening || undefined} style={{ "--message-height": chosenHeight === null ? undefined : `${chosenHeight}px`, "--message-ceiling": `${AUTO_COMPOSER_CEILING}px` } as React.CSSProperties} onClick={openAt}>
         <MessageEditor field={field} value={text} parts={parts} handlers={handlers} disabled={inputDisabled} readOnly={inFlight || restoring || picking} chip={(chip) => <ChipLabel chip={chip} draft={chipDraft} />} attributes={{
