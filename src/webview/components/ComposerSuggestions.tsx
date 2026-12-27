@@ -5,7 +5,7 @@ import type { ComposerSuggestion } from "../../shared/bridge";
 function SuggestionIcon({ item }: { readonly item: ComposerSuggestion }) {
   if (item.filter && item.filter.kind === null) return item.filter.local ? <MonitorIcon size={14} /> : <ServerIcon size={14} />;
   const kind = item.filter?.kind ?? item.kind;
-  return kind === "thread" || kind === "session" ? <MessagesSquareIcon size={14} /> : kind === "file" ? <FileIcon size={14} /> : kind === "directory" || kind === "project" ? <FolderIcon size={14} /> : item.filter?.kind === "model" ? <BotIcon size={14} /> : kind === "skill" ? <Settings2Icon size={13} /> : null;
+  return kind === "thread" || kind === "session" ? <MessagesSquareIcon size={14} /> : kind === "file" ? <FileIcon size={14} /> : kind === "directory" || kind === "project" ? <FolderIcon size={14} /> : kind === "named-model" || item.filter?.kind === "model" ? <BotIcon size={14} /> : kind === "skill" ? <Settings2Icon size={13} /> : null;
 }
 export function ComposerSuggestions({ row, items, selected, pending, error, empty, onSelect, onHighlight }: {
   /** The filters above the list of `@`. */

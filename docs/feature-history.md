@@ -1125,6 +1125,14 @@ Session resources retain the current History selection for restoration. Opening 
 - The HEIC decoder (`heic-to`, LGPL-3.0, 3 MB, as in T3 Code) is `dist/heic.js`, which only the first HEIC photo loads.
 - A file that cannot be read as a picture keeps its label and says why, where T3 Code adds nothing.
 
+#### Unreleased — projects and models in the `@` menu
+
+- As in T3 Code: `@` also finds the projects of the chat's machine and the models of its providers, after the sessions and before the files, and the filter row has "Projects"
+  and "Models". Without a filter they only show for a query that names them. A chat without models or other projects has no such filter.
+- A model goes into the text as `model:<provider>/<model>` and shows its name on the label; a name the machine no longer has stays plain text. A project goes in as a link to its
+  folder with the whole path, as every folder outside the chat's checkout does; with a shorter path the label would be written again, which made a second undo step.
+- Validation: `verify-fork-mentions.mjs`, `composerSuggestions.test.ts`.
+
 #### Unreleased — permissions beside the model, always
 
 - The permission mode was a browser list with its own font, arrow and spacing, and in a narrow box it hid in an overflow menu. It is now a button like the model's (`PermissionPicker`), with T3 Code's names, a hint and a menu that says what each mode does; a narrow box shows its icon. The overflow menu holds only the worktree.

@@ -16,6 +16,7 @@ export interface ChipDraft {
   /** Changes with the machines and with where the chat runs. */
   readonly place: string;
   readonly locked: boolean;
+  readonly modelName: (instanceId: string, model: string) => string | undefined;
   /** Only with fork features: without them a click on the quote itself opens its comment. */
   readonly onComment?: ((quote: AssistantQuoteContext) => void) | undefined;
 }
@@ -33,7 +34,7 @@ export function ChipLabel({ chip, draft }: { readonly chip: MessageChip; readonl
   if (type.name === "composer-mention") return <Chip icon={FileIcon} name={String(attrs.path).split(/[/\\]/).filter(Boolean).at(-1) ?? String(attrs.path)} title={String(attrs.path)} />;
   if (type.name === "composer-secret") return <Chip icon={KeyRoundIcon} name={String(attrs.name)} title="Saved key" />;
   if (type.name === "composer-skill") return <Chip icon={SparklesIcon} name={String(attrs.skillLabel || attrs.skillName)} title={attrs.skillDescription ? String(attrs.skillDescription) : undefined} />;
-  if (type.name === "composer-model") return <Chip icon={CpuIcon} name={String(attrs.model)} />;
+  if (type.name === "composer-model") return <Chip icon={CpuIcon} name={draft.modelName(String(attrs.instanceId), String(attrs.model)) ?? String(attrs.model)} title={`${String(attrs.instanceId)}/${String(attrs.model)}`} />;
   if (type.name === "composer-citation") { const citation = attrs.citation as AssistantCitation; return <Chip icon={QuoteIcon} name={assistantCitationLabel(citation)} title={citation.text} quoted={!citation.comment} />; }
   if (type.name !== REFERENCE_NODE) return null;
   if (attrs.kind === "picture") {
@@ -47,7 +48,7 @@ export function ChipLabel({ chip, draft }: { readonly chip: MessageChip; readonl
   }
   const index = draft.contexts.findIndex((entry) => entry.type === "file" ? attrs.kind === "editor-file" && entry.inlineText === attrs.contextId : isRecordContext(entry) ? entry.type === attrs.kind && entry.record.contextId === attrs.contextId : attrs.kind === "assistant-quote" && entry.contextId === attrs.contextId), context = draft.contexts[index];
   switch (context?.type) {
-    case "file": return <Chip className="context-chip" icon={context.uri.endsWith("/") ? FolderIcon : FileIcon} name={fileReferenceLabel(context)} title={context.text || context.path} />;
+    case "file": return <Chip className="context-chip" icon={context.uri.endsWith("/") ? FolderIcon : FileIcon} name={context.uri.endsWith("/") && /^(?:\/|[a-z]:)/i.test(context.label) ? context.label.split("/").filter(Boolean).at(-1) ?? context.label : fileReferenceLabel(context)} title={context.text || context.path} />;
     case "environment": return <MachineFileLabel record={context.record} where={draft.place} />;
     case "thread": return <Chip className="context-chip" icon={MessagesSquareIcon} name={context.record.title} spoken={`Side chat: ${context.record.title}`} title={`Side chat: ${context.record.title}`} />;
     case "response": return <Chip className="context-chip reply-chip" icon={ReplyIcon} name={`${context.record.from === "user" ? "Replying to you: " : context.record.subagents?.length ? `Replying to ${context.record.subagents.map(({ title }) => title).join(", ")}: ` : "Replying to: "}${context.record.label}`} title={context.record.citation.text} />;

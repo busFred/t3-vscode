@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectComposerTrigger, slashSuggestions } from "./composerSuggestions.js";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { detectComposerTrigger, modelSuggestions, projectSuggestions, slashSuggestions } from "./composerSuggestions.js";
 
 test("/model is a slash-command trigger whose query selects the local /model action", () => {
   const text = "/model";
@@ -31,4 +32,20 @@ test("/fork is offered at the prompt start only while a reply can be forked", ()
   assert.deepEqual(ids(true, true), ["fork"]);
   assert.deepEqual(ids(true, false), []);
   assert.deepEqual(ids(false, true), []);
+});
+
+test("@ names the models the picker offers, before anything is typed only when nothing else is listed", () => {
+  const model = (slug: string, name: string, more: object = {}) => ({ slug, name, isCustom: false, capabilities: null, ...more });
+  const provider = (instanceId: string, more: object, models: object[]) => ({ instanceId, driver: "codex", displayName: "Codex", enabled: true, installed: true, status: "ready", auth: { status: "authenticated" }, models, ...more }) as unknown as ServerProvider;
+  const providers = [provider("codex", {}, [model("gpt-6-luna", "GPT-6 Luna"), model("gpt-4", "GPT-4", { isLegacy: true })]), provider("off", { enabled: false }, [model("gpt-6-luna", "GPT-6 Luna")])];
+  const rows = (query: string, only: boolean) => modelSuggestions(providers, query, only).map(({ value, label, description }) => [value, label, description]);
+  assert.deepEqual(rows("lun", false), [["model:codex/gpt-6-luna ", "GPT-6 Luna", "Codex"]]);
+  assert.deepEqual(rows("", false), []); assert.equal(rows("", true).length, 1); assert.deepEqual(rows("gpt-4", true), []);
+});
+
+test("@ names the projects of the chat's machine by their title or folder", () => {
+  const project = (id: string, workspaceRoot: string, more: object = {}) => ({ id, environmentId: "here", title: `Title ${id}`, workspaceRoot, ...more });
+  const all = [project("a", "/work/website"), project("b", "/work/server", { environmentId: "other" }), project("c", "/work/web-old", { archivedAt: "2026-01-01" })];
+  assert.deepEqual(projectSuggestions(all, "here", "web", false, (path) => `file://${path}`), [{ id: "project:here:a", kind: "project", value: "/work/website/", uri: "file:///work/website/", label: "Title a", description: "/work/website" }]);
+  assert.deepEqual(projectSuggestions(all, "here", "", false, String), []); assert.equal(projectSuggestions(all, "here", "", true, String).length, 1);
 });

@@ -82,6 +82,7 @@ const SKILL_NAME = /(?:^|\s)\$[a-z][\w:.-]*\s/i;
 /** After this without a key the user is not writing, as in T3 Code. */
 const JUST_TYPED_MS = 1500;
 const DESCRIBED = { useSelectedTextAsImageDescription: true };
+const modelNamed = (providers: HostStateSnapshot["providers"], instanceId: string, slug: string) => providers.find((provider) => provider.instanceId === instanceId)?.models.find((model) => model.slug === slug)?.name;
 export function Composer({ state, onEditCitation, onUsage, onSelectionChange: notifySelection }: { readonly state: HostStateSnapshot; readonly onEditCitation: (quote: AssistantQuoteContext) => void; readonly onUsage: () => void; readonly onSelectionChange: (selection: TextSelection) => void }) {
   const draftKey = state.activeThreadId ?? "new";
   const [editingPreferences, setEditingPreferences] = useComposerPreferences();
@@ -231,10 +232,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   // Skills are asked for only once the text could name one.
   const skillList = useBridgeQuery<ReadonlyArray<ComposerSuggestion>>("composerSuggestions", { kind: "skill", query: "", atPromptStart: false }, SKILL_NAME.test(text) && !disabled ? `skills:${draftKey}:${selection?.instanceId}:${referenceCheckoutRoot}` : null);
   const skills = useRef(skillList.data); if (skillList.data) skills.current = skillList.data;
+  // A new object comes with every state, so what is known of the models decides when the text is looked through again.
+  const modelsKey = state.providers.map(({ instanceId, models }) => `${instanceId}:${models.map(({ slug, name }) => `${slug}=${name}`).join()}`).join("\n"), models = useMemo(() => state.providers, [modelsKey]);
   const parts = useMemo(() => {
     const named = new Map(skills.current?.flatMap(({ value, skillName, description }) => skillName ? [[value.slice(1).trim(), { label: skillName, description }] as const] : []));
-    return { contexts, attachments: draft.attachments ?? [], ...(named.size ? { skill: (name: string) => named.get(name) ?? null } : {}) };
-  }, [contexts, draft.attachments, skillList.data]);
+    return { contexts, attachments: draft.attachments ?? [], ...(named.size ? { skill: (name: string) => named.get(name) ?? null } : {}), model: (instanceId: string, model: string) => modelNamed(models, instanceId, model) !== undefined };
+  }, [contexts, draft.attachments, skillList.data, models]);
+  const known = useRef(parts); known.current = parts;
   /** A question has the place of the message box. The box stays there unseen, with its text, cursor and undo. */
   const [asking, setAsking] = useState(false), questions = useRef<QuestionTurns | null>(null);
   // Before the next key can come: a frame later one could be lost between the two boxes.
@@ -254,7 +258,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (!input || input.disabled || !input.isConnected || input.value !== previous) return;
     if (mode === "take-focus" && !isAway(input.dom)) input.focus();
     const draft = readDraft(draftKey), edit = textReplacement(previous, next);
-    input.setParts({ contexts: draft.contexts, attachments: draft.attachments ?? [] });
+    input.setParts({ ...known.current, contexts: draft.contexts, attachments: draft.attachments ?? [] });
     // Text that comes in by itself while the user is writing leaves the cursor where they write.
     input.replace(edit.start, edit.end, edit.text, mode === "borrow-focus" ? "keep" : undefined);
   }, [draftKey]);
@@ -358,7 +362,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       markTouched(); updateDraft(draftKey, (draft) => ({ ...draft, text: inserted.text, contexts: inserted.contexts }), "take-focus");
       setCursor(inserted.cursor); setDismissedTrigger(triggerKey); focusCursor(inserted.cursor); return;
     }
-    if (item.kind === "file" || item.kind === "directory") {
+    if (item.kind === "file" || item.kind === "directory" || item.kind === "project") {
       // The relative path is the label, so three different `index.ts` stay distinguishable in the chips.
       const reference: FileReference = { type: "file", uri: item.uri ?? item.value, path: item.value, label: item.value };
       const inserted = insertFileReference(text, contexts, reference, { start: trigger.rangeStart, end: trigger.rangeEnd });
@@ -724,7 +728,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     else if (chip.node.type.name === "composer-citation") openQuote(chip.node.attrs.citation as AssistantCitation);
     else activateInlineReference(at, event.ctrlKey || event.metaKey);
   };
-  const chipDraft: ChipDraft = { contexts, attachments: draft.attachments ?? [], quoteNumbers, place: `${draftKey}:${machinesKey}`, locked: busy, onComment: state.fork ? onEditCitation : undefined };
+  const chipDraft: ChipDraft = { contexts, attachments: draft.attachments ?? [], quoteNumbers, place: `${draftKey}:${machinesKey}`, locked: busy, modelName: (instanceId, model) => modelNamed(models, instanceId, model), onComment: state.fork ? onEditCitation : undefined };
   const handlers: MessageHandlers = {
     listAssist: () => editingPreferences.listAssist,
     change: ({ value, start, end, textChanged, by }: MessageChange) => {

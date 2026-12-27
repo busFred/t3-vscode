@@ -23,7 +23,7 @@ test("A filter that can find nothing says why in one line", () => {
   assert.equal(block(":file{Work server} app"), undefined); assert.equal(block(":file{laptop} app"), undefined); assert.equal(block(":session x"), undefined); assert.equal(block("x"), undefined);
   assert.equal(block(":file{Lab} app"), "Lab is not connected."); assert.equal(block(":file{Spare} app"), "This project is not on Spare."); assert.equal(block(":file{Nowhere} app"), "No machine is called Nowhere.");
   assert.equal(block(":project x"), "This list has no projects."); assert.equal(block(":model x"), "This list has no models."); assert.equal(block(":file{zzz"), "No machine matches zzz.");
-  assert.equal(mentionBlock(parseMentionFilter(":session x"), { ...scope, kinds: ["file"] }), "This chat has no side chats to add.");
+  assert.equal(mentionBlock(parseMentionFilter(":session x"), { ...scope, kinds: ["file"] }), "This chat has no side chats to add."); assert.equal(mentionBlock(parseMentionFilter(":project x"), scope), "This list has no projects.");
 });
 test("Two machines of one name stay apart, and a name keeps to what the filter can read", () => {
   const named = nameMachines([{ label: "Server", here: false, id: 1 }, { label: "Server", here: false, id: 2 }, { label: "My {box} @home", here: true, id: 3 }]);

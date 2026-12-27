@@ -1,5 +1,9 @@
 /** T3 composer matching adapted for a textarea and the extension-host bridge. */
 import type { ServerProvider } from "@t3tools/contracts/server";
+import { formatComposerModelMention, rankComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
+import { matchComposerProjectItems } from "@t3tools/client-runtime/composerThreadItems";
+import { isProviderSnapshotPickerReady } from "@t3tools/client-runtime/state/provider-instance-display";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { getProviderSkillsForSlashMenu, getProviderSlashCommandsForSlashMenu, resolveProviderSkillsForCwd, resolveProviderSlashCommandsForCwd } from "@t3tools/client-runtime/providerSkills";
 import { normalizeSearchQuery, scoreQueryMatch } from "@t3tools/shared/searchRanking";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
@@ -37,6 +41,19 @@ export function slashSuggestions(provider: ServerProvider | undefined, cwd: stri
     const scores = [score, descriptionScore].filter((value): value is number => value !== null);
     return scores.length ? [{ item, score: Math.min(...scores) }] : [];
   }).sort((a, b) => a.score - b.score || a.item.id.localeCompare(b.item.id)).map(({ item }) => item);
+}
+/** The models `@` can name: those the model picker offers, without the ones it hides as old. */
+const mentionableModels = (providers: ReadonlyArray<ServerProvider>) => providers.flatMap((provider) => provider.enabled && provider.availability !== "unavailable" && isProviderSnapshotPickerReady(provider) ? provider.models.flatMap((model) => model.isLegacy ? [] : [{ provider, model }]) : []);
+export const hasMentionableModels = (providers: ReadonlyArray<ServerProvider>): boolean => mentionableModels(providers).length > 0;
+export function modelSuggestions(providers: ReadonlyArray<ServerProvider>, query: string, only: boolean): ComposerSuggestion[] {
+  const providerName = (provider: ServerProvider) => provider.displayName ?? provider.instanceId;
+  return rankComposerModelMentions(mentionableModels(providers), query, ({ provider, model }) => ({ name: model.name, slug: model.slug, ...(model.shortName ? { shortName: model.shortName } : {}), ...(model.subProvider ? { subProvider: model.subProvider } : {}), driverKind: provider.driver, providerDisplayName: providerName(provider) }), only)
+    .map(({ provider, model }) => ({ id: `model:${provider.instanceId}:${model.slug}`, kind: "named-model", value: `${formatComposerModelMention(provider.instanceId, model.slug)} `, label: model.name, description: model.subProvider ?? providerName(provider) }));
+}
+/** The projects of the chat's machine, by their whole path, as every folder outside the chat's checkout. `uriOf` belongs to the extension host, which knows its paths. */
+export function projectSuggestions(projects: ReadonlyArray<{ readonly id: string; readonly environmentId: string; readonly title: string; readonly workspaceRoot: string; readonly archivedAt?: unknown; readonly isScratch?: boolean | undefined }>, environmentId: string, query: string, only: boolean, uriOf: (path: string) => string): ComposerSuggestion[] {
+  return matchComposerProjectItems({ projects: projects as never, environmentId: EnvironmentId.make(environmentId), query, isFiltered: only })
+    .map(({ id, path, label, description }) => ({ id, kind: "project", value: `${path.replaceAll("\\", "/").replace(/\/$/, "")}/`, uri: uriOf(path).replace(/\/?$/, "/"), label, description }));
 }
 /** Like T3's sidebar: title/PR matches precede server-provided message matches. */
 export function searchThreads(threads: ReadonlyArray<ThreadSummary>, query: string, contentIds: ReadonlySet<string>): ThreadSummary[] {

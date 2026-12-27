@@ -237,7 +237,8 @@ export interface ThreadSummary {
 export type ThreadSearchMatch = OrchestrationThreadSearchMatch;
 export interface ComposerSuggestion {
   readonly id: string; readonly label: string; readonly description: string;
-  readonly kind: "file" | "directory" | "thread" | "model" | "usage" | "command" | "skill" | "filter";
+  /** `model` is the `/model` command; `named-model` names one in the text. */
+  readonly kind: "file" | "directory" | "project" | "thread" | "model" | "named-model" | "usage" | "command" | "skill" | "filter";
   readonly value: string;
   /** Absolute `file://` URL for path suggestions, so the renderer can bind one as a file reference. */
   readonly uri?: string;

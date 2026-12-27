@@ -76,7 +76,7 @@ import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT, threadContextRecord } from "@t3tools/
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
 import { parseSideChatMessage, sideChatBlockCode, sideChatBlockMessage, type SideChatBlock } from "../shared/sideChats.js";
 import { threadIsWorking } from "../shared/sessionTree.js";
-import { FORK_UNAVAILABLE_MESSAGE, slashSuggestions } from "../shared/composerSuggestions.js";
+import { FORK_UNAVAILABLE_MESSAGE, slashSuggestions, hasMentionableModels, modelSuggestions, projectSuggestions } from "../shared/composerSuggestions.js";
 import { presentPendingBackgroundWork, presentRunStop } from "@t3tools/client-runtime/state/thread-execution";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import { withSubagentWorkingState, statusIsWorking } from "../shared/sessionTree.js";
@@ -3711,8 +3711,13 @@ export class HostState {
     const inProject = !!(thread?.projectId ?? draft.projectId ?? draft.workspaceRoot);
     const config = thread ? this.configForThread(thread.id) : this.draftConfig(view);
     const machines = inProject && forkFeatureEnabled("filesOfMachines", this.forkOn, config?.environment?.serverVersion) ? this.fileMachines(viewId) : [];
-    return { kinds: [...(inProject ? ["file" as const] : []), ...(thread && !thread.archivedAt && this.sideChatReason(thread) === null ? ["session" as const] : [])],
+    return { kinds: [...(inProject ? ["file" as const] : []), ...(thread && !thread.archivedAt && this.sideChatReason(thread) === null ? ["session" as const] : []),
+      ...(this.projectsBeside(viewId, "", true).length ? ["project" as const] : []), ...(hasMentionableModels(config?.providers ?? []) ? ["model" as const] : [])],
       machines: machines.length > 1 ? machines.map(({ cwd: _cwd, ...machine }) => machine) : [] };
+  }
+  private projectsBeside(viewId: string, query: string, only: boolean): ComposerSuggestion[] {
+    const here = this.attachmentEnvironment(this.requireView(viewId).activeThreadId, viewId);
+    return here ? projectSuggestions(this.projectsOnMachines(), here, query, only, (path) => pathToFileURL(path).toString()) : [];
   }
   private fileCalls(environmentId: string): FileCalls | undefined {
     return environmentId === this.server?.descriptor.environmentId ? this.client.localCalls?.() : this.client.environmentCalls?.(environmentId);
@@ -3809,19 +3814,22 @@ export class HostState {
           return { id: `thread:${child.id}`, kind: "thread", label: child.title, description: `Side chat · ${working ? "Working" : time}`,
             value: child.id, threadContext: threadContextRecord({ environmentId, threadId: child.id }, child.title) };
         }) : [];
-    if (kind === "path" && !searchesKind(filter, "file")) return sideChats;
+    // In T3 Code's order: chats, models, projects, files.
+    const named = kind !== "path" ? [] : [...sideChats, ...(searchesKind(filter, "model") ? modelSuggestions((thread ? this.configForThread(thread.id) : this.draftConfig(view))?.providers ?? [], query, filter.kind === "model") : []),
+      ...(searchesKind(filter, "project") ? this.projectsBeside(viewId, query, filter.kind === "project") : [])];
+    if (kind === "path" && !searchesKind(filter, "file")) return named;
     if (kind === "path" && machine) {
-      if (!cwd || !remote) return sideChats;
-      const result = await remote.searchPaths(cwd, query).catch(error => { if (!sideChats.length) throw error; return { entries: [] }; });
+      if (!cwd || !remote) return named;
+      const result = await remote.searchPaths(cwd, query).catch(error => { if (!named.length) throw error; return { entries: [] }; });
       this.requireView(viewId);
       // Repository-relative paths mean the same file on that machine; links still open the local copy when there is one.
-      return [...sideChats, ...result.entries.map(entry => {
+      return [...named, ...result.entries.map(entry => {
         const path = resolve(cwd, entry.path), uri = pathToFileURL(path).toString(), value = entry.path.replaceAll("\\", "/");
         return { id: `path:${entry.kind}:${machine}:${path}`, kind: entry.kind, value, uri, label: basename(entry.path), description: value.includes("/") ? value.slice(0, value.lastIndexOf("/")) : "" };
       })].slice(0, 100);
     }
     if (kind === "path") {
-      if (!cwd) return sideChats;
+      if (!cwd) return named;
       const projectId = thread?.projectId ?? draft.projectId;
       const projectRoot = this.visibleProjects().find(p => p.id === projectId)?.workspaceRoot;
       const common = projectRoot ? this.repositoryIdentities.get(this.pathIdentity(projectRoot)) : undefined;
@@ -3831,9 +3839,9 @@ export class HostState {
       const results = await Promise.allSettled(roots.map(async root => ({ root, result: await this.client.searchPaths(root, query) })));
       this.requireView(viewId);
       const available = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
-      if (!sideChats.length && !available.length && results[0]?.status === "rejected") throw results[0].reason;
+      if (!named.length && !available.length && results[0]?.status === "rejected") throw results[0].reason;
       // Each absolute URI identifies its source checkout even when two files share a name.
-      return [...sideChats, ...available.flatMap(({ root, result }) => result.entries.map(entry => {
+      return [...named, ...available.flatMap(({ root, result }) => result.entries.map(entry => {
         const path = resolve(root, entry.path), uri = pathToFileURL(path).toString();
         const value = this.referenceForView({ type: "file", path, uri, label: entry.path }, viewId).label;
         return { id: `path:${entry.kind}:${path}`, kind: entry.kind, value, uri, label: basename(entry.path), description: value.includes("/") ? value.slice(0, value.lastIndexOf("/")) : "" };

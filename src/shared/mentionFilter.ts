@@ -72,7 +72,7 @@ export function mentionBlock(filter: MentionFilter, scope: MentionScope): string
   return machine.hasProject ? undefined : `This project is not on ${machine.name}.`;
 }
 export function noMatches(filter: MentionFilter | null): string {
-  return filter?.kind === "session" ? "No matching side chats." : filter?.kind === "file" ? "No matching files or folders." : "No matches.";
+  return filter?.kind === "project" ? "No matching projects." : filter?.kind === "model" ? "No matching models." : filter?.kind === "session" ? "No matching side chats." : filter?.kind === "file" ? "No matching files or folders." : "No matches.";
 }
 /** Whether the text after `@` asks for this kind. */
 export const searchesKind = (filter: MentionFilter, kind: MentionKind): boolean => filter.stage === "search" && (filter.kind === null || filter.kind === kind);

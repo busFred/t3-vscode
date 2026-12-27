@@ -13,7 +13,7 @@ export async function verifyForkMentions(page, evidence) {
   const message = page.getByRole('textbox', { name: 'Message', exact: true }), row = page.locator('.mention-filter-row'), options = page.locator('#composer-suggestions [role=option]'), text = value => page.waitForFunction(value => document.querySelector('[aria-label="Message"]').value === value, value);
   await page.evaluate(() => {
     const machine = (environmentId, name, more) => ({ environmentId, name, here: false, local: false, connected: true, hasProject: true, ...more });
-    window.__scope = { kinds: ['file', 'session'], machines: [machine('fixture', 'Laptop', { here: true, local: true }), machine('work', 'Work server'), machine('lab', 'Lab', { connected: false }), machine('spare', 'Spare', { hasProject: false })] };
+    window.__scope = { kinds: ['file', 'session', 'project', 'model'], machines: [machine('fixture', 'Laptop', { here: true, local: true }), machine('work', 'Work server'), machine('lab', 'Lab', { connected: false }), machine('spare', 'Spare', { hasProject: false })] };
     window.__fileState = 'copied';
     const place = path => ({ value: path, label: path.split('/').at(-1), description: path.split('/').slice(0, -1).join('/') });
     window.__mentionAnswers = ({ method, params }) => {
@@ -21,6 +21,8 @@ export async function verifyForkMentions(page, evidence) {
       if (method === 'machineFileState') return params.record.file.kind === 'directory' ? 'folder' : window.__fileState;
       if (method !== 'composerSuggestions' || params.kind !== 'path') return undefined;
       if (params.query.toLowerCase().startsWith(':file{work server}')) return [['logs/build.log', 'file'], ['logs', 'directory']].map(([path, kind], index) => ({ id: `w${index}`, kind, ...place(path), machineFile: { version: 1, kind: 'environment', contextId: `environment_w${index}`, label: path.split('/').at(-1), environmentId: 'work', file: { cwd: '/srv/app', path, kind, machine: 'Work server' } } }));
+      if (params.query.startsWith(':project')) return [{ id: 'project:a', kind: 'project', label: 'Website', description: '/work/website', value: '/work/website/', uri: 'file:///work/website/' }];
+      if (params.query.startsWith(':model')) return [{ id: 'model:a', kind: 'named-model', label: 'GPT-6 Astra', description: 'Codex', value: 'model:codex/gpt-6-astra ' }];
       if (params.query.startsWith(':session')) return [{ id: 's', kind: 'thread', label: 'Check the build', value: 's', description: 'Side chat · Working' }];
       return ['src/build.ts', 'src/build/index.ts', 'docs/build.md'].map((path, index) => ({ id: `f${index}`, kind: 'file', ...place(path) }));
     };
@@ -28,7 +30,7 @@ export async function verifyForkMentions(page, evidence) {
   });
   const answered = () => page.waitForFunction(() => !document.querySelector('.composer-suggestions [role=status]')?.textContent.includes('Searching'));
   await message.fill(''); await message.focus(); await message.pressSequentially('Why does @build'); await row.waitFor(); await answered();
-  assert.deepEqual(await row.getByRole('tab').allTextContents(), ['All', 'Files', 'Sessions'], 'Only what the list really has');
+  assert.deepEqual(await row.getByRole('tab').allTextContents(), ['All', 'Files', 'Sessions', 'Projects', 'Models']);
   assert.equal(await row.getByRole('tab', { name: 'All' }).getAttribute('aria-selected'), 'true');
   assert.deepEqual(await page.locator('.composer-menu').evaluate(menu => { const { borderRadius } = getComputedStyle(menu), box = menu.getBoundingClientRect(), chat = document.querySelector('.composer-box').getBoundingClientRect(); return [borderRadius, box.bottom <= chat.top]; }), ['0px', true]);
   // Choosing writes what could have been typed, as one step, and keeps the words, the cursor and the open menu.
@@ -67,12 +69,19 @@ export async function verifyForkMentions(page, evidence) {
   await page.evaluate(() => window.__heldSends.splice(0)[0]('Work server is not connected, so build.log cannot be copied. Connect it or remove the file, then send again.')); await page.getByText('Work server is not connected, so build.log cannot be copied.').first().waitFor(); await text(`${file}fail in CI?`); await chip.waitFor(); await page.getByRole('button', { name: 'Dismiss error' }).click();
   await page.evaluate(() => { window.__heldSends = undefined; });
   // The filters by keyboard alone.
-  await message.fill(''); await message.pressSequentially('@:'); await page.waitForFunction(() => document.querySelectorAll('#composer-suggestions [role=option]').length === 3); await pictures('filters');
-  assert.deepEqual(await options.locator('.suggestion-label').allTextContents(), ['Files', 'Sessions', 'Files on another machine']);
+  await message.fill(''); await message.pressSequentially('@:'); await page.waitForFunction(() => document.querySelectorAll('#composer-suggestions [role=option]').length === 5); await pictures('filters');
+  assert.deepEqual(await options.locator('.suggestion-label').allTextContents(), ['Files', 'Sessions', 'Projects', 'Models', 'Files on another machine']);
   await message.press('ArrowDown'); await message.press('Enter'); await text('@:session '); await options.filter({ hasText: 'Check the build' }).waitFor();
   await message.fill(''); await message.pressSequentially('@:file{'); await page.waitForFunction(() => document.querySelectorAll('#composer-suggestions [role=option]').length === 4); assert.equal(await options.nth(2).getAttribute('aria-disabled'), 'true');
   await message.press('ArrowDown'); await message.press('ArrowDown'); await message.press('Enter'); await text('@:file{'); await message.press('ArrowUp'); await message.press('Tab'); await text('@:file{Work server} ');
-  for (const [typed, line] of [['@:file{Spare} a', 'This project is not on Spare.'], ['@:file{Lab} a', 'Lab is not connected.'], ['@:project a', 'This list has no projects.']]) { await message.fill(''); await message.pressSequentially(typed); await page.locator('.composer-suggestions [role=status]').getByText(line, { exact: true }).waitFor(); }
+  for (const [typed, line] of [['@:file{Spare} a', 'This project is not on Spare.'], ['@:file{Lab} a', 'Lab is not connected.']]) { await message.fill(''); await message.pressSequentially(typed); await page.locator('.composer-suggestions [role=status]').getByText(line, { exact: true }).waitFor(); }
+  // Projects and models: a label in the text, one step each. The agent reads the folder's address and the model's name in Markdown.
+  await message.fill(''); await message.pressSequentially('Ask '); await message.pressSequentially('@:model ast'); await options.filter({ hasText: 'GPT-6 Astra' }).waitFor(); await answered(); await message.press('Enter'); await text('Ask model:codex/gpt-6-astra ');
+  assert.deepEqual(await message.locator('.text-chip').allTextContents(), ['GPT-6 Astra']);
+  await message.pressSequentially('about @:project '); await options.filter({ hasText: 'Website' }).waitFor(); await answered(); await pictures('projects'); await message.press('Enter'); await text('Ask model:codex/gpt-6-astra about @/work/website/ ');
+  assert.deepEqual(await message.locator('.text-chip').allTextContents(), ['GPT-6 Astra', 'website']); assert.equal(await message.locator('.text-chip .lucide-folder').count(), 1); await pictures('named');
+  await message.press('Control+z'); await text('Ask model:codex/gpt-6-astra about @:project '); await message.press('Control+y'); await text('Ask model:codex/gpt-6-astra about @/work/website/ ');
+  await message.fill(''); await message.pressSequentially('@'); await row.waitFor();
   await message.press('Escape'); await row.waitFor({ state: 'detached' });
   await page.setViewportSize({ width: 300, height: 620 }); await message.fill(''); await message.pressSequentially('@build'); await row.waitFor(); await answered(); assert.ok(await row.evaluate(element => element.scrollWidth <= element.clientWidth + 1), 'Nothing sticks out of a narrow row'); if (evidence) await page.screenshot({ path: `${evidence}/fork-mentions-narrow.png` });
   await page.setViewportSize({ width: 760, height: 620 }); await message.fill('');

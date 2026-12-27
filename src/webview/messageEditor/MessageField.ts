@@ -140,7 +140,7 @@ export class MessageField {
   }
   /** Marks what came to life while typing: a picture's label, a file's name or a skill written out by hand. */
   settle(): void {
-    const { value, parts } = this, skills = (!!parts.skill && value.includes("$")) || (!!parts.model && value.includes("@["));
+    const { value, parts } = this, skills = (!!parts.skill && value.includes("$")) || (!!parts.model && value.includes("model:"));
     if (skills || value.includes("[Image ") || parts.contexts.some(({ type }) => type === "file")) this.setParts(parts, skills);
   }
   /** What the text's references stand for. A label that came to life, or lost its picture, changes its look and not the text, so there is no step. */
