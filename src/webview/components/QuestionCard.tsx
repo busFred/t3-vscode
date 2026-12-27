@@ -18,6 +18,7 @@ import { AnswerTabs } from "./AnswerTabs";
 import { ComposerFormatting } from "./ComposerFormatting";
 import { useComposerPreferences } from "../composerPreferences";
 import { markdownField } from "../markdownField";
+import { useQuestionWindow } from "../questionWindow";
 import { useDateTimeFormat } from "../timeFormat";
 import { collapseOnEscape, CustomAnswer, QuestionContext, useAnswerKeys } from "./questionParts";
 
@@ -129,7 +130,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   }, [open]);
   useLayoutEffect(() => {
     if (!large) return;
-    const chat = document.querySelector<HTMLElement>(".chat-conversation");
+    const chat = document.getElementById("root");
     if (chat) chat.inert = true;
     focusAnswer();
     return () => { if (chat) chat.inert = false; requestAnimationFrame(() => root.current?.querySelector<HTMLElement>("[data-question-large]")?.focus()); };
@@ -186,14 +187,15 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   </div>;
   const dismissButton = prompt.dismissible ? <DismissQuestion disabled={busy || held} reopens={!!state.answering?.reopen} onDismiss={dismiss} /> : null;
   const onSubmit = (event: { preventDefault: () => void }) => { event.preventDefault(); submit(); };
-  const page = large ? document.querySelector(".chat-reading") : null;
+  const frame = useQuestionWindow(state.fork?.questionWindow, (value) => { void run("saveQuestionWindow", { value }); });
   const asked = `asked ${dateTime(new Date(prompt.createdAt))}`;
-  if (page) return <>
-    {createPortal(<form ref={root} className="question-page" aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setLarge(false); } }}>
-      <div className="question-page-bar"><CircleHelpIcon size={14} aria-hidden="true" />{several ? tabs : <strong>{question.header}</strong>}<span className="question-asked">{asked}</span><button type="button" className="icon-button" aria-label="Back to the chat" title="Back to the chat" onClick={() => setLarge(false)}><Minimize2Icon size={14} /></button>{dismissButton}</div>
+  if (large) return <>
+    {createPortal(<><div className="question-page-behind" /><form ref={root} className={frame.className} style={frame.style} aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setLarge(false); } }}>
+      <div className="question-page-bar" {...frame.topRow}><CircleHelpIcon size={14} aria-hidden="true" />{several ? tabs : <strong>{question.header}</strong>}<span className="question-asked">{asked}</span><button type="button" className="icon-button" aria-label="Back to the chat" title="Back to the chat" onClick={() => setLarge(false)}><Minimize2Icon size={14} /></button>{dismissButton}</div>
       <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2><CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent></div>
-        <div className="question-page-answer"><div className="question-scroll">{fields}</div>{box}</div></div>
-    </form>, page)}
+        <div className="question-page-answer" style={frame.answersStyle}>{frame.line}<div className="question-scroll">{fields}</div>{box}</div></div>
+      {frame.edges}
+    </form></>, document.body)}
     <div className="question-card collapsed" aria-hidden="true"><span className="request-heading"><Maximize2Icon size={14} /><strong>Question</strong><span className="request-question">{question.question}</span></span></div>
   </>;
   if (!open) return <form ref={root} className="question-card collapsed" onSubmit={onSubmit}>

@@ -120,6 +120,7 @@ import { forkFeatureEnabled } from "../shared/forkFeatures.js";
 import { forkThreadActionEnabled, projectChatMoveRefusal, projectChatMoveWait, threadFolderMove, threadFolderMoveQuestion, type ForkThreadAction, type ThreadFolderMove } from "../shared/forkThreadActions.js";
 import { forkSessionFields } from "./forkSessionList.js";
 import { projectGroups, type ForkState, type WindowProjects } from "../shared/projectGroups.js";
+import { parseQuestionWindow, type QuestionWindow } from "../shared/questionWindow.js";
 import { parseChatColumns, type ChatColumnsChoice } from "../shared/chatColumns.js";
 import type { MachineProject } from "../shared/workspaceProjects.js";
 import { WorkspaceStore } from "./workspaceStore.js";
@@ -179,6 +180,8 @@ export interface HostStateOptions {
   readonly forkFeaturesEnabled?: () => boolean;
   readonly chatColumns?: () => unknown;
   readonly saveChatColumns?: (choice: ChatColumnsChoice) => PromiseLike<void>;
+  readonly questionWindow?: () => unknown;
+  readonly saveQuestionWindow?: (value: QuestionWindow) => PromiseLike<void>;
   /** The T3 Code workspace whose file this window shows. */
   readonly openWorkspaceId?: () => string | undefined;
   readonly modelPreferences?: () => ModelPickerPreferences;
@@ -2344,6 +2347,11 @@ export class HostState {
     if (!choice) throw new Error("Invalid message columns.");
     await this.options.saveChatColumns?.(choice); this.emit();
   }
+  async saveQuestionWindow(input: unknown): Promise<void> {
+    const value = parseQuestionWindow(input);
+    if (!value) throw new Error("Invalid question window.");
+    await this.options.saveQuestionWindow?.(value); this.emit();
+  }
   /** The folder of a project row, on this computer. */
   projectFolder(groupId: string): string {
     const folder = this.snapshot().fork?.groups.find((group) => group.id === groupId)?.folder;
@@ -4029,11 +4037,11 @@ export class HostState {
       return projectGroups(all.filter((project) => listed.has(project.id)), this.server?.descriptor.environmentId);
     });
     const workspaces = viewId === SIDEBAR_VIEW_ID ? this.workspaces.summaries(this.options.openWorkspaceId?.()) : undefined;
-    const columns = parseChatColumns(this.options.chatColumns?.());
+    const columns = parseChatColumns(this.options.chatColumns?.()), questionWindow = parseQuestionWindow(this.options.questionWindow?.());
     const everywhere = this.client.config?.settings?.everywhere;
     const accountNames = this.memo("accountNames", [everywhere], () => Object.fromEntries(Object.entries(everywhere ?? {}).filter(([key]) => isAccountNameEntry(key))));
     return { fork: { window, groups, ...(workspaces ? { workspaces } : {}),
-      ...(columns ? { columns } : {}), ...(this.stopKeepsHelpers(activeThreadId) ? { stopKeepsHelpers: true as const } : {}), ...(everywhere?.["client.stopNeedsSecondClick"]?.value === false ? { oneClickStops: true as const } : {}), ...(Object.keys(accountNames).length ? { accountNames } : {}) } satisfies ForkState };
+      ...(columns ? { columns } : {}), ...(questionWindow ? { questionWindow } : {}), ...(this.stopKeepsHelpers(activeThreadId) ? { stopKeepsHelpers: true as const } : {}), ...(everywhere?.["client.stopNeedsSecondClick"]?.value === false ? { oneClickStops: true as const } : {}), ...(Object.keys(accountNames).length ? { accountNames } : {}) } satisfies ForkState };
   }
   private threadList(threads: readonly OrchestrationV2ThreadShell[], now: number) {
     return this.memo("threadList", [threads, this.client.config, this.options.forkFeaturesEnabled?.() === true, this.nextSnooze(threads, now),

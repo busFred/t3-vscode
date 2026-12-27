@@ -117,6 +117,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     },
     forkFeaturesEnabled: () => forkFeaturesEnabled, openWorkspaceId: () => workspaces?.openId(),
     chatColumns: () => context.globalState.get("chatColumns"), saveChatColumns: (choice) => context.globalState.update("chatColumns", choice),
+    questionWindow: () => context.globalState.get("questionWindow"), saveQuestionWindow: (value) => context.globalState.update("questionWindow", value),
     modelPreferences: () => modelPreferences.read(),
     searchPreferences: context.workspaceState.get("sessionSearchPreferences", {}),
     saveSearchPreferences: (preferences) => context.workspaceState.update("sessionSearchPreferences", preferences),

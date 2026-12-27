@@ -498,6 +498,7 @@ export class BridgeHandler {
           await this.viewActions.newChatTab(viewId, params.noProject === true ? null : params.projectId === undefined ? undefined : stringParam(params, "projectId")); return { id: message.id };
         }
         case "saveChatColumns": await this.hostState.saveChatColumns(params.choice); break;
+        case "saveQuestionWindow": await this.hostState.saveQuestionWindow(params.value); break;
         case "openProjectFolder": {
           const folder = this.hostState.projectFolder(stringParam(params, "groupId"));
           const vscode = await import("vscode");

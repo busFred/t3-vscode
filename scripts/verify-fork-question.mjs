@@ -79,7 +79,15 @@ export async function verifyForkQuestion(page, evidence) {
   assert.equal(await last(page, 'dismissRequest'), undefined);
   // Its page keeps what was chosen, and the other way round.
   await card.getByRole('button', { name: 'Open the question large' }).click(); await sheet.waitFor();
-  assert.equal(await page.locator('.chat-conversation').evaluate(chat => chat.inert), true);
+  assert.equal(await page.locator('.chat-conversation').evaluate(chat => !!chat.closest('[inert]')), true);
+  // A window over the tab: any edge, the line and the top row can be dragged, a double click brings the standard back, and all of it is kept.
+  const at = target => target.evaluate(element => { const { x, y, width, height } = element.getBoundingClientRect(); return [x, y, width, height].map(Math.round); }), kept = () => last(page, 'saveQuestionWindow');
+  const pull = async (target, dx, dy) => { const [x, y, width, height] = await at(target), from = [x + width / 2, y + height / 2]; await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(from[0] + dx, from[1] + dy, { steps: 3 }); await page.mouse.up(); };
+  assert.deepEqual(await at(sheet), [16, 16, 968, 728]); await pull(sheet.locator('[data-edge="se"]'), -100, -80); assert.deepEqual(await at(sheet), [16, 16, 868, 648]); await pull(sheet.locator('[data-edge="w"]'), 60, 0); assert.deepEqual(await at(sheet), [76, 16, 808, 648]);
+  assert.deepEqual((await kept()).value, { box: { x: 76, y: 16, width: 808, height: 648 }, row: null, column: null }); await pull(sheet.locator('.question-asked'), 30, 40); assert.deepEqual(await at(sheet), [106, 56, 808, 648]);
+  const part = sheet.locator('.question-page-answer'), [, , width] = await at(part); await pull(sheet.locator('.question-page-line'), -50, 0); assert.ok(Math.abs((await at(part))[2] - width - 50) <= 1); if (evidence) await page.screenshot({ path: `${evidence}/fork-question-window.png` });
+  await pull(sheet.locator('[data-edge="e"]'), -200, 0); assert.ok((await at(part))[1] > (await at(sheet.locator('.question-page-content')))[1], 'Too narrow for both side by side'); await sheet.locator('.question-asked').dblclick(); assert.deepEqual(await at(sheet), [16, 16, 968, 728]);
+  await page.setViewportSize({ width: 600, height: 700 }); assert.deepEqual(await at(sheet), [0, 0, 600, 700], 'A narrow tab is filled'); await page.setViewportSize({ width: 1000, height: 760 });
   await tab('Workspaces, answered').click(); assert.equal(await sheet.getByRole('radio', { name: 'Same list' }).isChecked(), true);
   await tab('Which window').click();
   const own = sheet.getByText('Own part of the second question.');
