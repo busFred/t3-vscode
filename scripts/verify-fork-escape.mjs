@@ -33,7 +33,12 @@ export async function verifyForkEscape(page) {
   await fresh();
   // What waits or is asked elsewhere, and a focus that is not in a text box.
   const quiet = async (what, open, close = async () => {}) => { await fresh(); await open(); await page.waitForTimeout(60); sum = await stops(); await key('Escape'); await key('Escape'); assert.equal(await stops(), sum, what); await close(); };
-  await quiet('An approval waits', async () => { await pose({ pending: { approvals: [{ requestId: 'a', requestKind: 'command', createdAt: new Date().toISOString(), detail: 'ls', responseCapability: 'live' }], userInputs: [], secrets: [] } }); await message.focus(); });
+  const waits = { approvals: [{ requestId: 'a', requestKind: 'command', createdAt: new Date().toISOString(), detail: 'ls', responseCapability: 'live' }], secrets: [{ turnItemId: 's', label: 'Token', reason: 'To sign in', delivery: 'secretRef' }], childRequests: [{ threadId: 'helper', title: 'Helper', requestId: 'c', kind: 'command' }] };
+  for (const [kind, cards] of Object.entries(waits)) await quiet(`${kind}: one waits`, async () => {
+    await pose({ pending: { approvals: [], userInputs: [], secrets: [], ...(kind === 'childRequests' ? {} : { [kind]: cards }) }, childRequests: kind === 'childRequests' ? cards : [] }); await message.focus(); assert.equal(await page.locator('.pending-requests > *').count(), 1, `${kind} is drawn`);
+  }, () => pose({ childRequests: [] }));
+  const rows = await page.evaluate(() => window.__state.transcript);
+  await quiet('A request to link a machine waits', async () => { await page.evaluate(() => { const row = window.__fixtures.assistant; window.__replace({ transcript: [...window.__state.transcript, { ...row, key: 'link', item: { ...row.item, id: 'link', type: 'link_request', reason: 'To work there', url: 'https://build.example', linkStatus: 'pending', ordinal: 9_000 } }] }); }); await page.getByRole('button', { name: 'Decline' }).waitFor(); await message.focus(); }, () => page.evaluate(rows => window.__replace({ transcript: rows }), rows));
   await quiet('The focus is on a button', () => page.getByRole('button', { name: 'Choose model' }).focus());
   await quiet('The focus is nowhere', () => page.evaluate(() => document.activeElement.blur()));
   await quiet('Something else stands over the page', () => page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div id="other" style="position:fixed;top:0;left:0">Other</div>')), () => page.evaluate(() => document.querySelector('#other').remove()));
