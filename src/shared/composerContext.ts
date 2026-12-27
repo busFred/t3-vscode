@@ -5,6 +5,7 @@ import { collectAssistantCitations, serializeAssistantCitation } from "./message
 import { collectComposerContextReferences, formatComposerContextReference, replaceComposerContextReferences, sanitizeComposerContextLabel, toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
 import { insertComposerReferenceText, type TextSelection } from "./composerAttachments.js";
 import { fileReferenceOccurrences } from "./references.js";
+import type { MachineFileRecord } from "./machineFiles.js";
 import { renderAssistantQuoteBlock } from "./assistantQuoteText.js";
 
 export interface FileReference {
@@ -21,13 +22,19 @@ export interface FileReference {
 export interface AssistantQuoteContext { readonly type: "assistant"; readonly citation: AssistantCitation; readonly contextId?: string }
 /** A reply to an earlier assistant response (T3 0.1.10). Its draft token is already the wire form, so sending only attaches `record`. */
 export interface ResponseReplyContext { readonly type: "response"; readonly record: ResponseContextRecord }
-export type ComposerContext = FileReference | AssistantQuoteContext | ResponseReplyContext | { readonly type: "thread"; readonly record: ThreadContextRecord };
+export type ComposerContext = FileReference | AssistantQuoteContext | ResponseReplyContext | { readonly type: "thread"; readonly record: ThreadContextRecord } | MachineFileContext;
+/** A file of another machine, picked in the `@` menu. */
+export interface MachineFileContext { readonly type: "environment"; readonly record: MachineFileRecord }
+type RecordContext = Exclude<ComposerContext, FileReference | AssistantQuoteContext>;
+/** Its draft token is already the wire form, and names its record. */
+export const isRecordContext = (context: ComposerContext): context is RecordContext => context.type === "response" || context.type === "thread" || context.type === "environment";
 
-export function insertSideChatReference(text: string, contexts: ReadonlyArray<ComposerContext>, record: ThreadContextRecord, selection: TextSelection) {
-  const token = formatComposerContextReference({ kind: "thread", contextId: record.contextId, label: record.label });
+export const insertSideChatReference = (text: string, contexts: ReadonlyArray<ComposerContext>, record: ThreadContextRecord, selection: TextSelection) => insertRecordReference(text, contexts, { type: "thread", record }, selection);
+export function insertRecordReference(text: string, contexts: ReadonlyArray<ComposerContext>, context: MachineFileContext | { readonly type: "thread"; readonly record: ThreadContextRecord }, selection: TextSelection) {
+  const { type, record } = context, token = formatComposerContextReference({ kind: type, contextId: record.contextId, label: record.label });
   const prefix = selection.start > 0 && !/\s/.test(text[selection.start - 1] ?? "") ? " " : "";
   const inserted = insertComposerReferenceText(text, `${prefix}${token} `, selection);
-  return { ...inserted, contexts: [...contexts.filter((context) => context.type !== "thread" || context.record.contextId !== record.contextId), { type: "thread" as const, record }] };
+  return { ...inserted, contexts: [...contexts.filter((item) => item.type !== type || item.record.contextId !== record.contextId), context] };
 }
 
 export function sideChatRecordsForMessage(text: string, contexts: ReadonlyArray<ComposerContext>): ThreadContextRecord[] {
@@ -181,7 +188,7 @@ export function syncAssistantQuoteLabels(text: string, contexts: ReadonlyArray<C
   } };
 }
 export function contextIsReferenced(text: string, context: ComposerContext): boolean {
-  if (context.type === "response" || context.type === "thread") return collectComposerContextReferences(text).some((reference) => reference.kind === context.type && reference.contextId === context.record.contextId);
+  if (isRecordContext(context)) return collectComposerContextReferences(text).some((reference) => reference.kind === context.type && reference.contextId === context.record.contextId);
   if (context.type === "file") return !context.inlineText || fileReferenceOccurrences(text, [context]).length > 0;
   return context.type !== "assistant" || !context.contextId || collectComposerContextReferences(text).some((reference) => reference.kind === "assistant-quote" && reference.contextId === context.contextId);
 }
@@ -190,7 +197,7 @@ export function removeContextReference(text: string, context: ComposerContext): 
     for (const match of fileReferenceOccurrences(text, [context]).reverse()) text = text.slice(0, match.start) + text.slice(match.end);
     return text;
   }
-  if (context.type === "response" || context.type === "thread") {
+  if (isRecordContext(context)) {
     // The space the reply was inserted with goes too, so the message does not start with one.
     const tokens = collectComposerContextReferences(text).filter((reference) => reference.kind === context.type && reference.contextId === context.record.contextId);
     for (const token of tokens.reverse()) text = text.slice(0, token.start) + text.slice(token.end + (text[token.end] === " " ? 1 : 0));
@@ -241,7 +248,7 @@ export function formatComposerMessage(text: string, contexts: ReadonlyArray<Comp
   });
   return [inlineText.trim(), ...contexts.map((context) => {
     // A reply's token is already its wire form; its record travels as message context.
-    if (context.type === "response" || context.type === "thread") return "";
+    if (isRecordContext(context)) return "";
     if (context.type === "assistant") {
       if (context.contextId && !used.has(context.contextId)) return "";
       // Retain T3's clickable source for chip-only legacy quotes, and the readable quote/comment for every provider/server version.

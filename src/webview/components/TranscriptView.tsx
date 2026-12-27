@@ -1,4 +1,5 @@
 import { ForkFeatures } from "../forkFeatures";
+import { machineFileCopyIds } from "../../shared/machineFiles";
 import { readableText, sentPicturesByFile } from "../../shared/pictureLabels";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { shownAnswer, typedWords } from "../../shared/questionChoice";
@@ -252,9 +253,11 @@ const TurnContent = memo(function TurnContent({ row, threadId, environmentId, as
     const isMedia = ({ mimeType }: typeof item.attachments[number]) => /^(image|video|audio)\//.test(mimeType);
     const show = (attachment: typeof item.attachments[number]) => isMedia(attachment) ? <div className="attachment-thumbnail" key={attachment.id} title={attachment.name}>{pictures.has(attachment.id) ? <span className="picture-number" aria-hidden="true">{pictures.get(attachment.id)!.number}</span> : null}<ChatMedia src={attachment.name} alt={attachment.name} threadId={threadId} source={assetSource} attachmentId={attachment.id} kind={attachment.mimeType.startsWith("video/") ? "video" : attachment.mimeType.startsWith("audio/") ? "audio" : "image"} /><span>{pictures.get(attachment.id)?.words || attachment.name}</span></div>
       : <span key={attachment.id}><FileIcon size={12} />{attachment.name}</span>;
-    if (!item.attachments.length) return null;
-    const isPicture = ({ mimeType }: typeof item.attachments[number]) => mimeType.startsWith("image/"), images = item.attachments.filter(isPicture), others = item.attachments.filter((attachment) => !isPicture(attachment));
-    if (!fork || !images.length) return <div className="attachments">{item.attachments.map(show)}</div>;
+    // A copy of another machine's file is shown by its chip in the text.
+    const copies = machineFileCopyIds(item.context?.records as Parameters<typeof machineFileCopyIds>[0]), files = copies.size ? item.attachments.filter(({ id }) => !copies.has(id)) : item.attachments;
+    if (!files.length) return null;
+    const isPicture = ({ mimeType }: typeof item.attachments[number]) => mimeType.startsWith("image/"), images = files.filter(isPicture), others = files.filter((attachment) => !isPicture(attachment));
+    if (!fork || !images.length) return <div className="attachments">{files.map(show)}</div>;
     return <><SentPictures count={images.length}>{images.map(show)}</SentPictures>{others.length ? <div className="attachments">{others.map(show)}</div> : null}</>;
   };
   switch (item.type) {

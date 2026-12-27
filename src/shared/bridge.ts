@@ -45,7 +45,7 @@ export const Methods = {
   respondToRequest: "respondToRequest", answerSecretRequest: "answerSecretRequest", answerLinkRequest: "answerLinkRequest", refreshPeerLinks: "refreshPeerLinks", dismissRequest: "dismissRequest", reopenQuestion: "reopenQuestion", editAnswer: "editAnswer", answerFile: "answerFile", submitAnswer: "submitAnswer", deleteAnswer: "deleteAnswer",
   loadHistory: "loadHistory", loadItemDetail: "loadItemDetail",
   createGuestShare: "createGuestShare", threadAction: "threadAction", forkFromResponse: "forkFromResponse", forkLatest: "forkLatest", openLink: "openLink", startServer: "startServer", copyText: "copyText", saveImage: "saveImage", openImage: "openImage", openInTab: "openInTab", openSessionTab: "openSessionTab", keepTab: "keepTab", openTaskManager: "openTaskManager", closeTaskTab: "closeTaskTab",
-  searchThreads: "searchThreads", composerSuggestions: "composerSuggestions", openTurnDiff: "openTurnDiff", turnDiffSummary: "turnDiffSummary", openMergeDiff: "openMergeDiff", refreshUsage: "refreshUsage",
+  searchThreads: "searchThreads", composerSuggestions: "composerSuggestions", mentionScope: "mentionScope", machineFileState: "machineFileState", openTurnDiff: "openTurnDiff", turnDiffSummary: "turnDiffSummary", openMergeDiff: "openMergeDiff", refreshUsage: "refreshUsage",
   queueAction: "queueAction", reorderPins: "reorderPins", stopSubagent: "stopSubagent", nameStop: "nameStop",
   revertConversation: "revertConversation", dismissRewindMarker: "dismissRewindMarker", restorePreview: "restorePreview", restoreFiles: "restoreFiles", openRestoreDiff: "openRestoreDiff", compareRestoredFile: "compareRestoredFile",
   openWebUi: "openWebUi", threadLink: "threadLink", storePastedSecret: "storePastedSecret", childRequestDetail: "childRequestDetail", configureUsage: "configureUsage", setUsagePanelAccounts: "setUsagePanelAccounts", showUsage: "showUsage",
@@ -237,11 +237,15 @@ export interface ThreadSummary {
 export type ThreadSearchMatch = OrchestrationThreadSearchMatch;
 export interface ComposerSuggestion {
   readonly id: string; readonly label: string; readonly description: string;
-  readonly kind: "file" | "directory" | "thread" | "model" | "usage" | "command" | "skill";
+  readonly kind: "file" | "directory" | "thread" | "model" | "usage" | "command" | "skill" | "filter";
   readonly value: string;
   /** Absolute `file://` URL for path suggestions, so the renderer can bind one as a file reference. */
   readonly uri?: string;
   readonly threadContext?: import("@t3tools/contracts/composerContext").ThreadContextRecord;
+  /** The entry is on another machine. */
+  readonly machineFile?: import("./machineFiles.js").MachineFileRecord;
+  /** Choosing it goes on in the menu with `value` behind the `@`; `kind` is null for a machine. */
+  readonly filter?: { readonly kind: import("./mentionFilter.js").MentionKind | null; readonly local?: boolean; readonly away?: boolean };
 }
 export interface ConversationQueue {
   readonly activeRunId: string | null;

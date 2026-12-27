@@ -13,7 +13,7 @@ import { PendingRequests, type QuestionTurns } from "./PendingRequests";
 import { flushWaiting, holdDraft, useDraftIsBeingSent, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
-import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
+import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, formatComposerMessage, insertFileReference, insertRecordReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { applyClaudePromptEffortPrefix, getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
 import { effortDescriptor, effortOptionLabel, isPremiumSpeed, speedChoiceLabel, speedControl, steppedEffort, ultracodeOption } from "../../shared/modelOptions";
@@ -29,6 +29,10 @@ import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerSuggestions } from "./ComposerSuggestions";
+import { MentionFilterRow } from "./MentionFilterRow";
+import { MachineFileChip } from "./MachineFileChip";
+import { filterSuggestions, mentionBlock, noMatches, parseMentionFilter, type MentionScope } from "../../shared/mentionFilter";
+import { machineFilesForMessage } from "../../shared/machineFiles";
 import { useEscapeCloses } from "../secondClick";
 import { StopButton, useEscapeStop, type EndStop } from "../stops";
 import { insertNatively } from "../markdownField";
@@ -290,11 +294,21 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const queryKind = trigger?.kind;
   const canSuggest = queryKind === "path" || queryKind === "slash-command" || queryKind === "skill";
   const triggerKey = canSuggest && trigger ? `${draftKey}:${state.draft.projectId ?? state.draft.workspaceRoot}:${selection?.instanceId}:${trigger.kind}:${trigger.rangeStart}:${trigger.query}` : null;
-  const suggestions = useBridgeQuery<ReadonlyArray<ComposerSuggestion>>("composerSuggestions", { kind: queryKind, query: trigger?.query ?? "", atPromptStart: trigger !== null && trigger.rangeStart === promptStart(text) }, triggerKey);
-  const items = suggestions.data ?? [];
   const suggestionsOpen = triggerKey !== null && triggerKey !== dismissedTrigger && !disabled && !asking;
+  // What stands behind `@` is the menu's whole state: the filter row and the keys both only write it there.
+  const mention = trigger?.kind === "path" ? parseMentionFilter(trigger.query) : null;
+  /** Which machines are there, and which one runs the chat. */
+  const machinesKey = `${state.draft.environmentId}:${state.phase}:${state.environments?.rows.map(({ environmentId, label, status }) => `${environmentId}:${label}:${status}`).join()}`;
+  const scopeQuery = useBridgeQuery<MentionScope>("mentionScope", {}, mention && suggestionsOpen ? `${draftKey}:${state.draft.projectId ?? state.draft.workspaceRoot}:${machinesKey}` : null, 0);
+  const lastScope = useRef<MentionScope | undefined>(undefined); if (scopeQuery.data) lastScope.current = scopeQuery.data; else if (!mention) lastScope.current = undefined;
+  const scope = scopeQuery.data ?? (scopeQuery.pending ? lastScope.current : undefined);
+  const filters = mention && scope ? filterSuggestions(mention, scope) : undefined, filterBlock = mention && scope && !filters?.length ? mentionBlock(mention, scope) : undefined;
+  // An unfiltered search waits for nothing.
+  const scopePending = !!mention && !scope && scopeQuery.pending && (mention.stage !== "search" || mention.kind !== null);
+  const suggestions = useBridgeQuery<ReadonlyArray<ComposerSuggestion>>("composerSuggestions", { kind: queryKind, query: trigger?.query ?? "", atPromptStart: trigger !== null && trigger.rangeStart === promptStart(text) }, filters || filterBlock || scopePending ? null : triggerKey);
+  const items = filters ?? suggestions.data ?? [];
   // Wherever the focus is: Shift+Tab goes from the text into the list, and on from there.
-  useEscapeCloses(suggestionsOpen ? () => { if (document.activeElement?.closest("#composer-suggestions")) textarea.current?.focus(); setDismissedTrigger(triggerKey); } : null);
+  useEscapeCloses(suggestionsOpen ? () => { if (document.activeElement?.closest(".composer-menu")) textarea.current?.focus(); setDismissedTrigger(triggerKey); } : null);
   // A picture shown from its chip, by the pointer or the focus.
   useEscapeCloses(attachments.some((file) => file.previewUrl) ? () => { const key = [...document.querySelectorAll<HTMLElement>(".composer-attachment:is(:hover, :focus-within)")].find((chip) => chip.dataset.peek !== "off" && chip.querySelector(".attachment-peek"))?.dataset.key; if (key === undefined) return false; setPeekDismissed(key); } : null);
   // And the options of the narrow box.
@@ -345,10 +359,22 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     const label = `${before && !/\s$/.test(before) ? " " : ""}${pictureLabel(file.number, presentWords(file, labels))}${/^\s/.test(after) ? "" : " "}`, at = start + label.length;
     applyEdit({ start, end, text: label, selection: { start: at, end: at } });
   };
+  /** Puts another filter behind the `@`, as one step of the field's own undo; the menu stays open. */
+  const filterMentions = (query: string) => {
+    if (!trigger) return;
+    const end = query.endsWith(" ") && text[trigger.rangeEnd] === " " ? trigger.rangeEnd + 1 : trigger.rangeEnd, at = trigger.rangeStart + 1 + query.length;
+    applyEdit({ start: trigger.rangeStart, end, text: `@${query}`, selection: { start: at, end: at } });
+  };
   const chooseSuggestion = (item: ComposerSuggestion) => {
     if (!trigger) return;
     if (item.kind === "thread" && item.threadContext) {
       const inserted = insertSideChatReference(text, contexts, item.threadContext, { start: trigger.rangeStart, end: trigger.rangeEnd });
+      markTouched(); updateDraft(draftKey, (draft) => ({ ...draft, text: inserted.text, contexts: inserted.contexts }), "take-focus");
+      setCursor(inserted.cursor); setDismissedTrigger(triggerKey); focusCursor(inserted.cursor); return;
+    }
+    if (item.filter) { if (!item.filter.away) filterMentions(item.value); return; }
+    if (item.machineFile) {
+      const inserted = insertRecordReference(text, contexts, { type: "environment", record: item.machineFile }, { start: trigger.rangeStart, end: trigger.rangeEnd });
       markTouched(); updateDraft(draftKey, (draft) => ({ ...draft, text: inserted.text, contexts: inserted.contexts }), "take-focus");
       setCursor(inserted.cursor); setDismissedTrigger(triggerKey); focusCursor(inserted.cursor); return;
     }
@@ -511,7 +537,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     // Read before sending: the send makes this session the most recent, which can move it in the list.
     const advance = intent === "next" && thread ? nextActiveSession(state.threads, thread.id, sessionSort, groupsSessions(state.fork) ? state.fork!.groups : undefined) : undefined;
     const mode = resolveComposerDispatchMode({ running, activeTurnDefault: "queue", alternateModifier: intent === "alternate" && state.queue?.canSteer === true });
-    const sent = await run("sendMessage", { text: value, mode, attachmentIds: outgoing.attachments.map((file) => file.attachment!.id), attachmentReferences: outgoing.attachments.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: file.attachment!.id }] : []), responseRecords: responseRecordsForMessage(value, draft.contexts ?? contexts), threadRecords: sideChatRecordsForMessage(value, draft.contexts ?? contexts), ...(state.activeThreadId ? { threadId: state.activeThreadId } : {}) });
+    const machineFiles = machineFilesForMessage(value, (draft.contexts ?? contexts).flatMap((context) => context.type === "environment" ? [context.record] : []));
+    const sent = await run("sendMessage", { text: value, mode, attachmentIds: outgoing.attachments.map((file) => file.attachment!.id), attachmentReferences: outgoing.attachments.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: file.attachment!.id }] : []), responseRecords: responseRecordsForMessage(value, draft.contexts ?? contexts), threadRecords: sideChatRecordsForMessage(value, draft.contexts ?? contexts), ...(machineFiles.length ? { machineFiles } : {}), ...(state.activeThreadId ? { threadId: state.activeThreadId } : {}) });
     if (sent) { clearDraft(draftKey); typedAt.current = -Infinity; }
     // Past the last session T3 Code opens a new conversation rather than wrapping to the top.
     if (sent && advance !== undefined && mounted.current) { void run(advance ? "selectThread" : "newChatTab", advance ? { threadId: advance } : undefined); return undefined; }
@@ -729,7 +756,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         setDismissedSuggestionRun(promptSuggestion.runId);
       }}><WandSparklesIcon size={12} /><span>{promptSuggestion.text}</span></button>
         <button type="button" className="icon-button" aria-label="Dismiss suggested prompt" onClick={() => setDismissedSuggestionRun(promptSuggestion.runId)}><XIcon size={12} /></button></div> : null}
-      {suggestionsOpen ? <ComposerSuggestions items={items} selected={highlighted} pending={suggestions.pending} error={suggestions.error} onSelect={chooseSuggestion} onHighlight={setSuggestionIndex} /> : null}
+      {suggestionsOpen ? <ComposerSuggestions row={state.fork && mention && scope && (scope.kinds.length > 1 || scope.machines.length) ? <MentionFilterRow filter={mention} scope={scope} onQuery={filterMentions} onRefocus={() => textarea.current?.focus()} /> : undefined} items={items} selected={highlighted} pending={scopePending || suggestions.pending} error={filterBlock ?? suggestions.error} empty={noMatches(mention)} onSelect={chooseSuggestion} onHighlight={setSuggestionIndex} /> : null}
       {keys.length ? <PastedKeyChips keys={keys} savedNames={savedKeyNames} busy={securingKeys || busy} canSecure={state.pastedSecretFiles === true} onSecure={() => { void secureKeys(); }}
         onRemove={removeKey} onPlain={pastePlainKey} onRename={renameKey} onReplace={replaceKey} /> : null}
       {attachments.length || visibleContexts.length ? <div className="composer-chips" role="group" aria-label="Message attachments and references">
@@ -744,7 +771,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
             <button className="icon-button remove-attachment" aria-label={`Remove ${file.name}`} disabled={busy} onClick={() => { void removeDraftAttachment(draftKey, file.key).catch((cause) => setAttachmentError(String(cause))); }}><XIcon size={12} /></button>
           </div>;
         })}
-        {visibleContexts.map(({ context, index }) => context.type === "thread" ? <div className="composer-chip context-chip reply-chip" key={index}>
+        {visibleContexts.map(({ context, index }) => context.type === "environment" ? <MachineFileChip key={index} record={context.record} where={`${draftKey}:${machinesKey}`} disabled={busy} onRemove={() => updateDraft(draftKey, (draft) => ({ ...draft, text: removeContextReference(draft.text, context) }), "take-focus")} />
+          : context.type === "thread" ? <div className="composer-chip context-chip reply-chip" key={index}>
           <button className="context-label" title={context.record.title} onClick={() => { void run("openSessionTab", { threadId: context.record.threadId, environmentId: context.record.environmentId }); }}><MessagesSquareIcon size={12} aria-hidden="true" /><span className="context-label-text">Side chat: {context.record.title}</span></button>
           <button className="icon-button" aria-label="Remove side chat reference" disabled={busy} onClick={() => updateDraft(draftKey, draft => ({ ...draft, text: removeContextReference(draft.text, context) }), "take-focus")}><XIcon size={12} /></button>
         </div> : context.type === "response" ? <div className="composer-chip context-chip reply-chip" key={index}>

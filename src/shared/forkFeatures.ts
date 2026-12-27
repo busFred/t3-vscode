@@ -11,6 +11,8 @@ const minimumForkVersions = {
   stopKeepsHelpers: "0.1.18-rev.1",
   /** A reply can be to a message of the user's own, and the agent is told so. */
   repliesToOwn: "0.1.18-rev.3",
+  /** A message can carry a file of another machine. An older server drops its path without an error. */
+  filesOfMachines: "0.1.18-rev.3",
 } as const;
 
 export type ForkFeature = keyof typeof minimumForkVersions;

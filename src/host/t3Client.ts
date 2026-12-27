@@ -449,6 +449,10 @@ export class T3Client {
   searchPaths(cwd: string, query: string) {
     return this.run(this.requireSession().client[WS_METHODS.projectsSearchEntries]({ cwd, query, limit: 50 }));
   }
+  /** What each absolute path is on that machine; null when it is gone or cannot be read. */
+  async pathMetadata(paths: ReadonlyArray<string>) {
+    return (await this.run(this.requireSession().client[WS_METHODS.filesystemGetMetadata]({ paths }))).entries;
+  }
   async refreshProviders(instanceId?: string, cwd?: string) {
     const payload = await this.run(this.requireSession().client[WS_METHODS.serverRefreshProviders]({
       ...(instanceId ? { instanceId: ProviderInstanceId.make(instanceId) } : {}), ...(cwd ? { cwd } : {}),

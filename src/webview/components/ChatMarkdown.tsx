@@ -1,4 +1,6 @@
 /** T3 markdown/media presentation, with native file and external-link actions. */
+import { SentMachineFile } from "./MachineFileChip";
+import type { MachineFileRecord } from "../../shared/machineFiles";
 import { Fragment, createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkMath from "remark-math";
@@ -84,6 +86,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({ text, threadId, source,
     const reference = href ? parseComposerContextHref(href) : null;
     const record = reference ? parsedContext?.records.find((record) => record.contextId === reference.contextId && record.kind === reference.kind) : undefined;
     const attachment = record && "attachmentId" in record && typeof record.attachmentId === "string" ? attachments.find((attachment) => attachment.id === record.attachmentId) : undefined;
+    if (record?.kind === "environment" && "file" in record && record.file) return <SentMachineFile record={record as MachineFileRecord} />;
     if (record?.kind === "thread" && "threadId" in record) return <SideChatReference record={record as ThreadContextRecord} />;
     if (record?.kind === "response" && "citation" in record) return <ResponseReplyReference record={record as ResponseContextRecord} />;
     return attachment ? <InlineAttachment attachment={attachment} threadId={threadId} source={assetSource} {...(reference?.kind === "image" ? { number: pictures.get(reference.contextId)?.number, words: label ?? "", index: attachments.indexOf(attachment) } : {})} /> : null;

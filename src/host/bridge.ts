@@ -13,6 +13,7 @@ import { resolveChatFileLink } from "./fileLinks.js";
 import type { TurnDiff, TurnDiffFile } from "./turnDiff.js";
 import type { ReviewDiffFileContentsResult } from "@t3tools/contracts/review";
 import { parseDraftTransfer, type DraftTransfer } from "../shared/viewDraft.js";
+import { parseMachineFileRecord } from "../shared/machineFiles.js";
 import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
@@ -394,6 +395,8 @@ export class BridgeHandler {
           if (typeof params.query !== "string" || typeof params.atPromptStart !== "boolean") throw new Error("Invalid composer query.");
           return { id: message.id, result: await this.hostState.composerSuggestions(stringParam(params, "kind"), params.query, params.atPromptStart, viewId) };
         }
+        case "mentionScope": return { id: message.id, result: this.hostState.mentionScope(viewId) };
+        case "machineFileState": return { id: message.id, result: await this.hostState.machineFileState(parseMachineFileRecord(params.record), viewId) };
         case "restoreComposerDraft": return { id: message.id, result: await this.hostState.restoreComposerDraft(stringParam(params, "draftKey"), viewId) };
         case "saveComposerDraft": {
           const key = stringParam(params, "draftKey");
@@ -529,7 +532,9 @@ export class BridgeHandler {
           const replies = (params.responseRecords as unknown[] | undefined)?.map((record) => Schema.decodeUnknownSync(ResponseContextRecord)(record));
           if (params.threadRecords !== undefined && (!Array.isArray(params.threadRecords) || params.threadRecords.length > 20)) throw new Error("Invalid side chat reference.");
           const threadRecords = (params.threadRecords as unknown[] | undefined)?.map(record => Schema.decodeUnknownSync(ThreadContextRecord)(record));
-          const sideChat = await this.hostState.sendDraft(stringParam(params, "text"), params.threadId === undefined ? undefined : id(), viewId, params.mode === undefined ? "auto" : stringParam(params, "mode"), params.attachmentIds as string[] | undefined, references as Array<{ contextId: string; attachmentId: string }> | undefined, replies, threadRecords, params.fromQuestion === true);
+          if (params.machineFiles !== undefined && (!Array.isArray(params.machineFiles) || params.machineFiles.length > 100)) throw new Error("Invalid files of other machines.");
+          const machineFiles = (params.machineFiles as unknown[] | undefined)?.map(parseMachineFileRecord);
+          const sideChat = await this.hostState.sendDraft(stringParam(params, "text"), params.threadId === undefined ? undefined : id(), viewId, params.mode === undefined ? "auto" : stringParam(params, "mode"), params.attachmentIds as string[] | undefined, references as Array<{ contextId: string; attachmentId: string }> | undefined, replies, threadRecords, params.fromQuestion === true, machineFiles);
           if (sideChat && this.viewActions.openSessionTab) {
             try { await this.viewActions.openSessionTab(sideChat, false, viewId); }
             catch (cause) { void (await import("./nativeUi.js")).showErrorMessage(cause instanceof Error ? cause.message : "Could not open the side chat."); }

@@ -2,7 +2,7 @@ import { fileReferenceOccurrences } from "./references.js";
 import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import { collectComposerContextReferences, formatComposerContextReference, replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { insertComposerReferenceText, type DraftAttachment, type TextSelection } from "./composerAttachments.js";
-import { type ComposerContext, type FileReference } from "./composerContext.js";
+import { isRecordContext, type ComposerContext, type FileReference } from "./composerContext.js";
 import { collectAssistantCitations } from "./messageCitations.js";
 import { parseDraftTransfer } from "./viewDraft.js";
 
@@ -52,7 +52,7 @@ export function buildComposerClipboard(draft: ClipboardDraft, selection: TextSel
   if (!references.length && !files.length) return undefined;
   const plain = replaceComposerContextReferences(text, wordsOf), ids = new Set<string>(references.map((reference) => reference.contextId));
   const payload = { v: 1, ...(nonce ? { nonce } : {}), text,
-    contexts: [...draft.contexts.filter((context) => context.type === "assistant" ? !!context.contextId && ids.has(context.contextId) : (context.type === "response" || context.type === "thread") && ids.has(context.record.contextId)), ...new Set(files.map((match) => match.context))] };
+    contexts: [...draft.contexts.filter((context) => context.type === "assistant" ? !!context.contextId && ids.has(context.contextId) : isRecordContext(context) && ids.has(context.record.contextId)), ...new Set(files.map((match) => match.context))] };
   return { range, plain, html: `<span data-t3-composer="${encode(JSON.stringify(payload))}" style="white-space:pre-wrap">${escapeHtml(plain).replace(/\n/g, "<br>")}</span>` };
 }
 
@@ -80,9 +80,9 @@ export function planComposerPaste(payload: ComposerClipboardPayload, draft: Clip
   const used = new Set<string>(collectComposerContextReferences(draft.text.slice(0, selection.start) + draft.text.slice(selection.end)).map((reference) => reference.contextId));
   const contexts = [...draft.contexts], links = new Map<string, string | null>();
   const linkOf = ({ kind, contextId: id }: Reference): string | null => {
-    if (kind === "response" || kind === "thread") {
+    if (kind === "response" || kind === "thread" || kind === "environment") {
       // A reply's id names its response, so a second copy shares the one record rather than taking a fresh id.
-      const same = (item: ComposerContext) => (item.type === "response" || item.type === "thread") && item.type === kind && item.record.contextId === id, context = payload.contexts.find(same);
+      const same = (item: ComposerContext) => isRecordContext(item) && item.type === kind && item.record.contextId === id, context = payload.contexts.find(same);
       if (context && !contexts.some(same)) contexts.push(context); return context ? id : null;
     }
     // Several links may name one file.

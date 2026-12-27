@@ -24,6 +24,9 @@ import { messageContextWithSideChats, messageContextWithReplies, RESPONSE_OPENIN
 import { NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION, RESPONSE_REPLY_MINIMUM_SERVER_VERSION, noProjectMoveSupported, responseRepliesSupported } from "../shared/serverVersion.js";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import { machineFileContextRecord, machineFileCopyName, machineFileName, machineFileNote, machineFilesForMessage, messageContextWithMachineFiles, withoutRemovedMachineFiles, type MachineFileRecord, type MachineFileState, type SentMachineFile } from "../shared/machineFiles.js";
+import { FILTERED_RESULT_LIMIT, machineNamed, mentionBlock, nameMachines, parseMentionFilter, searchesKind, type MentionScope } from "../shared/mentionFilter.js";
+import { machineFileState, readMachineFile, type FileCalls } from "./machineFiles.js";
 import type { OrchestrationMessageContext, ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { resolveDateFormat, resolveTimeFormat, type DateFormat, type TimeFormat } from "../shared/timeFormat.js";
 import { ComposerDraftStore, type StoredComposerDraft } from "./composerDraftStore.js";
@@ -45,7 +48,7 @@ import { pathToFileURL } from "node:url";
 import { ScheduledTaskUpsertInput, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { OrchestrationV2TurnItemJson, isProviderNativeSubagentThread, type OrchestrationV2ShellSnapshot, type OrchestrationV2ShellStreamItem, type OrchestrationV2ThreadProjection, type OrchestrationV2ThreadStreamItem, type OrchestrationV2TurnItem, type OrchestrationV2ThreadShell, type OrchestrationV2Checkpoint, type OrchestrationV2ArchivedShellSnapshot } from "@t3tools/contracts/orchestrationV2";
 import { ModelSelection as ModelSelectionSchema } from "@t3tools/contracts/modelSelection";
-import { type ChatAttachment, getProviderAttachmentLimitError } from "@t3tools/contracts/chatAttachment";
+import { type ChatAttachment, getProviderAttachmentLimitError, PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
 import { ProviderApprovalDecision, ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { isProviderWorkspaceSnapshotCurrent, type ServerConfig } from "@t3tools/contracts/server";
 import { type AssetResource, type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
@@ -122,7 +125,7 @@ import { forkSessionFields } from "./forkSessionList.js";
 import { projectGroups, type ForkState, type WindowProjects } from "../shared/projectGroups.js";
 import { parseQuestionWindow, type QuestionWindow } from "../shared/questionWindow.js";
 import { parseChatColumns, type ChatColumnsChoice } from "../shared/chatColumns.js";
-import type { MachineProject } from "../shared/workspaceProjects.js";
+import { projectKeyOf, type MachineProject } from "../shared/workspaceProjects.js";
 import { WorkspaceStore } from "./workspaceStore.js";
 import { followClone, type CloneAttempt, type LocalCloneProgress } from "./localClone.js";
 import { filterModelPreferencesPatch, mergeModelOrder } from "@t3tools/client-runtime/state/shared-settings";
@@ -136,7 +139,7 @@ export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduled
   & { createAssetUrl(resource: AssetResource, threadId?: string): ReturnType<T3Client["createAssetUrl"]>;
     uploadAttachment(input: AttachmentCreateUploadUrlInput, bytes: Uint8Array, environmentId?: string): ReturnType<T3Client["uploadAttachment"]>;
     deleteAttachment(attachmentId: string, environmentId?: string): Promise<void> }
-  & Partial<Pick<MultiEnvironmentClient, "threadEnvironment" | "ownsThread" | "projectEnvironment" | "configForThread" | "remoteStatuses" | "configForEnvironment" | "environmentCalls" | "localCalls" | "cloneAccess" | "settingsWritable">>;
+  & Partial<Pick<MultiEnvironmentClient, "threadEnvironment" | "ownsThread" | "projectEnvironment" | "configForThread" | "remoteStatuses" | "configForEnvironment" | "environmentCalls" | "localCalls" | "cloneAccess" | "settingsWritable" | "filesReadable">>;
 /** A linked machine in the "Continue on another machine" list. */
 export interface HandoffChoice {
   readonly environmentId: string; readonly label: string; readonly reason: string | null;
@@ -2093,12 +2096,20 @@ export class HostState {
     return id;
   }
   /** Sends what is in the message box of a view, and takes it out of there. Any other message leaves the draft alone. */
-  async sendDraft(...[text, id, viewId = SIDEBAR_VIEW_ID, ...rest]: Parameters<HostState["sendMessage"]>): Promise<string | void> {
+  async sendDraft(text: string, id?: string, viewId = SIDEBAR_VIEW_ID, mode?: string, attachmentIds: ReadonlyArray<string> = [], attachmentReferences?: ReadonlyArray<AttachmentReference>, responseRecords?: ReadonlyArray<ResponseContextRecord>, threadRecords?: ReadonlyArray<ThreadContextRecord>, fromQuestion?: boolean, machineFiles: ReadonlyArray<MachineFileRecord> = []): Promise<string | void> {
     const draft = this.composerDrafts.owned(this.draftScope(), id ?? "new", viewId), done = draft && this.composerDrafts.send(draft), view = this.views.get(viewId);
     if (view) delete view.startedThreadId;
-    try { return await this.sendMessage(text, id, viewId, ...rest); } finally { done?.(); }
+    const copies: string[] = [];
+    try {
+      // Before it takes its turn: a slow machine must not hold up what else this window does.
+      const files = await this.copyMachineFiles(machineFilesForMessage(text, machineFiles), id, viewId, copies);
+      return await this.sendMessage(text, id, viewId, mode, [...attachmentIds, ...copies], attachmentReferences, responseRecords, threadRecords, fromQuestion, files);
+    } finally {
+      done?.();
+      for (const copy of copies) await this.releaseAttachment(copy, viewId).catch(() => undefined);
+    }
   }
-  sendMessage(text: string, targetThreadId?: string, viewId = SIDEBAR_VIEW_ID, mode = "auto", attachmentIds: ReadonlyArray<string> = [], attachmentReferences: ReadonlyArray<AttachmentReference> = [], responseRecords: ReadonlyArray<ResponseContextRecord> = [], threadRecords: ReadonlyArray<ThreadContextRecord> = [], fromQuestion: boolean | (() => void) = false): Promise<string | void> {
+  sendMessage(text: string, targetThreadId?: string, viewId = SIDEBAR_VIEW_ID, mode = "auto", attachmentIds: ReadonlyArray<string> = [], attachmentReferences: ReadonlyArray<AttachmentReference> = [], responseRecords: ReadonlyArray<ResponseContextRecord> = [], threadRecords: ReadonlyArray<ThreadContextRecord> = [], fromQuestion: boolean | (() => void) = false, machineFiles: ReadonlyArray<SentMachineFile> = []): Promise<string | void> {
     return this.enqueue(async () => {
       this.requireView(viewId);
       if (!["auto", "queue", "steer"].includes(mode)) throw new Error("Unknown message delivery mode.");
@@ -2122,7 +2133,7 @@ export class HostState {
         if (reason || !parent) throw new Error(reason ?? "Side chats start after the first message.");
         text = side.prompt;
       }
-      const context = messageContextWithSideChats(messageContextWithReplies(attachmentMessageContext(text, attachments, attachmentReferences), text, responseRecords), text, threadRecords);
+      const context = messageContextWithMachineFiles(messageContextWithSideChats(messageContextWithReplies(attachmentMessageContext(text, attachments, attachmentReferences), text, responseRecords), text, threadRecords), machineFiles);
       if (context?.records.some(record => record.kind === "thread" && "threadId" in record
         && (!parent || !this.sideChatsOf(parent.id).some(child => child.id === record.threadId && !child.archivedAt && this.hasUserMessage(child))
           || record.environmentId !== this.attachmentEnvironment(parent.id)))) throw new Error("Only this conversation's side chats can be attached.");
@@ -3676,6 +3687,87 @@ export class HostState {
     else state.projection = mergeOlderHistoryIntoProjection(state.projection, job.historyPages.get(match!.rowKey) ?? [row]);
     this.emit();
   }
+  /** The machines whose files the `@` menu of a view can search. `cwd`: the chat's project there, or null when that machine does not have it. */
+  private fileMachines(viewId: string) {
+    const view = this.requireView(viewId), here = this.attachmentEnvironment(view.activeThreadId, viewId), local = this.server?.descriptor.environmentId;
+    if (!here || !local) return [];
+    const thread = this.findThread(view.activeThreadId), draft = this.conversationDraft(view), projectId = thread?.projectId ?? draft.projectId;
+    const all = this.projectsOnMachines(), root = projectId || !draft.workspaceRoot ? undefined : this.pathIdentity(draft.workspaceRoot);
+    const project = all.find((item) => projectId ? item.id === projectId : root !== undefined && item.environmentId === local && this.pathIdentity(item.workspaceRoot) === root);
+    const key = project && !project.isScratch && project.repositoryIdentity ? projectKeyOf(project) : undefined;
+    // Only a repository can be told to be the same project elsewhere.
+    const copyOn = (id: string) => key === undefined ? null : all.find((item) => item.environmentId === id && item.archivedAt == null && item.repositoryIdentity && projectKeyOf(item) === key)?.workspaceRoot ?? null;
+    const machine = (environmentId: string, label: string, connected: boolean) => { const cwd = environmentId === here ? null : copyOn(environmentId); return { environmentId, label, here: environmentId === here, local: environmentId === local, connected, cwd, hasProject: environmentId === here || cwd !== null }; };
+    return nameMachines([machine(local, this.localLabel() ?? this.server!.descriptor.label, this.client.connected),
+      ...(this.client.remoteStatuses?.() ?? []).filter(({ enabled }) => enabled).map((entry) => machine(entry.environmentId, entry.label, entry.state === "connected"))]);
+  }
+  /** What the row above the `@` menu offers in a view. */
+  mentionScope(viewId = SIDEBAR_VIEW_ID): MentionScope {
+    const view = this.requireView(viewId), thread = this.findThread(view.activeThreadId), draft = this.conversationDraft(view);
+    const inProject = !!(thread?.projectId ?? draft.projectId ?? draft.workspaceRoot);
+    const config = thread ? this.configForThread(thread.id) : this.draftConfig(view);
+    const machines = inProject && forkFeatureEnabled("filesOfMachines", this.forkOn, config?.environment?.serverVersion) ? this.fileMachines(viewId) : [];
+    return { kinds: [...(inProject ? ["file" as const] : []), ...(thread && !thread.archivedAt && this.sideChatReason(thread) === null ? ["session" as const] : [])],
+      machines: machines.length > 1 ? machines.map(({ cwd: _cwd, ...machine }) => machine) : [] };
+  }
+  private fileCalls(environmentId: string): FileCalls | undefined {
+    return environmentId === this.server?.descriptor.environmentId ? this.client.localCalls?.() : this.client.environmentCalls?.(environmentId);
+  }
+  private filesReadable(environmentId: string): boolean {
+    return environmentId === this.server?.descriptor.environmentId ? !this.localScopes.length || this.localScopes.includes("filesystem:read") : this.client.filesReadable?.(environmentId) !== false;
+  }
+  private async filesOnMachine(machine: { readonly environmentId: string; readonly name: string; readonly local: boolean }, cwd: string, query: string, viewId: string): Promise<ReadonlyArray<ComposerSuggestion>> {
+    if (!this.filesReadable(machine.environmentId)) throw new Error(machineFileNote("denied", machine.name));
+    const calls = machine.local ? this.client.localCalls?.() : this.client.environmentCalls?.(machine.environmentId);
+    const result = await calls?.searchPaths(cwd, query); this.requireView(viewId);
+    return (result?.entries ?? []).map((entry) => {
+      const path = entry.path.replaceAll("\\", "/"), slash = path.lastIndexOf("/");
+      return { id: `path:${entry.kind}:${machine.environmentId}:${path}`, kind: entry.kind, value: path, label: path.slice(slash + 1), description: slash < 0 ? "" : path.slice(0, slash),
+        machineFile: machineFileContextRecord(EnvironmentId.make(machine.environmentId), { cwd, path, kind: entry.kind, machine: machine.name }) as MachineFileRecord };
+    });
+  }
+  /** The largest file that the server of a view's chat takes as an attachment. */
+  private machineFileLimit(threadId: string | undefined, viewId: string): number {
+    const config = threadId && threadId !== "new" ? this.configForThread(threadId) : this.draftConfig(this.requireView(viewId));
+    return Math.min(config?.environment?.capabilities?.fileAttachments?.maxUploadBytes ?? 0, PROVIDER_SEND_TURN_MAX_FILE_BYTES);
+  }
+  private machineAway(environmentId: string): boolean {
+    return environmentId === this.server?.descriptor.environmentId ? !this.client.connected : !this.machineConnected(environmentId);
+  }
+  /** What the agent will get of a file of another machine, for its chip in the message box. */
+  async machineFileState(record: MachineFileRecord, viewId = SIDEBAR_VIEW_ID): Promise<MachineFileState> {
+    const view = this.requireView(viewId), { environmentId, file } = record;
+    if (file.kind === "directory") return "folder";
+    if (this.machineAway(environmentId)) return "away";
+    if (!this.filesReadable(environmentId)) return "denied";
+    return (await machineFileState(this.fileCalls(environmentId) ?? {}, record, this.machineFileLimit(view.activeThreadId, viewId))).state;
+  }
+  /** Takes the files of other machines along with a message: their bytes as they are now, as attachments on the chat's own server. `ids` gets each one as soon as it is there. */
+  private async copyMachineFiles(records: ReadonlyArray<MachineFileRecord>, threadId: string | undefined, viewId: string, ids: string[]): Promise<ReadonlyArray<SentMachineFile>> {
+    if (!records.length) return [];
+    const view = this.requireView(viewId), config = threadId ? this.configForThread(threadId) : this.draftConfig(view);
+    if (!forkFeatureEnabled("filesOfMachines", this.forkOn, config?.environment?.serverVersion)) throw new Error("The T3 Code that runs this chat cannot take files of other machines. Update it, or remove the file.");
+    const environmentId = this.attachmentEnvironment(threadId, viewId)!, target = this.remoteTarget(environmentId), limit = this.machineFileLimit(threadId, viewId), projects = this.projectsOnMachines();
+    const read = await Promise.all(records.map(async (record) => {
+      const { file, environmentId: machine } = record;
+      if (file.kind === "directory") return { record };
+      if (this.machineAway(machine)) throw new Error(`${file.machine} is not connected, so ${machineFileName(file)} cannot be copied. Connect it or remove the file, then send again.`);
+      if (!this.filesReadable(machine)) throw new Error(machineFileNote("denied", file.machine));
+      // A record comes from the page, so it can name no folder but a project's.
+      if (!projects.some((project) => project.environmentId === machine && project.workspaceRoot === file.cwd)) throw new Error(`The project of ${machineFileName(file)} is no longer on ${file.machine}.`);
+      return { record, bytes: await readMachineFile(this.fileCalls(machine) ?? {}, record, limit) };
+    }));
+    const files: SentMachineFile[] = [];
+    for (const { record, bytes: content } of read) {
+      if (!content) { files.push({ record }); continue; }
+      const { bytes, mimeType } = content;
+      // Always a file, never a picture: a picture has a number and a label of its own in the text.
+      const attachment = await this.client.uploadAttachment({ type: "file", name: machineFileCopyName(record.file), mimeType, sizeBytes: bytes.byteLength }, bytes, target);
+      this.uploads.set(attachment.id, { attachment, environmentId, owners: new Set([viewId]), sent: false }); ids.push(attachment.id);
+      files.push({ record, copy: { contextId: randomUUID(), attachment } });
+    }
+    return files;
+  }
   async composerSuggestions(kind: string, query: string, atPromptStart: boolean, viewId = SIDEBAR_VIEW_ID): Promise<ReadonlyArray<ComposerSuggestion>> {
     const view = this.requireView(viewId);
     if (query.length > 256) throw new Error("Suggestion query is too long.");
@@ -3687,12 +3779,25 @@ export class HostState {
     try { remote = machine ? this.client.environmentCalls?.(machine) : undefined; } catch { /* A machine that is away offers no suggestions until it reconnects. */ }
     const chosen = !thread && draft.workspace?.type === "existing" ? draft.workspace.path : undefined;
     const cwd = machine ? thread?.worktreePath ?? chosen ?? this.visibleProjects().find((project) => project.id === (thread?.projectId ?? draft.projectId))?.workspaceRoot ?? null : this.referenceRoot(viewId) ?? draft.workspaceRoot;
+    const filter = parseMentionFilter(kind === "path" ? query : "");
+    if (kind === "path") {
+      query = filter.query;
+      if (filter.stage !== "search") return [];
+      if (filter.machine !== null) {
+        const machines = this.fileMachines(viewId), named = machineNamed(machines, filter.machine);
+        if (!named?.here) {
+          const block = mentionBlock(filter, { kinds: ["file"], machines });
+          if (block || !named?.cwd) throw new Error(block ?? "That machine is not available.");
+          return this.filesOnMachine(named, named.cwd, query, viewId);
+        }
+      }
+    }
     const selection = thread?.modelSelection ?? draft.modelSelection;
     const instanceId = selection?.instanceId;
-    const sideChats: ComposerSuggestion[] = kind === "path" && thread && !thread.archivedAt && this.sideChatReason(thread) === null
+    const sideChats: ComposerSuggestion[] = kind === "path" && searchesKind(filter, "session") && thread && !thread.archivedAt && this.sideChatReason(thread) === null
       ? this.sideChatsOf(thread.id).filter(child => !child.archivedAt && this.hasUserMessage(child) && child.title.toLowerCase().includes(query.trim().toLowerCase()))
         .sort((a, b) => DateTime.toEpochMillis(b.updatedAt) - DateTime.toEpochMillis(a.updatedAt))
-        .slice(0, 10).map(child => {
+        .slice(0, filter.kind === "session" ? FILTERED_RESULT_LIMIT : 10).map(child => {
           const minutes = Math.max(0, Math.floor((Date.now() - DateTime.toEpochMillis(child.updatedAt)) / 60_000));
           const time = minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`;
           const environmentId = EnvironmentId.make(this.attachmentEnvironment(child.id)!);
@@ -3700,6 +3805,7 @@ export class HostState {
           return { id: `thread:${child.id}`, kind: "thread", label: child.title, description: `Side chat · ${working ? "Working" : time}`,
             value: child.id, threadContext: threadContextRecord({ environmentId, threadId: child.id }, child.title) };
         }) : [];
+    if (kind === "path" && !searchesKind(filter, "file")) return sideChats;
     if (kind === "path" && machine) {
       if (!cwd || !remote) return sideChats;
       const result = await remote.searchPaths(cwd, query).catch(error => { if (!sideChats.length) throw error; return { entries: [] }; });
@@ -3824,9 +3930,10 @@ export class HostState {
       else if (action === "edit") {
         if (!text?.trim()) throw new Error("Enter a queued message.");
         if (parseSideChatMessage(text)) throw new Error("A queued message can't move to a side chat. Remove /side or /btw to save it.");
-        const edited = entry.context ? renumberSent(text, entry.context) : { text };
-        const files = "context" in edited ? inPictureOrder(entry.attachments, edited.context) : entry.attachments;
-        await this.client.dispatch({ ...command, type: "queued-run.edit", runId: entry.run.id, ...edited, ...(files.some((file, index) => file !== entry.attachments[index]) ? { attachments: files } : {}) });
+        const kept = entry.context && withoutRemovedMachineFiles(text, entry.context, entry.attachments);
+        const edited = kept ? renumberSent(text, kept.context) : { text };
+        const files = kept && "context" in edited ? inPictureOrder(kept.attachments, edited.context) : entry.attachments;
+        await this.client.dispatch({ ...command, type: "queued-run.edit", runId: entry.run.id, ...edited, ...(files.length !== entry.attachments.length || files.some((file, index) => file !== entry.attachments[index]) ? { attachments: files } : {}) });
       } else if (action === "reorder") {
         if (workflow.queuedRuns.length < 2) throw new Error("This provider cannot reorder queued messages.");
         if (beforeRunId !== null && !workflow.queuedRuns.some((entry) => entry.run.id === beforeRunId)) throw new Error("The destination message is no longer queued.");

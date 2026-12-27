@@ -641,3 +641,9 @@ test("Thread moves and folder status go to the machine that holds the thread", a
   assert.deepEqual(calls, [["studio", "status", "/there"], ["studio", "worktree", "studio-thread"], ["studio", "project", "studio-thread", "studio-project"],
     ["studio", "handoff", "studio-thread", "laptop", "laptop-project"], ["primary", "worktree", "local-thread"]]);
 });
+
+test("Files of a machine are read only with a pairing that allows it", async () => {
+  const r = await rig();
+  await pair(r, "a", shell([], [], 1), { scopes: ["orchestration:read", "filesystem:read"] }); assert.equal(r.multi.filesReadable("a"), true);
+  await pair(r, "b", shell([], [], 1), { scopes: ["orchestration:read"] }); assert.equal(r.multi.filesReadable("b"), false);
+});

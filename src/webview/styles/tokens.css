@@ -434,7 +434,20 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .turn-merge-note { display: block; padding: 0 8px 7px; color: var(--muted-foreground); }
 .checkpoint-row { padding-top: 0; padding-bottom: 0; }
 .fork-button { width: 27px; padding: 0; }
-.composer-suggestions { position: absolute; bottom: calc(100% + 4px); left: -1px; right: -1px; z-index: 45; max-height: min(280px, 45vh); overflow: auto; padding: 4px; border: 1px solid var(--input); border-radius: 6px; background: var(--card); box-shadow: 0 6px 20px #0003; }
+.composer-menu { position: absolute; bottom: calc(100% + 4px); left: -1px; right: -1px; z-index: 45; overflow: hidden; border: 1px solid var(--input); border-radius: 6px; background: var(--card); box-shadow: 0 6px 20px #0003; }
+.composer-suggestions { max-height: min(280px, 45vh); overflow: auto; padding: 4px; }
+/* The filters of `@`, as tabs of the window's own theme. */
+.composer-menu.filtered { border-radius: 0; } .composer-menu.filtered .composer-suggestions > button { border-radius: 0; }
+.mention-filter-row, .mention-filter-row > [role="tablist"] { display: flex; align-items: stretch; min-width: 0; }
+.mention-filter-row { height: 28px; justify-content: space-between; border-bottom: 1px solid var(--input); background: var(--vscode-sideBarTitle-background, var(--vscode-sideBar-background, var(--card))); }
+.mention-filter-row button { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 0 10px; border: 0; border-radius: 0; background: none; color: var(--vscode-sideBarTitle-foreground, var(--foreground)); font-size: .75rem; white-space: nowrap; cursor: pointer; }
+.mention-filter-row [role="tab"] { border-right: 1px solid var(--input); overflow: hidden; text-overflow: ellipsis; }
+.mention-filter-row .mention-machine { flex: 0 1 auto; max-width: 45%; border-left: 1px solid var(--input); }
+.mention-machine > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .mention-machine > svg { flex: none; }
+.mention-filter-row button:hover, .mention-filter-row button:is([aria-selected="true"], [aria-pressed="true"], [aria-expanded="true"]) { background: var(--vscode-tab-activeBackground, var(--background)); color: var(--vscode-tab-activeForeground, var(--foreground)); }
+.mention-filter-row button:is([aria-selected="true"], [aria-pressed="true"]) { box-shadow: inset 0 2px var(--vscode-tab-activeBorderTop, var(--ring)); font-weight: 600; }
+:is(.vscode-high-contrast, .vscode-high-contrast-light) .mention-filter-row button:is([aria-selected="true"], [aria-pressed="true"]) { outline: 1px solid var(--vscode-contrastActiveBorder, var(--ring)); outline-offset: -2px; }
+.composer-suggestions > button[aria-disabled="true"] { opacity: .55; cursor: default; }
 .composer-suggestions > button { display: flex; width: 100%; align-items: center; gap: 8px; padding: 7px 8px; border: 0; border-radius: 4px; text-align: left; background: transparent; color: var(--foreground); font-size: 0.75rem; }
 .composer-suggestions > button[aria-selected="true"] { background: var(--muted); }
 .composer-suggestions > button > svg { flex-shrink: 0; }
@@ -687,6 +700,12 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .attachment-failed .attachment-state { color: var(--destructive); }
 .context-label { display: block; flex: 0 1 auto; min-width: 0; padding: 0; overflow: hidden; color: inherit; text-overflow: ellipsis; white-space: nowrap; text-align: left; background: transparent; border: 0; }
 .context-chip { padding-right: 2px; }
+/* A file of another machine: its name, then where it is. */
+.machine-file { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.machine-file > svg { flex: none; }
+.machine-file-name, .machine-file-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.machine-file-place { padding-left: 5px; border-left: 1px solid currentColor; line-height: 1.1; }
+.markdown .machine-file { height: 1.5em; padding: 0 6px; border: 1px solid var(--border); border-radius: 2px; background: var(--muted); font-size: .92em; vertical-align: text-bottom; }
 /* A quote with no comment falls back to the quoted text, so it is slanted and dimmed: your words upright, the agent's leaning. */
 .context-label[data-quoted="true"] { font-style: italic; color: var(--muted-foreground); }
 /* Hover or keyboard focus on an image chip enlarges it above the row; Escape (handled in Composer) dismisses it. */

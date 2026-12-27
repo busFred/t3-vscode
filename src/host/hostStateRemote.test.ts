@@ -4,6 +4,8 @@ import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { promisify } from "node:util";
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { type OrchestrationV2ShellSnapshot } from "@t3tools/contracts/orchestrationV2";
@@ -34,6 +36,12 @@ class RemoteTransport extends FakeTransport {
   launches: Array<{ environmentId: string; input: Record<string, unknown> & { initialMessage?: { text: string; attachments: ReadonlyArray<{ id: string }> }; workspaceStrategy?: unknown } }> = [];
   remoteCommands: Array<{ environmentId: string; command: unknown }> = [];
   remoteSearches: Array<{ environmentId: string; cwd: string; query: string }> = [];
+  remoteFiles: Record<string, { kind: "file" | "directory"; byteLength?: number; mimeType?: string }> = {};
+  measured: string[] = [];
+  assets: unknown[] = [];
+  assetOrigin = "http://127.0.0.1:1";
+  readable = true;
+  filesReadable = () => this.readable;
   remoteRefs = [
     { name: "main", current: true, isDefault: true, worktreePath: "/home/dev/widget" },
     { name: "feature/x", current: false, isDefault: false, worktreePath: "/home/dev/widget-x" },
@@ -62,6 +70,8 @@ class RemoteTransport extends FakeTransport {
         return { threadId, projection: null, resumed: false };
       },
       listRefs: async () => ({ refs: this.remoteRefs, isRepo: true, hasPrimaryRemote: true, nextCursor: null, totalCount: this.remoteRefs.length }),
+      pathMetadata: async (paths: ReadonlyArray<string>) => { this.measured.push(...paths); return paths.map((path) => this.remoteFiles[path] ?? null); },
+      createAssetUrl: async (resource: { path: string }) => { this.assets.push(resource); return { url: `${this.assetOrigin}/${resource.path}` }; },
       searchPaths: async (cwd: string, query: string) => { this.remoteSearches.push({ environmentId, cwd, query }); return { entries: [{ path: "src/app.ts", kind: "file" }], truncated: false }; },
       refreshProviders: async () => [],
       startProjectClone: async (input: { projectId: string; destinationPath: string; remoteUrl: string; protocol?: string; title: string }) => {
@@ -98,7 +108,7 @@ class RemoteTransport extends FakeTransport {
 }
 
 interface Fixture { host: HostState; client: RemoteTransport; repo: string; cleanup(): Promise<void> }
-async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string; origin?: string | null; withWorktrees?: boolean; localWorktree?: boolean } = {}): Promise<Fixture> {
+async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string; origin?: string | null; withWorktrees?: boolean; localWorktree?: boolean; fork?: boolean; localIdentity?: boolean } = {}): Promise<Fixture> {
   const base = await mkdtemp(join(tmpdir(), "t3-remote-host-"));
   const root = await realpath(base), repo = join(root, "repo");
   await mkdir(repo);
@@ -112,7 +122,7 @@ async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string
   const remoteRoot = options.remoteWorkspaceRoot?.(repo) ?? "/home/dev/widget";
   const shell: OrchestrationV2ShellSnapshot = { ...v2ShellSnapshot,
     projects: [
-      { ...v2Project, id: ProjectId.make("local-project"), title: "local", workspaceRoot: repo },
+      { ...v2Project, id: ProjectId.make("local-project"), title: "local", workspaceRoot: repo, ...(options.localIdentity ? { repositoryIdentity: identity("github.com/acme/widget") } : {}) },
       { ...v2Project, id: ProjectId.make("remote-match"), title: "widget", workspaceRoot: remoteRoot, repositoryIdentity: identity("github.com/acme/widget") },
       { ...v2Project, id: ProjectId.make("remote-other"), title: "other", workspaceRoot: "/home/dev/other", repositoryIdentity: identity("github.com/acme/other") },
     ],
@@ -127,7 +137,7 @@ async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string
   client.threadOwners.set("remote-thread", REMOTE); client.threadOwners.set("other-thread", REMOTE_OTHER);
   client.statuses = [{ ...REMOTE, httpBaseUrl: "https://studio.example", enabled: true, state: "connected", expiresAt: null }];
   const host = new HostState({ home: "/tmp/fake-t3-remote-test", credentials, discover: async () => ({ ok: true, server }), reconnectDelayMs: 0,
-    workspaceRoots: () => [repo], workspaceRoot: () => repo,
+    workspaceRoots: () => [repo], workspaceRoot: () => repo, forkFeaturesEnabled: () => options.fork === true,
     ...(options.withWorktrees ? { worktreeStorageRoot: join(root, "worktree-storage") } : {}) }, client);
   await host.start();
   return { host, client, repo, cleanup: async () => {
@@ -780,4 +790,71 @@ test("side chat capability and fork, first message, and reference use the parent
   assert.equal(mention?.threadContext?.environmentId, "studio");
   await host.selectThread(id);
   assert.equal(host.sideChatContext(SIDEBAR_VIEW_ID, id).record.environmentId, "studio");
+});
+
+async function machineFixture(t: { after(run: () => unknown): void }, serverVersion = "0.1.18-rev.3") {
+  const f = await fixture({ fork: true, localIdentity: true }); t.after(f.cleanup);
+  f.client.config = { ...f.client.config, environment: { ...f.client.config.environment, serverVersion, capabilities: { repositoryIdentity: true, fileAttachments: { maxUploadBytes: 100 } } } as never };
+  const contents: Record<string, string> = { "/src/app.ts": "const app = 1;" };
+  const web = createServer((request, response) => { const body = contents[request.url!]; response.writeHead(body === undefined ? 404 : 200, { "content-type": "text/plain; charset=utf-8" }); response.end(body); });
+  await new Promise<void>((resolve) => web.listen(0, "127.0.0.1", resolve)); t.after(() => web.close());
+  f.client.assetOrigin = `http://127.0.0.1:${(web.address() as AddressInfo).port}`;
+  f.client.remoteFiles = { "/home/dev/widget/src/app.ts": { kind: "file", byteLength: 14 } };
+  await f.host.selectThread("local-thread");
+  const [found] = await f.host.composerSuggestions("path", ":file{studio mac} app", false), record = found!.machineFile!;
+  return { ...f, contents, found: found!, record, text: `Read [app](t3-context://v1/environment/${record.contextId})`,
+    send: (text: string) => f.host.sendDraft(text, "local-thread", SIDEBAR_VIEW_ID, "auto", [], undefined, undefined, undefined, false, [record]) };
+}
+const sentMessage = (client: RemoteTransport) => client.commands.findLast((command) => command.type === "message.dispatch") as unknown as { text: string; attachments: Array<{ id: string; name: string; type: string; mimeType: string }>; context?: { records: Array<Record<string, unknown> & { kind: string; contextId: string; file?: { copy?: { contextId: string; name: string } } }> } } | undefined;
+
+test("The @ menu offers the chat's machine and the others, and searches the same project there", async (t) => {
+  const f = await machineFixture(t);
+  assert.deepEqual(f.host.mentionScope().machines.map(({ name, here, connected, hasProject }) => [name, here, connected, hasProject]), [[f.host.snapshot().environment!.label, true, true, true], ["Studio Mac", false, true, true]]);
+  assert.deepEqual(f.client.remoteSearches.at(-1), { environmentId: "studio", cwd: "/home/dev/widget", query: "app" });
+  assert.deepEqual([f.found.kind, f.found.label, f.found.description], ["file", "app.ts", "src"]);
+  assert.deepEqual(f.record.file, { cwd: "/home/dev/widget", path: "src/app.ts", kind: "file", machine: "Studio Mac" });
+  assert.deepEqual(await f.host.composerSuggestions("path", ":", false), []);
+  await assert.rejects(f.host.composerSuggestions("path", ":file{Nowhere} app", false), /No machine is called Nowhere/);
+  f.client.readable = false; await assert.rejects(f.host.composerSuggestions("path", ":file{Studio Mac} app", false), /cannot read files on Studio Mac/); assert.equal(await f.host.machineFileState(f.record), "denied"); f.client.readable = true;
+  f.client.statuses = [{ ...f.client.statuses[0]!, state: "error" }];
+  assert.equal(f.host.mentionScope().machines[1]!.connected, false); await assert.rejects(f.host.composerSuggestions("path", ":file{Studio Mac} app", false), /Studio Mac is not connected/);
+});
+test("An older T3 Code would lose the file, so its chats offer no other machine", async (t) => {
+  const f = await fixture({ fork: true, localIdentity: true }); t.after(f.cleanup); await f.host.selectThread("local-thread");
+  f.client.config = { ...f.client.config, environment: { ...f.client.config.environment, serverVersion: "0.1.18-rev.2", capabilities: {} } as never };
+  assert.deepEqual(f.host.mentionScope().machines, []); assert.deepEqual(f.host.mentionScope().kinds.slice(0, 1), ["file"]);
+});
+test("A message takes a copy of the file as it is now, and names machine and folder", async (t) => {
+  const f = await machineFixture(t); await f.send(f.text);
+  const sent = sentMessage(f.client)!, [record, copy] = sent.context!.records;
+  assert.deepEqual(f.client.assets, [{ _tag: "draft-workspace-file", cwd: "/home/dev/widget", path: "src/app.ts", disposition: "attachment" }]);
+  assert.deepEqual(sent.attachments.map(({ name, type, mimeType }) => [name, type, mimeType]), [["Studio Mac - src - app.ts", "file", "text/plain"]]);
+  assert.deepEqual(record!.file, { ...f.record.file, copy: { contextId: copy!.contextId, name: "Studio Mac - src - app.ts" } });
+  assert.deepEqual([copy!.kind, copy!.attachmentId], ["file", sent.attachments[0]!.id]);
+  assert.equal(f.client.remoteUploads.length, 1); assert.notEqual(f.client.remoteUploads[0]!.environmentId, "studio", "The copy goes to the chat's own machine");
+  assert.deepEqual(f.client.remoteDeletes, [], "What was sent stays");
+});
+test("A file too large, empty or a folder goes as its path only", async (t) => {
+  const f = await machineFixture(t), path = "/home/dev/widget/src/app.ts";
+  for (const [entry, state] of [[{ kind: "file", byteLength: 101 }, "large"], [{ kind: "file", byteLength: 0 }, "empty"], [{ kind: "directory" }, "folder"]] as const) {
+    f.client.remoteFiles[path] = entry; assert.equal(await f.host.machineFileState(f.record), state);
+    await f.send(f.text); const sent = sentMessage(f.client)!; assert.deepEqual(sent.context!.records, [f.record]); assert.equal(sent.attachments?.length ?? 0, 0);
+  }
+  assert.equal(f.client.assets.length, 0);
+});
+test("Nothing is sent, and no copy is left, when the file cannot be had", async (t) => {
+  const f = await machineFixture(t), count = () => f.client.commands.filter((command) => command.type === "message.dispatch").length;
+  const refused = async (reason: RegExp) => { await assert.rejects(f.send(f.text), reason); assert.equal(count(), 0); };
+  f.contents["/src/app.ts"] = "x".repeat(101); await refused(/app\.ts could not be copied from Studio Mac\. Try again\./);
+  delete f.contents["/src/app.ts"]; await refused(/could not be copied/);
+  f.client.remoteFiles = {}; await refused(/app\.ts is no longer on Studio Mac\./); assert.equal(await f.host.machineFileState(f.record), "missing");
+  await assert.rejects(f.host.sendDraft(f.text, "local-thread", SIDEBAR_VIEW_ID, "auto", [], undefined, undefined, undefined, false, [{ ...f.record, file: { ...f.record.file, cwd: "/home/dev" } }]), /no longer on Studio Mac/); assert.equal(count(), 0);
+  f.client.readable = false; await refused(/cannot read files on Studio Mac/); f.client.readable = true;
+  f.client.statuses = [{ ...f.client.statuses[0]!, state: "error" }]; assert.equal(await f.host.machineFileState(f.record), "away"); await refused(/Studio Mac is not connected, so app\.ts cannot be copied/);
+  assert.deepEqual(f.client.remoteUploads, []);
+  await f.host.sendDraft("Without it", "local-thread", SIDEBAR_VIEW_ID, "auto", [], undefined, undefined, undefined, false, [f.record]); assert.equal(count(), 1, "A chip that was taken out asks for nothing");
+});
+test("A copy goes again when its message could not be sent", async (t) => {
+  const f = await machineFixture(t); f.client.failNextDispatch = "refused"; await assert.rejects(f.send(f.text), /refused/);
+  assert.equal(f.client.remoteUploads.length, 1); assert.equal(f.client.remoteDeletes.length, 1);
 });
