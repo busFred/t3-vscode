@@ -5,6 +5,7 @@ import { verifyForkSessions } from "./verify-fork-sessions.mjs";
 import { verifyForkColumns } from "./verify-fork-columns.mjs";
 import { verifyForkMedia } from "./verify-fork-media.mjs";
 import { verifyForkComposer } from "./verify-fork-composer.mjs";
+import { verifyForkMentions } from "./verify-fork-mentions.mjs";
 import { verifyPictureLabels } from "./verify-picture-labels.mjs";
 import { verifyQuestionWhileWriting } from "./verify-question-while-writing.mjs";
 import { verifyForkQuestion } from "./verify-fork-question.mjs";
@@ -82,6 +83,9 @@ function mockBridge() {
     const answer = answers(request);
     if (answer) { setTimeout(() => window.postMessage({ id: request.id, ...answer }, "*"), 0); return; }
     const params = request.params ?? {};
+    const mentioned = window.__mentionAnswers?.(request);
+    if (mentioned !== undefined) { setTimeout(() => window.postMessage({ id: request.id, result: mentioned }, "*"), 0); return; }
+    if (request.method === "mentionScope") { window.postMessage({ id: request.id, result: { kinds: ["file"], machines: [] } }, "*"); return; }
     if (window.__sideChatFixture && request.method === "composerSuggestions") {
       const { record } = window.__sideChatFixture;
       const result = params.kind === "path" ? [{ id: "side", kind: "thread", label: record.title, value: record.threadId, description: "Side chat · Working", threadContext: record }]
@@ -1288,6 +1292,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   console.log("PASS: side-chat tab and inherited fold, side-chat slash menu, Add to main chat and @ mention undo/redo, sent reference, and Sessions grouping and approval badge.");
   const surface = await main.evaluate(() => { const { surface } = document.body.dataset; document.body.dataset.surface = "panel"; window.__replace({}); return surface; });
   await verifyForkComposer(main, evidence);
+  await verifyForkMentions(main, evidence);
   await verifyPictureLabels(main, evidence);
   await verifyQuestionWhileWriting(main, evidence);
   await verifyForkQuestion(main, evidence);
