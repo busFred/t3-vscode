@@ -180,6 +180,7 @@ async function chooseLiveTestModel(view, favorite = false) {
   // Effort lives in the model picker's Reasoning column: reopen it and choose the cheapest level the model offers.
   await view.evaluate(`document.querySelector('.model-trigger').click()`);
   await view.wait('document.querySelector(".model-picker")');
+  await view.wait(`document.querySelector(${JSON.stringify(selector)})?.getAttribute('aria-pressed') === 'true'`);
   const low = `[aria-label="Effort level"] .model-choice[data-value="low"]`;
   if (await view.evaluate(`!!document.querySelector(${JSON.stringify(low)})`)) {
     await view.evaluate(`document.querySelector(${JSON.stringify(low)}).click()`);
@@ -354,7 +355,7 @@ try {
     await recordNativeUndoPass(fileURLToPath(new URL('..', import.meta.url)), { vscode: vscodeBinary });
   } else if (answersOnly) {
     const { verifyAnswerUndo } = await import('./verify-native-undo.mjs');
-    await verifyAnswerUndo({ home, workbench, sidebar, findWebview, forkFeatures });
+    await verifyAnswerUndo({ workbench, sidebar, findWebview, forkFeatures, chooseLiveTestModel });
     await workbench.screenshot({ path: join(evidence, 'edh-answer-undo.png') });
     console.log('PASS: with Fork Features an answer keeps its own undo and redo over the message and the large window, and the message keeps its own');
   } else if (moveOnly) {

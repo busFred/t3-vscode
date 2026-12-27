@@ -492,19 +492,24 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
 }
 
 /** The answer to a question, a box that comes and goes, against the real key routing of VS Code. The test model asks once. */
-export async function verifyAnswerUndo({ workbench, sidebar, findWebview, forkFeatures }) {
+export async function verifyAnswerUndo({ workbench, sidebar, findWebview, forkFeatures, chooseLiveTestModel }) {
   const click = clicker(workbench), own = '.answer-box .question-custom', tab = (name) => `.answer-tabs > button:nth-child(${name === 'answer' ? 1 : 2})`;
   await forkFeatures(true); await sidebar.wait('document.querySelector(".dedicated-sessions.low-rows")', 60_000);
   await click(sidebar, 'button[aria-label="New thread"]'); const view = await findWebview('panel'); await view.wait(`document.querySelector('${message}') && document.querySelector('.composer-area.with-row')`);
   const holds = async (field, text, what) => { try { await view.wait(`document.querySelector('${field}')?.value === ${JSON.stringify(text)}`, 5_000); } catch { throw new Error(`${what}: expected ${JSON.stringify(text)}, got ${JSON.stringify(await view.evaluate(`document.querySelector('${field}')?.value`))}`); } };
   const focused = (field) => view.wait(`document.activeElement === document.querySelector('${field}') && document.hasFocus()`, 5_000), steps = async (keys, texts, what) => { for (const text of texts) { await workbench.keyboard.press(keys); await holds(own, text, what); } };
-  await click(view, message); await focused(message);
+  await chooseLiveTestModel(view); await click(view, message); await focused(message);
   await workbench.keyboard.insertText('This is a UI verification. Use your request_user_input tool to ask exactly one question: what is your favourite tree? Give two options, Oak and Elm. Wait for my answer and do no other work.'); await workbench.keyboard.press('Enter');
   await view.wait('document.querySelector(".question-card")', 120_000); if (await view.evaluate('!document.querySelector(".question-card.asks")')) await click(view, '.question-card.collapsed .request-heading');
-  await view.wait(`document.querySelector('${own}')`); await click(view, own); await focused(own); await workbench.keyboard.type('tall oak', { delay: 40 }); await holds(own, 'tall oak', 'Typed');
-  await click(view, tab('message')); await focused(message); await workbench.keyboard.type('Hi there', { delay: 40 }); await holds(message, 'Hi there', 'The message');
-  await click(view, tab('answer')); await focused(own); await steps('Control+z', ['tall oa', 'tall o'], 'My message and back'); await steps('Control+y', ['tall oa'], 'Ctrl+Y'); await steps('Control+Shift+z', ['tall oak'], 'Ctrl+Shift+Z');
-  await click(view, '[data-question-large]'); await view.wait('document.activeElement?.closest(".question-page")', 5_000); await focused(own); await steps('Control+z', ['tall oa'], 'The large window'); await steps('Control+y', ['tall oak'], 'The large window, redo');
+  await view.wait(`document.querySelector('${own}')`);
+  // Opened, looked at and left, the answer takes nothing from the message, not even what can be redone.
+  await click(view, tab('message')); await focused(message); await workbench.keyboard.type('Hi there', { delay: 40 }); await workbench.keyboard.press('Control+z'); await holds(message, 'Hi ther', 'The message');
+  await click(view, tab('answer')); await focused(own); await steps('Control+z', [''], 'Nothing to undo'); await click(view, tab('message')); await focused(message); await workbench.keyboard.press('Control+y'); await holds(message, 'Hi there', 'The redo of the message');
+  await click(view, tab('answer')); await focused(own); await workbench.keyboard.type('tall oak', { delay: 40 }); await holds(own, 'tall oak', 'Typed'); await click(view, tab('message')); await focused(message);
+  await click(view, tab('answer')); await focused(own); await steps('Control+z', ['tall ', ''], 'My message and back'); await steps('Control+y', ['tall '], 'Ctrl+Y'); await steps('Control+Shift+z', ['tall oak'], 'Ctrl+Shift+Z');
+  // Cut and pasted by VS Code itself.
+  await workbench.keyboard.press('Control+a'); await steps('Control+x', [''], 'Cut'); await steps('Control+v', ['tall oak'], 'Paste'); await steps('Control+v', ['tall oaktall oak'], 'Paste again'); await steps('Control+z', ['tall oak', '', 'tall oak', 'tall '], 'Pasted and cut'); await steps('Control+y', ['tall oak'], 'and again');
+  await click(view, '[data-question-large]'); await view.wait('document.activeElement?.closest(".question-page")', 5_000); await focused(own); await steps('Control+z', ['tall '], 'The large window'); await steps('Control+y', ['tall oak'], 'The large window, redo');
   await workbench.keyboard.press('Escape'); await view.wait('!document.querySelector(".question-page")', 5_000);
   await click(view, tab('message')); await focused(message); await workbench.keyboard.press('Control+z'); await holds(message, 'Hi ther', 'The message keeps its own undo'); await workbench.keyboard.press('Control+y'); await holds(message, 'Hi there', 'and its redo');
   // Sent, so that no open question disturbs what runs next against this server.
