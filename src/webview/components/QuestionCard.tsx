@@ -6,6 +6,7 @@ import { type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/
 import type { HostStateSnapshot } from "../../shared/bridge";
 import { OptionNote } from "./OptionNote";
 import { answerToSend, isOptionPicked, noteOption, pickOption, takesNotes, typeWords } from "../../shared/questionChoice";
+import { firstRequestId } from "../../shared/reopenedQuestions";
 import { parseSideChatCommand } from "../../shared/sideChats";
 import { useActions } from "../actions";
 import { own } from "../../shared/optionNotes";
@@ -91,6 +92,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     const typed = recalledQuestionAnswers(threadId, requestId), own = questions.filter(({ id }) => typed?.[id] && JSON.stringify(typed[id]) !== JSON.stringify(seeds[id]));
     if (typed && !(mine && (mine.files.length || Object.keys(mine.answers).length))) void Promise.all(own.map(({ id }) => answer.set(id, typed[id]!))).then(() => forgetQuestionAnswers(threadId, requestId), () => undefined);
   }, []);
+  const undoId = (option = "") => JSON.stringify([machine, threadId, firstRequestId(requestId), question.id, option]);
   const change = (next: PendingUserInputDraftAnswer) => { void answer.set(question.id, next).catch(() => undefined); };
   const [busy, setBusy] = useState(false), [fileError, setFileError] = useState<string | null>(null), [dropping, setDropping] = useState(false);
   const index = Math.min(shownIndex, questions.length - 1), question = questions[index]!, several = questions.length > 1;
@@ -174,7 +176,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
         <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={at < 9 ? `${at + 1} Alt+${at + 1}` : undefined} onClick={(event) => { choose(value); if (event.detail) focusAnswer(); }} readOnly />
         <span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>{at < 9 ? <kbd className="question-option-key" aria-hidden="true">{large ? `Alt+${at + 1}` : at + 1}</kbd> : null}</label>;
       return notes ? <div key={value}><div className="question-option-row">{row}<button type="button" className="note-add" style={noted ? { visibility: "hidden" } : undefined} aria-label={`Add a note to ${option.label}`} onClick={() => setNoting(id)}>+ note</button></div>
-        {noted ? <OptionNote label={option.label} text={note} focus={noting === id} files={fileList(files)} onEditingKey={editor.key} onFiles={(files) => addFiles(files, value)} onFocus={(field) => { setNoting(id); setAnswerField(field); }}
+        {noted ? <OptionNote undoId={undoId(value)} label={option.label} text={note} focus={noting === id} files={fileList(files)} onEditingKey={editor.key} onFiles={(files) => addFiles(files, value)} onFocus={(field) => { setNoting(id); setAnswerField(field); }}
           onChange={(text) => { setNoting(id); change(noteOption(answer.choice(question.id) ?? seeds[question.id], value, text)); }} onLeave={() => setNoting((before) => before === id ? null : before)} onDone={focusAnswer} /> : null}</div> : row;
     })}</div>
   </fieldset>;
@@ -182,7 +184,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   const box = <div className="answer-box" data-outlined="answer">
     <ComposerFormatting disabled={disabled || !takesText} listAssist={preferences.listAssist} onListAssist={() => setPreferences({ listAssist: !preferences.listAssist })} onAttach={() => { const note = noteField(); pickedFor.current = note ? noting?.slice(question.id.length + 1) : undefined; picker.current?.click(); }} onFormat={editor.format} onIndent={editor.indent} assistIcon tabs={<AnswerTabs open="answer" onOpen={toMessage} />} />
     <input ref={picker} type="file" multiple hidden onChange={(event) => { addFiles([...event.target.files ?? []], pickedFor.current); event.target.value = ""; if (pickedFor.current === undefined) focusAnswer(); }} />
-    {takesText ? <CustomAnswer key={question.id} disabled={disabled} onEditingKey={editor.key} sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Comment on the whole question" : "Your answer…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
+    {takesText ? <CustomAnswer key={question.id} undoId={undoId()} disabled={disabled} onEditingKey={editor.key} sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Comment on the whole question" : "Your answer…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
       onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); addFiles([...event.clipboardData.files]); }}
       onChange={(event) => change(typeWords(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : <p className="answer-none">Pick an option above.</p>}
     {fileList(filesOf(question.id).filter((file) => file.option === undefined || !notes))}
