@@ -22,6 +22,7 @@ const visualsOnly = process.argv.includes('--visuals-only');
 const cleanupOnly = process.argv.includes('--cleanup-only');
 const editorControlsOnly = process.argv.includes('--editor-controls-only');
 const undoOnly = process.argv.includes('--undo-only');
+const answersOnly = process.argv.includes('--answers-only');
 const t3017Only = process.argv.includes('--t3-017-only');
 // An empty window, where No project chats are listed.
 const moveOnly = process.argv.includes('--move-only');
@@ -39,7 +40,7 @@ await mkdir(join(profile, "User"));
 await mkdir(join(home, "workspace"), { recursive: true });
 if (process.argv.includes("--deep")) await rm(join(home, "workspace/roundtrip.txt"), { force: true });
 // Carry Default preferences into disposable storage; never share its extension catalog.
-for (const file of screenshotsOnly || undoOnly || t3017Only || moveOnly ? [] : ["settings.json", "keybindings.json"]) {
+for (const file of screenshotsOnly || undoOnly || answersOnly || t3017Only || moveOnly ? [] : ["settings.json", "keybindings.json"]) {
   await cp(join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "Code/User", file), join(profile, "User", file)).catch((error) => { if (error.code !== "ENOENT") throw error; });
 }
 const require = createRequire(import.meta.url);
@@ -60,7 +61,7 @@ await writeFile(join(home, "workspace/.vscode/settings.json"), JSON.stringify({
   "workbench.iconTheme": null,
   "diffEditor.renderSideBySide": true, "diffEditor.useInlineViewWhenSpaceIsLimited": false,
   "chat.disableAIFeatures": true,
-  ...(undoOnly || t3017Only ? { "t3-vscode.chatLocation": "editor" } : {}),
+  ...(undoOnly || answersOnly || t3017Only ? { "t3-vscode.chatLocation": "editor" } : {}),
   ...(screenshotsOnly ? { "t3-vscode.usage.followActiveConversation": false } : {}),
 }));
 const portServer = createServer();
@@ -186,6 +187,10 @@ async function chooseLiveTestModel(view, favorite = false) {
   }
   await view.evaluate(`document.querySelector('.model-trigger').click()`);
   await view.wait('!document.querySelector(".model-picker")');
+}
+async function forkFeatures(on) {
+  const text = await readFile(settingsFile, "utf8");
+  await writeFile(settingsFile, jsonc.applyEdits(text, jsonc.modify(text, ["t3-vscode.forkFeatures.enabled"], on, { formattingOptions: { insertSpaces: true, tabSize: 2 } })));
 }
 async function runCommand(label) {
   await workbench.bringToFront();
@@ -342,11 +347,16 @@ try {
     await captureReadme({ home, workbench, sidebar, findWebview, runCommand });
   } else if (undoOnly) {
     const { verifyNativeUndo } = await import('./verify-native-undo.mjs');
-    await verifyNativeUndo({ home, workbench, sidebar, findWebview, runCommand, environment });
+    await verifyNativeUndo({ home, workbench, sidebar, findWebview, runCommand, environment, forkFeatures });
     console.log('PASS: Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y undo and redo one step in a new chat panel, a session custom-editor tab and the secondary sidebar');
     // Unlocks `pnpm package` for exactly this source (scripts/nativeUndoGate.mjs).
     const { recordNativeUndoPass } = await import('./nativeUndoGate.mjs');
     await recordNativeUndoPass(fileURLToPath(new URL('..', import.meta.url)), { vscode: vscodeBinary });
+  } else if (answersOnly) {
+    const { verifyAnswerUndo } = await import('./verify-native-undo.mjs');
+    await verifyAnswerUndo({ home, workbench, sidebar, findWebview, forkFeatures });
+    await workbench.screenshot({ path: join(evidence, 'edh-answer-undo.png') });
+    console.log('PASS: with Fork Features an answer keeps its own undo and redo over the message and the large window, and the message keeps its own');
   } else if (moveOnly) {
     const { verifyNativeMove } = await import('./verify-native-move.mjs');
     await verifyNativeMove({ home, workbench, sidebar, findWebview, chooseLiveTestModel, expectHidden: process.argv.includes('--expect-hidden'), typeFirst: process.argv.includes('--type-first') });

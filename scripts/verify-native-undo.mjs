@@ -42,7 +42,7 @@ export async function verifyNativeUndo(options) {
 
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
-const PARTS = [`${FRESH}: send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the strip', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'reply to a response',
+const PARTS = [`${FRESH}: send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the strip', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
   'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: cut label`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
@@ -51,25 +51,26 @@ async function verifyUndo(options) {
   for (const part of missing) console.log(`FAILED or no result: ${part}`);
   if (failures.length || missing.length) throw new AggregateError(failures, `Native undo: ${missing.length} of ${PARTS.length} parts have no pass`);
 }
-async function verifyParts({ home, workbench, sidebar, findWebview, runCommand }, failures, pass) {
+/** Clicks a webview element for real; the target frame is found by matching its on-screen size. */
+const clicker = (workbench) => async (view, selector, group = "left") => {
+  await workbench.bringToFront();
+  await view.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'nearest',inline:'nearest'})`);
+  // Revealing an Electron webview updates its compositor hit-test region asynchronously.
+  // Wait for painting before translating coordinates; a DOM-visible iframe alone is not ready.
+  await view.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  const inner = await view.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: innerWidth, h: innerHeight }; })()`);
+  const frames = await workbench.locator('iframe.webview').evaluateAll((elements) => elements.filter(element => {
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden'
+      && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === element;
+  }).map(element => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
+  const candidates = frames.filter(box => Math.abs(box.width - inner.w) < 2 && Math.abs(box.height - inner.h) < 2).sort((a, b) => a.x - b.x);
+  const frame = group === "right" ? candidates.at(-1) : candidates[0]; assert.ok(frame, `webview frame for ${selector}`);
+  await workbench.mouse.click(frame.x + inner.x, frame.y + inner.y);
+};
+async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, forkFeatures }, failures, pass) {
   await sidebar.wait('document.querySelector(".dedicated-sessions")', 60_000);
-  // Click a webview element for real; the target frame is found by matching its on-screen size.
-  const click = async (view, selector, group = "left") => {
-    await workbench.bringToFront();
-    await view.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'nearest',inline:'nearest'})`);
-    // Revealing an Electron webview updates its compositor hit-test region asynchronously.
-    // Wait for painting before translating coordinates; a DOM-visible iframe alone is not ready.
-    await view.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-    const inner = await view.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: innerWidth, h: innerHeight }; })()`);
-    const frames = await workbench.locator('iframe.webview').evaluateAll((elements) => elements.filter(element => {
-      const box = element.getBoundingClientRect();
-      return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden'
-        && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === element;
-    }).map(element => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
-    const candidates = frames.filter(box => Math.abs(box.width - inner.w) < 2 && Math.abs(box.height - inner.h) < 2).sort((a, b) => a.x - b.x);
-    const frame = group === "right" ? candidates.at(-1) : candidates[0]; assert.ok(frame, `webview frame for ${selector}`);
-    await workbench.mouse.click(frame.x + inner.x, frame.y + inner.y);
-  };
+  const click = clicker(workbench);
   const instrument = (view) => view.evaluate(`(() => { window.__undoLog = [];
     const command = document.execCommand.bind(document); document.execCommand = (...args) => { const result = command(...args); window.__undoLog.push('execCommand:' + args[0] + ':' + result); return result; };
     for (const type of ['keydown', 'beforeinput']) window.addEventListener(type, (event) => { const entry = type + ':' + (event.key ?? event.inputType); if (!/^(keydown|beforeinput):([a-zA-Z ]|insertText)$/.test(entry)) window.__undoLog.push(entry); }, true);
@@ -322,20 +323,43 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand }
       await view.wait(`document.querySelector('.chat-main')?.dataset.threadId === ${JSON.stringify(fixture.threadId)} && !document.querySelector('#session-history')`);
     }
     await view.wait(`document.querySelector(${JSON.stringify(quoteSelector)})`);
-    const quote = async () => {
+    const chooseQuote = async (name) => {
       const selector = quoteSelector;
       await view.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'})`);
       await click(view, selector);
       await view.evaluate(`(() => { const source=document.querySelector(${JSON.stringify(selector)}); const range=document.createRange(); range.selectNodeContents(source); const selection=window.getSelection(); selection.removeAllRanges(); selection.addRange(range); })()`);
       await workbench.keyboard.press('Shift+F10');
       await view.wait('document.querySelector(".selection-context-menu")');
+      assert.equal(await view.evaluate('document.querySelector(".selection-context-menu button:last-of-type").textContent.trim()'), name);
       await click(view, '.selection-context-menu button:last-of-type');
+    };
+    // Without Fork Features a quote asks for a comment first.
+    const quote = async () => {
+      await chooseQuote('Quote');
       await view.wait('document.querySelector(".citation-comment")');
       await click(view, '.citation-comment-actions .primary');
       await view.wait('!document.querySelector(".citation-comment")');
     };
     const quoted = await scenario(view, `${label}: assistant quote`, quote);
     if (quoted) await scenario(view, `${label}: repeated assistant quote`, quote, quoted);
+    // With them "Cite" puts it into the message at once, and the pencil on its chip adds the comment.
+    const cite = async () => {
+      const before = await value(view); await chooseQuote('Cite');
+      await view.wait(`document.querySelector('${message}').value !== ${JSON.stringify(before)}`, 5_000);
+      assert.equal(await view.evaluate('!!document.querySelector(".citation-comment, [role=dialog]")'), false, `${label}: Cite opens nothing in between`);
+    };
+    try {
+      await forkFeatures(true); await view.wait(`document.querySelector('.composer-area.with-row')`, 20_000);
+      const cited = await scenario(view, `${label}: Cite`, cite);
+      if (cited) {
+        await scenario(view, `${label}: repeated Cite`, cite, cited);
+        await scenario(view, `${label}: comment on the chip of a Cite`, async () => {
+          await view.wait(`document.querySelector('button[aria-label="Comment on this quote"]')`, 5_000); await click(view, 'button[aria-label="Comment on this quote"]');
+          await view.wait(`document.activeElement?.closest('.citation-comment')`, 5_000); await workbench.keyboard.type('This one', { delay: 20 }); await click(view, '.citation-comment-actions .primary');
+          await view.wait('!document.querySelector(".citation-comment") && document.querySelector(\'button[aria-label="Edit the comment"]\')', 5_000);
+        }, cited);
+      }
+    } finally { await forkFeatures(false); await view.wait(`!document.querySelector('.composer-area.with-row')`, 20_000); }
     // Reply to a response (T3 0.1.10): the button inserts the reply's reference ahead of the typing, as one native edit.
     // Offered only when the server reports 0.1.10 or later; its absence is a failure here, never a skip.
     const replyButton = `.timeline-row:has(${quoteSelector}) button[aria-label="Reply to this response"]`;
@@ -465,4 +489,24 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand }
     await workbench.keyboard.press('Control+z'); await expected(chat, baseline);
     pass(SIDEBAR, ' Ctrl+K on first reveal and after typing, restored draft, focus, one-step undo and both redo shortcuts');
   } finally { await writeFile(settingsPath, original); }
+}
+
+/** The answer to a question, a box that comes and goes, against the real key routing of VS Code. The test model asks once. */
+export async function verifyAnswerUndo({ workbench, sidebar, findWebview, forkFeatures }) {
+  const click = clicker(workbench), own = '.answer-box .question-custom', tab = (name) => `.answer-tabs > button:nth-child(${name === 'answer' ? 1 : 2})`;
+  await forkFeatures(true); await sidebar.wait('document.querySelector(".dedicated-sessions.low-rows")', 60_000);
+  await click(sidebar, 'button[aria-label="New thread"]'); const view = await findWebview('panel'); await view.wait(`document.querySelector('${message}') && document.querySelector('.composer-area.with-row')`);
+  const holds = async (field, text, what) => { try { await view.wait(`document.querySelector('${field}')?.value === ${JSON.stringify(text)}`, 5_000); } catch { throw new Error(`${what}: expected ${JSON.stringify(text)}, got ${JSON.stringify(await view.evaluate(`document.querySelector('${field}')?.value`))}`); } };
+  const focused = (field) => view.wait(`document.activeElement === document.querySelector('${field}') && document.hasFocus()`, 5_000), steps = async (keys, texts, what) => { for (const text of texts) { await workbench.keyboard.press(keys); await holds(own, text, what); } };
+  await click(view, message); await focused(message);
+  await workbench.keyboard.insertText('This is a UI verification. Use your request_user_input tool to ask exactly one question: what is your favourite tree? Give two options, Oak and Elm. Wait for my answer and do no other work.'); await workbench.keyboard.press('Enter');
+  await view.wait('document.querySelector(".question-card")', 120_000); if (await view.evaluate('!document.querySelector(".question-card.asks")')) await click(view, '.question-card.collapsed .request-heading');
+  await view.wait(`document.querySelector('${own}')`); await click(view, own); await focused(own); await workbench.keyboard.type('tall oak', { delay: 40 }); await holds(own, 'tall oak', 'Typed');
+  await click(view, tab('message')); await focused(message); await workbench.keyboard.type('Hi there', { delay: 40 }); await holds(message, 'Hi there', 'The message');
+  await click(view, tab('answer')); await focused(own); await steps('Control+z', ['tall oa', 'tall o'], 'My message and back'); await steps('Control+y', ['tall oa'], 'Ctrl+Y'); await steps('Control+Shift+z', ['tall oak'], 'Ctrl+Shift+Z');
+  await click(view, '[data-question-large]'); await view.wait('document.activeElement?.closest(".question-page")', 5_000); await focused(own); await steps('Control+z', ['tall oa'], 'The large window'); await steps('Control+y', ['tall oak'], 'The large window, redo');
+  await workbench.keyboard.press('Escape'); await view.wait('!document.querySelector(".question-page")', 5_000);
+  await click(view, tab('message')); await focused(message); await workbench.keyboard.press('Control+z'); await holds(message, 'Hi ther', 'The message keeps its own undo'); await workbench.keyboard.press('Control+y'); await holds(message, 'Hi there', 'and its redo');
+  // Sent, so that no open question disturbs what runs next against this server.
+  await click(view, tab('answer')); await focused(own); await holds(own, 'tall oak', 'Kept'); await workbench.keyboard.press('Enter'); await view.wait('!document.querySelector(".question-card")', 60_000);
 }
