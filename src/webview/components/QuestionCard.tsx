@@ -209,7 +209,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     {createPortal(<><div className="question-page-behind" /><form ref={root} className={frame.className} style={frame.style} aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={leaveLarge}>
       <div className="question-page-bar" {...frame.topRow}><CircleHelpIcon size={14} aria-hidden="true" />{several ? tabs : <strong>{question.header}</strong>}<span className="question-asked">{asked}</span><button type="button" className="icon-button" aria-label="Back to the chat" title="Back to the chat" onClick={() => setLarge(false)}><Minimize2Icon size={14} /></button>{dismissButton}</div>
       <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2>{context}</div>
-        <div className="question-page-answer" style={frame.answersStyle}>{frame.line}<div className="question-scroll">{fields}</div>{box}</div></div>
+        <div className="question-page-answer" style={frame.answersStyle}>{frame.line}<div className="question-scroll">{fields}</div><div className="answer-fit">{box}</div></div></div>
       {frame.edges}
     </form></>, document.body)}
     <div className="question-card collapsed" aria-hidden="true"><span className="request-heading"><Maximize2Icon size={14} /><strong>Question</strong><span className="request-question">{question.question}</span></span></div>

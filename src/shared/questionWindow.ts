@@ -6,8 +6,8 @@ export type BoxHandle = "n" | "e" | "s" | "w" | "ne" | "nw" | "se" | "sw" | "mov
 export interface QuestionWindow { readonly box: Box | null; readonly row: number | null; readonly column: number | null }
 export const STANDARD_WINDOW: QuestionWindow = { box: null, row: null, column: null };
 const MARGIN = 8, SMALLEST = { width: 480, height: 320 }, STANDARD = { width: 1152, height: 768 }, STANDARD_MARGIN = 16;
-/** What each side of the line between text and answers keeps. */
-const SMALLEST_PART = { row: 200, column: 110 };
+/** What each side of the line between text and answers keeps. T3 Code has 110 for `column`, too little for an option, the tools, a line of text and Submit. */
+const SMALLEST_PART = { row: 200, column: 200 };
 /** Narrower than this the question fills the tab. */
 export const SHEET_BELOW = 640;
 export const SIDE_BY_SIDE_FROM = 704;

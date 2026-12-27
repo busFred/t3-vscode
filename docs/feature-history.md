@@ -722,9 +722,13 @@ Session resources retain the current History selection for restoration. Opening 
 - Size, place and split of the large question are kept once for this computer, not per question. A tab under 640 px is filled.
 - A question that comes while the message box is in use stays folded, as in v0.3.24.
 - The browser has one undo order for the whole page and forgets a field that is taken out or moved. A field that is only hidden
-  would take the message box's Ctrl+Z, so an answer or note that comes back gets its own last 150 edits again, as native ones
-  (`keptUndo.ts`). Redo in the message is gone after that, as after any typing in the answer. A file in an answer was never an undo step.
-- A refused answer is merged part by part with what the other view changed: text, selection and each note (`mergeChoice`).
+  would take the message box's Ctrl+Z. So an answer or note has a history of its own (`ownUndo.ts`, `fieldHistory.ts`): its last 150
+  steps, a word being one, each with the selection before and after. It never uses the browser's, so opening one leaves what the
+  message can undo and redo; only typing there ends the message's redo. Making the old edits again as native ones came first, and
+  broke with an input method. A file in an answer was never an undo step.
+- A refused answer is merged part by part with what the other view changed: text, each note, and the selection, option by option
+  where several can be chosen (`mergeChoice`).
+- Stacked, the answers keep 200 px, where T3 Code has 110: the box here has its own tools. In less, Submit stays and the rest scrolls.
 - An answer begun with fork features stays reachable without them, in the card and page of v0.3.24. Its page covers the whole tab.
 - Validation: `keptUndo.test.ts`, `questionChoice.test.ts`, `heldAnswers.test.ts`, `questionWindow.test.ts`, `verify-fork-question.mjs`, `verify-question-while-writing.mjs`.
 

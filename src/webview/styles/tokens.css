@@ -1282,9 +1282,11 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-page-grip { position: absolute; z-index: 2; right: 2px; bottom: 2px; width: 10px; height: 10px; pointer-events: none; color: color-mix(in srgb, var(--foreground) 60%, var(--card)); }
 .question-page-content { overflow: auto; padding: 14px 20px 24px; }
 .question-page-content > h2 { margin: 0 0 4px; font-size: 1.1em; }
-.question-page-answer { display: flex; flex-direction: column; min-height: 0; padding: 12px; background: var(--sidebar); color: var(--sidebar-foreground); } .question-page-answer > .question-scroll { flex: 1; max-height: none; padding: 0 0 12px; } .question-page-answer > .answer-box { flex: none; }
+.question-page-answer { display: flex; flex-direction: column; min-height: 0; padding: 12px; background: var(--sidebar); color: var(--sidebar-foreground); } .question-page-answer > .question-scroll { flex: 1; min-height: 3rem; max-height: none; padding: 0 0 12px; }
+/* However little room is left, the row with Submit stays in it, and the rest of the box scrolls behind that row. */
+.answer-fit { flex: 0 1 auto; min-height: 0; overflow: auto; scroll-padding-bottom: 40px; } .answer-fit .request-actions { position: sticky; bottom: 0; z-index: 2; padding-bottom: 2px; background: var(--vscode-input-background, var(--card)); }
 .question-page-answer fieldset { margin-bottom: 12px; } .question-page-answer legend { margin-bottom: 8px; font-weight: 600; }
-.sheet > .question-page-body { display: block; overflow: auto; } .sheet .question-page-content { overflow: visible; padding: 12px; } .sheet > .question-page-body > .question-page-answer { max-height: none; }
+.sheet > .question-page-body { display: block; overflow: auto; } .sheet .answer-fit { overflow: visible; } .sheet .question-page-content { overflow: visible; padding: 12px; } .sheet > .question-page-body > .question-page-answer { max-height: none; }
 /* Fork features off again: an answer begun with them, in the look this card had before. */
 .question-card:not(.asks) .question-dismiss, .question-plain-bar > .question-dismiss { align-self: center; } :is(.question-card:not(.asks) .question-dismiss, .question-plain-bar > .question-dismiss) > .btn { padding: 2px 10px; border-radius: 3px; }
 .question-plain-page { position: fixed; inset: 0; z-index: 35; display: flex; flex-direction: column; min-width: 0; background: var(--background); container-type: inline-size; font-size: var(--font-size-prompt, 14px); }
