@@ -35,6 +35,8 @@ export interface TextSelection { readonly start: number; readonly end: number }
 export interface AttachmentInsertionOptions { readonly useSelectedTextAsImageDescription?: boolean }
 /** The selection with every picture label it touches whole, and a cursor inside one behind it. */
 export function aroundLabels(draft: { readonly text: string; readonly attachments?: ReadonlyArray<DraftAttachment> | undefined }, { start, end }: TextSelection): TextSelection {
+  // Read before the text got shorter, as when it was sent.
+  start = Math.min(start, draft.text.length); end = Math.min(end, draft.text.length);
   for (const label of pictureLabels(draft.text, draft.attachments)) {
     if (start === end) { if (label.start < start && start < label.end) return { start: label.end, end: label.end }; continue; }
     if (label.start < start && start < label.end) start = label.start;

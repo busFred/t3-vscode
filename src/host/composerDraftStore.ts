@@ -3,15 +3,17 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { ViewDraft } from "../shared/viewDraft.js";
-import { parseDraftTransfer } from "../shared/viewDraft.js";
+import { joinDrafts, parseDraftTransfer } from "../shared/viewDraft.js";
 import type { TextSelection } from "../shared/composerAttachments.js";
 
-export interface StoredComposerDraft { readonly id: string; readonly scope: string; readonly threadId: string; draft: ViewDraft; selection?: TextSelection | undefined; updatedAt: number }
+export interface StoredComposerDraft { readonly id: string; readonly scope: string; readonly threadId: string; draft: ViewDraft; selection?: TextSelection | undefined; updatedAt: number;
+  /** What came in while `draft` was being sent, for the message after it. */ next?: ViewDraft | undefined }
 export class ComposerDraftStore {
   private readonly records = new Map<string, StoredComposerDraft>();
   private readonly claims = new Map<string, string>();
   private readonly dirty = new Set<string>();
   private readonly retained = new Map<string, number>();
+  private readonly sends = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly instance = randomUUID();
   private lastUpdate = 0;
@@ -32,7 +34,7 @@ export class ComposerDraftStore {
           const selection = Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end >= start
             ? { start: Math.min(start, parsed.draft.text.length), end: Math.min(end, parsed.draft.text.length) } : undefined;
           this.lastUpdate = Math.max(this.lastUpdate, raw.updatedAt);
-          this.records.set(raw.id, { id: raw.id, scope: raw.scope, threadId: raw.threadId, updatedAt: raw.updatedAt, draft: parsed.draft, selection });
+          this.records.set(raw.id, { id: raw.id, scope: raw.scope, threadId: raw.threadId, updatedAt: raw.updatedAt, draft: parsed.draft, selection, next: parseDraftTransfer({ draftKey: raw.threadId, draft: raw.next }, raw.threadId)?.draft });
         }
       } catch { /* A damaged record is left intact; it must not prevent other drafts from opening. */ }
     }
@@ -53,6 +55,19 @@ export class ComposerDraftStore {
     }
   }
   owned(scope: string, threadId: string, owner: string): StoredComposerDraft | undefined { const id = this.claims.get(JSON.stringify([owner, scope, threadId])); return id ? this.records.get(id) : undefined; }
+  /** The view's own draft for `threadId`, while that is what is being sent. A tab that closes keeps it until then. */
+  sending(scope: string, threadId: string, owner: string): StoredComposerDraft | undefined { const record = this.owned(scope, threadId, owner); return record && this.sends.has(record.id) ? record : undefined; }
+  /** Until the result is called. */
+  send(record: StoredComposerDraft): () => void { this.sends.add(record.id); return () => { this.sends.delete(record.id); }; }
+  sent(record: StoredComposerDraft, threadId = record.threadId): void {
+    const { next } = record; record.next = undefined; (record as { threadId: string }).threadId = threadId;
+    this.save(record, next ?? { text: "", contexts: [] }); this.flush();
+  }
+  /** What waited for a message that was not sent after all, or whose tab closed, belongs to it again. */
+  private rejoin(record: StoredComposerDraft): StoredComposerDraft {
+    if (record.next && !this.sends.has(record.id)) { record.draft = joinDrafts(record.draft, record.next); record.next = undefined; }
+    return record;
+  }
   private readonly memoryFiles = new Map<string, Uint8Array>();
   private fileKey(record: StoredComposerDraft, key: string): string { return `${record.id}-${createHash("sha256").update(key).digest("hex")}.bin`; }
   keepFile(record: StoredComposerDraft, key: string, bytes: Uint8Array): void {
@@ -84,13 +99,13 @@ export class ComposerDraftStore {
   }
   claim(scope: string, threadId: string, owner: string): StoredComposerDraft {
     const key = JSON.stringify([owner, scope, threadId]), current = this.claims.get(key);
-    if (current) return this.records.get(current)!;
+    if (current) return this.rejoin(this.records.get(current)!);
     this.load();
     const claimed = new Set(this.claims.values());
     const recovered = [...this.records.values()].filter(record => record.scope === scope && record.threadId === threadId && !claimed.has(record.id) && (record.draft.text || record.draft.contexts.length || record.draft.attachments?.length)).sort((a, b) => b.updatedAt - a.updatedAt).find(record => this.lease(record.id));
     const record = recovered ?? { id: randomUUID(), scope, threadId, draft: { text: "", contexts: [] }, updatedAt: Date.now() };
     if (!recovered) this.lease(record.id);
-    this.records.set(record.id, record); this.claims.set(key, record.id);
+    this.records.set(record.id, record); this.claims.set(key, record.id); this.rejoin(record);
     this.save(record, record.draft, record.selection);
     return record;
   }

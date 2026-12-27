@@ -256,6 +256,8 @@ interface ViewState {
   draftRuntimeMode: RuntimeMode;
   draftInteractionMode: ProviderInteractionMode;
   sending: boolean;
+  /** The conversation that this view's last first message began. */
+  startedThreadId?: string;
   chatActive: boolean;
   chatThreadId: string | undefined;
   /** A paired machine chosen for this view's next new conversation; undefined runs it on this computer. */
@@ -1138,7 +1140,7 @@ export class HostState {
     }
     return { draft: record.draft, selection: record.selection };
   }
-  saveComposerDraft(threadId: string, draft: ViewDraft, selection: TextSelection | undefined, viewId = SIDEBAR_VIEW_ID): void {
+  saveComposerDraft(threadId: string, draft: ViewDraft, selection: TextSelection | undefined, viewId = SIDEBAR_VIEW_ID, next?: ViewDraft): void {
     this.requireView(viewId);
     const known = this.composerDrafts.owned(this.draftScope(), threadId, viewId);
     // Local durability must not depend on the server staying connected between input and save.
@@ -1167,6 +1169,7 @@ export class HostState {
       else if (upload.owners.has(owner)) void this.releaseAttachment(id, owner).catch(() => undefined);
     }
     const { environmentId: _renderer, ...text } = draft, machine = threadId === "new" ? this.draftMachine(this.requireView(viewId)) : undefined;
+    record.next = next;
     this.composerDrafts.save(record, { ...text, ...(attachments ? { attachments } : {}), ...(machine ? { environmentId: machine } : {}) }, selection);
   }
   private async completeDraftUpload(record: StoredComposerDraft, file: DraftAttachment, bytes: Uint8Array, viewId: string, threadId: string): Promise<DraftAttachment> {
@@ -2079,6 +2082,11 @@ export class HostState {
     if (!this.views.has(viewId)) await this.cleanupEmptyThread(id);
     return id;
   }
+  /** Sends what is in the message box of a view, and takes it out of there. Any other message leaves the draft alone. */
+  async sendDraft(...[text, id, viewId = SIDEBAR_VIEW_ID, ...rest]: Parameters<HostState["sendMessage"]>): Promise<string | void> {
+    const draft = this.composerDrafts.owned(this.draftScope(), id ?? "new", viewId), done = draft && this.composerDrafts.send(draft);
+    try { return await this.sendMessage(text, id, viewId, ...rest); } finally { done?.(); }
+  }
   sendMessage(text: string, targetThreadId?: string, viewId = SIDEBAR_VIEW_ID, mode = "auto", attachmentIds: ReadonlyArray<string> = [], attachmentReferences: ReadonlyArray<AttachmentReference> = [], responseRecords: ReadonlyArray<ResponseContextRecord> = [], threadRecords: ReadonlyArray<ThreadContextRecord> = [], fromQuestion: boolean | (() => void) = false): Promise<string | void> {
     return this.enqueue(async () => {
       this.requireView(viewId);
@@ -2158,7 +2166,7 @@ export class HostState {
           if (allocations.length > 1) {
             await this.sendParallelWorktrees(id, choice, allocations, text, attachments, context, viewId, targetThreadId ?? "new");
             delete view.workspaceChoice;
-            await this.completeSentDraft(attachmentIds, targetThreadId ?? "new", viewId);
+            await this.completeSentDraft(attachmentIds, targetThreadId ?? "new", viewId, id);
             return;
           }
           if (choice.runs?.length) await this.applyModelSelection(id, allocations[0], viewId);
@@ -2186,7 +2194,7 @@ export class HostState {
           titleSeed: deriveThreadTitleSeed({ text, attachments }), ...(mode !== "queue" ? { deliveryIntent: mode } : {}), dispatchMode: { type: mode === "queue" ? "queue_after_active" : "start_immediately" } });
         this.emptyThreads.delete(id);
         if (!alreadyWorking) this.acceptedMessages.set(id, { messageId, startedAt: new Date().toISOString() });
-        await this.completeSentDraft(attachmentIds, targetThreadId ?? "new", viewId);
+        await this.completeSentDraft(attachmentIds, targetThreadId ?? "new", viewId, id);
         if (!targetThreadId && this.views.get(viewId) === view) { view.activeThreadId = id; if (view.chatActive) view.chatThreadId = id; await this.syncThreadSubscriptions(); }
       } catch (cause) {
         if (!targetThreadId && !this.findThread(id)?.worktreePath) await this.cleanupEmptyThread(id).catch(() => undefined);
@@ -2215,7 +2223,7 @@ export class HostState {
         modelSelection: model, runtimeMode, interactionMode: draft.interactionMode, workspaceStrategy: { type: "root" },
         initialMessage: { messageId, text, attachments, ...(context ? { context } : {}) } });
       this.acceptedMessages.set(result.threadId, { messageId, startedAt: new Date().toISOString() });
-      await this.completeSentDraft(attachmentIds, "new", viewId);
+      await this.completeSentDraft(attachmentIds, "new", viewId, result.threadId);
       // The shell subscription lists the new conversation shortly; follow it as a typed first message would.
       if (await this.shellListsThread(result.threadId, 10_000) === "timeout") this.shell = await this.client.snapshotShell().catch(() => this.shell);
       if (this.findThread(result.threadId) && this.views.get(viewId) === view) { view.activeThreadId = result.threadId; if (view.chatActive) view.chatThreadId = result.threadId; await this.syncThreadSubscriptions(); }
@@ -2246,7 +2254,7 @@ export class HostState {
       // The message is on that machine now: clear the draft so a retry cannot send it twice.
       delete view.workspaceChoice;
       this.acceptedMessages.set(result.threadId, { messageId, startedAt: new Date().toISOString() });
-      await this.completeSentDraft(attachmentIds, "new", viewId);
+      await this.completeSentDraft(attachmentIds, "new", viewId, result.threadId);
       // Follow the new conversation once that machine's shell lists it. The wait is bounded because it holds the shared
       // queue; a machine slower than that still has the message, and the conversation joins Sessions when it reports it.
       if (await this.shellListsThread(result.threadId, 10_000) === "timeout") this.shell = await this.client.snapshotShell().catch(() => this.shell);
@@ -2331,14 +2339,15 @@ export class HostState {
       await this.reconcileViews();
     });
   }
-  private async completeSentDraft(attachmentIds: ReadonlyArray<string>, draftKey: string, owner: string): Promise<void> {
+  /** Only what was sent goes. What came in meanwhile stays, and follows a first message into the chat it `began` when its tab is gone. */
+  private async completeSentDraft(attachmentIds: ReadonlyArray<string>, draftKey: string, owner: string, began?: string, record = this.composerDrafts.sending(this.draftScope(), draftKey, owner)): Promise<void> {
+    const view = this.views.get(owner);
     // The new chat is now a conversation; the tab's next new chat files its keys under a fresh id.
-    if (draftKey === "new") this.pastedSecretThreads.delete(owner);
+    if (draftKey === "new") { this.pastedSecretThreads.delete(owner); if (view && began) view.startedThreadId = began; }
     for (const id of attachmentIds) { const upload = this.uploads.get(id); if (upload) upload.sent = true; }
-    const record = this.composerDrafts.owned(this.draftScope(), draftKey, owner);
     if (record) {
       for (const file of record.draft.attachments ?? []) if (file.attachment) await this.releaseAttachment(file.attachment.id, `draft:${record.id}`);
-      this.composerDrafts.save(record, { text: "", contexts: [] }); this.composerDrafts.flush();
+      this.composerDrafts.sent(record, view ? undefined : began);
     }
   }
   async refreshWorktrees(cleanupEnvironments = false): Promise<void> {
@@ -2549,7 +2558,10 @@ export class HostState {
           text: instructions ? `${text}\n\n<worktree_environment>\n${instructions}\n</worktree_environment>` : text, attachments, ...(context ? { context } : {}), titleSeed: deriveThreadTitleSeed({ text, attachments }), dispatchMode: { type: "start_immediately" } });
         this.emptyThreads.delete(id); this.acceptedMessages.set(id, { messageId, startedAt: new Date().toISOString() });
         for (const attachment of attachments) { const upload = this.uploads.get(attachment.id); if (upload) upload.sent = true; }
-        if (id !== firstId || draftKey !== firstId) await this.completeSentDraft(attachments.map(a => a.id), id, id === firstId ? viewId : `worktree-run:${id}`);
+        if (id !== firstId || draftKey !== firstId) {
+          const owner = id === firstId ? viewId : `worktree-run:${id}`;
+          await this.completeSentDraft(attachments.map(a => a.id), id, owner, undefined, this.composerDrafts.owned(this.draftScope(), id, owner));
+        }
       }));
     } finally {
       for (const id of ids.slice(1)) this.composerDrafts.release(`worktree-run:${id}`);
@@ -4277,7 +4289,7 @@ export class HostState {
     const peerLinks = this.peerLinksSnapshot();
     return {
       peerLinks, linkRequestPeers: this.peerLinksSnapshot(activeThreadId),
-      ...(acknowledgedWorking ? { acknowledgedWorking } : {}),
+      ...(acknowledgedWorking ? { acknowledgedWorking } : {}), ...(view.startedThreadId ? { startedThreadId: view.startedThreadId } : {}),
       ...(this.worktrees ? { worktrees: this.memo("worktrees", [threads, ...this.acceptedMessages.keys()], () => this.worktrees!.snapshot()) } : {}),
       ...(viewId === SIDEBAR_VIEW_ID ? { machineCheckouts: this.sidebarMachineCheckouts() } : {}),
       revision: this.revision, clipboardNonce: this.clipboardNonce, phase: this.phase, home: this.options.home,

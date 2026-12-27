@@ -10,6 +10,7 @@ Everything here needs **Fork Features** (Settings → Connection), which is off 
 - A reference that you add from the editor while a question is large joins your message as one undo step, and you go on in your answer or note where you were.
 - While you write a word with an input method, references and pictures wait until it is finished.
 - **My message** right after opening a question large stays, and **Escape** closes the large question also after a click on empty space in it.
+- **Nothing is lost while a message is being sent.** A cited text, a file reference or a side chat that comes meanwhile goes into your next message, or into this one when it could not be sent. It was cleared with the sent message before.
 - **Edit from here** puts your old message above what you have written since, instead of replacing it.
 - **+ note** beside an option takes your words on that option, with formatting, pictures and files. Notes go out with the answer, also for options you did not pick.
 - **The large question is a window.** Drag its title to move it, an edge or corner to resize it, and the line between text and answers to share the space. A double click on the title or the line brings the standard back. Size and place are kept.

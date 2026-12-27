@@ -15,7 +15,7 @@ import { StatusView } from "./components/StatusView";
 import { DEFAULT_APPEARANCE } from "../shared/appearance";
 import type { InsertReferenceEvent } from "../shared/composerContext";
 import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
-import { addEditorReference, deferSidebarReference, discardRendererSideChatDraft, initializeDraft, queueSideChatReference, readDraft } from "./composerDrafts";
+import { addEditorReference, addSideChatReference, discardRendererSideChatDraft, draftIsBeingSent, initializeDraft, readDraft } from "./composerDrafts";
 import type { DraftTransfer } from "../shared/viewDraft";
 import { SidebarView } from "./components/SidebarView";
 import { ServerSetup } from "./components/ServerSetup";
@@ -86,7 +86,7 @@ export function App() {
   useEffect(() => bridge.on(Events.openQuestion, (data) => openQuestionPage(data as { threadId: string; requestId: string })), []);
   useEffect(() => bridge.on(Events.openInTab, (data) => {
     const draftKey = typeof data === "string" ? data : state?.activeThreadId ?? "new";
-    void settleDraftAttachments(draftKey).then(() => run(Methods.openInTab, { draftKey, draft: readDraft(draftKey) }));
+    void settleDraftAttachments(draftKey).then(() => run(Methods.openInTab, { draftKey, ...(draftIsBeingSent(draftKey) ? {} : { draft: readDraft(draftKey) }) }));
   }), [state?.activeThreadId, run]);
   useEffect(() => {
     const off = bridge.on(Events.stateChanged, (data) => receive(data as HostStateSnapshot));
@@ -95,15 +95,11 @@ export function App() {
     });
     const offReference = bridge.on(Events.insertReference, (data) => {
       const event = data as InsertReferenceEvent;
-      if (document.body.dataset.secondaryChat === "true" && deferSidebarReference(event.draftKey, event.reference)) return;
-      afterComposing(() => {
-        addEditorReference(event.draftKey, event.reference);
-        window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: event.draftKey } }));
-      });
+      addEditorReference(event.draftKey, event.reference);
     });
     const offSideChat = bridge.on(Events.insertSideChatContext, (data) => {
       const { draftKey, record } = data as { draftKey: string; record: ThreadContextRecord };
-      queueSideChatReference(draftKey, record);
+      addSideChatReference(draftKey, record);
     });
     const offDraft = bridge.on(Events.initializeDraft, (data) => {
       const transfer = data as DraftTransfer;

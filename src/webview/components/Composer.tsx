@@ -10,7 +10,7 @@ import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon
 import { Events, type ComposerSuggestion, type HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests, type QuestionTurns } from "./PendingRequests";
-import { applySideChatReferences, flushSidebarReferences, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
+import { flushWaiting, holdDraft, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
 import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, formatComposerMessage, insertFileReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
@@ -107,7 +107,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (touched.current || !state.activeThreadId) return;
     touched.current = true; void bridge.request("composerState", { threadId: state.activeThreadId, touched: true }).catch(() => undefined);
   };
-  const setText = (value: string, edit: DraftTextEdit = "keep-focus") => { if (value.length) markTouched(); updateDraft(draftKey, (draft) => ({ ...draft, text: value }), edit); };
+  const setText = (value: string, edit: DraftTextEdit = "keep-focus") => { if (value.length) markTouched(); updateDraft(draftKey, (draft) => ({ ...draft, text: value }), edit, true); };
   useEffect(() => {
     const threadId = state.activeThreadId; if (!threadId) return;
     const chatId = bridge.chatId;
@@ -340,16 +340,6 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   }, [text, contexts, referenceCheckoutRoot, recovery.ready, draftKey, onSelectionChange, settled]);
   const placeCursor = (position: number, focus = false) => { pendingCaret.current = { position, focus }; };
   const focusCursor = (position: number) => placeCursor(position, true);
-  useEffect(() => {
-    if (disabled) return;
-    const insert = () => afterComposing(() => {
-      if (applySideChatReferences(draftKey) !== undefined) window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey } }));
-    });
-    const receive = (event: Event) => { if ((event as CustomEvent<string>).detail === draftKey) insert(); };
-    window.addEventListener("t3-insert-side-chat", receive);
-    insert();
-    return () => window.removeEventListener("t3-insert-side-chat", receive);
-  }, [draftKey, disabled]);
   const chooseSuggestion = (item: ComposerSuggestion) => {
     if (!trigger) return;
     if (item.kind === "thread" && item.threadContext) {
@@ -392,7 +382,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       });
     }; window.addEventListener("t3-focus-composer", focus);
     if (editable) queueMicrotask(() => afterComposing(() => {
-      if (draftTextEditor(draftKey) === editText) flushSidebarReferences(draftKey);
+      if (draftTextEditor(draftKey) === editText) flushWaiting(draftKey);
     }));
     // What came before this box was there.
     if (hasOutsideCursor(draftKey)) focus(new CustomEvent("t3-focus-composer", { detail: { draftKey } }));
@@ -475,13 +465,14 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const send = async (intent: "send" | "alternate" | "next" = "send") => {
     if (keys.length && !disabled) { setAttachmentError(pendingKeysBlock(keys, savedKeyNames)); textarea.current?.focus(); return; }
     if ((!message() && !attachments.length) || disabled || setupBlocked || !selection || picking || placingPicked) return;
-    setBusy(true);
+    setBusy(true); const settle = holdDraft(draftKey); let to: string | undefined;
+    try { to = await deliver(intent); } finally { settle(to); }
+  };
+  /** Says which chat a first message began. */
+  const deliver = async (intent: "send" | "alternate" | "next"): Promise<string | undefined> => {
     // T3 0.1.17 `/fork`: a new chat from the last completed reply, through the Response forks path.
     if (thread && !attachments.length && isForkComposerCommand(message())) {
-      const forked = await run("forkLatest", { threadId: thread.id });
-      // Consume only the command: whatever was added while forking stays in the draft.
-      const after = readDraft(draftKey);
-      if (forked && after.text === text && !after.attachments?.length) clearDraft(draftKey);
+      if (await run("forkLatest", { threadId: thread.id })) clearDraft(draftKey);
       setBusy(false);
       if (mounted.current) focusBack();
       return;
@@ -498,10 +489,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         setBusy(false); focusBack(); return;
       }
     }
-    // Re-read the whole draft after settling, not just its attachments. An editor reference can be
-    // added from outside the composer while the send waits (`addEditorReference` is not gated on
-    // composer state), and the wait is now up to 30s rather than one round trip. Sending the text
-    // captured before the wait and then clearing the draft would discard that reference silently.
+    // Read after settling: files that were on their way have their place and their id only now.
     const draft = readDraft(draftKey);
     const settled = liveAttachments(draft.text, draft.attachments);
     const outgoing = toSentMessage(draft.text, settled), value = formatComposerMessage(outgoing.text, draft.contexts ?? contexts);
@@ -516,11 +504,12 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     const advance = intent === "next" && thread ? nextActiveSession(state.threads, thread.id, sessionSort, groupsSessions(state.fork) ? state.fork!.groups : undefined) : undefined;
     const mode = resolveComposerDispatchMode({ running, activeTurnDefault: "queue", alternateModifier: intent === "alternate" && state.queue?.canSteer === true });
     const sent = await run("sendMessage", { text: value, mode, attachmentIds: outgoing.attachments.map((file) => file.attachment!.id), attachmentReferences: outgoing.attachments.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: file.attachment!.id }] : []), responseRecords: responseRecordsForMessage(value, draft.contexts ?? contexts), threadRecords: sideChatRecordsForMessage(value, draft.contexts ?? contexts), ...(state.activeThreadId ? { threadId: state.activeThreadId } : {}) });
+    const began = sent && !state.activeThreadId ? latestHostState()?.startedThreadId : undefined;
     if (sent) { clearDraft(draftKey); typedAt.current = -Infinity; }
     setBusy(false);
     // Past the last session T3 Code opens a new conversation rather than wrapping to the top.
-    if (sent && advance !== undefined && mounted.current) { void run(advance ? "selectThread" : "newChatTab", advance ? { threadId: advance } : undefined); return; }
-    focusBack();
+    if (sent && advance !== undefined && mounted.current) { void run(advance ? "selectThread" : "newChatTab", advance ? { threadId: advance } : undefined); return undefined; }
+    focusBack(); return began;
   };
   const removeKey = (id: number) => updatePendingKeys(draftKey, (current) => current.filter((key) => key.id !== id));
   const renameKey = (id: number, name: string) => updatePendingKeys(draftKey, (current) => current.map((key) => key.id === id ? { ...key, name } : key));
@@ -662,7 +651,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       const old = readDraft(draftKey).attachments?.find((file) => file.key === at.key);
       if (!old) { await bridge.request("releaseAttachment", { attachmentId: next.attachment.id }); return; }
       const named = !isGiven(old, at.words) && value === at.words, words = named ? namedWords(next.name) : value;
-      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((file) => file.key === at.key ? { ...next, key: next.key, ...(file.number === undefined ? {} : { number: file.number, contextId: pictureId(file.number) }), ...(file.words ? { words: file.words } : {}), ...(file.given ? { given: file.given } : {}) } : file) }));
+      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((file) => file.key === at.key ? { ...next, key: next.key, ...(file.number === undefined ? {} : { number: file.number, contextId: pictureId(file.number) }), ...(file.words ? { words: file.words } : {}), ...(file.given ? { given: file.given } : {}) } : file) }), undefined, true);
       if (old.attachment) void bridge.request("releaseAttachment", { attachmentId: old.attachment.id }).catch(() => undefined);
       setCaption((open) => open?.key === at.key ? { ...open, key: next.key, words } : open);
       if (named) renamePicture({ key: next.key, start: at.start }, words, false);

@@ -7,7 +7,7 @@ import { planComposerPaste, type ComposerClipboardPayload } from "../shared/comp
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { draftFields, forgottenPictures, withoutPicture, isPicture, liveAttachments, namedWords, pictureId, withWords } from "../shared/pictureLabels";
 import { bridge } from "./bridge-client";
-import { readDraft, takePictureNumber, updateDraft } from "./composerDrafts";
+import { draftIsBeingSent, readDraft, takePictureNumber, updateDraft } from "./composerDrafts";
 
 const pending = new Map<string, Set<Promise<unknown>>>();
 const workListeners = new Set<() => void>();
@@ -54,17 +54,18 @@ export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray
     const placedFiles = at && numbered.length ? insertAttachmentReferences(placed?.text ?? draft.text, numbered, at, options, draft.attachments, draft.contexts) : undefined, inserted = placedFiles ?? placed;
     cursor = inserted?.cursor;
     return { ...draft, ...(inserted ? { text: inserted.text } : {}), attachments: [...(draft.attachments ?? []).map((file) => file.key === placedFiles?.replaced ? { ...file, aside: true } : file), ...(placedFiles?.files ?? numbered)] };
-  }, "take-focus");
+  }, "take-focus", true);
   forgetReplaced(draftKey);
   return cursor;
 }
 /** Only the last few replaced pictures wait for an undo; the others give their upload back. */
 function forgetReplaced(draftKey: string): void {
   const { text, attachments = [] } = readDraft(draftKey), gone = forgottenPictures(text, attachments); if (!gone.length) return;
-  updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).filter(({ key }) => !gone.some((file) => file.key === key)) }));
+  updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).filter(({ key }) => !gone.some((file) => file.key === key)) }), undefined, true);
   for (const { attachment } of gone) if (attachment) void bridge.request("releaseAttachment", { attachmentId: attachment.id }).catch(() => undefined);
 }
 export async function removeDraftAttachment(draftKey: string, key: string): Promise<void> {
+  if (draftIsBeingSent(draftKey)) return;
   const attachment = readDraft(draftKey).attachments?.find((file) => file.key === key);
   updateDraft(draftKey, (draft) => ({ ...draft, text: attachment?.contextId ? withoutPicture(replaceComposerContextReferences(draft.text, (ref) => ref.contextId === attachment.contextId ? "" : ref.source), attachment) : draft.text, attachments: (draft.attachments ?? []).filter((file) => file.key !== key) }), "take-focus");
   if (attachment?.attachment) await bridge.request("releaseAttachment", { attachmentId: attachment.attachment.id });
@@ -78,13 +79,13 @@ async function uploadSlots(draftKey: string, slots: ReadonlyArray<UploadSlot>, t
   for (const { key, input, encode } of slots) {
     try {
       const encoded = await encode();
-      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key && input.type === "image" ? { ...attachment, previewUrl: encoded } : attachment) }));
+      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key && input.type === "image" ? { ...attachment, previewUrl: encoded } : attachment) }), undefined, true);
       if (!readDraft(draftKey).attachments?.some((attachment) => attachment.key === key)) continue;
       const ready = await bridge.request<DraftAttachment>("uploadAttachment", { slotKey: key, name: input.name, mimeType: input.mimeType, base64: encoded.slice(encoded.indexOf(",") + 1), ...(threadId ? { threadId } : {}) }, 6 * 60_000);
       if (!readDraft(draftKey).attachments?.some((attachment) => attachment.key === key)) { if (ready.attachment) await bridge.request("releaseAttachment", { attachmentId: ready.attachment.id }); continue; }
-      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...ready, key, ...draftFields(attachment) } : attachment) }));
+      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...ready, key, ...draftFields(attachment) } : attachment) }), undefined, true);
     } catch (cause) {
-      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...attachment, pending: false, error: cause instanceof Error ? cause.message : String(cause) } : attachment) }));
+      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((attachment) => attachment.key === key ? { ...attachment, pending: false, error: cause instanceof Error ? cause.message : String(cause) } : attachment) }), undefined, true);
     }
   }
 }
@@ -110,7 +111,7 @@ export function pasteComposerClipboard(draftKey: string, payload: ComposerClipbo
     await new Promise<void>(resolve => setTimeout(() => afterComposing(resolve), 0));
     const plan = planComposerPaste(payload, readDraft(draftKey), selection, () => crypto.randomUUID());
     // Like a typed paste, the insertion takes focus so the textarea's own undo history records it.
-    updateDraft(draftKey, (current) => ({ ...current, text: plan.text, contexts: plan.contexts }), "take-focus");
+    updateDraft(draftKey, (current) => ({ ...current, text: plan.text, contexts: plan.contexts }), "take-focus", true);
     onInsert?.(plan.cursor);
   })());
 }

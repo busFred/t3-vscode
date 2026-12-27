@@ -738,11 +738,16 @@ Session resources retain the current History selection for restoration. Opening 
   field, then comes in its order (`afterComposing`). It borrows the focus without focus events, so an empty note stays open
   (`borrowFocus`). VS Code empties the focus just before the window loses the keyboard, so an empty note that loses it to nothing waits for that loss before it goes. A part that is away is lifted for that instant; `data-away` keeps what is still wanted, as it can come back meanwhile. A late picture goes to the caret and never replaces what is marked by then. A comment knows its quote
   by `contextId`. Text cited while the answer is being sent goes nowhere. A message taken back by Edit from here stands above what is written.
+- From the click on Send until it is done, the draft is held as it is sent (`holdDraft` in `composerDrafts.ts`). Every `updateDraft` waits
+  by default; only what belongs to that message says `own`: its files, its text and its end. What waited goes into the next message, into
+  this one when it was not sent, and with a first message into the new chat, each as one undo step. References from outside wait in the
+  same list until the message box can take them, so there is no second one. Each save tells the host what waits (`next`), and the host
+  clears only what was sent, so a tab that closes meanwhile loses nothing. This holds without fork features too.
 - A refused answer is merged part by part with what the other view changed: text, each note, and the selection, option by option
   where several can be chosen (`mergeChoice`).
 - Stacked, the answers keep 200 px, where T3 Code has 110: the box here has its own tools. In less, Submit stays and the rest scrolls.
 - An answer begun with fork features stays reachable without them, in the card and page of v0.3.24. Its page covers the whole tab.
-- Validation: `fieldHistory.test.ts`, `questionChoice.test.ts`, `heldAnswers.test.ts`, `questionWindow.test.ts`, `verify-fork-question.mjs`, `verify-fork-focus.mjs`, `verify-fork-late.mjs`, `verify-fork-answer-undo.mjs`, `verify-question-while-writing.mjs`, real VS Code `verify-edh.mjs --answers-only`.
+- Validation: `fieldHistory.test.ts`, `questionChoice.test.ts`, `heldAnswers.test.ts`, `questionWindow.test.ts`, `verify-fork-question.mjs`, `verify-fork-focus.mjs`, `verify-fork-late.mjs`, `verify-fork-held.mjs`, `composerDraftStore.test.ts`, `verify-fork-answer-undo.mjs`, `verify-question-while-writing.mjs`, real VS Code `verify-edh.mjs --answers-only`.
 
 #### v0.3.24 — an option and own words together
 

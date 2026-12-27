@@ -28,7 +28,7 @@ test("Closing and restarting recovers text, cursor and attachment bytes; concurr
   assert.equal(recovered.draft.text, "Keep this unsent"); assert.deepEqual(recovered.selection, { start: 3, end: 7 });
   assert.equal(recovered.draft.attachments?.[0]?.previewUrl, image.previewUrl);
   assert.equal(second.client.uploads.length, 1, "Recover local bytes into a fresh server upload after restart");
-  await second.host.sendMessage(recovered.draft.text, "first", "after-restart", "auto", [recovered.draft.attachments![0]!.attachment!.id]);
+  await second.host.sendDraft(recovered.draft.text, "first", "after-restart", "auto", [recovered.draft.attachments![0]!.attachment!.id]);
   assert.equal((await second.host.restoreComposerDraft("first", "after-restart")).draft.text, "");
   second.host.registerView("other"); await second.host.selectThread("first", "other");
   assert.equal((await second.host.restoreComposerDraft("first", "other")).draft.text, "Independent draft", "Sending one draft must not clear another");
@@ -42,7 +42,7 @@ test("Failed sends retain drafts and reject borrowed attachment metadata", async
   host.registerView("other"); await host.selectThread("second", "other");
   assert.throws(() => host.saveComposerDraft("second", { text: "borrowed", contexts: [], attachments: [image] }, undefined, "other"), /another chat/);
   client.dispatch = async () => { throw new Error("dispatch rejected"); };
-  await assert.rejects(host.sendMessage("Retry me", "first"), /dispatch rejected/);
+  await assert.rejects(host.sendDraft("Retry me", "first"), /dispatch rejected/);
   assert.equal((await host.restoreComposerDraft("first")).draft.text, "Retry me");
   assert.equal(host.snapshot().acknowledgedWorking, undefined);
 });
@@ -72,14 +72,14 @@ test("A rejected first send keeps the unsaved composer, cursor and image editabl
   host.saveComposerDraft("new", { text: "Retry this draft", contexts: [], attachments: [image] }, { start: 6, end: 10 }, "new-tab");
   const dispatch = client.dispatch.bind(client);
   client.dispatch = async raw => { if ((raw as { type: string }).type === "message.dispatch") throw new Error("dispatch rejected"); await dispatch(raw); };
-  await assert.rejects(host.sendMessage("Retry this draft", undefined, "new-tab", "auto", [image.attachment!.id]), /dispatch rejected/);
+  await assert.rejects(host.sendDraft("Retry this draft", undefined, "new-tab", "auto", [image.attachment!.id]), /dispatch rejected/);
   assert.equal(host.snapshot("new-tab").activeThreadId, undefined);
   const saved = await host.restoreComposerDraft("new", "new-tab");
   assert.equal(saved.draft.text, "Retry this draft"); assert.equal(saved.draft.attachments?.[0]?.attachment?.id, image.attachment!.id);
   assert.deepEqual(saved.selection, { start: 6, end: 10 });
   assert.deepEqual(client.deletedAttachments, []);
   client.dispatch = dispatch;
-  await host.sendMessage(saved.draft.text, undefined, "new-tab", "auto", [image.attachment!.id]);
+  await host.sendDraft(saved.draft.text, undefined, "new-tab", "auto", [image.attachment!.id]);
   assert.ok(host.snapshot("new-tab").activeThreadId);
   assert.equal((await host.restoreComposerDraft("new", "new-tab")).draft.text, "");
 });
@@ -150,4 +150,29 @@ test("A picture keeps its number and words when its upload finishes after the ch
   host.saveComposerDraft("first", { text: "[Image 3: button]", contexts: [], attachments: [{ ...slot, words: ["shot.png", "button"] }] }, undefined);
   const later = (await host.restoreComposerDraft("first")).draft.attachments![0]!;
   assert.ok(later.attachment); assert.deepEqual([later.number, later.words], [3, ["shot.png", "button"]]);
+});
+
+test("A sent draft leaves what came meanwhile: for the next message, for this one when it was not sent, and in the new chat when its tab is gone", async t => {
+  const directory = mkdtempSync(join(tmpdir(), "t3-draft-send-")), { host, client } = await viewsHarness({ draftStore: new ComposerDraftStore(directory) });
+  t.after(async () => { await host.dispose(); rmSync(directory, { recursive: true, force: true }); });
+  const dispatch = client.dispatch.bind(client), text = (value: string) => ({ text: value, contexts: [] }), open = async (view: string, thread?: string) => { host.registerView(view); if (thread) await host.selectThread(thread, view); return (await host.restoreComposerDraft(thread ?? "new", view)).draft.text; };
+  /** Something happens while the message is on its way. */
+  const during = (act: () => unknown, fail = false) => { client.dispatch = async raw => { if ((raw as { type: string }).type === "message.dispatch") { await act(); if (fail) throw new Error("refused"); } await dispatch(raw); }; };
+  for (const [fail, left, reopened] of [[false, "later", "later"], [true, "now", "now\n\nlater"]] as const) for (const closes of [false, true]) {
+    const view = `tab-${fail}-${closes}`; await open(view, "first"); host.saveComposerDraft("first", text("now"), undefined, view);
+    during(async () => { host.saveComposerDraft("first", text("now"), undefined, view, text("later")); if (closes) void host.removeView(view); }, fail);
+    const sending = host.sendDraft("now", "first", view); if (fail) await assert.rejects(sending, /refused/); else await sending;
+    if (!closes) { assert.equal(host["composerDrafts"].owned(host["draftScope"](), "first", view)!.draft.text, left); await host.removeView(view); }
+    const again = `again-${view}`; assert.equal(await open(again, "first"), reopened, `${view}: nothing is lost`);
+    host.saveComposerDraft("first", text(""), undefined, again); await host.removeView(again);
+  }
+  // A second tab that opens meanwhile does not get the message that goes out.
+  await open("one", "first"); host.saveComposerDraft("first", text("now"), undefined, "one"); let other = ""; during(async () => { void host.removeView("one"); host.registerView("two"); host["views"].get("two")!.activeThreadId = "first"; other = (await host.restoreComposerDraft("first", "two")).draft.text; });
+  await host.sendDraft("now", "first", "one"); assert.equal(other, ""); await host.removeView("two");
+  // The first message: with its tab still there the window moves what waits, and without it the host does.
+  await open("new-tab"); host.saveComposerDraft("new", text("begin"), undefined, "new-tab"); during(() => {}); await host.sendDraft("begin", undefined, "new-tab"); assert.equal(host.snapshot("new-tab").startedThreadId, host.snapshot("new-tab").activeThreadId);
+  await open("gone"); host.saveComposerDraft("new", text("begin"), undefined, "gone"); let began = ""; during(async () => { host.saveComposerDraft("new", text("begin"), undefined, "gone", text("later")); void host.removeView("gone"); });
+  await host.sendDraft("begin", undefined, "gone").catch(() => undefined); began = (client.commands.findLast(({ type }) => type === "message.dispatch") as unknown as { threadId: string }).threadId; assert.equal(await open("back", began), "later");
+  // A message that is not the draft's, as from an app in the conversation, takes nothing out of it.
+  await open("app", "second"); host.saveComposerDraft("second", text("mine"), undefined, "app"); during(() => {}); await host.sendMessage("from an app", "second", "app"); assert.equal((await host.restoreComposerDraft("second", "app")).draft.text, "mine");
 });

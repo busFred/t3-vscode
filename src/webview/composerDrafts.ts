@@ -3,10 +3,12 @@ import { retryDelay } from "./renderScheduling";
 import { useEffect, useSyncExternalStore } from "react";
 import { bridge } from "./bridge-client";
 import type { ComposerContext } from "../shared/composerContext";
-import type { ViewDraft } from "../shared/viewDraft";
+import { joinDrafts, type ViewDraft } from "../shared/viewDraft";
 import { insertFileReference, insertResponseReply, insertSideChatReference, type FileReference } from "../shared/composerContext";
 import type { ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { aroundLabels, type TextSelection } from "../shared/composerAttachments";
+import { textReplacement } from "../shared/composerEditing";
+import { afterComposing, writesElsewhere } from "./borrowedFocus";
 import { draftFields, nextPictureNumber, toShortText } from "../shared/pictureLabels";
 
 export interface ComposerDraft extends ViewDraft { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext> }
@@ -24,61 +26,66 @@ export const readDraftSelection = (key: string): TextSelection | undefined => se
 export function rememberDraftSelection(key: string, selection: TextSelection): void { const previous = selections.get(key); selections.set(key, selection); if (previous?.start !== selection.start || previous?.end !== selection.end) persist(key); }
 export const hasOutsideCursor = (key: string): boolean => outsideCursor.has(key);
 export function takeOutsideCursor(key: string): number | undefined { const cursor = outsideCursor.get(key); outsideCursor.delete(key); return cursor; }
-// A newly revealed secondary view can receive references before the native input has restored its draft.
-const pendingReferences = new Map<string, FileReference[]>();
-export function deferSidebarReference(key: string, reference: FileReference): boolean {
-  if (!pendingReferences.has(key) && draftReady(key) && draftTextEditor(key)) return false;
-  const queue = pendingReferences.get(key) ?? [];
-  queue.push(reference);
-  pendingReferences.set(key, queue);
-  return true;
+type DraftChange = (draft: ComposerDraft, /** The end of what went in just before, when several waited. */ after?: TextSelection) => ComposerDraft;
+/**
+ * What comes for a draft while it is being sent, or from outside before its message box can take it, waits here. Each goes in as an edit of
+ * its own: into the next message, or into this one when it was not sent.
+ */
+const waiting = new Map<string, Array<{ readonly update: DraftChange; readonly edit: DraftTextEdit | undefined; readonly outside: boolean }>>();
+const beingSent = new Set<string>();
+export const draftIsBeingSent = (key: string): boolean => beingSent.has(key);
+function wait(key: string, update: DraftChange, edit: DraftTextEdit | undefined, outside = false): void {
+  waiting.set(key, [...(waiting.get(key) ?? []), { update, edit, outside }]); persist(key);
 }
-export function flushSidebarReferences(key: string): void {
-  const queue = pendingReferences.get(key);
-  if (!queue) return;
-  pendingReferences.delete(key);
-  for (const reference of queue) addEditorReference(key, reference);
-  window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: key } }));
-}
-export function addEditorReference(key: string, reference: FileReference): number {
-  let cursor = 0;
-  // The caller focuses the composer for this reference, so the insertion may take the focus it needs to stay undoable.
-  updateDraft(key, draft => {
-    const inserted = insertFileReference(draft.text, draft.contexts, reference, aroundLabels(draft, selections.get(key) ?? { start: draft.text.length, end: draft.text.length }));
-    cursor = inserted.cursor; rememberDraftSelection(key, { start: cursor, end: cursor });
-    outsideCursor.set(key, cursor);
-    return { ...draft, text: inserted.text, contexts: inserted.contexts };
-  }, "take-focus");
-  return cursor;
-}
-const sideChatInsertions = new Map<string, ThreadContextRecord[]>();
-export function queueSideChatReference(key: string, record: ThreadContextRecord): void {
-  const pending = sideChatInsertions.get(key) ?? [];
-  pending.push(record);
-  sideChatInsertions.set(key, pending);
-  window.dispatchEvent(new CustomEvent("t3-insert-side-chat", { detail: key }));
-}
-export function applySideChatReferences(key: string): number | undefined {
-  const pending = sideChatInsertions.get(key);
-  if (!pending?.length) return;
-  sideChatInsertions.delete(key);
-  let cursor: number | undefined;
-  for (const record of pending) {
-    updateDraft(key, draft => {
-      const inserted = insertSideChatReference(draft.text, draft.contexts, record, aroundLabels(draft, selections.get(key) ?? { start: draft.text.length, end: draft.text.length }));
-      cursor = inserted.cursor;
-      selections.set(key, { start: cursor, end: cursor }); outsideCursor.set(key, cursor);
-      return { ...draft, text: inserted.text, contexts: inserted.contexts };
-    }, "take-focus");
+/** Lets in what waits. Only the message box can make it an edit that undo knows, so it goes without one only where none shows this draft. */
+export function flushWaiting(key: string, boxless = false): void {
+  const queue = waiting.get(key);
+  if (!queue || beingSent.has(key) || !draftReady(key) || !(boxless || draftTextEditor(key))) return;
+  waiting.delete(key);
+  // The user may write in an answer or in Find by now.
+  const elsewhere = writesElsewhere(document.querySelector(".composer-field textarea"));
+  let after: TextSelection | undefined;
+  for (const { update, edit, outside } of queue) {
+    const before = readDraft(key).text; updateDraft(key, draft => update(draft, after), edit === "take-focus" && elsewhere && !outside ? "borrow-focus" : edit);
+    const { start, text } = textReplacement(before, readDraft(key).text); after = { start: start + text.length, end: start + text.length };
   }
-  return cursor;
+  if (queue.some(({ outside }) => outside)) window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: key } }));
 }
+/** From the click on Send the draft stays as it is sent, but for what the send itself does. The result ends that; `to` is the chat that a first message began. */
+export function holdDraft(key: string): (to?: string) => void {
+  beingSent.add(key);
+  return (to = key) => {
+    beingSent.delete(key); const queue = waiting.get(key); if (!queue) return;
+    if (to !== key) { waiting.delete(key); waiting.set(to, [...(waiting.get(to) ?? []), ...queue]); persist(key); }
+    afterComposing(() => flushWaiting(to));
+    setTimeout(() => { if (waiting.has(to) && !listeners.has(to)) void restore(to).then(() => flushWaiting(to, true)); }, 1_000);
+  };
+}
+/** What waits, as a message of its own. The host keeps it in case this view closes first. */
+function waitingDraft(key: string): ComposerDraft | undefined {
+  const queue = waiting.get(key); if (!queue) return undefined;
+  const selection = selections.get(key), cursor = outsideCursor.get(key); selections.delete(key);
+  const { text, contexts } = queue.reduce((draft, { update }) => update(draft, { start: draft.text.length, end: draft.text.length }), EMPTY);
+  if (selection) selections.set(key, selection); else selections.delete(key); if (cursor === undefined) outsideCursor.delete(key); else outsideCursor.set(key, cursor);
+  return { text, contexts };
+}
+function insertFromOutside(key: string, insert: (draft: ComposerDraft, at: TextSelection) => { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext>; readonly cursor: number }): void {
+  // The caller shows this chat for it, so the insertion may take the focus it needs to stay undoable.
+  wait(key, (draft, after) => {
+    const { text, contexts, cursor } = insert(draft, aroundLabels(draft, after ?? selections.get(key) ?? { start: draft.text.length, end: draft.text.length }));
+    selections.set(key, { start: cursor, end: cursor }); outsideCursor.set(key, cursor);
+    return { ...draft, text, contexts };
+  }, "take-focus", true);
+  afterComposing(() => flushWaiting(key));
+}
+export const addEditorReference = (key: string, reference: FileReference): void => insertFromOutside(key, (draft, at) => insertFileReference(draft.text, draft.contexts, reference, at));
+export const addSideChatReference = (key: string, record: ThreadContextRecord): void => insertFromOutside(key, (draft, at) => insertSideChatReference(draft.text, draft.contexts, record, at));
 /** Leads the draft with a reply to a response. The Reply button moves focus into the composer, so the insertion takes it and stays one undo step. */
-export function addResponseReply(key: string, record: ResponseContextRecord): number {
-  let cursor = 0;
+export function addResponseReply(key: string, record: ResponseContextRecord): number | undefined {
+  let cursor: number | undefined;
   updateDraft(key, draft => {
     const inserted = insertResponseReply(draft.text, draft.contexts, record);
-    cursor = inserted.cursor; rememberDraftSelection(key, { start: cursor, end: cursor });
+    cursor = inserted.cursor; selections.set(key, { start: cursor, end: cursor });
     return { ...draft, text: inserted.text, contexts: inserted.contexts };
   }, "take-focus");
   return cursor;
@@ -99,7 +106,9 @@ export function registerDraftTextEditor(key: string, editor: DraftTextEditor): (
 export function draftTextEditor(key: string): DraftTextEditor | undefined { return editors.get(key); }
 /** Whether the draft is restored, so an edit applies now instead of being queued and replayed later. */
 export function draftReady(key: string): boolean { return recovery.get(key)?.ready === true; }
-export function updateDraft(key: string, update: (draft: ComposerDraft) => ComposerDraft, edit?: DraftTextEdit): void {
+/** `own` is for what belongs to a message that is being sent: its files, its text and its end. All else waits. */
+export function updateDraft(key: string, update: DraftChange, edit?: DraftTextEdit, own = false): void {
+  if (!own && beingSent.has(key)) { wait(key, update, edit); return; }
   if (!recovery.get(key)?.ready) { const queued = mutations.get(key) ?? []; queued.push(update); mutations.set(key, queued); }
   const previous = readDraft(key), next = update(previous);
   // Store first: replaying the change into the input notifies React, which must already see the text it will read back.
@@ -111,7 +120,7 @@ export function addDraftContext(key: string, context: ComposerContext): void {
   updateDraft(key, (draft) => ({ ...draft, contexts: [...draft.contexts, context] }));
 }
 export function discardRendererSideChatDraft(key: string): void {
-  selections.delete(key); outsideCursor.delete(key); sideChatInsertions.delete(key); pendingReferences.delete(key);
+  selections.delete(key); outsideCursor.delete(key); waiting.delete(key);
   mutations.delete(key); failedSaves.delete(key); recovery.delete(key);
   saveVersions.set(key, (saveVersions.get(key) ?? 0) + 1);
   drafts.delete(key); notify(key);
@@ -120,9 +129,9 @@ export function discardRendererSideChatDraft(key: string): void {
 const asShown = (draft: ComposerDraft): ComposerDraft => { const { text, attachments } = toShortText(draft.text, draft.attachments); return { ...draft, text, ...(draft.attachments ? { attachments } : {}) }; };
 /** The draft of a chat that moved here, or a message that was taken back: that one goes `above` what is written by now. */
 export function initializeDraft(key: string, draft: ComposerDraft, above = false): void {
-  const shown = asShown(draft); updateDraft(key, (current) => above ? { ...current, text: [shown.text, current.text].filter((text) => text.trim()).join("\n\n") } : shown, above ? "borrow-focus" : undefined);
+  const shown = asShown(draft); updateDraft(key, (current) => above ? joinDrafts(shown, current) : shown, above ? "borrow-focus" : undefined);
 }
-export function clearDraft(key: string): void { selections.delete(key); outsideCursor.delete(key); pictureNumbers.delete(key); updateDraft(key, () => EMPTY); }
+export function clearDraft(key: string): void { selections.delete(key); outsideCursor.delete(key); pictureNumbers.delete(key); updateDraft(key, () => EMPTY, undefined, true); }
 interface DraftRecovery { readonly ready: boolean; readonly recovered: boolean; readonly error?: string }
 const RESTORING: DraftRecovery = { ready: false, recovered: false };
 const recovery = new Map<string, DraftRecovery>();
@@ -137,9 +146,10 @@ const failedSaves = new Set<string>();
 const saving = new Set<Promise<void>>();
 let generation = 0;
 export async function finishDraftSaves(): Promise<void> {
+  if (beingSent.size) throw new Error("Wait for the message to send before changing tabs.");
   await Promise.all([...restores.values()]);
   await Promise.all([...saving]);
-  if (failedSaves.size || mutations.size || pendingReferences.size || sideChatInsertions.size)
+  if (failedSaves.size || mutations.size || waiting.size)
     throw new Error("Wait for draft recovery to finish before changing tabs.");
 }
 /** A sidebar webview is reused. Even two unbound drafts named "new" belong to different host views. */
@@ -147,7 +157,7 @@ export function resetDraftCache(): void {
   generation++;
   drafts.clear(); recovery.clear(); selections.clear(); outsideCursor.clear(); pictureNumbers.clear();
   restores.clear(); mutations.clear(); failedSaves.clear(); saveVersions.clear();
-  pendingReferences.clear(); sideChatInsertions.clear();
+  waiting.clear();
 }
 const saveVersions = new Map<string, number>();
 let saveRetry: ReturnType<typeof setTimeout> | undefined;
@@ -160,8 +170,8 @@ function persist(key: string): void {
   // Post immediately: closing a tab must not discard a renderer-side debounce timer.
   const draft = readDraft(key);
   const saved = { ...draft, attachments: (draft.attachments ?? []).map(file => { if (!file.attachment) return file; const { previewUrl: _preview, ...metadata } = file; return metadata; }) };
-  const version = (saveVersions.get(key) ?? 0) + 1; saveVersions.set(key, version);
-  const save = bridge.request("saveComposerDraft", { draftKey: key, draft: saved, selection: selections.get(key) }).then(() => {
+  const version = (saveVersions.get(key) ?? 0) + 1, next = waitingDraft(key); saveVersions.set(key, version);
+  const save = bridge.request("saveComposerDraft", { draftKey: key, draft: saved, selection: selections.get(key), ...(next ? { next } : {}) }).then(() => {
     if (saveVersions.get(key) !== version) return;
     failedSaves.delete(key);
     const status = recovery.get(key);

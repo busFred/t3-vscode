@@ -10,7 +10,7 @@ import { TranscriptView } from "./TranscriptView";
 import { TurnAnnouncer } from "./TurnAnnouncer";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { withAssistantCitationComment } from "../../shared/messageCitations.js";
-import { readDraft, updateDraft } from "../composerDrafts";
+import { readDraft, updateDraft, type ComposerDraft } from "../composerDrafts";
 import { aroundLabels } from "../../shared/composerAttachments";
 import { insertAssistantQuote, syncAssistantQuoteLabels, type AssistantQuoteContext, type ComposerContext } from "../../shared/composerContext";
 import type { TextSelection } from "../../shared/composerAttachments";
@@ -31,6 +31,15 @@ import { WorktreeHeader } from "./WorktreeHeader";
 import { useEscapeCloses } from "../secondClick";
 
 /** Short enough to stay readable as a draft token, and checked against the draft so one cannot shadow another. */
+function withQuote(draft: ComposerDraft, citation: AssistantCitation, selection?: TextSelection): { readonly draft: ComposerDraft; readonly cursor: number } {
+  const context = { type: "assistant" as const, citation, contextId: quoteContextId(draft.contexts) };
+  const contexts = [...draft.contexts, context];
+  const inserted = insertAssistantQuote(draft.text, context, selection ? aroundLabels(draft, selection) : { start: draft.text.length, end: draft.text.length }, draft.contexts);
+  // Repeated citations share a number; inserting before another quote also renumbers it.
+  // Replay the final labels together, rather than nesting a layout-effect edit inside insertText.
+  const synced = syncAssistantQuoteLabels(inserted.text, contexts);
+  return { draft: { ...draft, text: synced?.text ?? inserted.text, contexts }, cursor: synced?.map(inserted.cursor) ?? inserted.cursor };
+}
 function quoteContextId(contexts: ReadonlyArray<ComposerContext>): string {
   const taken = (id: string) => contexts.some((context) => context.type === "assistant" && context.contextId === id);
   for (let attempt = 0; attempt < 8; attempt++) {
@@ -76,16 +85,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   /** Returns the caret the insertion left, so the caller focuses the composer once the editor it may have opened is gone. */
   const insertQuote = useCallback((citation: AssistantCitation, draftKey: string, selection?: TextSelection) => {
     let cursor: number | undefined;
-    updateDraft(draftKey, (draft) => {
-      const context = { type: "assistant" as const, citation, contextId: quoteContextId(draft.contexts) };
-      const contexts = [...draft.contexts, context];
-      const inserted = insertAssistantQuote(draft.text, context, selection ? aroundLabels(draft, selection) : { start: draft.text.length, end: draft.text.length }, draft.contexts);
-      // Repeated citations share a number; inserting before another quote also renumbers it.
-      // Replay the final labels together, rather than nesting a layout-effect edit inside insertText.
-      const synced = syncAssistantQuoteLabels(inserted.text, contexts);
-      cursor = synced?.map(inserted.cursor) ?? inserted.cursor;
-      return { ...draft, text: synced?.text ?? inserted.text, contexts };
-    }, "take-focus");
+    updateDraft(draftKey, (draft, after) => { const added = withQuote(draft, citation, after ?? selection); cursor = added.cursor; return added.draft; }, "take-focus");
     return cursor;
   }, []);
   const openComment = useCallback((citation: AssistantCitation, anchor: AssistantCitationSourceAnchor) => {
@@ -151,7 +151,10 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
         else updateDraft(commentTarget.draftKey, (draft) => {
           // The edited comment is part of its token's label, so this rewrites it here rather than leaving it to the composer,
           // which would reach the textarea once the comment editor had already taken the focus a native edit needs.
-          const contexts = draft.contexts.map((item) => item === quote || quote.contextId && item.type === "assistant" && item.contextId === quote.contextId ? { ...quote, citation } : item);
+          const own = draft.contexts.findIndex((item) => item === quote || quote.contextId && item.type === "assistant" && item.contextId === quote.contextId);
+          // Its quote was sent meanwhile.
+          if (own < 0) return withQuote(draft, citation).draft;
+          const contexts = draft.contexts.with(own, { ...quote, citation });
           const synced = syncAssistantQuoteLabels(draft.text, contexts);
           if (synced) cursor = synced.map(composerSelection.current?.start ?? draft.text.length);
           return { ...draft, contexts, ...(synced ? { text: synced.text } : {}) };

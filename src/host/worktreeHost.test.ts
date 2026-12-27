@@ -99,7 +99,7 @@ test('worktree cleanup retains typed chats, external edits and failed preparatio
       f.client.shellHandler!({ kind: 'snapshot', snapshot: f.client.shell });
     }
     if (reason === 'external-message') publishText(f.client, id, 'Keep the message sent elsewhere');
-    if (reason === 'failed-setup') { f.setup('exit 17'); await assert.rejects(f.host.sendMessage('attempt setup', id, reason)); }
+    if (reason === 'failed-setup') { f.setup('exit 17'); await assert.rejects(f.host.sendDraft('attempt setup', id, reason)); }
     await f.host.removeView(reason);
     assert(f.host.snapshot().threads.some(thread => thread.id === id), reason);
     assert(!f.client.commands.some(c => c.type === 'thread.delete' && c.threadId === id), reason);
@@ -146,7 +146,7 @@ test('linked service projects retain canonical repository metadata and correct m
   f.host.registerView('main-chat', undefined, false); f.host.beginNewChat('main-chat');
   await f.host.configureWorktree({ type: 'existing', path: f.root }, linkedId, 'main-chat');
   const id = await f.host.newThread(linkedId, 'main-chat');
-  await f.host.sendMessage('work in main', id, 'main-chat');
+  await f.host.sendDraft('work in main', id, 'main-chat');
   const thread = f.host.snapshot().threads.find(thread => thread.id === id);
   assert.equal(thread?.worktreePath, f.root); assert.equal(thread?.branch, 'main');
   assert.equal(f.creates(), 0);
@@ -180,7 +180,7 @@ test('an inherited nonempty conversation does not prevent selecting a new worktr
   f.host.registerView('new', 'sidebar', false); f.host.beginNewChat('new');
   await f.host.configureWorktree({ type: 'new', baseRef: 'main', branch: 'test/new', startFromOrigin: false }, v2Project.id, 'new');
   const id = await f.host.newThread(v2Project.id, 'new');
-  await f.host.sendMessage('run in worktree', id, 'new');
+  await f.host.sendDraft('run in worktree', id, 'new');
   const created = f.client.commands.findLast(c => c.type === 'thread.metadata.update');
   assert.equal(created?.type === 'thread.metadata.update' && created.expectedEmpty, true);
   assert.equal(f.host.snapshot('new').threads.find(t => t.id === id)?.worktreePath, join(f.home, 'new-1'));
@@ -193,13 +193,13 @@ test('synchronous setup failure preserves binding and prompt; retry sends once w
   await f.host.configureWorktree({ type: 'new', startFromOrigin: false }, v2Project.id, 'new');
   const id = await f.host.newThread(v2Project.id, 'new');
   f.host.saveComposerDraft(id, { text: 'keep my prompt', contexts: [] }, undefined, 'new');
-  await assert.rejects(f.host.sendMessage('keep my prompt', id, 'new'));
+  await assert.rejects(f.host.sendDraft('keep my prompt', id, 'new'));
   assert.equal(f.client.commands.filter(c => c.type === 'message.dispatch').length, 0);
   assert.equal(f.drafts.owned((f.host as any).draftScope(), id, 'new')?.draft.text, 'keep my prompt');
   assert.equal(f.host.snapshot('new').threads.find(t => t.id === id)?.worktreePath, join(f.home, 'new-1'));
   const preparation = f.host.worktrees!.snapshot().preparations.find(p => p.threadId === id)!;
   f.setup('exit 0'); await f.host.retryWorktreePreparation(preparation.id);
-  await f.host.sendMessage('keep my prompt', id, 'new');
+  await f.host.sendDraft('keep my prompt', id, 'new');
   assert.equal(f.creates(), 1); assert.equal(f.client.commands.filter(c => c.type === 'message.dispatch').length, 1);
 });
 
@@ -209,7 +209,7 @@ test('parallel runs bind independent checkouts and clear the successful composer
   await f.host.configureWorktree({ type: 'new', startFromOrigin: false, runs: [{ modelSelection: f.selection, count: 2 }] }, v2Project.id, 'new');
   const id = await f.host.newThread(v2Project.id, 'new');
   f.host.saveComposerDraft(id, { text: 'parallel prompt', contexts: [] }, undefined, 'new');
-  await f.host.sendMessage('parallel prompt', id, 'new');
+  await f.host.sendDraft('parallel prompt', id, 'new');
   const sends = f.client.commands.filter(c => c.type === 'message.dispatch');
   assert.equal(sends.length, 2);
   const paths = sends.map(c => f.client.shell.threads.find(t => t.id === c.threadId)?.worktreePath);
@@ -271,7 +271,7 @@ test('parallel failures from a new draft retain the visible first prompt and sib
   const bytes = new TextEncoder().encode('retained attachment');
   const file = await f.host.uploadAttachment('notes.txt', 'text/plain', bytes, 'new');
   await f.host.configureWorktree({ type: 'new', startFromOrigin: false, runs: [{ modelSelection: f.selection, count: 2 }] }, v2Project.id, 'new');
-  await assert.rejects(f.host.sendMessage(draft.text, undefined, 'new', 'auto', [file.attachment!.id]));
+  await assert.rejects(f.host.sendDraft(draft.text, undefined, 'new', 'auto', [file.attachment!.id]));
   const children = f.client.commands.filter(c => c.type === 'thread.create');
   const sibling = children[1]; assert(sibling?.type === 'thread.create');
   const record = f.drafts.claim((f.host as any).draftScope(), sibling.threadId, 'inspect');
@@ -301,7 +301,7 @@ test('a successful first parallel run clears its copied draft while a failed sib
     if (command.type === 'message.dispatch' && sibling?.type === 'thread.create' && command.threadId === sibling.threadId) throw new Error('sibling send failed');
     return dispatch(input);
   };
-  await f.host.sendMessage('parallel prompt', undefined, 'new');
+  await f.host.sendDraft('parallel prompt', undefined, 'new');
   const first = f.host.snapshot('new').activeThreadId!;
   assert.equal((await f.host.restoreComposerDraft(first, 'new')).draft.text, '');
   assert.equal((await f.host.restoreComposerDraft('new', 'new')).draft.text, '');
@@ -328,7 +328,7 @@ for (const ambiguous of [false, true]) test(`parallel preflight cleans untouched
     const thread = f.client.shell.threads.find(t => t.id === id);
     assert(thread); return { ...v2Projection, thread: { ...v2Projection.thread, id: thread.id, projectId: thread.projectId, title: thread.title, worktreePath: thread.worktreePath }, messages: [], runs: [], visibleTurnItems: [] };
   };
-  await assert.rejects(f.host.sendMessage('four runs', undefined, 'new'), /third conversation creation failed/);
+  await assert.rejects(f.host.sendDraft('four runs', undefined, 'new'), /third conversation creation failed/);
   assert.deepEqual(f.client.shell.threads.map(t => t.id), ['root-session', 'other-session']);
   assert.equal(f.creates(), 0); assert.equal(f.client.commands.filter(c => c.type === 'message.dispatch').length, 0);
   assert.equal([...((f.drafts as any).claims as Map<string, string>).keys()].some(key => key.includes('worktree-run:')), false);
@@ -369,7 +369,7 @@ test('handoff retry after host restart restores the retained copy intent and che
 test('a session follows a branch switched inside its checkout by default', async t => {
   const f = await fixture(t);
   await f.git(f.other, 'switch', '-c', 'drifted');
-  await f.host.sendMessage('continue', 'other-session');
+  await f.host.sendDraft('continue', 'other-session');
   const thread = f.host.snapshot().threads.find(t => t.id === 'other-session')!;
   assert.equal(thread.branch, 'drifted'); assert.equal(thread.worktreePath, f.other);
   const update = f.client.commands.findLast(c => c.type === 'thread.metadata.update');
@@ -384,7 +384,7 @@ test('a kept session branch holds messages until the checkout is switched back o
   await f.host.refreshWorktrees();
   assert.equal(f.host.worktrees!.snapshot().settings[0]?.sessionBranchPolicies?.['other-session'], 'pinned');
   await f.git(f.other, 'switch', '-c', 'drifted');
-  await assert.rejects(f.host.sendMessage('continue', 'other-session'), /pinned to branch external.*branch drifted/);
+  await assert.rejects(f.host.sendDraft('continue', 'other-session'), /pinned to branch external.*branch drifted/);
   assert.equal(f.client.commands.filter(c => c.type === 'message.dispatch').length, 0);
   assert.equal(f.host.snapshot().threads.find(t => t.id === 'other-session')?.branch, 'external');
   assert(!f.host.worktrees!.snapshot().preparations.some(p => p.threadId === 'other-session'), 'A held message must not leave a failed setup attempt');
@@ -395,7 +395,7 @@ test('a kept session branch holds messages until the checkout is switched back o
   await f.git(f.other, 'checkout', '--', 'file.py');
   await f.host.switchCheckoutToSessionBranch('other-session');
   assert.equal(await f.git(f.other, 'branch', '--show-current'), 'external');
-  await f.host.sendMessage('continue', 'other-session');
+  await f.host.sendDraft('continue', 'other-session');
   assert.equal(f.client.commands.filter(c => c.type === 'message.dispatch').length, 1);
 
   f.client.shell = { ...f.client.shell, threads: f.client.shell.threads.map(t => t.id === 'other-session' ? { ...t, activeRunId: null } : t) };
@@ -403,7 +403,7 @@ test('a kept session branch holds messages until the checkout is switched back o
   await f.git(f.other, 'switch', '-c', 'second');
   await f.host.adoptCheckoutBranch('other-session');
   assert.equal(f.host.snapshot().threads.find(t => t.id === 'other-session')?.branch, 'second');
-  await f.host.sendMessage('again', 'other-session');
+  await f.host.sendDraft('again', 'other-session');
   assert.equal(f.client.commands.filter(c => c.type === 'message.dispatch').length, 2);
 });
 
@@ -451,11 +451,11 @@ test('a No project chat started by launch takes follow-ups without Git or worktr
   await host.start(); await host.refreshWorktrees();
   t.after(async () => { await host.dispose(); await rm(home, { recursive: true, force: true }); });
   await host.chooseProject();
-  await host.sendMessage('first No project message');
+  await host.sendDraft('first No project message');
   const id = host.snapshot().activeThreadId!;
   // The server creates the chat's own folder under No project; it is not a Git checkout.
   await mkdir(client.localLaunches[0]!.worktreePath!, { recursive: true });
   await host.selectThread(id);
-  await host.sendMessage('a follow-up', id);
+  await host.sendDraft('a follow-up', id);
   assert.ok(client.commands.some(command => command.type === 'message.dispatch' && command.threadId === id && command.text === 'a follow-up'));
 });

@@ -9,6 +9,7 @@ import { verifyPictureLabels } from "./verify-picture-labels.mjs";
 import { verifyQuestionWhileWriting } from "./verify-question-while-writing.mjs";
 import { verifyForkQuestion } from "./verify-fork-question.mjs";
 import { verifyForkLate } from "./verify-fork-late.mjs";
+import { verifyForkHeld } from "./verify-fork-held.mjs";
 import { verifyForkEscape } from "./verify-fork-escape.mjs";
 import { verifyForkFocus } from "./verify-fork-focus.mjs";
 import { verifyForkAnswerUndo } from "./verify-fork-answer-undo.mjs";
@@ -74,8 +75,10 @@ function mockBridge() {
   window.__initialForWide = window.__state;
   window.__replace = (patch) => { window.__state = { ...window.__state, ...patch, revision: window.__state.revision + 1 }; window.__state.pending = { secrets: [], ...window.__state.pending }; window.postMessage({ event: "stateChanged", data: window.__state }, "*"); };
   const answers = window.__answerStore();
-  window.acquireVsCodeApi = () => ({ getState: () => JSON.parse(sessionStorage.getItem("view-state")), setState: (state) => { if (sessionStorage.getItem("keeps-state")) sessionStorage.setItem("view-state", JSON.stringify(state)); }, postMessage: (request) => {
-    window.__requests.push(request);
+  window.acquireVsCodeApi = () => ({ getState: () => JSON.parse(sessionStorage.getItem("view-state")), setState: (state) => { if (sessionStorage.getItem("keeps-state")) sessionStorage.setItem("view-state", JSON.stringify(state)); }, postMessage: function post(request) {
+    if (!request.let) window.__requests.push(request);
+    // While this is a list, what sends a message waits in it: called without an error it goes on.
+    if (window.__heldSends && !request.let && ["sendMessage", "forkLatest"].includes(request.method)) { window.__heldSends.push((error) => { if (error) window.postMessage({ id: request.id, error }, "*"); else post({ ...request, let: true }); }); return; }
     const answer = answers(request);
     if (answer) { setTimeout(() => window.postMessage({ id: request.id, ...answer }, "*"), 0); return; }
     const params = request.params ?? {};
@@ -129,7 +132,7 @@ function mockBridge() {
         const project = { id: "first-project", title: draft.workspaceRoot ? "picked-project" : "No project", workspaceRoot: draft.workspaceRoot ?? "/tmp/fixture/scratch" };
         const thread = { id: "first-thread", projectId: project.id, title: "First conversation", status: "idle", modelSelection: draft.modelSelection,
           runtimeMode: draft.runtimeMode, interactionMode: draft.interactionMode, updatedAt: new Date().toISOString(), archived: false, pinned: false, activeRunId: null };
-        window.__replace({ activeThreadId: thread.id, projects: [project], threads: [thread] });
+        window.__replace({ activeThreadId: thread.id, startedThreadId: thread.id, projects: [project], threads: [thread] });
       }
       window.__replace({ transcript: [...window.__state.transcript, { ...window.__fixtures.assistant, key: "new-response", item: { ...window.__fixtures.assistant.item, id: "new-response", text: "UI verification reply" } }] });
     }
@@ -1292,6 +1295,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await verifyForkFocus(main, evidence);
   await verifyForkEscape(main);
   await verifyForkLate(main);
+  await verifyForkHeld(main);
   await verifyForkMedia(main, evidence);
   await verifyForkColumns(main, evidence);
   await main.evaluate((surface) => { if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; window.__replace({}); }, surface);

@@ -400,7 +400,7 @@ export class BridgeHandler {
           const draft = parseDraftTransfer(params, key, true); if (!draft) throw new Error("Invalid draft.");
           const selection = params.selection;
           if (selection !== undefined && (!isObject(selection) || !Number.isSafeInteger(selection.start) || !Number.isSafeInteger(selection.end) || Number(selection.start) < 0 || Number(selection.end) < Number(selection.start))) throw new Error("Invalid draft cursor.");
-          this.hostState.saveComposerDraft(key, draft.draft, selection as { start: number; end: number } | undefined, viewId);
+          this.hostState.saveComposerDraft(key, draft.draft, selection as { start: number; end: number } | undefined, viewId, parseDraftTransfer({ draftKey: key, draft: params.next }, key)?.draft);
           return { id: message.id, result: true };
         }
         case "composerState": {
@@ -529,7 +529,7 @@ export class BridgeHandler {
           const replies = (params.responseRecords as unknown[] | undefined)?.map((record) => Schema.decodeUnknownSync(ResponseContextRecord)(record));
           if (params.threadRecords !== undefined && (!Array.isArray(params.threadRecords) || params.threadRecords.length > 20)) throw new Error("Invalid side chat reference.");
           const threadRecords = (params.threadRecords as unknown[] | undefined)?.map(record => Schema.decodeUnknownSync(ThreadContextRecord)(record));
-          const sideChat = await this.hostState.sendMessage(stringParam(params, "text"), params.threadId === undefined ? undefined : id(), viewId, params.mode === undefined ? "auto" : stringParam(params, "mode"), params.attachmentIds as string[] | undefined, references as Array<{ contextId: string; attachmentId: string }> | undefined, replies, threadRecords, params.fromQuestion === true);
+          const sideChat = await this.hostState.sendDraft(stringParam(params, "text"), params.threadId === undefined ? undefined : id(), viewId, params.mode === undefined ? "auto" : stringParam(params, "mode"), params.attachmentIds as string[] | undefined, references as Array<{ contextId: string; attachmentId: string }> | undefined, replies, threadRecords, params.fromQuestion === true);
           if (sideChat && this.viewActions.openSessionTab) {
             try { await this.viewActions.openSessionTab(sideChat, false, viewId); }
             catch (cause) { void (await import("./nativeUi.js")).showErrorMessage(cause instanceof Error ? cause.message : "Could not open the side chat."); }
