@@ -188,3 +188,13 @@ test("A sessions-only view is built without a transcript, and opens no suggestio
   // The suggestion stream belongs to surfaces that render a composer.
   assert.equal(client.promptSuggestionHandlers.has("first"), true, "the chat tab subscribes");
 });
+
+test("With fork features a waiting parent names all its tasks by their ids, also those that are not listed", async (t) => {
+  const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => true }); t.after(() => host.dispose());
+  const work = (ids: string[]) => {
+    client.shell = { ...client.shell, snapshotSequence: client.shell.snapshotSequence + 1, threads: client.shell.threads.map((entry) => entry.id === "first" ? { ...entry, status: "completed" as const, activityRunStatus: null, pendingBackgroundTasks: ids.map((taskId) => ({ taskId, kind: "command" as const, description: "npm test" })) } : entry) };
+    client.shellHandler!({ kind: "snapshot", snapshot: client.shell }); return host.snapshot().threads.find((entry) => entry.id === "first")!.backgroundWork!;
+  };
+  const many = Array.from({ length: 21 }, (_, at) => `task-${at}`), before = work(many), other = work([...many.slice(0, 20), "another"]);
+  assert.deepEqual(other.items, before.items); assert.notEqual(other.taskKey, before.taskKey); assert.equal(work([...many].reverse()).taskKey, before.taskKey);
+});
