@@ -109,7 +109,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     void answer.submit(sideQuestion?.id).finally(() => setBusy(false));
   };
   const dismiss = () => { setBusy(true); void answer.settle().then(() => run("dismissRequest", { threadId, requestId }), () => undefined).finally(() => setBusy(false)); };
-  const addFiles = (files: ReadonlyArray<File>, option?: string) => {
+  const addFiles = (files: ReadonlyArray<File | Promise<File>>, option?: string) => {
     setFileError(state.answering?.files ? null : "This T3 Code takes no files in answers. Send them as a message.");
     if (state.answering?.files) answer.add(question.id, files, option);
   };
@@ -120,7 +120,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   const addPicture = useRef(addFiles); addPicture.current = addFiles;
   useEffect(() => {
     if (!open && !large || disabled || !takesText || !state.answering?.files) return;
-    const add = (event: Event) => { event.preventDefault(); addPicture.current([(event as CustomEvent<File>).detail]); };
+    const add = (event: Event) => { event.preventDefault(); addPicture.current([(event as CustomEvent<Promise<File>>).detail]); };
     window.addEventListener("t3-add-to-answer", add); return () => window.removeEventListener("t3-add-to-answer", add);
   }, [open, large, disabled, takesText, !!state.answering?.files]);
   const root = useRef<HTMLFormElement>(null), content = useRef<HTMLDivElement>(null), wasOpen = useRef(false);

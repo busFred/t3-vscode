@@ -590,9 +590,22 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     })).catch((cause) => showPickerError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); textarea.current?.focus(); });
   };
   const openQuote = (citation: AssistantCitation) => window.dispatchEvent(new CustomEvent("t3-open-citation", { detail: citation }));
-  const addPicture = useRef({ addFiles, disabled }); addPicture.current = { addFiles, disabled };
-  // "Add to chat" on a picture. An open question takes it into its answer instead.
-  useEffect(() => { const add = (event: Event) => { if (addPicture.current.disabled) return; event.preventDefault(); showMessage.current(); textarea.current?.focus(); addPicture.current.addFiles([(event as CustomEvent<File>).detail]); }; window.addEventListener("t3-add-to-message", add); return () => window.removeEventListener("t3-add-to-message", add); }, []);
+  // "Add to chat" on a picture: into this draft, wherever the user is once the picture is ready. An open question takes it into its answer instead.
+  const addPicture = useRef((_: Promise<File>): boolean => false); addPicture.current = (coming) => {
+    if (disabled) return false;
+    const { activeThreadId } = state, clicked = inputSelection();
+    showMessage.current(); textarea.current?.focus(); markTouched(); setAttachmentError(null);
+    void trackAttachmentWork(draftKey, coming.then((file) => {
+      const shown = mounted.current && liveDraftKey.current === draftKey, input = shown ? textarea.current : null;
+      // A question that was opened meanwhile keeps the cursor.
+      const writing = input?.closest(".composer-box[hidden]") && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      return pasteAttachments(draftKey, [file], activeThreadId, input ? { start: input.selectionStart, end: input.selectionEnd } : readDraftSelection(draftKey) ?? clicked, (cursor) => {
+        if (writing) writing.focus(); else if (shown && liveDraftKey.current === draftKey) { setCursor(cursor); placeCursor(cursor); }
+      }, DESCRIBED).catch((cause: unknown) => showPickerError(cause instanceof Error ? cause.message : String(cause)));
+    }, () => undefined));
+    return true;
+  };
+  useEffect(() => { const add = (event: Event) => { if (addPicture.current((event as CustomEvent<Promise<File>>).detail)) event.preventDefault(); }; window.addEventListener("t3-add-to-message", add); return () => window.removeEventListener("t3-add-to-message", add); }, []);
   // A whole-file reference has no position to carry, so it opens the file as-is.
   const openFileReference = (context: FileReference) => run("openLink", { href: context.range ? `${context.uri}:${context.range.start.line}:${context.range.start.column}` : context.uri });
   const activateInlineReference = (position: number): boolean => {
