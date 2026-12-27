@@ -6,29 +6,31 @@ Everything here needs **Fork Features** (Settings → Connection), which is off 
 
 ### Questions
 
-- **A question and your answer are one block** inside one yellow line, with the tabs **Answer** and **My message**. Each has its own text and its own undo.
+- **A question and your answer are one block** inside one yellow line, with the tabs **Answer** and **My message**. Each has its own text and its own undo, also after you went to the other one, to the next question or to the large window and back. A file in an answer is no undo step, as before; remove it with its **×**.
 - **+ note** beside an option takes your words on that option, with formatting, pictures and files. Notes go out with the answer, also for options you did not pick.
 - **The large question is a window.** Drag its title to move it, an edge or corner to resize it, and the line between text and answers to share the space. A double click on the title or the line brings the standard back. Size and place are kept.
 - **Whatever waits for you is yellow** in the session list and the worktrees, also while the agent works on. Blue is left for work and for the open chat.
+- **Two views of one question** that change different parts of its answer keep both. **/side** in an answer leaves what you picked and noted there.
+- With Fork Features turned off again, an answer that you had begun is still there, in the card as it was before.
 - **Dismiss** is red, as large as the button beside it, and reaches the edge.
 
 ### Stopping
 
 - **A bar on the message box shows what still runs**, such as helpers and commands. Click it for the list; **Stop** is only there. Each helper also has its own.
-- **Stop asks for a second click** within four seconds, as does removing a queued message. **Stop and remove need a second click** in T3 Code's settings turns that off here too.
+- **Stop asks for a second click** within four seconds, as does removing a queued message. The second click counts only for what the first one showed. **Stop and remove need a second click** in T3 Code's settings turns that off here too.
 - **Escape twice** stops the agent when nothing is left to close, and leaves its helpers running. This, and a **Stop** that leaves them running, needs T3 Code fork 0.1.18-rev.1.
 
 ### Chat
 
 - **Cite** replaces **Quote**: it puts the text at the cursor at once, into your message or the answer you are writing. The pencil on its chip adds a comment. A click on the chip, or on a quote in a sent message, goes back to where it is from, also in your own messages.
-- **Add to Chat** is in the menu of the editor and of the Explorer, for a selection, whole files and folders. **Add to chat** on a picture puts it into your message or answer.
+- **Add to Chat** is in the menu of the editor and of the Explorer, for a selection, whole files and folders. **Add to chat** on a picture puts it into the message or answer you were in at the click.
 - **Pictures you sent** stand in one row, all of one size, also one alone. Pictures from the agent stay as they are.
 - **List assist** is a picture beside the list buttons, as in T3 Code.
 
 ### Lists and usage
 
 - The band of a project is colored over its full width, and a line at the left marks what is inside an open session.
-- **Collapse all** closes every project and session in the list. A project has the same button for its own sessions.
+- **Collapse all** closes every project and session in the list, also inside Snoozed, Settled and Archive. A project has the same button for its own sessions.
 - A line on each usage bar shows how much would be left at an even pace.
 
 ## 0.3.24 — Prerelease

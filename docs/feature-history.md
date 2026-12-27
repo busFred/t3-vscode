@@ -106,7 +106,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 - The band of a project has its full width again, as the app's; v0.3.24 had it start after the arrow. A guide line in the theme's color
   marks what is inside a session.
-- Collapse all closes projects and sessions in one write and never the shelves or the groups inside a session. The list keeps its
+- Collapse all closes projects and sessions in one write, also the projects inside Snoozed, Settled and Archive, but never those
+  shelves or the groups inside a session. The list keeps its
   height until the pointer leaves the row, so no other row slides under it.
 - Owner's decision: yellow is for what waits for the user, blue for work and the open chat. `--status-asks` is for text and
   `--status-asks-fill` for marks; approvals have it too. VS Code's own tab icons cannot follow, as they are files.
@@ -720,7 +721,12 @@ Session resources retain the current History selection for restoration. Opening 
   them. Files of a note go with the question's files and are named in it.
 - Size, place and split of the large question are kept once for this computer, not per question. A tab under 640 px is filled.
 - A question that comes while the message box is in use stays folded, as in v0.3.24.
-- Validation: `questionChoice.test.ts`, `questionWindow.test.ts`, `verify-fork-question.mjs`, `verify-question-while-writing.mjs`.
+- The browser has one undo order for the whole page and forgets a field that is taken out or moved. A field that is only hidden
+  would take the message box's Ctrl+Z, so an answer or note that comes back gets its own last 150 edits again, as native ones
+  (`keptUndo.ts`). Redo in the message is gone after that, as after any typing in the answer. A file in an answer was never an undo step.
+- A refused answer is merged part by part with what the other view changed: text, selection and each note (`mergeChoice`).
+- An answer begun with fork features stays reachable without them, in the card and page of v0.3.24. Its page covers the whole tab.
+- Validation: `keptUndo.test.ts`, `questionChoice.test.ts`, `heldAnswers.test.ts`, `questionWindow.test.ts`, `verify-fork-question.mjs`, `verify-question-while-writing.mjs`.
 
 #### v0.3.24 — an option and own words together
 
@@ -905,7 +911,8 @@ Session resources retain the current History selection for restoration. Opening 
 #### Unreleased — what still runs, with its own Stop (fork features)
 
 - A bar on the message box names helpers, commands and tasks. Stop appears only in the opened list, away from the arrow at the left.
-- What stops asks for a second click, and an armed button forgets it when its target changes. T3 Code's setting turns this off.
+- What stops asks for a second click, and an armed button forgets it when its target changes. The bar's Stop acts on all it lists, so
+  any change of that list counts. An Escape that closes something, also a picture preview, never counts as one of the two. T3 Code's setting turns this off.
 - `keepHelpers` goes out only to 0.1.18-rev.1 and later. An older server would stop the helpers too, so Escape does not stop there.
 - Validation: `threadParity.test.ts`, `subagents.test.ts`, `verify-fork-stopping.mjs`.
 
@@ -1028,7 +1035,7 @@ Session resources retain the current History selection for restoration. Opening 
 #### Unreleased — Add to chat for pictures (fork features)
 
 - A picture of the conversation goes through the same path as a pasted one, so it is one undo step and has a label. It goes into the
-  answer while that box is open. A picture that is in the draft already does not offer it.
+  answer while that box is open. Where it goes is decided at the click, not when it is ready. A picture that is in the draft already does not offer it.
 - Validation: `verify-fork-add-to-chat.mjs`, `verify-composer-undo.ts`.
 
 #### v0.3.23 — the cursor stays after an editor reference
