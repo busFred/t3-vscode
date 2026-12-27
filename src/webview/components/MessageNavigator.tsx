@@ -65,7 +65,7 @@ export function MessageNavigator({ exchanges, currentRow, placement, frame, atEn
             if (event.key === "ArrowUp") next--; else if (event.key === "ArrowDown") next++;
             else if (event.key === "Home") next = 0; else if (event.key === "End") next = exchanges.length - 1;
             else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onJump(exchanges[selected]!.key); return; }
-            else if (event.key === "Escape") { event.preventDefault(); setPreviewKey(null); return; } else return;
+            else if (event.key === "Escape" && preview) { event.preventDefault(); setPreviewKey(null); return; } else return;
             event.preventDefault(); setPreviewKey(exchanges[Math.max(0, Math.min(exchanges.length - 1, next))]!.key);
           }}>
           {exchanges.map((exchange, index) => <Tick key={exchange.key} id={`${prefix}-${index}`} index={index} exchange={exchange} top={percent(index)} current={index === current} previewed={preview !== null && index === selected} selected={index === selected} />)}

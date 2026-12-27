@@ -670,6 +670,9 @@ try {
   await page.evaluate(() => window.__replace({ messageNavigation: 'left' }));
   await rail.focus(); await rail.press('Home');
   await page.screenshot({ path: `${evidence}/message-navigation-sidebar.png` });
+  // Escape closes what the rail shows; a press with nothing shown is left for what else hears it.
+  const pressed = () => rail.evaluate(element => { const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); element.dispatchEvent(event); return event.defaultPrevented; });
+  assert.equal(await pressed(), true); await page.locator('.message-nav-preview').waitFor({ state: 'detached' }); assert.equal(await pressed(), false, 'Nothing is shown'); await rail.press('Home');
   for (const width of [170, 300, 760]) {
     await page.setViewportSize({ width, height: 820 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `Rail overflows at ${width}px`);
