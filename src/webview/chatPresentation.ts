@@ -1,3 +1,4 @@
+import { putAway } from "./borrowedFocus";
 import type { ChatPosition, ChatPresentation } from "../shared/bridge";
 import { bridge, Events } from "./bridge-client";
 import { finishAttachmentWork } from "./composerAttachments";
@@ -25,7 +26,7 @@ function captureAnchor(): ChatPosition {
 }
 function pause(paused: boolean): void {
   const content = document.querySelector<HTMLElement>(".chat-view");
-  if (content) content.inert = paused;
+  if (content) putAway(content, paused);
 }
 export function enterChat(next: ChatPresentation): void {
   if (bridge.chatId === next.id) return;

@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { installNativeUndo } from "./nativeUndo";
+import { installComposing } from "./borrowedFocus";
 import { installOwnUndo } from "./ownUndo";
 import "./styles/tokens.css";
 
@@ -16,6 +17,7 @@ new MutationObserver(syncTheme).observe(document.body, { attributes: true, attri
 
 installNativeUndo(window);
 installOwnUndo(document);
+installComposing(document);
 
 const container = document.getElementById("root");
 if (container) {

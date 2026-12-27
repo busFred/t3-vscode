@@ -1,3 +1,4 @@
+import { afterComposing, borrowFocus } from "./borrowedFocus";
 import { useSyncExternalStore } from "react";
 import { getProviderAttachmentLimitError } from "@t3tools/contracts/chatAttachment";
 import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
@@ -87,17 +88,17 @@ async function uploadSlots(draftKey: string, slots: ReadonlyArray<UploadSlot>, t
     }
   }
 }
-export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, threadId?: string, selection?: TextSelection, onInsert?: (cursor: number) => void, options?: AttachmentInsertionOptions): Promise<void> {
+export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, threadId?: string, selection?: TextSelection, onInsert?: (cursor: number) => void, options?: AttachmentInsertionOptions, /** It took its time: no paste runs any more, and the user may write elsewhere by now. */ late = false): Promise<void> {
   return trackAttachmentWork(draftKey, (async () => {
     // VS Code invokes paste through execCommand. A nested insertText is rejected;
     // wait for that native command to finish before replaying the captured selection.
-    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    if (!late) await new Promise<void>(resolve => setTimeout(() => afterComposing(resolve), 0));
     const inputs = files.map((file) => attachmentUploadInput(file.name || "image.png", file.type, file.size));
     const error = getProviderAttachmentLimitError([...existingTypes(draftKey), ...inputs.map((input) => ({ ...input, type: input.type ?? "image" }))]);
     if (error) throw new Error(error);
     const added = inputs.map((input) => ({ key: crypto.randomUUID(), name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true }));
     // Insert the entire batch before reading/uploading so later typing cannot move image positions.
-    const cursor = addDraftAttachments(draftKey, added, selection, options);
+    const insert = () => addDraftAttachments(draftKey, added, selection, options), cursor = late ? borrowFocus(insert) : insert();
     if (cursor !== undefined) onInsert?.(cursor);
     await uploadSlots(draftKey, files.map((file, index) => ({ key: added[index]!.key, input: inputs[index]!, encode: () => dataUrl(file) })), threadId);
   })());
@@ -106,7 +107,7 @@ export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, t
 export function pasteComposerClipboard(draftKey: string, payload: ComposerClipboardPayload, selection: TextSelection, onInsert?: (cursor: number) => void): Promise<void> {
   return trackAttachmentWork(draftKey, (async () => {
     // The same native paste transaction as for files.
-    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    await new Promise<void>(resolve => setTimeout(() => afterComposing(resolve), 0));
     const plan = planComposerPaste(payload, readDraft(draftKey), selection, () => crypto.randomUUID());
     // Like a typed paste, the insertion takes focus so the textarea's own undo history records it.
     updateDraft(draftKey, (current) => ({ ...current, text: plan.text, contexts: plan.contexts }), "take-focus");

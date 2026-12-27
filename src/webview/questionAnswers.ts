@@ -1,3 +1,4 @@
+import { afterComposing } from "./borrowedFocus";
 import { unstable_batchedUpdates } from "react-dom";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { updateDraft } from "./composerDrafts";
@@ -66,6 +67,6 @@ export function carryUnsentAnswersToDraft(threadId: string, requestIds: Readonly
   // Not inside React's effect flush, and batched like an event handler. A native edit made while React cannot render
   // makes it put the textarea back to its previous rendered value before it learns of the new draft, which erases
   // the textarea's undo history. From a microtask React can render at the end of the batch, as after a click.
-  queueMicrotask(() => unstable_batchedUpdates(() => updateDraft(threadId, (draft) => { const text = carryUnsentAnswersIntoPrompt(draft.text, texts); return text === draft.text ? draft : { ...draft, text }; }, "borrow-focus")));
+  queueMicrotask(() => afterComposing(() => unstable_batchedUpdates(() => updateDraft(threadId, (draft) => { const text = carryUnsentAnswersIntoPrompt(draft.text, texts); return text === draft.text ? draft : { ...draft, text }; }, "borrow-focus"))));
   return true;
 }

@@ -1,4 +1,5 @@
 import { useLayoutEffect, type RefObject } from "react";
+import { AWAY, liftAway } from "./borrowedFocus";
 import { noteEdit, stepHistory, type History, type Shot } from "../shared/fieldHistory";
 
 const MAX_FIELDS = 40, histories = new Map<string, History>(), fields = new Map<HTMLTextAreaElement, { readonly step: (redo: boolean) => void; readonly asOne: (edit: () => void) => void; /** Takes back what the browser's undo did to the field. */ readonly takeBack: () => boolean }>();
@@ -20,7 +21,6 @@ function showCaret(field: HTMLTextAreaElement): void {
   if (bottom > field.scrollTop + field.clientHeight) field.scrollTop = bottom - field.clientHeight; else if (bottom - 2 * line < field.scrollTop) field.scrollTop = bottom - 2 * line;
 }
 
-const AWAY = "[hidden], [inert]";
 /** Undo and redo that come without a key go to the field in use too, and the browser's own never reach a field with an undo of its own. */
 export function installOwnUndo(page: Document): void {
   const own = (target: unknown) => fields.get(target as HTMLTextAreaElement), inUse = () => own(page.activeElement), native = page.execCommand;
@@ -32,12 +32,11 @@ export function installOwnUndo(page: Document): void {
     }
     const inUse = page.activeElement, away = [...page.querySelectorAll<Field>("textarea, input")].filter((field) => field.selectionStart !== null && !own(field) && field.closest(AWAY)); if (!away.length) return native.call(page, command);
     // The step can be one of a field that is away. The browser would use it up and change nothing, so it is made there unseen, and made good again.
-    const boxes: Array<readonly [HTMLElement, "hidden" | "inert"]> = [], shots = away.map(shotOf); let hit = false;
-    for (const field of away) for (let box = field.closest<HTMLElement>(AWAY); box; box = field.closest<HTMLElement>(AWAY)) { const how = box.hidden ? "hidden" : "inert"; boxes.push([box, how]); box[how] = false; }
+    const shots = away.map(shotOf), back = liftAway(away); let hit = false;
     const unheard = (event: Event) => { if (!away.includes(event.target as Field)) return; hit = true; event.stopImmediatePropagation(); };
     window.addEventListener("input", unheard, true);
     try { const done = native.call(page, command); if (hit) { native.call(page, command === "undo" ? "redo" : "undo"); away.forEach((field, at) => select(field, shots[at]!)); } return done && !hit; }
-    finally { window.removeEventListener("input", unheard, true); for (const [box, how] of boxes) box[how] = true; if (hit && inUse instanceof HTMLElement) inUse.focus({ preventScroll: true }); }
+    finally { window.removeEventListener("input", unheard, true); back(); if (hit && inUse instanceof HTMLElement) inUse.focus({ preventScroll: true }); }
   };
   // VS Code's own Undo and Redo call this and send no event before it. It would undo another field when this one has nothing.
   page.execCommand = function (command: string, ...rest: [boolean?, string?]) {

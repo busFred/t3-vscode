@@ -21,6 +21,7 @@ import { SidebarView } from "./components/SidebarView";
 import { ServerSetup } from "./components/ServerSetup";
 import { MathContextMenu } from "./components/MathContextMenu";
 import { ForkFeatures } from "./forkFeatures";
+import { afterComposing } from "./borrowedFocus";
 import { SecondClicks } from "./secondClick";
 import { HoverPreview } from "./components/HoverPreview";
 import { ImageContextMenu } from "./components/ImageContextMenu";
@@ -95,8 +96,10 @@ export function App() {
     const offReference = bridge.on(Events.insertReference, (data) => {
       const event = data as InsertReferenceEvent;
       if (document.body.dataset.secondaryChat === "true" && deferSidebarReference(event.draftKey, event.reference)) return;
-      addEditorReference(event.draftKey, event.reference);
-      window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: event.draftKey } }));
+      afterComposing(() => {
+        addEditorReference(event.draftKey, event.reference);
+        window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: event.draftKey } }));
+      });
     });
     const offSideChat = bridge.on(Events.insertSideChatContext, (data) => {
       const { draftKey, record } = data as { draftKey: string; record: ThreadContextRecord };
