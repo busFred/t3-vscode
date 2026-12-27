@@ -1,4 +1,5 @@
 /** Exercise actual keyboard/undo behavior and tab-local History against the built webview. */
+import { removeLabel } from "./messageBox.mjs";
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import type { HostState } from "../src/host/hostState.js";
@@ -7,7 +8,7 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   const original = await message.inputValue(), otherDraft = await other.getByRole("textbox", { name: "Message", exact: true }).inputValue();
   const sidebarSelection = host.snapshot().activeThreadId;
-  const expected = async (value: string) => { await page.waitForFunction(value => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.value === value, value); };
+  const expected = async (value: string) => { await page.waitForFunction(value => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.value === value, value, { timeout: 10_000 }).catch(async () => assert.equal(await message.inputValue(), value)); };
   await message.press("Home"); for (let i = 0; i < 3; i++) await message.press("ArrowRight");
   assert.equal(await page.getByRole("dialog", { name: "History", exact: true }).count(), 0);
   await page.getByRole("button", { name: "History", exact: true }).click();
@@ -19,7 +20,7 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   await history.getByRole("textbox", { name: "Search threads", exact: true }).fill("first conversation");
   await history.getByRole("textbox", { name: "Search threads", exact: true }).press("Enter");
   await expected(original);
-  await page.waitForFunction(() => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === 3);
+  await page.waitForFunction(() => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === 3);
   assert.equal(host.snapshot().activeThreadId, sidebarSelection);
   assert.equal(await other.getByRole("textbox", { name: "Message", exact: true }).inputValue(), otherDraft);
   await page.getByRole("button", { name: "History", exact: true }).click();
@@ -59,16 +60,17 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   await message.fill("1. first\n2. second\n3. third");
   await message.press("Control+Home"); await message.press("End"); await message.press("Shift+Enter");
   await expected("1. first\n2. \n3. second\n4. third");
-  await message.press("Control+z"); await expected("1. first\n2. \n2. second\n3. third");
-  await message.pressSequentially("inserted"); await expected("1. first\n2. inserted\n2. second\n3. third");
+  await message.press("Control+z"); await expected("1. first\n2. second\n3. third");
+  await message.press("Control+y"); await expected("1. first\n2. \n3. second\n4. third");
+  await message.pressSequentially("inserted"); await expected("1. first\n2. inserted\n3. second\n4. third");
   await message.fill("term"); await message.press("Control+a"); await message.press("$"); await expected("$term$");
   await message.press("Control+z"); await expected("term");
   await message.press("Control+a"); await message.press(":"); await expected(":");
   await message.fill("term"); await message.press("Control+a"); await page.getByRole("button", { name: "Underline", exact: true }).click(); await expected("<u>term</u>");
   // Programmatic insertions must stay in the same undo stack as typing: a draft write React applies by assigning
   // `value` would silently discard the history, which is how a paste or a quote used to make undo and redo unavailable.
-  const focused = () => page.waitForFunction(() => document.activeElement === document.querySelector('textarea[aria-label="Message"]'));
-  const caretAt = (position: number) => page.waitForFunction(at => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === at, position);
+  const focused = () => page.waitForFunction(() => document.activeElement === document.querySelector('[aria-label="Message"]'));
+  const caretAt = (position: number) => page.waitForFunction(at => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === at, position);
   await message.fill(""); await message.focus();
   await message.pressSequentially("Compare here then explain.");
   await message.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(12, 12));
@@ -78,7 +80,7 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
     const transfer = new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(bytes), character => character.charCodeAt(0))], "clipboard.png", { type: "image/png" }));
     element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
   }, png);
-  await page.getByRole("button", { name: "Preview clipboard.png", exact: true }).waitFor();
+  await page.getByRole("button", { name: /^Picture \d+: clipboard\.png$/ }).waitFor();
   const pasted = await message.inputValue();
   assert.match(pasted, /^Compare here\[Image \d+: clipboard\.png\] then explain\.$/);
   await caretAt(pasted.indexOf("]") + 1);
@@ -88,7 +90,7 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   await message.press("Control+z");
   const typing = await message.inputValue();
   assert.ok(typing.length < 26 && "Compare here then explain.".startsWith(typing), `undo continues into the typing before the paste, not ${JSON.stringify(typing)}`);
-  await page.getByRole("button", { name: "Remove clipboard.png", exact: true }).click();
+  // Its label is gone from the text, and the picture with it.
   await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
 
   // A quote replaces the selection it was cited from, and its label is rewritten in place when the comment changes.
@@ -103,7 +105,7 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   assert.ok(inserted.startsWith("Before ") && inserted.endsWith(" after."), inserted);
   await focused(); await caretAt(inserted.indexOf(")") + 1);
   await message.press("Control+z"); await expected("Before replace after.");
-  assert.equal(await page.locator(".composer-chip.context-chip").count(), 0, "a chip follows its token out of the draft");
+  assert.equal(await page.locator(".context-chip").count(), 0, "a chip follows its token out of the draft");
   await message.press("Control+y"); await expected(inserted);
   await page.getByRole("button", { name: "❝1 “reply in first conversation”", exact: true }).click();
   await page.getByRole("textbox", { name: "Comment on selected text" }).fill("Explain this");
@@ -125,8 +127,8 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   await message.press("Control+y"); await expected(inserted);
   await message.press("Control+y"); await expected(quoted);
   await message.press("Control+y"); await expected(relabelled);
-  await page.getByRole("button", { name: "Remove reference 1", exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector(".composer-chip"));
+  await removeLabel(page, page.locator(".context-chip"));
+  await page.waitForFunction(() => !document.querySelector(".context-chip"));
   await expected("Before  after.");
 
   const viewport = page.viewportSize()!;

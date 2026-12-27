@@ -21,7 +21,7 @@ export async function verifySearchPanel(page: Page, other: Page, host: HostState
   client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 71, projection, historyCursor: "context-history", hasMoreHistory: true });
   const draft = page.getByRole("textbox", { name: "Message", exact: true });
   await draft.fill("Draft stays through search controls");
-  await page.evaluate(`window.__searchDraftNode = document.querySelector('textarea')`);
+  await page.evaluate(`window.__searchDraftNode = document.querySelector('.message-text')`);
   const otherDraft = await other.getByRole("textbox", { name: "Message", exact: true }).inputValue();
   await page.getByRole("button", { name: "Find in session", exact: true }).click();
   await page.getByRole("textbox", { name: "Find in this session", exact: true }).fill("needle");
@@ -64,7 +64,7 @@ export async function verifySearchPanel(page: Page, other: Page, host: HostState
   await page.getByRole("button", { name: "Results beside chat", exact: true }).click();
   await page.waitForFunction(() => { const search = document.querySelector('.session-find')!.getBoundingClientRect(), chat = document.querySelector('.chat-conversation')!.getBoundingClientRect(); return search.x >= chat.right - 1 && Math.abs(search.y - chat.y) < 2; });
   assert.equal(await draft.inputValue(), "Draft stays through search controls");
-  assert.equal(await page.evaluate(`window.__searchDraftNode === document.querySelector('textarea')`), true);
+  assert.equal(await page.evaluate(`window.__searchDraftNode === document.querySelector('.message-text')`), true);
   assert.equal(host.snapshot("tab-two").sessionSearch, job, "Display controls must not restart the search job");
   await page.screenshot({ path: `${evidence}/search-controls-side-light.png` });
   await page.evaluate(() => {

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { launchBrowser } from './isolatedDisplay.mjs';
 
-const message = 'textarea[aria-label="Message"]';
+const message = '.composer-field [aria-label="Message"]';
 const KEY = `sk-or-v1-${'0123456789abcdef'.repeat(4)}`;
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -47,9 +47,9 @@ async function run({ home, workbench, sidebar, findWebview, runCommand, clipboar
     assert.ok(frame, `webview frame for ${selector}`);
     await workbench.mouse.click(frame.x + inner.x, frame.y + inner.y);
   };
-  const value = (view) => view.evaluate(`document.querySelector('${message}').value`);
+  const value = (view) => view.evaluate(`document.querySelector('${message}').messageField.value`);
   const expected = async (view, text) => {
-    try { await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(text)}`, 8_000); }
+    try { await view.wait(`document.querySelector('${message}').messageField.value === ${JSON.stringify(text)}`, 8_000); }
     catch { throw new Error(`Expected ${JSON.stringify(text)}, got ${JSON.stringify(await value(view))}`); }
   };
   const effort = (view) => view.evaluate(`document.querySelector('.model-trigger')?.dataset.effort ?? ''`);
@@ -100,7 +100,7 @@ async function run({ home, workbench, sidebar, findWebview, runCommand, clipboar
   await workbench.locator('.tab').filter({ has: workbench.locator('.label-name').filter({ hasText: /^New thread$/ }) }).first().click();
   await chat.wait('document.visibilityState === "visible"', 10_000).catch(() => undefined);
   await click(chat, message);
-  await chat.evaluate(`(() => { const input = document.querySelector('${message}'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, ''); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await chat.evaluate(`(() => { const input = document.querySelector('${message}'); input.messageField.load('', true); })()`);
   await workbench.keyboard.type('Before key.', { delay: 30 });
   await expected(chat, 'Before key.');
   await clipboard.bringToFront();
@@ -127,7 +127,7 @@ async function run({ home, workbench, sidebar, findWebview, runCommand, clipboar
   console.log('PASS: an OS-clipboard key paste becomes a chip, is secured to a server file, and each edit undoes and redoes in one step');
 
   // Broadcast mode masks VS Code's own Quick Pick text, and turning it off restores it.
-  await chat.evaluate(`(() => { const input = document.querySelector('${message}'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, ''); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await chat.evaluate(`(() => { const input = document.querySelector('${message}'); input.messageField.load('', true); })()`);
   // F1 reaches the Command Palette from the workbench, not from inside a webview.
   const quickInput = workbench.locator('.quick-input-widget').filter({ visible: true });
   const threadActionsTitle = async () => {

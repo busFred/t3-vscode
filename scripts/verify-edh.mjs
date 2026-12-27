@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 import { createRequire } from "node:module";
 import { chromium } from "playwright-core";
+import { message } from "./messageBox.mjs";
 
 const flag = process.argv.indexOf("--base-dir");
 if (flag < 0 || !process.argv[flag + 1]) throw new Error("Usage: node scripts/verify-edh.mjs --base-dir <isolated-home>");
@@ -301,8 +302,8 @@ try {
       const frame = frames.find((box) => Math.abs(box.width - inner.w) < 2 && Math.abs(box.height - inner.h) < 2); assert.ok(frame, `webview frame for ${selector}`);
       await workbench.mouse.click(frame.x + inner.x, frame.y + inner.y);
     };
-    const composer = 'textarea[aria-label="Message"]';
-    const composerValue = () => inputPanel.evaluate(`document.querySelector('${composer}').value`);
+    const composer = message;
+    const composerValue = () => inputPanel.evaluate(`document.querySelector('${composer}').messageField.value`);
     await realClick(inputPanel, composer);
     await inputPanel.wait(`document.activeElement === document.querySelector('${composer}') && document.hasFocus()`, 10_000);
     await workbench.keyboard.insertText('This is a UI verification. Use the request_user_input tool that blocks until I answer, never an asynchronous or non-blocking one such as ask_user, to ask exactly one question: what is your favourite colour? Give two options, Red and Blue. Wait for my answer and do no other work.');
@@ -312,7 +313,7 @@ try {
     await realClick(inputPanel, composer);
     await inputPanel.wait(`document.activeElement === document.querySelector('${composer}')`, 10_000);
     await workbench.keyboard.type(draft, { delay: 20 });
-    await inputPanel.wait(`document.querySelector('${composer}').value === ${JSON.stringify(draft)}`, 10_000);
+    await inputPanel.wait(`document.querySelector('${composer}').messageField.value === ${JSON.stringify(draft)}`, 10_000);
     const answer = 'Carried answer text';
     await realClick(inputPanel, '.question-card textarea');
     await inputPanel.wait(`document.activeElement === document.querySelector('.question-card textarea')`, 10_000);
@@ -329,21 +330,21 @@ try {
     catch { throw new Error(`Stop must be offered while the question is open; send controls: ${await inputPanel.evaluate(`document.querySelector('.composer-send-controls')?.outerHTML.slice(0, 1500)`)}`); }
     await realClick(inputPanel, 'button.stop-button[aria-label="Stop generation"]');
     const carried = `${draft}\n\n${answer}`;
-    try { await inputPanel.wait(`!document.querySelector('.question-card') && document.querySelector('${composer}').value === ${JSON.stringify(carried)}`, 60_000); }
+    try { await inputPanel.wait(`!document.querySelector('.question-card') && document.querySelector('${composer}').messageField.value === ${JSON.stringify(carried)}`, 60_000); }
     catch { throw new Error(`Stop must carry the typed answer into the composer; composer ${JSON.stringify(await composerValue())}, card ${await inputPanel.evaluate('!!document.querySelector(".question-card")')}`); }
     await workbench.screenshot({ path: join(evidence, 'edh-answer-carried.png') });
     await realClick(inputPanel, composer);
     await inputPanel.wait(`document.activeElement === document.querySelector('${composer}') && document.hasFocus()`, 10_000);
     await workbench.keyboard.press('Control+z');
-    try { await inputPanel.wait(`document.querySelector('${composer}').value === ${JSON.stringify(draft)}`, 5_000); }
+    try { await inputPanel.wait(`document.querySelector('${composer}').messageField.value === ${JSON.stringify(draft)}`, 5_000); }
     catch { throw new Error(`One Ctrl+Z must remove only the carried answer; got ${JSON.stringify(await composerValue())}`); }
     await workbench.keyboard.press('Control+Shift+z');
-    await inputPanel.wait(`document.querySelector('${composer}').value === ${JSON.stringify(carried)}`, 5_000);
+    await inputPanel.wait(`document.querySelector('${composer}').messageField.value === ${JSON.stringify(carried)}`, 5_000);
     await workbench.keyboard.press('Control+z'); await workbench.keyboard.press('Control+y');
-    await inputPanel.wait(`document.querySelector('${composer}').value === ${JSON.stringify(carried)}`, 5_000);
+    await inputPanel.wait(`document.querySelector('${composer}').messageField.value === ${JSON.stringify(carried)}`, 5_000);
     // Earlier typing is still undoable behind the carried answer.
     await workbench.keyboard.press('Control+z'); await workbench.keyboard.press('Control+z');
-    try { await inputPanel.wait(`document.querySelector('${composer}').value.length < ${draft.length}`, 5_000); }
+    try { await inputPanel.wait(`document.querySelector('${composer}').messageField.value.length < ${draft.length}`, 5_000); }
     catch { throw new Error(`Typing before the carry must stay undoable; got ${JSON.stringify(await composerValue())}`); }
     console.log('PASS: Stop moves an unsent typed question answer into the composer after the draft; one Ctrl+Z removes it, redo restores it, and earlier typing stays undoable');
   } else if (screenshotsOnly) {

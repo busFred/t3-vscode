@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 export async function verifyForkHeld(page) {
   page.setDefaultTimeout(5_000);
   const before = await page.evaluate(() => window.__state), original = { ...before, transcript: await page.evaluate(() => [window.__fixtures.user, window.__fixtures.assistant]) }, message = page.getByRole('textbox', { name: 'Message', exact: true }), sendButton = page.getByRole('button', { name: 'Send message', exact: true });
-  const text = () => message.inputValue(), settle = (ms = 80) => page.waitForTimeout(ms), has = pattern => page.waitForFunction(source => new RegExp(source).test(document.querySelector('textarea[aria-label="Message"]')?.value ?? ''), pattern.source, { timeout: 4_000 });
+  const text = () => message.inputValue(), settle = (ms = 80) => page.waitForTimeout(ms), has = pattern => page.waitForFunction(source => new RegExp(source).test(document.querySelector('[aria-label="Message"]')?.value ?? ''), pattern.source, { timeout: 4_000 });
   const event = (event, data) => page.evaluate(({ event, data }) => window.postMessage({ event, data: { draftKey: window.__state.activeThreadId ?? 'new', ...data } }, '*'), { event, data });
   const reference = (name, root = '/tmp/t3-vscode') => event('insertReference', { reference: { type: 'file', label: name, path: `${root}/${name}`, uri: `file://${root}/${name}` } });
   const side = () => event('insertSideChatContext', { record: { kind: 'thread', version: 1, contextId: 'thread_held', environmentId: 'fixture', threadId: 'aside', label: 'Aside', title: 'Aside' } });
@@ -69,11 +69,11 @@ export async function verifyForkHeld(page) {
   // Away and back while a picture is on its way: the message is still being sent. Nothing can be typed into it, and it goes out once.
   await begin('Only once '); await page.evaluate(() => { window.__uploadDelayMs = 900; }); const count = (await sent()).length; await early(false); await settle(); await other('other'); await settle(); await other('thread-one'); await message.waitFor(); await settle();
   assert.deepEqual([await message.evaluate(field => field.readOnly), await sendButton.isDisabled()], [true, true], 'It is still being sent'); await message.focus(); await page.keyboard.type('more'); await page.keyboard.press('Enter'); assert.ok(!(await text()).includes('more'));
-  await finish(); await page.waitForFunction(() => { const field = document.querySelector('textarea[aria-label="Message"]'); return field.value === '' && !field.readOnly; }); assert.equal((await sent()).length, count + 1);
+  await finish(); await page.waitForFunction(() => { const field = document.querySelector('[aria-label="Message"]'); return field.value === '' && !field.readOnly; }); assert.equal((await sent()).length, count + 1);
 
   // A picture that reaches the text only during the send is a step of its own when nothing is sent after all, and the typing before it still undoes.
   for (const asked of [false, true]) {
-    await begin(''); await message.click(); await page.keyboard.type('Typed before'); await settle(); await early(asked); await finish('It was refused'); await page.waitForFunction(() => !document.querySelector('textarea[aria-label="Message"]').readOnly); assert.match(await text(), /^Typed before ?\[Image/);
+    await begin(''); await message.click(); await page.keyboard.type('Typed before'); await settle(); await early(asked); await finish('It was refused'); await page.waitForFunction(() => !document.querySelector('[aria-label="Message"]').readOnly); assert.match(await text(), /^Typed before ?\[Image/);
     await undo(); assert.equal((await text()).trim(), 'Typed before', 'One step takes the picture'); await undo(); assert.ok('Typed before'.startsWith(await text()) && await text() !== 'Typed before', 'And the next one the typing'); await page.keyboard.press('Control+y'); await page.keyboard.press('Control+y'); assert.match(await text(), /^Typed before ?\[Image/);
   }
 

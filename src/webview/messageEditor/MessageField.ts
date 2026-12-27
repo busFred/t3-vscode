@@ -1,0 +1,294 @@
+import { Editor, type NodeViewRendererProps } from "@tiptap/core";
+import { newlineInCode, splitBlockKeepMarks } from "@tiptap/pm/commands";
+import { closeHistory, isHistoryTransaction, redo, undo } from "@tiptap/pm/history";
+import type { Node as DocumentNode } from "@tiptap/pm/model";
+import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
+import type { EditorView, NodeView } from "@tiptap/pm/view";
+import { convertCodeFenceOnEnter, exitCodeBlockOnClosingFence, exitCodeBlockOnTrailingBlankLines, indentedNewlineInCodeBlock, selectionInOneCodeBlock } from "@t3tools/client-runtime/composer-editor/code-block";
+import { collapseShownMarkdownSource } from "@t3tools/client-runtime/composer-editor/markdown-source";
+import { MARKDOWN_SOURCE_MARK } from "@t3tools/client-runtime/composer-editor/rich-text";
+import { flatToMarkdown, flatToPm, markdownToFlat, pmToFlat, serializedMarkdownOffset, serializeEditorDoc, skillChipReplacements, splitOrLiftListItem, stepCaretAcrossStyledEdge, surroundSelectionWithMark } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
+import { caretLineDirection } from "@t3tools/client-runtime/composer-editor/text-direction";
+import { buildMessage, ownReferences, REFERENCE_NODE, type MessageParts } from "../../shared/messageDocument";
+import type { TextSelection as TextRange } from "../../shared/composerAttachments";
+import "./fieldInPage";
+import { registerOwnUndo } from "../ownUndo";
+import { EXACT, isChip, messageExtensions } from "./extensions";
+
+export interface MessageChange extends TextRange {
+  readonly value: string;
+  readonly textChanged: boolean;
+  /** `user`: typed, pasted by the browser or dropped. The others are ours, or a step back or forward. */
+  readonly by: "user" | "program" | "history";
+}
+export interface MessageHandlers {
+  readonly change: (change: MessageChange) => void;
+  /** True when the key is dealt with. */
+  readonly key: (event: KeyboardEvent) => boolean;
+  readonly paste: (event: ClipboardEvent) => boolean;
+  readonly copy: (event: ClipboardEvent, cut: boolean) => boolean;
+  readonly listAssist: () => boolean;
+}
+export interface MessageChip { readonly dom: HTMLElement; readonly node: DocumentNode; /** Where it stands in the Markdown. */ readonly range: () => TextRange | null }
+const CLOSERS: Record<string, string> = { "(": ")", "[": "]", "{": "}", "'": "'", '"': '"', "“": "”", "`": "`", "<": ">", "«": "»", "*": "*", _: "_", $: "$" };
+
+/**
+ * The message box's text field. Outside it all positions are places in the Markdown text, as they were in a plain text field. It keeps an undo
+ * of its own: the browser has one undo order for the whole page, and would take back what this document never did.
+ */
+export class MessageField {
+  readonly editor: Editor;
+  readonly dom: HTMLElement;
+  private parts: MessageParts = { contexts: [], attachments: [] };
+  private last: { value: string; start: number; end: number } = { value: "", start: 0, end: 0 };
+  private readonly chips = new Map<HTMLElement, MessageChip>();
+  private shown: ReadonlyArray<MessageChip> = [];
+  private readonly listeners = new Set<() => void>();
+  private readonly end: () => void;
+  private program = false;
+  private written: { readonly doc: DocumentNode; readonly map: ReturnType<typeof serializeEditorDoc> } | undefined;
+  /** Locked for the user only, as while the message is being sent. The cursor stays, and so does undo. */
+  readOnly = false;
+
+  private readonly handlers: { readonly current: MessageHandlers };
+
+  constructor(handlers: { readonly current: MessageHandlers }) {
+    this.handlers = handlers;
+    this.editor = new Editor({
+      element: document.createElement("div"), extensions: messageExtensions((props) => this.chip(props)), enablePasteRules: false,
+      // Works out every deletion again from its steps, for a listener nobody has: seconds in a long message.
+      enableCoreExtensions: { delete: false },
+      editorProps: {
+        handleKeyDown: (view, event) => this.key(view, event),
+        handleTextInput: (view, from, to, text) => this.surround(view, from, to, text),
+        handlePaste: (_view, event) => this.paste(event),
+        // Files go to the box around the text; what is dragged inside the text is the editor's own to move.
+        handleDrop: (view, event, _slice, moved) => {
+          if (event.dataTransfer?.files.length) return true;
+          const text = moved || view.dragging ? "" : plainText(event.dataTransfer), at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+          if (!text || !at || this.readOnly) return false;
+          const start = this.toMarkdown(at.pos); this.replace(start, start, text); view.focus(); return true;
+        },
+        handleDOMEvents: { beforeinput: (_view, event) => this.insertWords(event), keydown: (_view, event) => { this.catchUp(); return this.shortcut(event); }, paste: () => { this.catchUp(); return false; }, copy: (_view, event) => { this.catchUp(); return this.copy(event, false); }, cut: (_view, event) => { this.catchUp(); return this.copy(event, true); } },
+      },
+    });
+    this.dom = this.editor.view.dom; this.dom.messageField = this;
+    this.editor.registerPlugin(new Plugin({ key: new PluginKey("message-lock"), filterTransaction: (tr) => !tr.docChanged || !this.readOnly || this.program }));
+    this.editor.on("transaction", ({ transaction }) => this.tell(transaction));
+    this.end = registerOwnUndo(this.dom, { step: (back) => this.step(back), isComposing: () => this.editor.view.composing });
+  }
+  destroy(): void { this.end(); this.editor.destroy(); }
+
+  get value(): string { return this.map().value; }
+  get selectionStart(): number { return this.toMarkdown(this.editor.state.selection.from); }
+  get selectionEnd(): number { const { from, to } = this.editor.state.selection; return from === to ? this.toMarkdown(from) : Math.max(this.toMarkdown(from), this.toMarkdown(to)); }
+  get isConnected(): boolean { return this.dom.isConnected; }
+  get disabled(): boolean { return !this.editor.isEditable; }
+  set disabled(value: boolean) { if (value === this.editor.isEditable) this.editor.setEditable(!value, false); }
+  get focused(): boolean { return this.dom.ownerDocument.activeElement === this.dom; }
+  focus(): void {
+    // Also when it has the focus already: VS Code can have taken the keyboard from the whole page. This way writes the selection at once.
+    if (this.editor.isEditable) this.editor.view.focus(); else this.dom.focus({ preventScroll: true });
+  }
+  /** Marks a range. The styles it touches show their Markdown then, which moves what is behind them, so it is placed twice. */
+  setSelectionRange(start: number, end = start): void { this.run(() => {
+    const source = this.value;
+    for (let pass = 0; pass < 2; pass += 1) {
+      const { state } = this.editor, from = this.toDocument(source, start), to = start === end ? from : this.toDocument(source, end);
+      if (state.selection.from === from && state.selection.to === to) return;
+      this.dispatch(state.tr.setSelection(TextSelection.between(state.doc.resolve(from), state.doc.resolve(Math.max(from, to)))));
+    }
+  }); }
+  scrollToCaret(): void { this.dispatch(this.editor.state.tr.scrollIntoView()); }
+
+  /** The browser tells of a moved cursor a moment later, and a key can come before that. The observer is the editor's own, only its type is missing. */
+  private catchUp(): void { const { view } = this.editor; if (!view.composing) (view as unknown as { readonly domObserver: { flush(): void } }).domObserver.flush(); }
+  /** One undo step. Only what differs is replaced, so all around it keeps its state, and the cursor stays where it was unless told. */
+  replace(start: number, end: number, text: string, selection?: TextRange | "keep"): void {
+    const before = this.value, next = before.slice(0, start) + text + before.slice(end), old = this.editor.state, from = selection === "keep" ? null : selection?.start ?? start + text.length;
+    this.run(() => {
+      let tr = old.tr; const doc = buildMessage(old.schema, next, this.parts), first = old.doc.content.findDiffStart(doc.content);
+      if (first !== null) {
+        let { a, b } = old.doc.content.findDiffEnd(doc.content)!;
+        const overlap = first - Math.min(a, b); if (overlap > 0) { a += overlap; b += overlap; }
+        tr.replace(first, a, doc.slice(first, b));
+        // A part can fit in another way than it stood in its own document, as a line after a list.
+        if (!tr.doc.eq(doc)) tr = old.tr.replaceWith(0, old.doc.content.size, doc.content);
+        // Placed with the text: a selection around all of it would lay open every bold word, only to fold them again a moment later.
+        if (from !== null) tr.setSelection(TextSelection.near(tr.doc.resolve(this.toDocument(next, from, tr.doc)), -1));
+      }
+      if (before !== next || tr.docChanged) this.dispatch(closeHistory(tr).scrollIntoView(), true);
+    });
+    if (from !== null) this.setSelectionRange(from, selection === "keep" ? from : selection?.end ?? from);
+  }
+  /** Another text altogether, as of another draft. There is nothing to undo then. */
+  load(text: string, tell = false): void {
+    const { schema, plugins } = this.editor.state;
+    this.run(() => {
+      const doc = buildMessage(schema, text, this.parts);
+      this.editor.view.updateState(EditorState.create({ doc, plugins: [...plugins], selection: TextSelection.atEnd(doc) }));
+      this.last = { value: this.value, start: this.selectionStart, end: this.selectionEnd };
+    });
+    if (tell) this.handlers.current.change({ ...this.last, textChanged: true, by: "program" });
+  }
+  /** Marks what came to life while typing: a picture's label, a file's name or a skill written out by hand. */
+  settle(): void {
+    const { value, parts } = this, skills = (!!parts.skill && value.includes("$")) || (!!parts.model && value.includes("@["));
+    if (skills || value.includes("[Image ") || parts.contexts.some(({ type }) => type === "file")) this.setParts(parts, skills);
+  }
+  /** What the text's references stand for. A label that came to life, or lost its picture, changes its look and not the text, so there is no step. */
+  setParts(parts: MessageParts, skills = true): void {
+    this.parts = parts;
+    const { state } = this.editor, { doc, schema } = state, tr = state.tr.setMeta("addToHistory", false), map = this.map(), type = schema.nodes[REFERENCE_NODE]!;
+    if (this.editor.view.composing) return;
+    const own = ownReferences(map.value, parts), changes: Array<{ from: number; to: number; node: DocumentNode }> = [];
+    for (const run of map.runs) {
+      const textStart = run.mdStart + run.openLen;
+      if (run.kind === "token") {
+        const node = doc.nodeAt(run.pmPos)!; if (node.type !== type || node.attrs.kind !== "picture" && node.attrs.kind !== "editor-file") continue;
+        const now = own.find(({ start }) => start === textStart); if (now && now.attrs.contextId === node.attrs.contextId && now.attrs.kind === node.attrs.kind) continue;
+        changes.push({ from: run.pmPos, to: run.pmPos + 1, node: now ? type.create(now.attrs, null, node.marks) : schema.text(String(node.attrs.source), node.marks) });
+      } else if (run.kind === "text" && run.docLen && run.nodeName !== "codeBlock") for (const { start, end, attrs } of own) {
+        if (start < textStart || end > textStart + run.docLen) continue;
+        const from = run.pmPos + start - textStart; changes.push({ from, to: from + end - start, node: type.create(attrs, null, doc.nodeAt(from)?.marks) });
+      }
+    }
+    if (skills) changes.push(...skillChipReplacements(doc, parts.skill ?? (() => null), parts.model));
+    if (!changes.length) return;
+    for (const { from, to, node } of changes.sort((a, b) => b.from - a.from)) tr.replaceWith(from, to, node);
+    this.run(() => this.dispatch(tr));
+  }
+  toggleMark(name: "bold" | "italic" | "strike" | "code"): void { this.editor.view.focus(); this.run(() => this.editor.chain().command(collapseShownMarkdownSource).toggleMark(name).scrollIntoView().run()); }
+  /** The language of code, a heading's size and so on stay as they are; a list goes on with its next item. */
+  newLine(): boolean {
+    const { editor } = this, { view } = editor, { state } = view, send = (tr: Transaction) => view.dispatch(tr.scrollIntoView());
+    if (this.readOnly) return true;
+    if (selectionInOneCodeBlock(state)) return exitCodeBlockOnClosingFence(state, send) || exitCodeBlockOnTrailingBlankLines(view) || indentedNewlineInCodeBlock(state, send) || newlineInCode(state, send);
+    if (convertCodeFenceOnEnter(state, (tr) => view.dispatch(tr))) return true;
+    if (editor.isActive("taskItem") || editor.isActive("listItem")) {
+      if (this.handlers.current.listAssist() ? splitOrLiftListItem(editor, collapseShownMarkdownSource) : this.outOfList()) return true;
+    }
+    if (editor.isActive("blockquote") && !state.selection.$from.parent.content.size && editor.commands.lift("blockquote")) return true;
+    return editor.chain().command(collapseShownMarkdownSource).command(({ state: at, dispatch }) => splitBlockKeepMarks(at, dispatch)).scrollIntoView().run();
+  }
+
+  subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => this.listeners.delete(listener); };
+  /** The chips to draw. */
+  chipsShown = (): ReadonlyArray<MessageChip> => this.shown;
+  private noteChips(): void { this.shown = [...this.chips.values()]; for (const listener of this.listeners) listener(); }
+  private chip({ node, getPos }: NodeViewRendererProps): NodeView {
+    const dom = document.createElement("span"); dom.className = "message-chip"; dom.contentEditable = "false"; let present = node;
+    const range = () => { const at = getPos(); if (at === undefined) return null; const run = this.map().runs.find((entry) => entry.pmPos === at && entry.kind === "token"); return run ? { start: run.mdStart + run.openLen, end: run.mdStart + run.mdLen - run.closeLen } : null; };
+    const note = () => { dom.dataset.source = String(present.attrs.source || `$${present.attrs.skillName}`); this.chips.set(dom, { dom, node: present, range }); this.noteChips(); };
+    note();
+    return { dom, ignoreMutation: () => true, stopEvent: (event) => event.target instanceof Element && event.target.closest("button, a, input") !== null && !/^(drag|drop|copy|cut|paste)/.test(event.type),
+      update: (next) => { if (next.type !== present.type) return false; if (next !== present) { present = next; note(); } return true; },
+      destroy: () => { this.chips.delete(dom); this.noteChips(); } };
+  }
+
+  /** The document as Markdown, with the places of both. One key asks for it several times. */
+  private map(doc = this.editor.state.doc): ReturnType<typeof serializeEditorDoc> { if (this.written?.doc !== doc) this.written = { doc, map: serializeEditorDoc(doc) }; return this.written.map; }
+  private toMarkdown(position: number): number { const map = this.map(); return Math.max(0, Math.min(map.value.length, flatToMarkdown(map, pmToFlat(map, position)))); }
+  private toDocument(source: string, offset: number, doc?: DocumentNode): number {
+    const map = this.map(doc);
+    return flatToPm(map, markdownToFlat(map, serializedMarkdownOffset(source, map.value, Math.max(0, Math.min(source.length, offset)))));
+  }
+  private run(edit: () => void): void { const outer = this.program; this.program = true; try { edit(); } finally { this.program = outer; } }
+  private dispatch(tr: Transaction, ours = false): void { if (ours) tr.setMeta(EXACT, true); this.editor.view.dispatch(tr); }
+  private tell(transaction: Transaction): void {
+    const { value } = this, start = this.selectionStart, end = this.selectionEnd, before = this.last;
+    if (value === before.value && start === before.start && end === before.end) return;
+    this.last = { value, start, end };
+    this.handlers.current.change({ ...this.last, textChanged: value !== before.value, by: isHistoryTransaction(transaction) ? "history" : this.program ? "program" : "user" });
+  }
+  /** Showing and hiding the characters of a style are steps of the document that change nothing in the text, so one press goes over them. */
+  private step(forward: boolean): void {
+    if (this.disabled || this.readOnly) return;
+    const { value } = this, { view } = this.editor; let made: Transaction | undefined;
+    const move = () => (forward ? redo : undo)(this.editor.state, (tr) => { made = tr; view.dispatch(tr.scrollIntoView()); });
+    while (this.value === value && move());
+    if (!forward || !made || this.value === value) return;
+    // The cursor stands where it was when this was taken back, but never before what came back.
+    const { head } = view.state.selection, changed: Array<{ from: number; to: number }> = [];
+    made.mapping.maps.forEach((map, index) => map.forEach((_from, _to, from, to) => { const later = made!.mapping.slice(index + 1); changed.push({ from: later.map(from, -1), to: later.map(to) }); }));
+    if (changed[0] && changed.every(({ from }) => head < from)) view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(changed[0].to), -1)).scrollIntoView());
+  }
+  private outOfList(): boolean {
+    return this.editor.chain().command(collapseShownMarkdownSource).command(({ commands, tr }) => {
+      const item = () => { const { $from } = tr.selection, name = $from.depth > 1 ? $from.node(-1).type.name : null; return name === "listItem" || name === "taskItem" ? name : null; };
+      const first = item(); if (!first || tr.selection.$from.parent.content.size && !commands.splitListItem(first)) return false;
+      for (let name = item(); name; name = item()) if (!commands.liftListItem(name)) return false;
+      return true;
+    }).scrollIntoView().run();
+  }
+  private paste(event: ClipboardEvent): boolean {
+    if (this.readOnly || this.handlers.current.paste(event)) return true;
+    const text = plainText(event.clipboardData), { start, end } = this.marked(); if (text) this.replace(start, end, text);
+    return true;
+  }
+  private copy(event: ClipboardEvent, cut: boolean): boolean {
+    const { start, end } = this.marked(); if (start === end || !event.clipboardData) return false;
+    event.preventDefault();
+    if (!this.handlers.current.copy(event, cut)) event.clipboardData.setData("text/plain", this.value.slice(start, end));
+    if (cut && !this.readOnly && !this.disabled) this.replace(start, end, "");
+    return true;
+  }
+  /**
+   * VS Code hears every shortcut after this field. So only those that are the message box's own do something here; the editor's others, such
+   * as the one for code, are VS Code's Go to File and the like.
+   */
+  private shortcut(event: KeyboardEvent): boolean {
+    // The input method's own, also for the keys of the editor's parts.
+    if (event.isComposing) return true;
+    if (event.keyCode === 229) return false;
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "a") {
+      const { doc, tr } = this.editor.state; event.preventDefault();
+      this.editor.view.dispatch(tr.setSelection(TextSelection.create(doc, TextSelection.atStart(doc).from, TextSelection.atEnd(doc).to))); return true;
+    }
+    const chord = (event.ctrlKey || event.metaKey) && event.key.length === 1;
+    if (!chord && event.key !== "Escape") return false;
+    if (this.handlers.current.key(event)) event.preventDefault();
+    return true;
+  }
+  private key(view: EditorView, event: KeyboardEvent): boolean {
+    if (event.isComposing || event.keyCode === 229) return false;
+    if (this.handlers.current.key(event)) return true;
+    if ((event.key === "Backspace" || event.key === "Delete") && !this.readOnly) { const { from, to } = view.state.selection; if (this.coversAll(from, to)) { this.replace(0, this.value.length, ""); return true; } }
+    if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) return this.newLine();
+    if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !view.state.selection.empty || !event.key.startsWith("Arrow")) return false;
+    const { $from } = view.state.selection, back = event.key === "ArrowUp" || event.key === (caretLineDirection(view.state) === "rtl" ? "ArrowRight" : "ArrowLeft"), beside = event.key === "ArrowLeft" || event.key === "ArrowRight";
+    const edge = $from.pos === (back ? TextSelection.atStart(view.state.doc) : TextSelection.atEnd(view.state.doc)).from, step = beside || edge ? stepCaretAcrossStyledEdge(view.state, back ? -1 : 1) : null;
+    if (step) { view.dispatch(step); return true; }
+    const next = back ? $from.nodeBefore : $from.nodeAfter; if (!beside || !next || !isChip(next.type.name)) return false;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, $from.pos + (back ? -1 : 1) * next.nodeSize)).scrollIntoView()); return true;
+  }
+  /** Words that come at once, as from a dictation or another program, can hold lines and Markdown: they go in as pasted text does. */
+  private insertWords(event: InputEvent): boolean {
+    if (event.inputType !== "insertText" || event.isComposing || !event.data || event.data.length < 2) return false;
+    event.preventDefault(); if (this.readOnly) return true;
+    // The browser can be ahead of the editor's own selection. For all of the text marked from outside, it names the last line alone as its target.
+    const marked = this.dom.ownerDocument.getSelection(), [target] = event.getTargetRanges(), { view } = this.editor, range = marked?.rangeCount && !marked.isCollapsed ? marked.getRangeAt(0) : target, place = (node: globalThis.Node, offset: number) => this.dom.contains(node) ? view.posAtDOM(node, offset) : null;
+    const from = range ? place(range.startContainer, range.startOffset) : null, to = range ? place(range.endContainer, range.endOffset) : null;
+    const { start, end } = from === null || to === null ? this.marked() : this.marked(from, to);
+    this.replace(start, end, event.data.replace(/\r\n?/g, "\n")); return true;
+  }
+  /** What is marked. From the first letter to the last it is the whole message, with the list or the heading it begins with. */
+  private marked(from = this.editor.state.selection.from, to = this.editor.state.selection.to): TextRange {
+    if (this.coversAll(from, to)) return { start: 0, end: this.value.length };
+    const start = this.toMarkdown(from); return { start, end: Math.max(start, this.toMarkdown(to)) };
+  }
+  private coversAll(from: number, to: number): boolean { const { doc } = this.editor.state; return from !== to && from <= TextSelection.atStart(doc).from && to >= TextSelection.atEnd(doc).to; }
+  /** Typing a bracket or a quotation mark over marked text puts it round that text. */
+  private surround(view: EditorView, from: number, to: number, text: string): boolean {
+    const closer = CLOSERS[text], { selection, doc } = view.state;
+    if (!closer && !view.composing && !this.readOnly && !selection.empty && this.coversAll(from, to)) { this.replace(0, this.value.length, text); return true; }
+    if (!closer || view.composing || this.readOnly || !(selection instanceof TextSelection) || selection.empty || selection.from !== from || selection.to !== to) return false;
+    let special = false;
+    doc.nodesBetween(from, to, (node) => { if (node.isInline && !node.isText || node.isText && node.marks.some((mark) => mark.type.name !== MARKDOWN_SOURCE_MARK)) special = true; return !special; });
+    if (special) return false;
+    const marked = surroundSelectionWithMark(view.state, from, to, text); if (marked) { view.dispatch(marked); return true; }
+    const tr = view.state.tr.insertText(closer, to).insertText(text, from);
+    view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + text.length, to + text.length))); return true;
+  }
+}
+const plainText = (data: DataTransfer | null): string => (data?.getData("text/plain") ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");

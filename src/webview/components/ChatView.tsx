@@ -146,11 +146,10 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
       {commentTarget ? <CitationCommentEditor key={`${commentTarget.citation.messageId}:${commentTarget.citation.start}:${commentTarget.quote ? commentTarget.quote.contextId : "new"}`} citation={commentTarget.citation} anchor={commentTarget.anchor} onClose={() => setCommentTarget(null)} onSave={(comment) => {
         const citation = withAssistantCitationComment(commentTarget.citation, comment), { quote } = commentTarget;
         let cursor: number | undefined;
-        // Both branches hand the composer the focus the edit needs to stay in the textarea's undo history.
         if (!quote) cursor = insertQuote(citation, commentTarget.draftKey, commentTarget.selection);
         else updateDraft(commentTarget.draftKey, (draft) => {
           // The edited comment is part of its token's label, so this rewrites it here rather than leaving it to the composer,
-          // which would reach the textarea once the comment editor had already taken the focus a native edit needs.
+          // so that both are one step of its undo.
           const own = draft.contexts.findIndex((item) => item === quote || quote.contextId && item.type === "assistant" && item.contextId === quote.contextId);
           // Its quote was sent meanwhile.
           if (own < 0) return withQuote(draft, citation).draft;

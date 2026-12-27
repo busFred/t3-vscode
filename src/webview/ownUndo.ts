@@ -2,7 +2,7 @@ import { useLayoutEffect, type RefObject } from "react";
 import { AWAY, liftAway } from "./borrowedFocus";
 import { noteEdit, stepHistory, type History, type Shot } from "../shared/fieldHistory";
 
-const MAX_FIELDS = 40, histories = new Map<string, History>(), fields = new Map<HTMLTextAreaElement, { readonly step: (redo: boolean) => void; readonly asOne: (edit: () => void) => void; /** Takes back what the browser's undo did to the field. */ readonly takeBack: () => boolean }>();
+const MAX_FIELDS = 40, histories = new Map<string, History>(), fields = new Map<HTMLElement, { readonly step: (redo: boolean) => void; readonly asOne: (edit: () => void) => void; /** Takes back what the browser's undo did to the field. */ readonly takeBack: () => boolean }>();
 type Field = HTMLTextAreaElement | HTMLInputElement;
 const shotOf = (field: Field): Shot => ({ text: field.value, start: field.selectionStart ?? 0, end: field.selectionEnd ?? 0, ...(field.selectionDirection === "backward" ? { backward: true } : {}) });
 const select = (field: Field, { start, end, backward }: Omit<Shot, "text">): void => field.setSelectionRange(start, end, backward ? "backward" : "forward");
@@ -21,9 +21,24 @@ function showCaret(field: HTMLTextAreaElement): void {
   if (bottom > field.scrollTop + field.clientHeight) field.scrollTop = bottom - field.clientHeight; else if (bottom - 2 * line < field.scrollTop) field.scrollTop = bottom - 2 * line;
 }
 
+/**
+ * For the message box, whose document keeps its own history: undo and redo go to it by key, menu and VS Code's command alike, and the
+ * browser's never do. The key stops here, or VS Code would send it back as a second step.
+ */
+export function registerOwnUndo(field: HTMLElement, own: { readonly step: (redo: boolean) => void; readonly isComposing: () => boolean }): () => void {
+  const key = (event: KeyboardEvent) => {
+    if (!isHistoryKey(event) || own.isComposing()) return;
+    event.preventDefault(); event.stopPropagation(); own.step(event.shiftKey || event.keyCode === 89);
+  };
+  fields.set(field, { step: own.step, asOne: (edit) => edit(), takeBack: () => false }); field.addEventListener("keydown", key, true);
+  return () => { fields.delete(field); field.removeEventListener("keydown", key, true); };
+}
+/** By key code, as VS Code knows these keys: its own listener on the window makes them its undo. */
+const isHistoryKey = (event: KeyboardEvent): boolean => (event.ctrlKey || event.metaKey) && !event.altKey && !event.isComposing && (event.keyCode === 90 || event.keyCode === 89 && !event.shiftKey);
+
 /** Undo and redo that come without a key go to the field in use too, and the browser's own never reach a field with an undo of its own. */
 export function installOwnUndo(page: Document): void {
-  const own = (target: unknown) => fields.get(target as HTMLTextAreaElement), inUse = () => own(page.activeElement), native = page.execCommand;
+  const own = (target: unknown) => fields.get(target as HTMLElement), inUse = () => own(page.activeElement), native = page.execCommand;
   // The browser counts edits of these fields as steps too, before those of the others. It forgets them when the field leaves the page for a moment.
   const nativeStep = (command: string): boolean => {
     for (const field of fields.keys()) {
@@ -78,8 +93,7 @@ export function useOwnUndo(id: string | undefined, ref: RefObject<HTMLTextAreaEl
     const seen = () => { if (!busy && !composing) last = shotOf(field); };
     const input = (event: Event) => { if (!busy && !composing) note(last, (event as InputEvent).inputType); };
     const key = (event: KeyboardEvent) => {
-      // By key code, as VS Code knows these keys: its own listener on the window makes them its undo.
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.keyCode !== 90 && (event.keyCode !== 89 || event.shiftKey) || event.isComposing) return;
+      if (!isHistoryKey(event)) return;
       event.preventDefault(); event.stopPropagation(); step(event.shiftKey || event.keyCode === 89);
     };
     const begin = () => { composing = shotOf(field); }, finish = () => { const before = composing; composing = null; if (before) note(before); };

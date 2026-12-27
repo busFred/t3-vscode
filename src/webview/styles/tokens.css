@@ -280,7 +280,34 @@ select, input { color: inherit; background: var(--card); }
 .notification { padding: 8px 0; font-size: 0.75rem; color: var(--muted-foreground); }
 .composer-area { flex-shrink: 0; padding: 8px 22px 10px; }.composer-column { max-width: 728px; margin: 0 auto; }
 :is(.composer-box, .answer-box) { --box-line: color-mix(in srgb, var(--foreground) 30%, var(--vscode-input-border, var(--vscode-widget-border, var(--vscode-panel-border, #929292)))); border: 1px solid var(--box-line); border-radius: 4px; background: var(--card); padding: 8px; }.composer-box:focus-within { border-color: var(--muted-foreground); }
-.composer-box textarea { width: 100%; resize: none; outline: none; border: 0; background: transparent; color: var(--foreground); min-height: 47px; max-height: 220px; padding: 1px 4px 5px; font-size: var(--font-size-prompt, 14px); line-height: 1.6; }.composer-box textarea::placeholder { color: var(--muted-foreground); }
+.message-editor { position: relative; width: 100%; min-width: 0; }
+.message-text { min-height: var(--message-height, 47px); max-height: var(--message-height, var(--message-ceiling)); overflow-y: auto; outline: none; padding: 1px 4px 5px; color: var(--foreground); font-size: var(--font-size-prompt, 14px); line-height: 1.6; white-space: pre-wrap; white-space: break-spaces; overflow-wrap: anywhere; font-variant-ligatures: none; }
+.message-text[aria-disabled] { opacity: .6; }
+.message-editor[data-empty]::before { content: attr(data-placeholder); position: absolute; top: 1px; left: 4px; right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; font-size: var(--font-size-prompt, 14px); line-height: 1.6; color: var(--vscode-input-placeholderForeground, var(--muted-foreground)); }
+.message-text :is(p, h1, h2, h3, h4, h5, h6, blockquote, pre) { margin: 0; }
+.message-text :is(h1, h2, h3, h4, h5, h6) { font-weight: 600; line-height: 1.4; } .message-text h1 { font-size: 1.35em; } .message-text h2 { font-size: 1.2em; } .message-text h3 { font-size: 1.1em; } .message-text :is(h4, h5, h6) { font-size: 1em; }
+.message-text strong { font-weight: 700; } .message-text a { color: inherit; }
+.message-text code { padding: 0 .3em; border: 1px solid var(--border); background: color-mix(in srgb, var(--foreground) 8%, transparent); font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: .92em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.message-text pre { margin: 3px 0; padding: 5px 8px; border: 1px solid var(--border); background: color-mix(in srgb, var(--foreground) 6%, transparent); white-space: pre-wrap; } .message-text pre code { padding: 0; border: 0; background: none; }
+.message-text blockquote { padding-inline-start: 10px; border-inline-start: 3px solid var(--input); color: var(--muted-foreground); }
+.message-text hr { margin: 8px 0; border: 0; border-top: 1px solid var(--input); } .message-text hr.ProseMirror-selectednode { outline: 1px solid var(--ring); }
+.message-text :is(ul, ol) { margin: 0; padding-inline-start: 1.6em; } .message-text ul { list-style: disc; } .message-text ol { padding-inline-start: 2.2em; list-style: decimal; }
+/* The marker that the text has, not the one the browser would count. */
+.message-text ol > li[data-marker]::marker { content: attr(data-marker) " "; font-variant-numeric: tabular-nums; }
+.message-text ol:has(> li:is([data-marker-width="4"], [data-marker-width="5"], [data-marker-width="6"], [data-marker-width="7"])) { padding-inline-start: 4.5em; }
+.message-text ul[data-type="taskList"] { padding-inline-start: 0; list-style: none; } .message-text ul[data-type="taskList"] > li { display: flex; gap: 6px; } .message-text ul[data-type="taskList"] > li > label { flex: none; } .message-text ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
+/* The characters of a style, shown where the cursor is. */
+.message-text .composer-rich-marker { color: var(--muted-foreground); font-weight: 400; font-style: normal; }
+/* What stands in the text for a file, a picture, a quote and so on. */
+.message-chip { display: inline; cursor: default; }
+.text-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 1.5em; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--foreground) 34%, transparent); border-radius: 0; background: color-mix(in srgb, var(--foreground) 7%, transparent); color: var(--foreground); font-size: .92em; font-weight: 400; font-style: normal; line-height: 1.4; text-align: start; vertical-align: text-bottom; white-space: nowrap; }
+.text-chip > svg { flex: none; } .text-chip .context-label { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 100%; font: inherit; cursor: pointer; } .text-chip .context-label > svg { flex: none; }
+.text-chip:is(button):hover, .text-chip:has(> .context-label:hover) { background: color-mix(in srgb, var(--foreground) 14%, transparent); } .text-chip :is(.context-label, .chip-comment):focus-visible, .text-chip:focus-visible { outline: 1px solid var(--ring); outline-offset: 1px; }
+.text-chip .context-label-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .text-chip.unresolved { border-style: dashed; color: var(--muted-foreground); }
+.text-chip.context-chip { max-width: min(100%, 30em); padding: 0 5px; } .text-chip .attachment-name { line-height: 1.4; } .text-chip.attachment-failed { border-color: var(--destructive); } .text-chip .attachment-thumb { width: 1.2em; height: 1.2em; }
+.text-chip.picture-mark { padding: 0 6px 0 0; border-color: var(--picture-edge); background: var(--picture-label); color: var(--picture-text); cursor: pointer; } .text-chip.picture-mark:hover { background: var(--picture-number); } .text-chip.picture-mark > .picture-number { align-self: stretch; border-width: 0 1px 0 0; font-size: 1em; }
+.chip-comment { display: inline-flex; align-items: center; align-self: stretch; margin-inline-end: -5px; padding: 0 4px; border: 0; border-inline-start: 1px solid var(--input); border-radius: 0; background: transparent; color: inherit; cursor: pointer; } .chip-comment:hover { background: color-mix(in srgb, var(--foreground) 14%, transparent); }
+.message-chip.marked > .text-chip { background: var(--vscode-editor-selectionBackground, #add6ff); outline: 1px solid var(--ring); }
 .composer-toolbar { display: flex; align-items: flex-end; gap: 6px; justify-content: space-between; margin-top: 2px; }.composer-controls { display: flex; align-items: center; min-width: 0; gap: 4px; margin-top: 3px; font-size: 0.6875rem; }
 .composer-traits { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }.composer-options-overflow { position: relative; flex-shrink: 0; }.composer-options-overflow summary { list-style: none; }.composer-options-overflow summary::-webkit-details-marker { display: none; }
 .composer-options-popup { position: absolute; right: 0; bottom: 30px; width: min(180px, calc(100vw - 20px)); padding: 8px; border: 1px solid var(--input); border-radius: 4px; background: var(--card); z-index: 45; box-shadow: 0 4px 18px #0003; }.composer-options-popup .composer-traits { align-items: stretch; flex-direction: column; gap: 6px; }.composer-options-popup .effort-control::before { content: "Effort"; font-size: 0.6875rem; margin-right: 8px; }.composer-options-popup .speed-control::before { content: "Speed"; font-size: 0.6875rem; margin-right: 8px; }.composer-options-popup select { max-width: 100%; }
@@ -375,13 +402,7 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .citation-source-notice { position: absolute; top: 6px; left: 12px; right: 12px; z-index: 3; border: 1px solid var(--border); background: var(--card); color: var(--muted-foreground); border-radius: 6px; padding: 8px; font-size: 0.75rem; }
 
 :is(.composer-box, .answer-box) { position: relative; } .composer-box[hidden] { display: none; }
-/* The colors behind the message box's text: everything that shapes a line must equal the text field's own. */
 .composer-field { position: relative; display: flex; }
-.composer-field textarea { position: relative; z-index: 1; }
-.composer-marks { position: absolute; top: 0; left: 0; max-width: 100%; max-height: 100%; overflow: hidden; pointer-events: none; padding: 1px 4px 5px; font-size: var(--font-size-prompt, 14px); line-height: 1.6; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; user-select: none; }
-.picture-mark, .markdown-mark { border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.picture-mark { background: var(--picture-number); box-shadow: 0 0 0 1px var(--picture-edge); }
-.markdown-mark { background: color-mix(in srgb, var(--foreground) 14%, transparent); }
 .picture-number { flex: none; display: inline-block; min-width: 1.7em; padding: 0 .4em; border: 1px solid var(--picture-edge); text-align: center; font-size: .9em; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; background: var(--picture-number); color: var(--picture-text); }
 .inline-attachment.picture { gap: 0; padding: 0; border-color: var(--picture-edge); border-radius: 0; background: var(--picture-label); color: var(--picture-text); }
 .inline-attachment.picture > .picture-number { align-self: stretch; border-width: 0 1px 0 0; font-size: 1em; line-height: inherit; } .inline-attachment.picture > span:last-of-type:not(.picture-number) { padding: 0 6px; }
@@ -531,7 +552,6 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .account-limit-account .account-limit-bar { margin: 0; height: 3px; }
 .account-limit-account .account-limit-value { justify-content: flex-end; }
 :is(.composer-box, .answer-box) { background: var(--writing); color: var(--writing-foreground); border-radius: 3px; }
-.composer-box textarea::placeholder { color: var(--vscode-input-placeholderForeground, var(--muted-foreground)); }
 .thread-search { background: var(--vscode-input-background, var(--card)); color: var(--vscode-input-foreground, var(--foreground)); border-radius: 3px; }
 .chat-heading strong { font-size: .875rem; }
 .server-setup { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px; max-width: 664px; width: 100%; margin: 0 auto; }
@@ -587,7 +607,6 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .provider-setup .text-button { display: inline-flex; align-items: center; gap: 5px; font-size: .6875rem; margin: 0; }
 @media (max-width: 400px) { .server-setup { padding: 16px; } .server-setup h1 { font-size: 1.4375rem; } .setup-step { gap: 8px; } }
 
-.composer-box textarea { color: var(--foreground); }
 .thread-search input::placeholder { color: var(--vscode-input-placeholderForeground, var(--muted-foreground)); }
 .thread.active .thread-match { color: inherit; }
 
@@ -691,16 +710,12 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .pasted-key-duplicate { color: var(--warning); }
 .pasted-key-details .btn.danger-text { color: var(--destructive); }
 .composer-chip .icon-button:hover { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
-.attachment-preview { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; padding: 0; color: inherit; background: transparent; border: 0; text-align: left; }
-.attachment-preview > svg { flex: none; color: var(--muted-foreground); }
 .attachment-thumb { flex: none; width: 18px; height: 18px; border: 1px solid #989da7; background: #fff; object-fit: contain; }
-.name-picture { flex: none; padding: 0; border: 0; background: none; cursor: pointer; } .name-picture:hover > .picture-number { background: var(--picture-edge); } .name-picture:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .attachment-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attachment-state { flex: none; color: var(--muted-foreground); white-space: nowrap; }
 .attachment-failed { border-color: var(--destructive); }
 .attachment-failed .attachment-state { color: var(--destructive); }
 .context-label { display: block; flex: 0 1 auto; min-width: 0; padding: 0; overflow: hidden; color: inherit; text-overflow: ellipsis; white-space: nowrap; text-align: left; background: transparent; border: 0; }
-.context-chip { padding-right: 2px; }
 /* A file of another machine: its name, then where it is. */
 .machine-file { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .machine-file > svg { flex: none; }
@@ -709,12 +724,8 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .markdown .machine-file { height: 1.5em; padding: 0 6px; border: 1px solid var(--border); border-radius: 2px; background: var(--muted); font-size: .92em; vertical-align: text-bottom; }
 /* A quote with no comment falls back to the quoted text, so it is slanted and dimmed: your words upright, the agent's leaning. */
 .context-label[data-quoted="true"] { font-style: italic; color: var(--muted-foreground); }
-/* Hover or keyboard focus on an image chip enlarges it above the row; Escape (handled in Composer) dismisses it. */
-.attachment-peek { display: none; position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 30; width: min(260px, 100%); padding: 4px; background: var(--card); border: 1px solid var(--input); border-radius: 6px; box-shadow: 0 6px 20px color-mix(in srgb, var(--foreground) 28%, transparent); pointer-events: none; }
-.attachment-peek img { display: block; max-width: 100%; max-height: 200px; margin: 0 auto; border-radius: 3px; object-fit: contain; }
-.composer-chip:not([data-peek="off"]):is(:hover, :focus-within) .attachment-peek { display: block; }
 /* While Ctrl/Cmd is held a click opens the reference under it rather than placing the caret. */
-textarea[data-opening]:not(:disabled) { cursor: pointer; }
+.composer-field[data-opening] .message-text { cursor: pointer; }
 .composer-attachment-error { padding: 6px 12px; color: var(--destructive); font-size: 0.75rem; white-space: pre-wrap; }
 .user-bubble .attachments { margin: 0 0 8px; }
 .attachment-thumbnail { display: flex; flex-direction: column; width: 96px; max-width: 100%; gap: 3px; }
@@ -855,7 +866,6 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .context-meter-track { stroke: var(--border); }
 .context-meter-fill { stroke: currentColor; transition: stroke-dashoffset .2s; }
 .context-meter-percent { color: currentColor; }
-.composer-box textarea { color: var(--foreground); opacity: 1; -webkit-text-fill-color: currentColor; }
 .composer-bottom { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
 .composer-bottom .composer-controls { flex: 1; margin: 0; min-width: 0; }
 .composer-bottom .model-trigger { flex: 0 1 auto; max-width: 230px; }

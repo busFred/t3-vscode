@@ -19,17 +19,17 @@ export async function verifyNativeReferences({ home, evidence, workbench, sideba
     for (let index = 1; index < line; index++) await workbench.keyboard.press('ArrowDown');
     await workbench.keyboard.press('Home'); await workbench.keyboard.press('Shift+End');
   };
-  const text = view => view.evaluate('document.querySelector("textarea[aria-label=Message]").value');
+  const text = view => view.evaluate('document.querySelector("[aria-label=Message]").messageField.value');
   const setText = async (view, value) => {
-    await view.evaluate(`(() => {const input=document.querySelector('textarea[aria-label=Message]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();})()`);
-    await view.wait(`document.querySelector('textarea[aria-label=Message]').value === ${JSON.stringify(value)}`);
+    await view.evaluate(`(() => {const input=document.querySelector('[aria-label=Message]');input.messageField.load(${JSON.stringify(value)}, true);input.focus();})()`);
+    await view.wait(`document.querySelector('[aria-label=Message]').messageField.value === ${JSON.stringify(value)}`);
   };
   await selectFileLine(1); await workbench.keyboard.press('Control+k');
   const chat = await findWebview('panel');
   await chat.wait('document.querySelectorAll(".context-chip").length === 1');
-  await chat.wait('document.querySelector("textarea[aria-label=Message]").value === "@example.ts:1 " && document.activeElement === document.querySelector("textarea[aria-label=Message]")');
-  assert.equal(await chat.evaluate('document.querySelector("textarea[aria-label=Message]").selectionStart'), '@example.ts:1 '.length);
-  assert.equal(await sidebar.evaluate('document.querySelectorAll("textarea,.context-chip").length'), 0);
+  await chat.wait('document.querySelector("[aria-label=Message]").messageField.value === "@example.ts:1 " && document.activeElement === document.querySelector("[aria-label=Message]")');
+  assert.equal(await chat.evaluate('document.querySelector("[aria-label=Message]").messageField.selectionStart'), '@example.ts:1 '.length);
+  assert.equal(await sidebar.evaluate('document.querySelectorAll("textarea,.message-text,.context-chip").length'), 0);
   await setText(chat, 'Before replace after. @example.ts:1 ');
   await workbench.keyboard.press('Control+Home');
   for (let index = 0; index < 7; index++) await workbench.keyboard.press('ArrowRight');
@@ -42,13 +42,13 @@ export async function verifyNativeReferences({ home, evidence, workbench, sideba
   await chat.wait('document.querySelectorAll(".context-chip").length === 2');
   assert.equal(await text(chat), 'Before @example.ts:2  after. @example.ts:1 ');
   assert.equal(await chat.evaluate('[...document.querySelectorAll(".context-label")].find(x=>x.textContent.includes(":2")).title'), 'const second = 200; // unsaved');
-  assert.equal(await sidebar.evaluate('document.querySelectorAll("textarea,.context-chip").length'), 0);
+  assert.equal(await sidebar.evaluate('document.querySelectorAll("textarea,.message-text,.context-chip").length'), 0);
   const title = await chat.evaluate('document.querySelector(".chat-heading strong").textContent');
   // Composer focus is restored on the next frame after reference insertion.
   await chat.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   await runCommand('T3 VSCode: New Thread');
   const other = await findWebview('panel');
-  await other.wait('document.querySelector("textarea[aria-label=Message]")');
+  await other.wait('document.querySelector("[aria-label=Message]")');
   await setText(other, 'Independent second chat draft');
   await workbench.locator('.tab').filter({ has: workbench.locator('.label-name').filter({ hasText: title }) }).first().click();
   await selectFileLine(3); await workbench.keyboard.press('Alt+k');

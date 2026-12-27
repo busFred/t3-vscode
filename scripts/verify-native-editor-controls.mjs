@@ -5,8 +5,8 @@ import { join } from 'node:path';
 export async function verifyNativeEditorControls({ evidence, workbench, sidebar, findWebview, chooseLiveTestModel, runCommand }) {
   await sidebar.wait('document.querySelector(".dedicated-sessions")');
   const setDraft = async (view, value) => {
-    await view.evaluate(`(() => { const input=document.querySelector('textarea[aria-label="Message"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
-    await view.wait(`document.querySelector('textarea[aria-label="Message"]').value === ${JSON.stringify(value)}`);
+    await view.evaluate(`(() => { const input=document.querySelector('[aria-label="Message"]');input.messageField.load(${JSON.stringify(value)}, true); })()`);
+    await view.wait(`document.querySelector('[aria-label="Message"]').messageField.value === ${JSON.stringify(value)}`);
   };
   const rename = async (view, title) => {
     await view.evaluate(`document.querySelector('.chat-heading strong').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
@@ -17,7 +17,7 @@ export async function verifyNativeEditorControls({ evidence, workbench, sidebar,
   };
   await runCommand('T3 VSCode: Open New Chat in Editor Tab');
   const first = await findWebview('panel');
-  await first.wait('document.querySelector("textarea")');
+  await first.wait('document.querySelector(".message-text")');
   await chooseLiveTestModel(first);
   await setDraft(first, 'First editor draft must survive');
   await rename(first, 'Keep this conversation');
@@ -27,7 +27,7 @@ export async function verifyNativeEditorControls({ evidence, workbench, sidebar,
   await runCommand('View: New Editor Group to the Right');
   await runCommand('T3 VSCode: Open New Chat in Editor Tab');
   const second = await findWebview('panel');
-  await second.wait('document.querySelector("textarea")');
+  await second.wait('document.querySelector(".message-text")');
   await chooseLiveTestModel(second);
   await setDraft(second, 'Second editor draft must survive');
   await rename(second, 'Other editor group');
@@ -46,8 +46,8 @@ export async function verifyNativeEditorControls({ evidence, workbench, sidebar,
   assert.notEqual(freshId, firstId); assert.notEqual(freshId, secondId);
   assert.equal(await groups.nth(0).locator('.tab').count(), 2);
   assert.equal(await groups.nth(1).locator('.tab').count(), 1);
-  assert.equal(await first.evaluate('document.querySelector("textarea").value'), 'First editor draft must survive');
-  assert.equal(await second.evaluate('document.querySelector("textarea").value'), 'Second editor draft must survive');
+  assert.equal(await first.evaluate('document.querySelector(".message-text").messageField.value'), 'First editor draft must survive');
+  assert.equal(await second.evaluate('document.querySelector(".message-text").messageField.value'), 'Second editor draft must survive');
   const emptyTab = groups.nth(0).locator('.tab').filter({ hasText: 'New thread' });
   await emptyTab.hover(); await emptyTab.locator('.tab-actions [aria-label^="Close"]').click();
   await emptyTab.waitFor({ state: 'detached' });
@@ -59,28 +59,28 @@ export async function verifyNativeEditorControls({ evidence, workbench, sidebar,
   await first.wait(`document.querySelector('.chat-main').dataset.threadId === ${JSON.stringify(secondId)}`);
   assert.equal(await groups.nth(0).locator('.tab').count(), 1);
   assert.equal(await groups.nth(1).locator('.tab').count(), 1);
-  assert.equal(await first.evaluate('document.querySelector("textarea").value'), '');
-  assert.equal(await second.evaluate('document.querySelector("textarea").value'), 'Second editor draft must survive');
+  assert.equal(await first.evaluate('document.querySelector(".message-text").messageField.value'), '');
+  assert.equal(await second.evaluate('document.querySelector(".message-text").messageField.value'), 'Second editor draft must survive');
   await first.evaluate(`document.querySelector('[aria-label="History"]').click()`);
   await first.wait('document.querySelector(".session-history-picker")');
   await first.evaluate(`document.querySelector('.session-history-picker [data-thread-id="${firstId}"]').click()`);
-  await first.wait('document.querySelector("textarea").value === "First editor draft must survive"');
+  await first.wait('document.querySelector(".message-text").messageField.value === "First editor draft must survive"');
   await first.wait('document.querySelector(".composer-formatting")');
   // Persist a real image paste, then destroy and recreate the webview through Sessions.
   await first.evaluate(`(() => {
     const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII='), char => char.charCodeAt(0));
     const clipboardData = new DataTransfer(); clipboardData.items.add(new File([bytes], 'recovery.png', {type:'image/png'}));
-    document.querySelector('textarea').dispatchEvent(new ClipboardEvent('paste', {bubbles:true, clipboardData}));
+    document.querySelector('.message-text').dispatchEvent(new ClipboardEvent('paste', {bubbles:true, clipboardData}));
   })()`);
   await first.wait('document.querySelector(".composer-attachment img") && !document.querySelector(".attachment-state")?.textContent.includes("Uploading")');
-  const draftBeforeClose = await first.evaluate('document.querySelector("textarea").value');
+  const draftBeforeClose = await first.evaluate('document.querySelector(".message-text").messageField.value');
   const savedTab = groups.nth(0).locator('.tab').filter({ hasText: 'Keep this conversation' });
   await savedTab.hover(); await savedTab.locator('.tab-actions [aria-label^="Close"]').click(); await savedTab.waitFor({state:'detached'});
   await sidebar.evaluate(`document.querySelector('.thread[data-thread-id="${firstId}"]').click()`);
   const recovered = await findWebview('panel');
-  await recovered.wait(`document.querySelector('textarea')?.value === ${JSON.stringify(draftBeforeClose)}`);
+  await recovered.wait(`document.querySelector('.message-text')?.messageField.value === ${JSON.stringify(draftBeforeClose)}`);
   await recovered.wait('document.querySelector(".composer-attachment img")');
-  assert.equal(await second.evaluate('document.querySelector("textarea").value'), 'Second editor draft must survive');
+  assert.equal(await second.evaluate('document.querySelector(".message-text").messageField.value'), 'Second editor draft must survive');
   // Native chat-to-editor task routing must retain the chat and its attachment draft.
   await recovered.evaluate(`document.querySelector('[aria-label="Scheduled tasks"]').click()`);
   await recovered.wait('document.querySelector(".chat-scheduled-drawer")');
@@ -109,7 +109,7 @@ export async function verifyNativeEditorControls({ evidence, workbench, sidebar,
   await taskEditor.wait(`document.querySelector('[aria-label="Task name"]')?.value === ${JSON.stringify(taskTitle + ' draft')}`);
   await runCommand('T3 VSCode: Account & Usage');
   await sidebar.wait(`!document.querySelector('.scheduled-task-editor') && document.querySelector('.account-usage')?.open`);
-  assert.equal(await recovered.evaluate('document.querySelector("textarea").value'), draftBeforeClose);
+  assert.equal(await recovered.evaluate('document.querySelector(".message-text").messageField.value'), draftBeforeClose);
   assert.equal(await recovered.evaluate('!!document.querySelector(".composer-attachment img")'), true);
   await sidebar.evaluate(`document.querySelector('#tasks-tab').click()`);
   await sidebar.evaluate(`document.querySelector('[aria-label="New task"]').click()`);

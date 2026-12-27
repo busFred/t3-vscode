@@ -51,7 +51,7 @@ export async function verifyQuestionWhileWriting(page, evidence) {
   // Closed unanswered, the words typed into the question join the message, behind the cursor.
   await pose({ ...cases.card, requestId: 'closed' }, { fork: undefined, answering: undefined }); await page.getByRole('button', { name: /Agent needs your input/ }).click(); await page.locator('.question-card .question-custom').fill('  unsent words '); await message.fill('Here  '); await message.click(); await message.evaluate(input => input.setSelectionRange(6, 6));
   await page.evaluate(() => window.__replace({ pending: { approvals: [], secrets: [], userInputs: [], unansweredUserInputIds: ['closed'] } }));
-  await page.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value.includes('unsent words')); await page.waitForTimeout(50);
+  await page.waitForFunction(() => document.querySelector('[aria-label="Message"]').value.includes('unsent words')); await page.waitForTimeout(50);
   assert.equal(await message.inputValue(), 'Here  \n\n  unsent words ', 'every space stays'); const joined = await seen(); assert.deepEqual([joined.at, joined.focused, joined.value.startsWith('Here')], [[6, 6], true, true], 'the cursor stays where it was');
   await message.fill(''); await page.evaluate(original => window.__replace(original), original); await page.setViewportSize(viewport);
   console.log('PASS: a question while writing: card, long one and several, wide and small, with and without fork features: box, cursor and focus stay, both texts are kept, and another chat\'s question changes nothing here.');

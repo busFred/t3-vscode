@@ -3,9 +3,10 @@ import test from "node:test";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import type { TranscriptItem } from "./bridge.js";
 import { buildComposerClipboard, parseComposerClipboardHtml, planComposerPaste } from "./composerClipboard.js";
-import { contextIsReferenced, formatComposerMessage, insertResponseReply, messageContextWithReplies, removeContextReference, responseContextRecord, responseRecordsForMessage, type ComposerContext } from "./composerContext.js";
+import { contextIsReferenced, formatComposerMessage, insertResponseReply, messageContextWithReplies, responseContextRecord, responseRecordsForMessage, type ComposerContext } from "./composerContext.js";
 import { responseSubagents } from "./responseSubagents.js";
 import { parseDraftTransfer } from "./viewDraft.js";
+import { removeContextReference } from "./testing/removeContextReference.js";
 
 const record = (messageId = "message-1", text = "Reviewer finished and returned blocked on one finding.") =>
   responseContextRecord({ citation: { environmentId: "env-1", threadId: "thread-1", messageId, text, start: 0, end: text.length, prefix: "", suffix: " More" }, itemId: `item-${messageId}`, subagents: [] });

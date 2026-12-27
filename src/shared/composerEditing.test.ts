@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { changesListStructure, textReplacement, renumberMarkdownList, wrapMarkdownSelection, continueMarkdownList, formatMarkdown, indentMarkdown, protectMarkdownSelection, type MarkdownEdit } from "./composerEditing.js";
+import { textReplacement, renumberMarkdownList, wrapMarkdownSelection, continueMarkdownList, formatMarkdown, indentMarkdown, protectMarkdownSelection, type MarkdownEdit } from "./composerEditing.js";
 
 const cursor = (text: string) => ({ start: text.length, end: text.length });
 const apply = (text: string, edit: MarkdownEdit | null) => { assert.ok(edit); return text.slice(0, edit.start) + edit.text + text.slice(edit.end); };
@@ -76,10 +76,6 @@ test("Numbering repairs nested sequences after structural edits, retaining start
   assert.equal(renumberMarkdownList("```\n1. a\n1. b\n```", { start: 10, end: 10 }), null);
   assert.equal(renumberMarkdownList("$$\n1. a\n1. b\n$$", { start: 10, end: 10 }), null);
   assert.equal(continueMarkdownList("$$\n1. math", cursor("$$\n1. math")), null);
-  assert.equal(changesListStructure("1. a", "1. a\n2. b", "insertFromPaste"), false);
-  assert.equal(changesListStructure("1. a\n2. b", "1. a", "historyUndo"), false);
-  assert.equal(changesListStructure("1. a\n2. b", "1. a2. b", "deleteContentBackward"), true);
-  assert.equal(changesListStructure("1. a", "1. ab", "insertText"), false);
 });
 
 test("A text replacement is the shortest edit between two values, on whole characters", () => {

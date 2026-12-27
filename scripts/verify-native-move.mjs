@@ -28,7 +28,7 @@ export async function verifyNativeMove({ home, workbench, sidebar, findWebview, 
   const click = (selector, button = 'left') => clickIn(sidebar, selector, button);
   let threadId;
   if (typeFirst) {
-    const message = 'textarea[aria-label="Message"]';
+    const message = '.composer-field [aria-label="Message"]';
     await click('button[aria-label="New thread"]');
     const chat = await findWebview('panel');
     await chat.wait(`document.querySelector('${message}')`, 60_000);

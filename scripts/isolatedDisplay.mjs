@@ -1,4 +1,5 @@
 /** How checks start VS Code and browsers: on a private X display or none, so they never take over the owner's desktop, focus or clipboard. */
+import { withMessageBox } from "./messageBox.mjs";
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,7 +48,7 @@ export function startVSCode(args, { environment, stdio }) {
 /** The only way a check starts a browser: without any display, or in a window on the private one `environment` names. */
 export function launchBrowser({ environment, args = [], executablePath = process.env.CHROMIUM_PATH ?? "/usr/bin/chromium" } = {}) {
   if (environment && !(isolated.has(environment) && environment.DISPLAY)) throw new Error("Open a browser window with an environment from isolatedDisplayEnvironment.");
-  return chromium.launch({ executablePath, headless: !environment, args: ["--no-sandbox", ...args], env: environment ?? isolatedDisplayEnvironment(undefined) });
+  return chromium.launch({ executablePath, headless: !environment, args: ["--no-sandbox", ...args], env: environment ?? isolatedDisplayEnvironment(undefined) }).then(withMessageBox);
 }
 
 export async function startIsolatedDisplay(requested) {

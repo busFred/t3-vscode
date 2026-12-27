@@ -4,8 +4,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { launchBrowser } from './isolatedDisplay.mjs';
+import { emptied, message } from './messageBox.mjs';
 
-const message = 'textarea[aria-label="Message"]';
 
 export async function verifyNativeUndo(options) {
   const server = createServer((_request, response) => response.end('<!doctype html><title>Undo clipboard fixture</title>'));
@@ -42,7 +42,7 @@ export async function verifyNativeUndo(options) {
 
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
-const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the strip', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
+const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the window', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
   'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: cut label`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
@@ -93,27 +93,26 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     await instrument(view);
     await click(view, message);
     await view.wait(`document.activeElement === document.querySelector('${message}')`);
-    const before = await view.evaluate(`document.querySelector('${message}').value`);
+    const before = await view.evaluate(`document.querySelector('${message}').messageField.value`);
     await workbench.keyboard.type(' plain words', { delay: 40 });
-    await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(`${before} plain words`)}`);
+    await view.wait(`document.querySelector('${message}').messageField.value === ${JSON.stringify(`${before} plain words`)}`);
     await new Promise((resolve) => setTimeout(resolve, 2500));
     await workbench.keyboard.press('Control+z');
     await new Promise((resolve) => setTimeout(resolve, 800));
-    const after = await view.evaluate(`document.querySelector('${message}').value`);
+    const after = await view.evaluate(`document.querySelector('${message}').messageField.value`);
     const log = await view.evaluate('window.__undoLog');
     console.log(`${label}: log ${JSON.stringify(log)}; value after Ctrl+Z ${JSON.stringify(after)}`);
     // Exactly one step back: a webview panel must not also receive VS Code's own forwarded undo.
     assert.equal(after, `${before} plain word`, `${label}: Ctrl+Z must undo the last typed step once`);
     await workbench.keyboard.press('Control+Shift+z');
-    await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(`${before} plain words`)}`, 5_000);
+    await view.wait(`document.querySelector('${message}').messageField.value === ${JSON.stringify(`${before} plain words`)}`, 5_000);
     await workbench.keyboard.press('Control+z'); await workbench.keyboard.press('Control+y');
-    await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(`${before} plain words`)}`, 5_000);
+    await view.wait(`document.querySelector('${message}').messageField.value === ${JSON.stringify(`${before} plain words`)}`, 5_000);
   };
 
   /**
-   * A send must never toggle the textarea's `disabled` attribute: that clears the element's native
-   * undo stack, so a send that then failed cost the user every step behind their text. The composer
-   * holds the field `readOnly` instead.
+   * A send must never disable the field: in a text field of the browser's that cleared the undo stack, so a send that
+   * then failed cost the user every step behind their text. The composer holds the field `readOnly` instead.
    *
    * The browser harness covers the failure path directly. What only real VS Code can show is that
    * the field is never disabled while VS Code owns focus and key routing, and that Ctrl+Z still
@@ -124,58 +123,55 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     await instrument(view);
     await click(view, message);
     await view.wait(`document.activeElement === document.querySelector('${message}')`);
-    await view.evaluate(`(() => { const input = document.querySelector('${message}');
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, '');
-      input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await view.evaluate(`${emptied}`);
     await workbench.keyboard.type('ok', { delay: 30 });
-    await view.wait(`document.querySelector('${message}').value === 'ok'`);
+    await view.wait(`document.querySelector('${message}').messageField.value === 'ok'`);
     // Watch the attribute itself, not only the resulting behaviour.
     await view.evaluate(`(() => { const input = document.querySelector('${message}');
       window.__disabledSeen = false; window.__disabledLog = []; const t0 = performance.now();
       // Each change records whether this box was still mounted, so a failure says which box and when.
-      new MutationObserver(() => { window.__disabledLog.push({ ms: Math.round(performance.now() - t0), disabled: input.disabled, readOnly: input.readOnly, connected: input.isConnected });
-        if (input.disabled) window.__disabledSeen = true; })
-        .observe(input, { attributes: true, attributeFilter: ['disabled'] }); return true; })()`);
+      window.__sentFrom = input; const field = input.messageField;
+      new MutationObserver(() => { window.__disabledLog.push({ ms: Math.round(performance.now() - t0), disabled: field.disabled, readOnly: field.readOnly, connected: input.isConnected });
+        if (field.disabled) window.__disabledSeen = true; })
+        .observe(input, { attributes: true, attributeFilter: ['contenteditable', 'aria-disabled'] }); return true; })()`);
     await click(view, 'button[aria-label="Send message"]');
-    await view.wait(`document.querySelector('${message}').value === '' && !document.querySelector('${message}').readOnly`, 40_000);
+    await view.wait(`document.querySelector('${message}').messageField.value === '' && !document.querySelector('${message}').messageField.readOnly`, 40_000);
     assert.equal(await view.evaluate('window.__disabledSeen'), false,
-      `${label}: a send must not toggle the textarea's disabled attribute, which clears its undo stack: ${await view.evaluate('JSON.stringify(window.__disabledLog)')}`);
+      `${label}: a send must not disable the message box: ${await view.evaluate('JSON.stringify(window.__disabledLog)')}`);
     // End the turn immediately; this scenario is about the composer, not the reply.
     const stop = await view.evaluate(`!!document.querySelector('button[aria-label="Stop generation"]')`);
     if (stop) await click(view, 'button[aria-label="Stop generation"]');
     // Keys still route to the webview, and undo cannot resurrect the sent message.
     await click(view, message);
     await workbench.keyboard.type('after the send', { delay: 30 });
-    await view.wait(`document.querySelector('${message}').value === 'after the send'`);
+    await view.wait(`document.querySelector('${message}').messageField.value === 'after the send'`);
     await workbench.keyboard.press('Control+z');
     await new Promise((resolve) => setTimeout(resolve, 800));
-    const undone = await view.evaluate(`document.querySelector('${message}').value`);
+    const undone = await view.evaluate(`document.querySelector('${message}').messageField.value`);
     assert.ok(undone.length < 'after the send'.length && 'after the send'.startsWith(undone),
       `${label}: Ctrl+Z must undo typing done after a send, not ${JSON.stringify(undone)}`);
     assert.ok(!undone.includes('ok'), `${label}: undo must not resurrect the sent message`);
     pass(`${label}: send`, ' never disables the field, and undo still works afterwards');
-    await view.evaluate(`(() => { const input = document.querySelector('${message}');
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, '');
-      input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await view.evaluate(`${emptied}`);
   };
 
   /** Send is clicked while the pasted OS picture is still on its way into the text, and the host refuses it: a side chat needs a first message. */
   const refusedPicture = async (view, label) => {
     try {
       await instrument(view); await click(view, message); await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`);
-      await view.evaluate(`(() => { const input=document.querySelector('${message}'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,''); input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
-      const words = '/side one two'; await workbench.keyboard.type(words, { delay: 30 }); await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(words)}`);
-      await view.evaluate(`window.addEventListener('paste', () => { document.querySelector('button[aria-label="Send message"]').click(); }, { once: true }); document.querySelector('${message}').addEventListener('input', event => { window.__sendHeld = !!document.querySelector('button[aria-label="Send message"]').disabled; }, { once: true })`);
+      await view.evaluate(`${emptied}`);
+      const words = '/side one two'; await workbench.keyboard.type(words, { delay: 30 }); await view.wait(`document.querySelector('${message}').messageField.value === ${JSON.stringify(words)}`);
+      await view.evaluate(`window.addEventListener('paste', () => { document.querySelector('button[aria-label="Send message"]').click(); }, { once: true }); new MutationObserver((_changes, watch) => { window.__sendHeld = !!document.querySelector('button[aria-label="Send message"]').disabled; watch.disconnect(); }).observe(document.querySelector('${message}'), { childList: true, characterData: true, subtree: true })`);
       await workbench.keyboard.press('Control+v');
-      await view.wait(`/\\[Image/.test(document.querySelector('${message}').value) && !document.querySelector('${message}').readOnly && !!document.querySelector('.error-banner, [role="alert"]')`, 40_000);
+      await view.wait(`/\\[Image/.test(document.querySelector('${message}').messageField.value) && !document.querySelector('${message}').messageField.readOnly && !!document.querySelector('.error-banner, [role="alert"]')`, 40_000);
       assert.equal(await view.evaluate('window.__sendHeld'), true, `${label}: the picture came during the send`);
-      const value = () => view.evaluate(`document.querySelector('${message}').value`), inserted = await value();
-      await workbench.keyboard.press('Control+z'); await view.wait(`document.querySelector('${message}').value.trim() === ${JSON.stringify(words)}`, 5_000);
-      await workbench.keyboard.press('Control+z'); await view.wait(`document.querySelector('${message}').value.length < ${words.length}`, 5_000); const prior = await value(); assert.ok(words.startsWith(prior), `${label}: earlier typing remains undoable: ${JSON.stringify(prior)}`);
-      await workbench.keyboard.press('Control+y'); await workbench.keyboard.press('Control+y'); await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(inserted)}`, 5_000);
+      const value = () => view.evaluate(`document.querySelector('${message}').messageField.value`), inserted = await value();
+      await workbench.keyboard.press('Control+z'); await view.wait(`document.querySelector('${message}').messageField.value.trim() === ${JSON.stringify(words)}`, 5_000);
+      await workbench.keyboard.press('Control+z'); await view.wait(`document.querySelector('${message}').messageField.value.length < ${words.length}`, 5_000); const prior = await value(); assert.ok(words.startsWith(prior), `${label}: earlier typing remains undoable: ${JSON.stringify(prior)}`);
+      await workbench.keyboard.press('Control+y'); await workbench.keyboard.press('Control+y'); await view.wait(`document.querySelector('${message}').messageField.value === ${JSON.stringify(inserted)}`, 5_000);
       pass(`${label}: picture during a refused send`, '; one step, and the typing before it still undoes');
-    } catch (error) { failures.push(error); console.error(`${label}: picture during a refused send: ${error.message}; ${await view.evaluate(`JSON.stringify({ value: document.querySelector('${message}').value, log: window.__undoLog?.slice(-12), alerts: [...document.querySelectorAll('[role="alert"]')].map(node => node.textContent) })`)}`); }
-    await view.evaluate(`document.querySelectorAll('.composer-attachment button[aria-label^="Remove "]').forEach(button => button.click())`);
+    } catch (error) { failures.push(error); console.error(`${label}: picture during a refused send: ${error.message}; ${await view.evaluate(`JSON.stringify({ value: document.querySelector('${message}').messageField.value, log: window.__undoLog?.slice(-12), alerts: [...document.querySelectorAll('[role="alert"]')].map(node => node.textContent) })`)}`); }
+    await view.evaluate(`${emptied}`);
   };
 
   const fixture = JSON.parse(await readFile(join(home, 'rich-chat-fixture.json'), 'utf8'));
@@ -183,9 +179,9 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
   const source = items.find(item => item.type === 'assistant_message' && item.text === 'Verification response 24');
   assert.ok(source, 'rich fixture assistant quote source');
   const quoteSelector = `.assistant-message [data-assistant-citation-source="${source.messageId}"]`;
-  const value = view => view.evaluate(`document.querySelector('${message}').value`);
+  const value = view => view.evaluate(`document.querySelector('${message}').messageField.value`);
   const expected = async (view, text) => {
-    try { await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(text)}`, 5_000); }
+    try { await view.wait(`document.querySelector('${message}').messageField.value === ${JSON.stringify(text)}`, 5_000); }
     catch { throw new Error(`Expected ${JSON.stringify(text)}, got ${JSON.stringify(await value(view))}; ${JSON.stringify(await view.evaluate('window.__undoLog'))}`); }
   };
   const baseline = 'Before insertion after.';
@@ -209,15 +205,15 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     }
   };
   const reset = async (view, before = baseline) => {
-    await view.evaluate(`document.querySelectorAll('.composer-attachment button[aria-label^="Remove "]').forEach(button => button.click())`);
+    await view.evaluate(`${emptied}`);
     await view.wait('!document.querySelector(".composer-attachment")');
     await click(view, message);
     await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000);
     // Start each scenario with an intentional clean history, then real typing.
-    await view.evaluate(`(() => { const input=document.querySelector('${message}'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,''); input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+    await view.evaluate(`${emptied}`);
     await workbench.keyboard.insertText(before);
     await expected(view, before);
-    await view.evaluate(`document.querySelector('${message}').setSelectionRange(${before.length},${before.length})`);
+    await view.evaluate(`document.querySelector('${message}').messageField.setSelectionRange(${before.length},${before.length})`);
   };
   const roundTrip = async (view, label, baseline) => {
     const inserted = await value(view);
@@ -279,10 +275,10 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     // A label is cut and pasted by the browser: one step each, and it is the same picture again.
     try {
       const png = (await readFile(join(home, 'clipboard-fixture.png'))).toString('base64'); await reset(view);
-      await view.evaluate(`(() => { const input=document.querySelector('${message}'); input.setSelectionRange(7,16); const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}),c=>c.charCodeAt(0))],'undo-cut.png',{type:'image/png'})); input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
-      await view.wait(`document.querySelector('button[aria-label="Remove undo-cut.png"]') && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
+      await view.evaluate(`(() => { const input=document.querySelector('${message}'); input.messageField.setSelectionRange(7,16); const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}),c=>c.charCodeAt(0))],'undo-cut.png',{type:'image/png'})); input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
+      await view.wait(`document.querySelector(".picture-mark") && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
       const labelled = await value(view), without = 'Before  after.'; assert.match(labelled, /^Before \[Image \d+: insertion\] after\.$/);
-      await view.evaluate(`(() => { const input=document.querySelector('${message}'); input.focus(); input.setSelectionRange(7,input.value.indexOf(']')+1); })()`);
+      await view.evaluate(`(() => { const input=document.querySelector('${message}'); input.focus(); input.messageField.setSelectionRange(7,input.messageField.value.indexOf(']')+1); })()`);
       await workbench.keyboard.press('Control+x'); await expected(view, without); await workbench.keyboard.press('Control+v'); await expected(view, labelled);
       await view.wait(`document.querySelectorAll('.picture-mark').length === 1 && document.querySelectorAll('.composer-attachment').length === 1`, 5_000);
       for (const text of [without, labelled, baseline]) { await workbench.keyboard.press('Control+z'); await expected(view, text); }
@@ -306,8 +302,8 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       await act();
       await workbench.waitForFunction(() => window.__late.calls > 0);
       await view.wait(`window.__undoLog.includes('window-blur')`, 5_000);
-      await view.wait(`document.querySelector('${message}').value.includes(${JSON.stringify(inserted)}) && document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000);
-      assert.equal(await view.evaluate(`document.querySelector('${message}').value.split(${JSON.stringify(inserted)}).length`), 2, 'a late reveal inserts once');
+      await view.wait(`document.querySelector('${message}').messageField.value.includes(${JSON.stringify(inserted)}) && document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000);
+      assert.equal(await view.evaluate(`document.querySelector('${message}').messageField.value.split(${JSON.stringify(inserted)}).length`), 2, 'a late reveal inserts once');
     } finally { await workbench.evaluate(() => { for (const frame of window.__late.frames) delete frame.contentWindow; }); }
   };
   const insertions = async (view, label) => {
@@ -315,20 +311,20 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     await scenario(view, `${label}: image paste/upload`, async () => {
       const png = (await readFile(join(home, 'clipboard-fixture.png'))).toString('base64');
       await view.evaluate(`(() => { const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}),c=>c.charCodeAt(0))],'undo-paste.png',{type:'image/png'})); document.querySelector('${message}').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
-      await view.wait(`document.querySelector('button[aria-label="Remove undo-paste.png"]') && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
+      await view.wait(`document.querySelector(".picture-mark") && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
     });
-    // Remove in the strip, clicked there: the words stay as text, and undo goes back over it, over the paste and into the typing.
+    // Remove in the label's window, clicked there: the words stay as text, and undo goes back over it, over the paste and into the typing.
     try {
       const png = (await readFile(join(home, 'clipboard-fixture.png'))).toString('base64'); await reset(view);
-      await view.evaluate(`(() => { const input=document.querySelector('${message}'); input.setSelectionRange(7,16); const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}),c=>c.charCodeAt(0))],'undo-remove.png',{type:'image/png'})); input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
-      await view.wait(`document.querySelector('button[aria-label="Remove undo-remove.png"]') && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
+      await view.evaluate(`(() => { const input=document.querySelector('${message}'); input.messageField.setSelectionRange(7,16); const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}),c=>c.charCodeAt(0))],'undo-remove.png',{type:'image/png'})); input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
+      await view.wait(`document.querySelector(".picture-mark") && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
       const labelled = await value(view); assert.match(labelled, /^Before \[Image \d+: insertion\] after\.$/);
-      await click(view, 'button[aria-label="Remove undo-remove.png"]'); await expected(view, baseline);
+      await click(view, '.picture-mark'); await click(view, '[role="dialog"][aria-label="Picture description"] .image-caption-actions .btn:nth-child(2)'); await expected(view, baseline);
       await workbench.keyboard.press('Control+z'); await expected(view, labelled); await workbench.keyboard.press('Control+z'); await expected(view, baseline);
       await workbench.keyboard.press('Control+z'); const prior = await value(view); assert.ok(prior.length < baseline.length && baseline.startsWith(prior), `typing before it remains undoable: ${JSON.stringify(prior)}`);
       for (const text of [baseline, labelled, baseline]) { await workbench.keyboard.press('Control+y'); await expected(view, text); }
-      pass(`${label}: Remove in the strip`, ' keeps the words and every undo step');
-    } catch (error) { failures.push(error); console.error(`${label}: Remove in the strip: ${error.message}`); }
+      pass(`${label}: Remove in the window`, ' keeps the words and every undo step');
+    } catch (error) { failures.push(error); console.error(`${label}: Remove in the window: ${error.message}`); }
     await scenario(view, `${label}: OS clipboard image paste/upload`, async () => {
       await view.evaluate(`window.__nativePasteSeen=false; document.querySelector('${message}').addEventListener('paste', event => { window.__nativePasteSeen=[...event.clipboardData.files].some(file=>file.type==='image/png'); }, {once:true})`);
       await workbench.keyboard.press('Control+v');
@@ -365,7 +361,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     // With them "Cite" puts it into the message at once, and the pencil on its chip adds the comment.
     const cite = async () => {
       const before = await value(view); await chooseQuote('Cite');
-      await view.wait(`document.querySelector('${message}').value !== ${JSON.stringify(before)}`, 5_000);
+      await view.wait(`document.querySelector('${message}').messageField.value !== ${JSON.stringify(before)}`, 5_000);
       assert.equal(await view.evaluate('!!document.querySelector(".citation-comment, [role=dialog]")'), false, `${label}: Cite opens nothing in between`);
     };
     try {
@@ -388,7 +384,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       try { await view.wait(`document.querySelector(${JSON.stringify(replyButton)})`, 10_000); }
       catch { throw new Error(`${label}: Reply is not offered on "${source.text}". It needs a T3 Code server reporting 0.1.10 or later; this check must run against one.`); }
       await click(view, replyButton);
-      await view.wait(`/^\\[[^\\]]*\\]\\(t3-context:\\/\\/v1\\/response\\/[^)]+\\) /.test(document.querySelector('${message}').value) && document.querySelector('.reply-chip')`);
+      await view.wait(`/^\\[[^\\]]*\\]\\(t3-context:\\/\\/v1\\/response\\/[^)]+\\) /.test(document.querySelector('${message}').messageField.value) && document.querySelector('.reply-chip')`);
     });
     // The parent fixture uses the isolated cheap test model. Send once so the child is attachable.
     const prompt = "/side Reply with OK.";
@@ -402,7 +398,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     await (await conversationTab(view)).click();
     await scenario(view, `${label}: Add to main chat`, async () => {
       await click(side, add, "right");
-      await view.wait(`document.querySelector('button[aria-label="Remove side chat reference"]') && document.activeElement === document.querySelector('${message}')`);
+      await view.wait(`document.querySelector('.context-chip[title^="Side chat: "]') && document.activeElement === document.querySelector('${message}')`);
     });
     // The main chat behind a file in its group, so that it has to be shown for this.
     await scenario(view, `${label}: Add to main chat / late reveal`, async () => {
@@ -413,7 +409,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       const option = `[role="option"][data-side-chat-id="${sideId}"]`;
       await view.wait(`document.querySelector(${JSON.stringify(option)})`);
       await click(view, option);
-      await view.wait(`document.querySelector('button[aria-label="Remove side chat reference"]') && document.activeElement === document.querySelector('${message}')`);
+      await view.wait(`document.querySelector('.context-chip[title^="Side chat: "]') && document.activeElement === document.querySelector('${message}')`);
     }, "Before @");
     // T3 may still rename the new chat here, which leaves the tab found by its old title behind.
     for (let attempt = 1; ; attempt += 1) try {
@@ -428,7 +424,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       await openReferenceFile();
       await workbench.keyboard.press('Control+Home'); await workbench.keyboard.press('Shift+End');
       await workbench.keyboard.press('Control+k');
-      await view.wait(`document.querySelector('${message}').value.includes('undo-reference.ts') && document.activeElement === document.querySelector('${message}')`);
+      await view.wait(`document.querySelector('${message}').messageField.value.includes('undo-reference.ts') && document.activeElement === document.querySelector('${message}')`);
     });
     await scenario(view, `${label}: editor reference / late reveal`, async () => {
       await openReferenceFile();
@@ -517,7 +513,7 @@ export async function verifyAnswerUndo({ home, workbench, sidebar, findWebview, 
   const click = clicker(workbench), own = '.answer-box .question-custom', tab = (name) => `.answer-tabs > button:nth-child(${name === 'answer' ? 1 : 2})`;
   await forkFeatures(true); await sidebar.wait('document.querySelector(".dedicated-sessions.low-rows")', 60_000);
   await click(sidebar, 'button[aria-label="New thread"]'); const view = await findWebview('panel'); await view.wait(`document.querySelector('${message}') && document.querySelector('.composer-area.with-row')`);
-  const holds = async (field, text, what) => { try { await view.wait(`document.querySelector('${field}')?.value === ${JSON.stringify(text)}`, 5_000); } catch { throw new Error(`${what}: expected ${JSON.stringify(text)}, got ${JSON.stringify(await view.evaluate(`document.querySelector('${field}')?.value`))}`); } };
+  const holds = async (field, text, what) => { try { await view.wait(`(document.querySelector('${field}')?.messageField ?? document.querySelector('${field}'))?.value === ${JSON.stringify(text)}`, 5_000); } catch { throw new Error(`${what}: expected ${JSON.stringify(text)}, got ${JSON.stringify(await view.evaluate(`(document.querySelector('${field}')?.messageField ?? document.querySelector('${field}'))?.value`))}`); } };
   const focused = (field) => view.wait(`document.activeElement === document.querySelector('${field}') && document.hasFocus()`, 5_000), steps = async (keys, texts, what) => { for (const text of texts) { await workbench.keyboard.press(keys); await holds(own, text, what); } };
   await chooseLiveTestModel(view); await click(view, message); await focused(message);
   await workbench.keyboard.insertText('This is a UI verification. Use your request_user_input tool to ask exactly one question: what is your favourite tree? Give two options, Oak and Elm. Wait for my answer and do no other work.'); await workbench.keyboard.press('Enter');
@@ -539,11 +535,11 @@ export async function verifyAnswerUndo({ home, workbench, sidebar, findWebview, 
   await view.evaluate('document.querySelector(".question-option input").focus()'); await workbench.keyboard.press('Control+z'); await workbench.keyboard.press('Control+z'); await workbench.keyboard.press('Control+y'); await new Promise((done) => setTimeout(done, 300)); await holds(own, 'tall oak', 'Undo on an option'); await holds(message, 'Hi there', 'Undo on an option, the message');
   // A reference from the editor while the question is large.
   await writeFile(join(home, 'workspace/undo-reference.ts'), 'const undoReference = 1;\n'); await click(view, '[data-question-large]'); await view.wait('document.activeElement?.closest(".question-page")', 5_000);
-  await showReferenceFile({ home, workbench, runCommand }); await workbench.keyboard.press('Control+Home'); await workbench.keyboard.press('Shift+End'); await workbench.keyboard.press('Control+k'); await view.wait(`document.querySelector('${message}').value.includes('undo-reference.ts') && document.hasFocus()`); await new Promise((done) => setTimeout(done, 300));
-  const referred = await view.evaluate(`document.querySelector('${message}').value`); await focused(own).catch(async (error) => { throw new Error(`${error.message}: ${await view.evaluate('document.activeElement.outerHTML.slice(0, 200) + document.hasFocus()')}`); }); await workbench.keyboard.type('!'); await holds(own, 'tall oak!', 'The answer goes on'); await workbench.keyboard.press('Control+z'); await holds(own, 'tall oak', 'and its undo');
+  await showReferenceFile({ home, workbench, runCommand }); await workbench.keyboard.press('Control+Home'); await workbench.keyboard.press('Shift+End'); await workbench.keyboard.press('Control+k'); await view.wait(`document.querySelector('${message}').messageField.value.includes('undo-reference.ts') && document.hasFocus()`); await new Promise((done) => setTimeout(done, 300));
+  const referred = await view.evaluate(`document.querySelector('${message}').messageField.value`); await focused(own).catch(async (error) => { throw new Error(`${error.message}: ${await view.evaluate('document.activeElement.outerHTML.slice(0, 200) + document.hasFocus()')}`); }); await workbench.keyboard.type('!'); await holds(own, 'tall oak!', 'The answer goes on'); await workbench.keyboard.press('Control+z'); await holds(own, 'tall oak', 'and its undo');
   // Another one while a note is open and still empty: the note keeps its place and the cursor. Then the tab goes to the message, and stays there.
   const note = '.question-page textarea[aria-label^="Note on"]'; await click(view, '.question-page .note-add'); await focused(note);
-  await showReferenceFile({ home, workbench, runCommand }); await workbench.keyboard.press('Control+Home'); await workbench.keyboard.press('Shift+End'); await workbench.keyboard.press('Control+k'); await view.wait(`document.querySelector('${message}').value.split('undo-reference.ts').length > ${JSON.stringify(referred)}.split('undo-reference.ts').length && document.hasFocus()`); await new Promise((done) => setTimeout(done, 300));
+  await showReferenceFile({ home, workbench, runCommand }); await workbench.keyboard.press('Control+Home'); await workbench.keyboard.press('Shift+End'); await workbench.keyboard.press('Control+k'); await view.wait(`document.querySelector('${message}').messageField.value.split('undo-reference.ts').length > ${JSON.stringify(referred)}.split('undo-reference.ts').length && document.hasFocus()`); await new Promise((done) => setTimeout(done, 300));
   await focused(note); await workbench.keyboard.type('why'); await holds(note, 'why', 'The empty note goes on');
   await click(view, `.question-page ${tab('message')}`); await view.wait('!document.querySelector(".question-page, .answer-box")', 5_000); await focused(message); await workbench.keyboard.press('Control+z'); await holds(message, referred, 'The second reference is one step');
   await workbench.keyboard.press('Control+z'); await holds(message, 'Hi there', 'The reference is one step'); await workbench.keyboard.press('Control+z'); await holds(message, 'Hi ther', 'and the typing before it another'); await workbench.keyboard.press('Control+y'); await workbench.keyboard.press('Control+y'); await holds(message, referred, 'Both again');

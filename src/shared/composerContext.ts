@@ -192,26 +192,14 @@ export function contextIsReferenced(text: string, context: ComposerContext): boo
   if (context.type === "file") return !context.inlineText || fileReferenceOccurrences(text, [context]).length > 0;
   return context.type !== "assistant" || !context.contextId || collectComposerContextReferences(text).some((reference) => reference.kind === "assistant-quote" && reference.contextId === context.contextId);
 }
-export function removeContextReference(text: string, context: ComposerContext): string {
-  if (context.type === "file" && context.inlineText) {
-    for (const match of fileReferenceOccurrences(text, [context]).reverse()) text = text.slice(0, match.start) + text.slice(match.end);
-    return text;
-  }
-  if (isRecordContext(context)) {
-    // The space the reply was inserted with goes too, so the message does not start with one.
-    const tokens = collectComposerContextReferences(text).filter((reference) => reference.kind === context.type && reference.contextId === context.record.contextId);
-    for (const token of tokens.reverse()) text = text.slice(0, token.start) + text.slice(token.end + (text[token.end] === " " ? 1 : 0));
-    return text;
-  }
-  return context.type === "assistant" && context.contextId ? replaceComposerContextReferences(text, (reference) => reference.kind === "assistant-quote" && reference.contextId === context.contextId ? "" : reference.source) : text;
-}
-
 export function fileReferenceLabel(reference: FileReference): string {
   if (!reference.range) return reference.label;
   const { start, end } = reference.range;
   const lastLine = end.column === 1 && end.line > start.line ? end.line - 1 : end.line;
   return `${reference.label}:${start.line}${lastLine > start.line ? `-${lastLine}` : ""}`;
 }
+/** A file as it stands in a draft's text. */
+export const fileReferenceToken = (label: string): string => `@${/[\s"\\]/.test(label) ? JSON.stringify(label) : label}`;
 export function insertFileReference(text: string, contexts: ReadonlyArray<ComposerContext>, reference: FileReference, selection: TextSelection) {
   const sameRange = (item: ComposerContext) => item.type === "file" && item.uri === reference.uri && JSON.stringify(item.range) === JSON.stringify(reference.range);
   const label = fileReferenceLabel(reference);
@@ -219,14 +207,14 @@ export function insertFileReference(text: string, contexts: ReadonlyArray<Compos
   const { start, end } = reference.range ?? {};
   const uniqueLabel = collision ? start && end ? `${reference.path}:${start.line}:${start.column}-${end.line}:${end.column}` : reference.path : label;
   const existing = contexts.find(item => sameRange(item) && item.type === "file" && item.inlineText) as FileReference | undefined;
-  const inlineText = existing?.inlineText ?? `@${/[\s"\\]/.test(uniqueLabel) ? JSON.stringify(uniqueLabel) : uniqueLabel}`;
+  const inlineText = existing?.inlineText ?? fileReferenceToken(uniqueLabel);
   const context = { ...reference, inlineText };
   const prefix = selection.start > 0 && !/\s/.test(text[Math.min(text.length, selection.start) - 1] ?? "") ? " " : "";
   const inserted = insertComposerReferenceText(text, `${prefix}${inlineText} `, selection);
   return { ...inserted, contexts: [...contexts.filter(item => !sameRange(item)), context] };
 }
 /** The `@` stays in the label so the transcript shows the token the user typed, and renderers can spot it. */
-function fileReferenceLink(context: FileReference): string {
+export function fileReferenceLink(context: FileReference): string {
   const title = `@${fileReferenceLabel(context).replace(/[\\[\]]/g, "\\$&")}`;
   const lastLine = context.range && (context.range.end.column === 1 && context.range.end.line > context.range.start.line ? context.range.end.line - 1 : context.range.end.line);
   const range = context.range && lastLine ? `#L${context.range.start.line}${lastLine > context.range.start.line ? `-L${lastLine}` : ""}` : "";

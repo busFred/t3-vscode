@@ -40,11 +40,6 @@ export function liftAway(fields: ReadonlyArray<Element>): () => void {
   for (const field of fields) for (let part = field.closest<HTMLElement>(AWAY); part; part = field.closest<HTMLElement>(AWAY)) { const how = part.hidden ? "hidden" : "inert"; parts.push([part, how, part.hasAttribute("data-away")]); part[how] = false; }
   return () => { for (const [part, how, told] of parts) part[how] = !told || part.hasAttribute("data-away"); };
 }
-/** A field behind a question, or under its window, takes no focus and so no native edit. It is there for `run` only. */
-export function reachAway<T>(field: Element, run: () => T): T {
-  const back = liftAway([field]);
-  try { return borrowFocus(run); } finally { back(); }
-}
 /** The user writes in another field, which keeps the focus when something of `field` is done. */
 export function writesElsewhere(field: Element | null): boolean {
   const used = document.activeElement; return used !== field && used instanceof HTMLElement && (used.isContentEditable || used.matches("textarea, input:not([type=checkbox], [type=radio], [type=button], [type=file])"));

@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import type { ThreadSummary } from "./bridge.js";
-import { contextIsReferenced, insertSideChatReference, removeContextReference, sideChatRecordsForMessage } from "./composerContext.js";
+import { contextIsReferenced, insertSideChatReference, sideChatRecordsForMessage } from "./composerContext.js";
 import { sessionTree } from "./sessionTree.js";
 import { parseSideChatCommand, sideChatBlockCode, sideChatBlockMessage, sideChatDisabledReason } from "./sideChats.js";
+import { removeContextReference } from "./testing/removeContextReference.js";
 
 test("side-chat parsing uses whole-message slash commands and aliases", () => {
   assert.deepEqual(parseSideChatCommand("  /SIDE  compare\npaths "), { prompt: "compare\npaths" });

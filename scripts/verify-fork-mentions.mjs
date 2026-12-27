@@ -1,3 +1,4 @@
+import { removeLabel } from './messageBox.mjs';
 import assert from 'node:assert/strict';
 
 /** What a real VS Code gives in a light, a dark and a gray theme, for the pictures. */
@@ -9,7 +10,7 @@ const THEMES = {
 /** The filters above the list of `@`, and files of another machine, from the list to the sent message. */
 export async function verifyForkMentions(page, evidence) {
   const original = await page.evaluate(() => window.__state), viewport = page.viewportSize(), body = await page.evaluate(() => [document.body.className, document.documentElement.style.cssText]);
-  const message = page.getByRole('textbox', { name: 'Message', exact: true }), row = page.locator('.mention-filter-row'), options = page.locator('#composer-suggestions [role=option]'), text = value => page.waitForFunction(value => document.querySelector('textarea[aria-label="Message"]').value === value, value);
+  const message = page.getByRole('textbox', { name: 'Message', exact: true }), row = page.locator('.mention-filter-row'), options = page.locator('#composer-suggestions [role=option]'), text = value => page.waitForFunction(value => document.querySelector('[aria-label="Message"]').value === value, value);
   await page.evaluate(() => {
     const machine = (environmentId, name, more) => ({ environmentId, name, here: false, local: false, connected: true, hasProject: true, ...more });
     window.__scope = { kinds: ['file', 'session'], machines: [machine('fixture', 'Laptop', { here: true, local: true }), machine('work', 'Work server'), machine('lab', 'Lab', { connected: false }), machine('spare', 'Spare', { hasProject: false })] };
@@ -50,16 +51,16 @@ export async function verifyForkMentions(page, evidence) {
   assert.equal(await row.getByRole('button', { name: 'Machine: Work server' }).getAttribute('aria-pressed'), 'true');
   // The chosen file is one step of its own in the text.
   await message.press('Enter'); const file = 'Why does [build.log](t3-context://v1/environment/environment_w0) '; await text(file);
-  const chip = page.locator('.composer-chip .machine-file').first(); await chip.waitFor(); await page.locator('[data-machine-file=copied]').waitFor(); assert.equal(await chip.textContent(), 'build.logWork server');
+  const chip = page.locator('.message-text .machine-file').first(); await chip.waitFor(); await page.locator('[data-machine-file=copied]').waitFor(); assert.equal(await chip.textContent(), 'build.logWork server');
   assert.equal(await chip.getAttribute('title'), 'Work server: /srv/app/logs/build.log\nThe agent gets a copy when you send the message.');
   await message.press('Control+z'); await text('Why does @:file{Work server} build'); await chip.waitFor({ state: 'detached' }); await message.press('Control+y'); await text(file); await chip.waitFor();
   // A folder, and a file that is too large, say before sending that only the path goes.
   await message.pressSequentially('fail in @:file{work server} logs'); await answered(); await options.nth(1).click(); const both = `${file}fail in [logs](t3-context://v1/environment/environment_w1) `; await text(both);
-  assert.match(await page.locator('.composer-chip .machine-file').nth(1).innerText(), /Work server, path only/);
+  assert.match(await page.locator('.message-text .machine-file').nth(1).innerText(), /Work server, path only/);
   await page.evaluate(() => { window.__fileState = 'large'; window.__replace({ environments: { local: { label: 'Laptop', host: 'x' }, rows: [{ environmentId: 'work', label: 'Work server', host: 'w', status: 'connected', expiresAt: null, ignored: false }], indicator: 'ok' } }); });
   await page.locator('[data-machine-file=large]').waitFor(); assert.match(await chip.innerText(), /path only/); assert.match(await chip.getAttribute('title'), /Too large to copy\. The agent gets its path\./);
   await page.evaluate(() => { window.__fileState = 'copied'; window.__replace({ environments: { ...window.__state.environments, rows: [{ ...window.__state.environments.rows[0], label: 'Work  server' }] } }); }); await page.locator('[data-machine-file=copied]').waitFor(); await pictures('chips');
-  await page.getByRole('button', { name: 'Remove logs' }).click(); await text(`${file}fail in `); await message.press('Control+z'); await text(both); await message.press('Control+y'); await text(`${file}fail in `); await message.pressSequentially('CI?');
+  await removeLabel(page, page.locator('.message-text .machine-file').nth(1)); await text(`${file}fail in  `); await message.press('Control+z'); await text(both); await message.press('Control+y'); await text(`${file}fail in  `); await message.press('Backspace'); await message.press('End'); await text(`${file}fail in `); await message.pressSequentially('CI?');
   // A refusal keeps the message.
   await page.evaluate(() => { window.__heldSends = []; }); await page.getByRole('button', { name: 'Send message', exact: true }).click(); await page.waitForFunction(() => window.__heldSends.length === 1);
   assert.deepEqual(await page.evaluate(() => window.__requests.findLast(({ method }) => method === 'sendMessage').params.machineFiles.map(({ contextId, file }) => [contextId, file.cwd, file.path])), [['environment_w0', '/srv/app', 'logs/build.log']]);

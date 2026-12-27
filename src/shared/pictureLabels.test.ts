@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { insertAttachmentReferences, type DraftAttachment } from "./composerAttachments.js";
 import { cleanWords, editableText, fitsLabel, forgottenPictures, inPictureOrder, isGiven, liveAttachments, namedWords, pictureLabels, readableText, renumberSent, sentPictures, toShortText, toSentMessage, toWireText, withoutPicture, withWords } from "./pictureLabels.js";
-import { markdownMarks } from "./markdownMarks.js";
 import { parseDraftTransfer } from "./viewDraft.js";
 import { formatComposerMessage, type FileReference } from "./composerContext.js";
 import { findSessionMatches, searchableFields } from "./sessionSearch.js";
@@ -77,14 +76,6 @@ test("Two labels of one queued picture keep their own words, and each gets its o
   const text = `see ${link(1, "axis")} and ${link(1, "legend")}`, edit = editableText(text);
   assert.equal(readableText(text), "see [Image 1: axis] and [Image 1: legend]"); assert.equal(edit.text, readableText(text)); assert.equal(edit.restore(edit.text), text);
   assert.equal(edit.restore("[Image 1: legend], not [Image 1: axis]"), `${link(1, "legend")}, not ${link(1, "axis")}`);
-});
-test("Only what formats is a mark, never the inside of a label", () => {
-  const marked = (text: string, taken: ReadonlyArray<{ start: number; end: number }> = []) => markdownMarks(text, taken).map(({ start, end }) => `${start}:${text.slice(start, end)}`);
-  assert.deepEqual(marked("a **b** `c`"), ["2:**", "5:**", "8:`", "10:`"]);
-  assert.deepEqual(marked("- [ ] x\n1. y\n# z\n> q\n2 * 3 ** 4"), ["0:- [ ]", "8:1.", "13:#", "17:>"]);
-  assert.deepEqual(marked("[Image 1: **b**]", [{ start: 0, end: 16 }]), []);
-  assert.deepEqual(marked("**a** ".repeat(5000)), []);
-  const files = [picture(1, "a.png", { words: ["x"] })]; assert.equal(pictureLabels("[Image 1: x]", files)[0]!.end, 12);
 });
 test("Search and the overview find a picture by its words, and by its file name", () => {
   const item = { type: "user_message", id: "m", messageId: "m", text: `see ${link(1, "button")} here`, attachments: [{ type: "image", id: "att", name: "shot.png", mimeType: "image/png", sizeBytes: 3 }], context: { version: 1, records: [{ contextId: "image_1_a", attachmentId: "att" }] } };

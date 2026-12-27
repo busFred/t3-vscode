@@ -1,4 +1,5 @@
 /** Built webview + real HostState/BridgeHandler, shared across three pages; no VS Code launch or live T3 service. */
+import { removeLabel } from "./messageBox.mjs";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
@@ -129,7 +130,7 @@ const effortValue = (page: Page) => page.locator(".model-trigger:not(.permission
 
 async function expectFonts(page: Page, expected: AppearanceSettings) {
   await page.waitForFunction((value) => {
-    const prompt = document.querySelector("textarea");
+    const prompt = document.querySelector(".message-text");
     return prompt && getComputedStyle(document.documentElement).fontSize === `${value.fontSizeInterface}px`
       && getComputedStyle(prompt).fontSize === `${value.fontSizePrompt}px`
       && getComputedStyle(document.documentElement).getPropertyValue("--font-size-code").trim() === `${value.fontSizeCode}px`;
@@ -276,7 +277,7 @@ try {
   manager.on("pageerror", (error) => errors.push(error.message));
   await manager.goto(`http://127.0.0.1:${address.port}/?view=${SIDEBAR_VIEW_ID}`);
   await manager.locator(".dedicated-sessions").waitFor();
-  assert.equal(await manager.locator(".sidebar-modes, textarea, .chat-header").count(), 0);
+  assert.equal(await manager.locator(".sidebar-modes, textarea, .message-text, .chat-header").count(), 0);
   assert.equal(await manager.locator(".account-usage > summary").textContent(), "ACCOUNT & USAGE");
   await manager.getByRole("button", { name: "first conversation", exact: true }).click();
   await manager.waitForFunction(() => (window as unknown as { __completed: Array<{ method: string }> }).__completed.some((entry) => entry.method === "openSessionTab"));
@@ -412,6 +413,8 @@ try {
   await quoteInput.press("Home");
   for (let index = 0; index < 7; index++) await quoteInput.press("ArrowRight");
   for (let index = 0; index < 7; index++) await quoteInput.press("Shift+ArrowRight");
+  // The script marks the reply sooner than any hand could: before the browser has told the box of its last key.
+  await second.waitForFunction(() => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.selectionEnd === 14);
   await selectAssistantText(second, "reply in second conversation");
   await second.keyboard.press("Shift+F10");
   await second.getByRole("menuitem", { name: "Quote", exact: true }).click();
@@ -424,38 +427,40 @@ try {
   assert.equal(quoteReference.kind, "assistant-quote");
   assert.equal(inlineText.slice(0, quoteReference.start), "Before ");
   assert.equal(inlineText.slice(quoteReference.end), " after.");
-  await second.waitForFunction(cursor => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === cursor, quoteReference.end);
+  await second.waitForFunction(cursor => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === cursor, quoteReference.end);
   assert.equal(await first.locator(".context-chip").count(), 0); assert.equal(await third.locator(".context-chip").count(), 0);
   await selectInView(second, "third");
   await second.locator(".chat-heading strong").filter({ hasText: "third conversation" }).waitFor();
   assert.equal(await second.locator(".context-chip").count(), 0);
   await selectInView(second, "second");
   assert.equal(await quoteInput.inputValue(), inlineText);
-  // A plain click inside a reference must only move the caret, so the path or label can be retyped by hand.
-  await quoteInput.evaluate((input, position) => { (input as HTMLTextAreaElement).setSelectionRange(position, position); input.dispatchEvent(new MouseEvent("click", { bubbles: true })); }, quoteReference.start + 3);
-  assert.equal(await second.getByRole("textbox", { name: "Comment on selected text" }).count(), 0, "A plain click must not open the reference");
-  assert.equal(await quoteInput.evaluate((input) => (input as HTMLTextAreaElement).selectionStart), quoteReference.start + 3);
-  await quoteInput.evaluate((input, position) => { (input as HTMLTextAreaElement).setSelectionRange(position, position); input.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true })); }, quoteReference.start + 3);
+  // A label is one piece: no cursor goes into it. A click beside it opens nothing, Ctrl+click on it opens its comment.
+  await quoteInput.evaluate((input, position) => { (input as HTMLTextAreaElement).setSelectionRange(position, position); }, quoteReference.start + 3);
+  assert.ok([quoteReference.start, quoteReference.end].includes(await quoteInput.evaluate((input) => (input as HTMLTextAreaElement).selectionStart)));
+  await quoteInput.click({ position: { x: 20, y: 14 } });
+  assert.equal(await second.getByRole("textbox", { name: "Comment on selected text" }).count(), 0, "A click beside a label must not open it");
+  await quoteInput.evaluate((input, position) => { (input as HTMLTextAreaElement).setSelectionRange(position, position); }, quoteReference.end);
+  await second.locator(".context-chip .context-label").click({ modifiers: ["Control"] });
   await second.getByRole("textbox", { name: "Comment on selected text" }).fill("Changed comment");
   await second.getByRole("button", { name: "Cancel", exact: true }).click();
-  assert.ok((await second.locator(".context-label").getAttribute("title"))?.includes("Explain why"));
+  assert.ok((await second.locator(".message-text .context-chip").getAttribute("title"))?.includes("Explain why"));
   await second.getByRole("button", { name: "❝1 Explain why this stays in the second tab.", exact: true }).click();
   await second.getByRole("textbox", { name: "Comment on selected text" }).fill("Updated comment");
   await second.getByRole("button", { name: "Save", exact: true }).click();
-  // The draft token's label shows the comment too, so saving rewrites it in place without moving the caret inside it.
+  // The draft token's label shows the comment too, so saving rewrites it in place and the caret stays right behind it.
   await second.getByRole("button", { name: "❝1 Updated comment", exact: true }).waitFor();
   const updatedText = await quoteInput.inputValue();
   const updatedReference = collectComposerContextReferences(updatedText)[0]!;
   assert.equal(updatedReference.label, "❝1 Updated comment"); assert.equal(updatedReference.contextId, quoteReference.contextId);
   assert.equal(updatedText.slice(0, updatedReference.start), "Before "); assert.equal(updatedText.slice(updatedReference.end), " after.");
-  await second.waitForFunction(cursor => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === cursor, updatedReference.end);
+  await second.waitForFunction(cursor => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === cursor, updatedReference.end);
   await quoteInput.focus(); await quoteInput.press("Control+End");
   registry.postWhenReady("tab-two", Events.insertReference, { draftKey: "second", reference: { type: "file", uri: "file:///tmp/t3-vscode/example.ts", path: "/tmp/t3-vscode/example.ts", label: "example.ts", range: { start: { line: 5, column: 3 }, end: { line: 8, column: 1 } }, text: "unsaved selected text" } });
-  await second.getByRole("button", { name: "@example.ts:5-7", exact: true }).waitFor();
+  await second.getByRole("button", { name: "example.ts:5-7", exact: true }).waitFor();
   assert.equal(await quoteInput.inputValue(), updatedText + " @example.ts:5-7 ");
   assert.equal(await first.locator(".context-chip").count(), 0); assert.equal(await third.locator(".context-chip").count(), 0);
   await second.getByRole("button", { name: "Send message", exact: true }).click();
-  await second.waitForFunction(() => document.querySelectorAll(".context-chip").length === 0 && (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.value === "");
+  await second.waitForFunction(() => document.querySelectorAll(".context-chip").length === 0 && (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.value === "");
   const message = client.commands.findLast((command) => command.type === "message.dispatch"); assert.ok(message);
   assert.equal(message.threadId, "second"); assert.ok(message.text.includes("unsaved selected text")); assert.ok(message.text.includes("5:3–8:1 (end exclusive)"));
   const citation = collectAssistantCitations(message.text)[0]?.citation; assert.ok(citation);
@@ -496,8 +501,8 @@ try {
   const menuReference = collectComposerContextReferences(menuQuoted).find((reference) => reference.kind === "assistant-quote");
   assert.ok(menuReference, menuQuoted);
   assert.equal(menuQuoted.slice(0, menuReference.start).trimEnd(), "Draft after sending references");
-  await second.waitForFunction(cursor => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === cursor, menuReference.end);
-  await second.getByRole("button", { name: "Remove reference 1", exact: true }).click();
+  await second.waitForFunction(cursor => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === cursor, menuReference.end);
+  await removeLabel(second, second.locator(".context-chip"));
   await second.getByRole("textbox", { name: "Message", exact: true }).fill("Draft after sending references");
   await second.waitForFunction(() => !document.querySelector(".context-chip"));
   // Global search crosses provider instances, while effort changes stay with this conversation.
@@ -811,16 +816,16 @@ try {
   await input.press("Enter"); assert.equal(await input.inputValue(), "Please inspect @src/example.ts ");
   // Enter still picks a suggestion when the send shortcut makes it a new-line key.
   sendShortcut = "mod-enter"; host.refreshAppearance();
-  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.endsWith(" · Enter for a new line"));
+  await second.waitForFunction(() => document.querySelector('[aria-label="Message"]')?.getAttribute("title")?.endsWith(" · Enter for a new line"));
   await input.fill("Please inspect @example");
   await second.getByRole("option").filter({ hasText: "example.ts" }).waitFor();
   await input.press("Enter"); assert.equal(await input.inputValue(), "Please inspect @src/example.ts ");
   sendShortcut = "enter"; host.refreshAppearance();
-  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.includes("Shift+Enter for a new line"));
-  await second.getByRole("button", { name: "@src/example.ts", exact: true }).waitFor();
+  await second.waitForFunction(() => document.querySelector('[aria-label="Message"]')?.getAttribute("title")?.includes("Shift+Enter for a new line"));
+  await second.getByRole("button", { name: "src/example.ts", exact: true }).waitFor();
   assert.equal(client.pathSearches.at(-1)?.cwd, "/tmp/t3-vscode");
   await second.getByRole("button", { name: "Send message", exact: true }).click();
-  await second.waitForFunction(() => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.value === "");
+  await second.waitForFunction(() => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.value === "");
   const pathMessage = client.commands.findLast((command) => command.type === "message.dispatch"); assert.ok(pathMessage);
   assert.equal(pathMessage.text, "Please inspect [@src/example.ts](file:///tmp/t3-vscode/src/example.ts)");
   await input.fill("/usage"); await second.getByRole("option").filter({ hasText: "/usage-limits" }).click();
@@ -935,7 +940,7 @@ try {
     const dispatches = () => client.commands.filter((item) => item.type === "message.dispatch").length;
     const before = dispatches();
     await message.fill(text); await message.press(shortcut);
-    await page.waitForFunction(() => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.value === "");
+    await page.waitForFunction(() => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.value === "");
     // The composer clears in the webview before the command reaches the host, so waiting only on
     // the empty field read the *previous* submission's dispatch under load and asserted its mode.
     const deadline = Date.now() + 10_000;
@@ -954,7 +959,7 @@ try {
   await submitFollowUp(second, "Steering with the macOS modifier", "Meta+Enter", "steer");
   // When the send shortcut needs Ctrl/Cmd, it queues and adding Shift steers; Enter is a new line.
   sendShortcut = "mod-enter"; host.refreshAppearance();
-  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title") === "Ctrl+Enter to queue · Ctrl+Shift+Enter to steer · Enter for a new line");
+  await second.waitForFunction(() => document.querySelector('[aria-label="Message"]')?.getAttribute("title") === "Ctrl+Enter to queue · Ctrl+Shift+Enter to steer · Enter for a new line");
   assert.equal(await second.locator(".composer-shortcuts").innerText(), "Ctrl+Enter to queue\nCtrl+Shift+Enter to steer");
   // A file menu with nothing to pick leaves the send chord to Send, as in T3 Code's composer.
   const fileEntries = client.pathEntries; client.pathEntries = { entries: [], truncated: false };
@@ -965,7 +970,7 @@ try {
   await submitFollowUp(second, "Queued with the send modifier", "Control+Enter", "queue");
   await submitFollowUp(second, "Steered with Shift added", "Control+Shift+Enter", "steer");
   sendShortcut = "enter"; host.refreshAppearance();
-  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to queue · Ctrl+Enter to steer"));
+  await second.waitForFunction(() => document.querySelector('[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to queue · Ctrl+Enter to steer"));
   // Send now for the first queued message (T3 Code #49707): Ctrl+Enter with nothing typed, Ctrl+Shift+Enter while
   // typing, and Ctrl+Enter with focus outside text fields; the first row shows the key caps.
   const queuedCount = () => second.evaluate(() => document.querySelectorAll(".queued-message").length);
@@ -1024,16 +1029,16 @@ try {
   // running, unsteerable turn offers "Enter to queue" with no steer shortcut. The queued fixture
   // messages reappearing confirms the push itself arrived.
   await second.waitForFunction(() => document.querySelectorAll('.queued-message').length === 2
-    && document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to queue · Shift+Enter") === true);
+    && document.querySelector('[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to queue · Shift+Enter") === true);
   await submitFollowUp(second, "Unsupported steering safely queues", "Control+Enter", "queue");
   assert.equal((await input.getAttribute("title"))?.includes("to steer"), false);
   publishTurn(client, "second");
-  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to send"));
+  await second.waitForFunction(() => document.querySelector('[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to send"));
   await submitFollowUp(second, "Idle Enter sends immediately", "Enter", "auto");
   const lastSent = client.commands.findLast(command => command.type === "message.dispatch")!;
   const finished = turnFixture("second", 1);
   client.threadHandlers.get("second")!({ kind: "snapshot", snapshotSequence: 100, projection: { ...finished, runs: [{ ...finished.runs[0]!, userMessageId: MessageId.make(lastSent.messageId) }] } });
-  await second.waitForFunction(() => document.querySelector('textarea')?.title.startsWith("Enter to send"));
+  await second.waitForFunction(() => document.querySelector<HTMLElement>('.message-text')?.title.startsWith("Enter to send"));
   // Ctrl+Enter in an idle session sends and opens the next session in this tab's History order (T3 Code #49032);
   // past the last one it opens a new chat instead of wrapping.
   const activeInHistory = async (title: string, active: boolean) => {
@@ -1055,7 +1060,7 @@ try {
     const sent = client.commands.findLast(command => command.type === "message.dispatch")!;
     const done = turnFixture("second", 1);
     client.threadHandlers.get("second")!({ kind: "snapshot", snapshotSequence: ++snapshotSequence, projection: { ...done, runs: [{ ...done.runs[0]!, userMessageId: MessageId.make(sent.messageId) }] } });
-    await second.waitForFunction(() => !document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.includes(" to queue"));
+    await second.waitForFunction(() => !document.querySelector('[aria-label="Message"]')?.getAttribute("title")?.includes(" to queue"));
   };
   await finishLastSend();
   // Pinned sessions lead the list, so pinning this one and reopening a settled one puts that one next.
@@ -1070,9 +1075,9 @@ try {
   await host.threadAction("first", "settle"); await host.threadAction("second", "unpin"); await activeInHistory("first conversation", false);
   // Send shortcut modes while idle: Enter inserts a new line (continuing lists, one undo step) until the mode sends.
   const dispatchCount = () => client.commands.filter((item) => item.type === "message.dispatch").length;
-  const valueIs = (value: string) => second.waitForFunction((value) => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.value === value, value);
+  const valueIs = (value: string) => second.waitForFunction((value) => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.value === value, value);
   sendShortcut = "mod-enter"; host.refreshAppearance();
-  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Ctrl+Enter to send · Enter for a new line"));
+  await second.waitForFunction(() => document.querySelector('[aria-label="Message"]')?.getAttribute("title")?.startsWith("Ctrl+Enter to send · Enter for a new line"));
   let before = dispatchCount();
   await input.fill("First line"); await input.press("End"); await input.press("Enter"); await valueIs("First line\n");
   await input.fill("1. First"); await input.press("End"); await input.press("Enter"); await valueIs("1. First\n2. ");
@@ -1080,16 +1085,16 @@ try {
   assert.equal(dispatchCount(), before, "Enter must not send when the send shortcut needs Ctrl/Cmd");
   await submitFollowUp(second, "Ctrl+Enter sends in the always mode", "Control+Enter", "auto"); await finishLastSend();
   sendShortcut = "mod-enter-multiline"; host.refreshAppearance();
-  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to send · Shift+Enter"));
+  await second.waitForFunction(() => document.querySelector('[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to send · Shift+Enter"));
   await submitFollowUp(second, "One line still sends with Enter", "Enter", "auto"); await finishLastSend();
   before = dispatchCount();
   await input.fill("Two"); await input.press("End"); await input.press("Shift+Enter"); await input.pressSequentially("lines"); await valueIs("Two\nlines");
-  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Ctrl+Enter to send · Enter for a new line"));
+  await second.waitForFunction(() => document.querySelector('[aria-label="Message"]')?.getAttribute("title")?.startsWith("Ctrl+Enter to send · Enter for a new line"));
   await input.press("Enter"); await valueIs("Two\nlines\n");
   assert.equal(dispatchCount(), before, "Enter must not send a multi-line prompt in the multiline mode");
   await submitFollowUp(second, "Several\nlines send with Ctrl+Enter", "Control+Enter", "auto"); await finishLastSend();
   sendShortcut = "enter"; host.refreshAppearance();
-  await second.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to send"));
+  await second.waitForFunction(() => document.querySelector('[aria-label="Message"]')?.getAttribute("title")?.startsWith("Enter to send"));
   console.log("PASS: Enter queues and Ctrl/Cmd+Enter steers in wide/narrow editor chat, unsupported steering queues, idle Enter sends and idle Ctrl+Enter sends and opens the next session, Ctrl+Enter/Ctrl+Shift+Enter send the first queued message now with key caps shown, each send-shortcut mode sends, queues, steers and inserts new lines (with list continuation and one-step undo) as configured; queued-message editing, reordering and promotion/cancellation preserve independent drafts.");
   }
   if (!process.argv.includes("--tasks-only")) {

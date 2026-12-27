@@ -24,7 +24,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.24 |
 | [Subagent conversations](#subagent-conversations) | Nested local and remote child conversations in Sessions and Worktrees with a route back to the parent. | v0.0.1 | v0.3.25 |
 | [Untouched chat cleanup](#untouched-chat-cleanup) | Removes untouched root/worktree chats while retaining drafts and setup attempts for retry. | v0.0.8 | v0.2.0 |
-| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; native undo/redo in every chat tab. | v0.0.1 | v0.3.25 |
+| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels and formatted Markdown inside the text. | v0.0.1 | Unreleased |
 | [Context window meter](#context-window-meter) | Ring + percent after the model and mode showing live provider usage against the model's context window. | v0.2.2 | v0.3.24 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
 | [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle. | v0.0.6 | v0.3.17 |
@@ -1076,6 +1076,28 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Compact composer
 
+#### Unreleased — T3 Code's own message box
+
+- The message box is T3 Code's editor (Tiptap and the shared `client-runtime/composer-editor`), not a plain text field with colors painted behind it. Files,
+  sessions, skills, quotes, replies and pictures are square labels inside the text, and Markdown is formatted while it is typed. The strip of chips above the text is gone.
+- **The Markdown text is the only truth.** Stored, sent, queued and copied text is the same as before, byte for byte, so old drafts open and every other client reads
+  it. `messageDocument.ts` builds the document from the text and keeps what the document cannot write back exactly (an unusual list marker, a trailing space)
+  as plain characters. All positions outside `MessageField.ts` are places in that text.
+- **Undo.** VS Code sends Ctrl+Z to the page as `execCommand('undo')`, and the browser's undo knows nothing of this document. So the field takes the keys, that
+  command and the browser's own undo events itself (`ownUndo.ts`), and has a history of its own. One key is one step, as `verify-native-undo.mjs` asks; T3 Code
+  joins what is typed within a second. Every insertion goes through `MessageField.replace`, one step each.
+- Traps: `replace` checks that the new document is the wanted one, as a slice can fit in another way than it stood (`leaveExact` in `extensions.ts` keeps the list
+  repair off it). The browser reports a moved cursor late, so every key first reads it (`catchUp`). All the text marked from the first to the last letter
+  means the whole Markdown, with the list marker it begins with. Playwright's `fill` and dictation put words in with the browser's own marking, which can
+  differ from the editor's (`insertWords`). The editor's own shortcuts are off: VS Code hears each key after the page.
+- A line's direction is worked out only where the text has right-to-left letters; for each line of a long text it cost 40 ms a key. In 50,000 characters a key
+  takes 30 to 60 ms, most of it the browser's layout. Tiptap's own `delete` extension is off for the same reason: it works out every deletion again. An
+  insertion sets the cursor in the same step, or the marks around it would lay open every bold word of the text.
+- A label is removed with Backspace or Delete, as in T3 Code; a picture or file leaves with its label and comes back with undo. A click opens what a label
+  stands for; Ctrl/Cmd+click on a quote opens its comment. The answer fields of question cards stay plain text fields.
+- Validation: `verify-fork-message.mjs`, `messageDocument.test.ts`, and the undo and composer checks that were there before. `scripts/messageBox.mjs` gives those checks the
+  field's `value` and selection.
+
 #### Unreleased — permissions beside the model, always
 
 - The permission mode was a browser list with its own font, arrow and spacing, and in a narrow box it hid in an overflow menu. It is now a button like the model's (`PermissionPicker`), with T3 Code's names, a hint and a menu that says what each mode does; a narrow box shows its icon. The overflow menu holds only the worktree.
@@ -1388,10 +1410,6 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - Retain the current composer draft and queued attachments through the existing inline Save/Cancel workflow.
 
 ### Attachment presentation
-
-#### Unreleased — name a picture again
-
-- The number of an attached picture is a button: it puts the picture's label in at the cursor, as one native edit.
 
 #### v0.3.25 — sent pictures in one row (fork features)
 

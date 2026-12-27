@@ -5,7 +5,7 @@ const REVEAL_MS = 1000;
  * does not always pass it on: no focus event follows, only the loss. So that one loss is answered. What the user does ends the wish: a key,
  * a click, another tab or chat.
  */
-export function keepCursor(input: HTMLTextAreaElement): () => void {
+export function keepCursor(input: { readonly isConnected: boolean; focus(): void }): () => void {
   const wish = new AbortController(), { signal } = wish, end = () => wish.abort();
   let lost = false;
   const take = () => { requestAnimationFrame(() => {

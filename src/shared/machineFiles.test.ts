@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { buildComposerClipboard, parseComposerClipboardHtml, planComposerPaste } from "./composerClipboard.js";
-import { contextIsReferenced, formatComposerMessage, insertRecordReference, removeContextReference } from "./composerContext.js";
+import { contextIsReferenced, formatComposerMessage, insertRecordReference } from "./composerContext.js";
 import { machineFileContextRecord, machineFileCopyIds, machineFileCopyName, machineFilesForMessage, messageContextWithMachineFiles, parseMachineFileRecord, withoutRemovedMachineFiles, type MachineFileRecord } from "./machineFiles.js";
 import { parseDraftTransfer } from "./viewDraft.js";
+import { removeContextReference } from "./testing/removeContextReference.js";
 
 const record = (path: string, kind: "file" | "directory" = "file") => machineFileContextRecord(EnvironmentId.make("work"), { cwd: "/srv/app", path, kind, machine: "Work server" }) as MachineFileRecord;
 const file = record("logs/build.log"), folder = record("logs", "directory");

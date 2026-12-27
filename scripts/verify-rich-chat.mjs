@@ -40,12 +40,12 @@ export async function verifyRichChat({ home, evidence, workbench, sidebar, findW
   await panel.wait('document.querySelector(".math-context-menu")');
   await panel.evaluate('document.querySelector(".math-context-menu button").click()');
   await panel.wait('!document.querySelector(".math-context-menu")');
-  await panel.evaluate('document.querySelector("textarea").focus()');
+  await panel.evaluate('document.querySelector(".message-text").focus()');
   await workbench.keyboard.press('Control+v');
-  await panel.wait(`document.querySelector('textarea').value === ${JSON.stringify(latex)}`);
+  await panel.wait(`document.querySelector('.message-text').messageField.value === ${JSON.stringify(latex)}`);
   const setMessage = async text => {
-    await panel.evaluate(`(() => {const input=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,${JSON.stringify(text)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-    await panel.wait(`document.querySelector('textarea').value === ${JSON.stringify(text)}`);
+    await panel.evaluate(`document.querySelector('.message-text').messageField.load(${JSON.stringify(text)}, true)`);
+    await panel.wait(`document.querySelector('.message-text').messageField.value === ${JSON.stringify(text)}`);
   };
   const jumpRail = async key => {
     await panel.evaluate(`document.querySelector('.message-nav-track').dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},bubbles:true}))`);
@@ -67,7 +67,7 @@ export async function verifyRichChat({ home, evidence, workbench, sidebar, findW
   for (const placement of ['right', 'off', 'left']) {
     await writeFile(settingsPath, JSON.stringify({ ...settings, 't3-vscode.messageNavigation': placement }));
     await panel.wait(placement === 'off' ? '!document.querySelector(".message-navigator")' : `document.querySelector('.message-navigator')?.classList.contains('${placement}')`);
-    assert.equal(await panel.evaluate('document.querySelector("textarea").value'), 'A draft preserved during navigation');
+    assert.equal(await panel.evaluate('document.querySelector(".message-text").messageField.value'), 'A draft preserved during navigation');
   }
   await jumpRail('End');
   await panel.wait('document.querySelector(".work-group") && document.querySelector(".attachment-thumbnail img")');
@@ -106,14 +106,14 @@ export async function verifyRichChat({ home, evidence, workbench, sidebar, findW
     const png = (await readFile(join(home, 'clipboard-fixture.png'))).toString('base64');
     await clipboardPage.evaluate(async encoded => { const blob = new Blob([Uint8Array.from(atob(encoded), c => c.charCodeAt(0))], { type: 'image/png' }); await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); }, png);
     await workbench.bringToFront(); await setMessage('Reply exactly ATTACHMENT-OK. Compare here then explain. These images verify the UI. Do not run commands or edit files.');
-    await panel.evaluate(`(() => {const input=document.querySelector('textarea'),cursor=input.value.indexOf(' then explain');input.setSelectionRange(cursor,cursor);})()`);
-    await panel.evaluate(`window.__pasteSeen=[];document.querySelector('textarea').addEventListener('paste',event=>window.__pasteSeen.push({types:[...event.clipboardData.types],files:[...event.clipboardData.files].map(file=>({type:file.type,size:file.size}))}));document.querySelector('textarea').focus()`); await workbench.keyboard.press('Control+v');
+    await panel.evaluate(`(() => {const input=document.querySelector('.message-text'),cursor=input.value.indexOf(' then explain');input.setSelectionRange(cursor,cursor);})()`);
+    await panel.evaluate(`window.__pasteSeen=[];document.querySelector('.message-text').addEventListener('paste',event=>window.__pasteSeen.push({types:[...event.clipboardData.types],files:[...event.clipboardData.files].map(file=>({type:file.type,size:file.size}))}));document.querySelector('.message-text').focus()`); await workbench.keyboard.press('Control+v');
     await panel.wait('window.__pasteSeen.some(event => event.files.some(file => file.type === "image/png" && file.size > 0))');
     console.log('Native paste:', await panel.evaluate('window.__pasteSeen'));
     await panel.wait('document.querySelector(".composer-attachment img") && !document.querySelector(".send-button").disabled');
     await panel.wait('document.querySelector(".composer-attachment img").naturalWidth > 0');
-    assert.match(await panel.evaluate('document.querySelector("textarea").value'), /Compare here\[Image \d+(?:: [^\]]+)?\] then explain/);
-    await panel.evaluate(`(() => {const input=document.querySelector('textarea'),cursor=input.value.indexOf('[Image ')+3;input.setSelectionRange(cursor,cursor);input.dispatchEvent(new MouseEvent('click',{bubbles:true}));})()`);
+    assert.match(await panel.evaluate('document.querySelector(".message-text").messageField.value'), /Compare here\[Image \d+(?:: [^\]]+)?\] then explain/);
+    await panel.evaluate(`(() => {const input=document.querySelector('.message-text'),cursor=input.value.indexOf('[Image ')+3;input.setSelectionRange(cursor,cursor);input.dispatchEvent(new MouseEvent('click',{bubbles:true}));})()`);
     await panel.wait('document.querySelector(".visual-expanded img")');
     await panel.evaluate(`document.querySelector('[aria-label="Close preview"]').click()`);
     await panel.evaluate(`document.querySelector('[aria-label="Attach files"]').click()`);
@@ -163,7 +163,7 @@ export async function verifyEmptyChat({ workbench, sidebar, findWebview }) {
   const typed = await findWebview('panel');
   await typed.wait('document.querySelector(".chat-heading strong")?.textContent === "New thread"');
   const typedId = await typed.evaluate('document.querySelector(".chat-main").dataset.threadId');
-  await typed.evaluate(`(() => {const input=document.querySelector('textarea');const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;for(const text of ['Preserve this typed draft','']){set.call(input,text);input.dispatchEvent(new Event('input',{bubbles:true}));}})()`);
+  await typed.evaluate(`for (const text of ['Preserve this typed draft','']) document.querySelector('.message-text').messageField.load(text, true)`);
   await closeNewThread();
   await sidebar.wait(`document.querySelector('.thread[data-thread-id="${typedId}"]')`);
   console.log('PASS: closing an untouched new tab deletes its thread; typing then clearing preserves it');

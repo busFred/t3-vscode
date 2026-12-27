@@ -2,6 +2,7 @@
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { getProviderSkillsForSlashMenu, getProviderSlashCommandsForSlashMenu, resolveProviderSkillsForCwd, resolveProviderSlashCommandsForCwd } from "@t3tools/client-runtime/providerSkills";
 import { normalizeSearchQuery, scoreQueryMatch } from "@t3tools/shared/searchRanking";
+import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import type { ComposerSuggestion, ThreadSummary } from "./bridge.js";
 
 /**
@@ -25,7 +26,7 @@ export function slashSuggestions(provider: ServerProvider | undefined, cwd: stri
     ] : []),
     ...(atPromptStart && fork ? [{ id: "fork", kind: "command" as const, value: "/fork", label: "/fork", description: "Fork from the last response" }] : []),
     ...(atPromptStart ? commands.filter((command) => command.name !== "model" && command.name !== "usage-limits" && command.name !== "side" && command.name !== "btw" && command.name !== "fork").map((command) => ({ id: `command:${command.name}`, kind: "command" as const, value: `/${command.name} `, label: `/${command.name}`, description: command.description ?? command.input?.hint ?? "Run provider command" })) : []),
-    ...skills.map((skill) => ({ id: `skill:${skill.name}`, kind: "skill" as const, value: `$${skill.name} `, label: `/skill:${skill.name}`, description: skill.shortDescription ?? skill.description ?? (skill.scope ? `${skill.scope} skill` : "") })),
+    ...skills.map((skill) => ({ id: `skill:${skill.name}`, kind: "skill" as const, value: `$${skill.name} `, skillName: formatProviderSkillDisplayName(skill), label: `/skill:${skill.name}`, description: skill.shortDescription ?? skill.description ?? (skill.scope ? `${skill.scope} skill` : "") })),
   ];
   const normalized = normalizeSearchQuery(query, { trimLeadingPattern: /^\/+/ });
   if (!normalized) return items;

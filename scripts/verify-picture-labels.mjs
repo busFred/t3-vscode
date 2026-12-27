@@ -12,7 +12,7 @@ export async function verifyPictureLabels(page, evidence) {
     const transfer = new DataTransfer(); transfer.items.add(new File([await new Promise(done => canvas.toBlob(done))], name, { type: 'image/png' }));
     element.dispatchEvent(type === 'paste' ? new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }) : new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
   }, { type, name });
-  const text = wanted => page.waitForFunction(wanted => document.querySelector('textarea[aria-label="Message"]').value === wanted, wanted, { timeout: 4000 }).catch(async () => assert.equal(await value(), wanted));
+  const text = wanted => page.waitForFunction(wanted => document.querySelector('[aria-label="Message"]').value === wanted, wanted, { timeout: 4000 }).catch(async () => assert.equal(await value(), wanted));
   const labels = page.locator('.picture-mark'), panel = page.getByRole('dialog', { name: 'Picture description', exact: true }), chips = page.locator('.composer-attachment');
   const press = async at => { const box = await labels.nth(at).boundingBox(); await page.mouse.click(box.x + Math.min(40, box.width / 2), box.y + box.height / 2); await panel.waitFor(); };
 
@@ -25,44 +25,34 @@ export async function verifyPictureLabels(page, evidence) {
   await page.waitForFunction(() => ![...document.querySelectorAll('.attachment-state')].some(state => state.textContent === 'Uploading…'));
   assert.deepEqual(await chips.locator('.picture-number').allTextContents(), ['1', '2']); assert.deepEqual(await chips.locator('.attachment-name').allTextContents(), ['close button', 'Limits']);
   if (evidence) await page.screenshot({ path: `${evidence}/composer-labels.png` });
-  // Its number names a picture again where the cursor is: one native edit, after which typing goes on.
-  await select(3); await page.getByRole('button', { name: 'Name picture 2 in the text' }).click(); const named = both.replace('The gap', 'The [Image 2: Limits] gap'); await text(named);
-  await page.keyboard.type('!'); await text(named.replace('Limits] gap', 'Limits]! gap')); await page.keyboard.press('Control+z'); await text(named); await page.keyboard.press('Control+z'); await text(both); await page.keyboard.press('Control+y'); await text(named); await page.keyboard.press('Control+z'); await text(both);
+  // The label copied to another place names the same picture again: one step, after which typing goes on.
+  const first = both.indexOf('[Image 2'); await select(first, first + '[Image 2: Limits]'.length); await message.press('Control+c'); await select(4); await message.press('Control+v'); const named = both.replace('The gap', 'The [Image 2: Limits]gap'); await text(named);
+  await page.keyboard.type('!'); await text(named.replace('Limits]gap', 'Limits]!gap')); await page.keyboard.press('Control+z'); await text(named); await page.keyboard.press('Control+z'); await text(both); await page.keyboard.press('Control+y'); await text(named); await page.keyboard.press('Control+z'); await text(both);
   assert.equal(await chips.count(), 2);
 
-  // The colors stand exactly behind the text: the field's letters and the hidden copy's, drawn in turn, are the same picture.
+  // Whatever stands around them, the labels are drawn where the text has them, inside the box, and the text comes back letter by letter.
   const client = await page.context().newCDPSession(page), long = `${both}\n\n- [ ] a \`code\` __mark__ ~~gone~~\n\tTab  and  spaces   ${'averylongwordwithoutanybreak'.repeat(6)}\n# Title [Image 1: close button]\n${'More words that wrap at the edge of the box, [Image 2: Limits] and on. '.repeat(9)}\n`;
-  await message.fill(long); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 12);
-  const style = await page.addStyleTag({ content: `.composer-box { background: #fff !important; } .composer-field[data-draw] .composer-marks span { background: none; box-shadow: none; } .composer-field textarea { caret-color: transparent; }
-    .composer-field[data-draw=copy] .composer-marks { color: #111; } .composer-field[data-draw=copy] textarea { color: transparent; } .composer-field[data-draw=field] textarea { color: #111; } .composer-field textarea::-webkit-scrollbar-thumb { background: #888; }` });
-  const field = page.locator('.composer-field'), drawn = async who => { await field.evaluate((element, who) => { element.dataset.draw = who; }, who); const { x, y, width, height } = await field.evaluate(element => { const { x, y, width, height } = element.getBoundingClientRect(); return { x: Math.ceil(x), y: Math.ceil(y), width: Math.floor(width) - 1, height: Math.floor(height) - 1 }; });
-    // Not the test library's own picture: that one sets the zoom back.
-    return (await client.send('Page.captureScreenshot', { format: 'png', clip: { x, y, width, height, scale: 1 } })).data; };
-  // Every dark pixel of one has a dark one in the other, at most one screen pixel away: a part that starts anew is smoothed, and a line rounded, on its own.
-  const compare = async () => {
-    const own = await drawn('field'), copy = await drawn('copy');
-    return page.evaluate(async ([a, b]) => {
-      const read = async data => { const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))])), canvas = new OffscreenCanvas(image.width, image.height), draw = canvas.getContext('2d'); draw.drawImage(image, 0, 0); return draw.getImageData(0, 0, image.width, image.height); };
-      const one = await read(a), two = await read(b), around = [-1, 0, 1].flatMap(row => [-1, 0, 1].map(column => 4 * (row * one.width + column))); let far = 0, ink = 0;
-      for (const [from, to] of [[one.data, two.data], [two.data, one.data]]) for (let i = 4 * one.width + 4; i < from.length - 4 * one.width - 4; i += 4) if (from[i] < 90) { ink++; if (around.every(step => to[i + step] > 170)) far++; }
-      return { same: one.width === two.width && one.height === two.height, far, ink };
-    }, [own, copy]);
-  };
-  const shifted = await page.addStyleTag({ content: '.composer-marks { padding-left: 7px !important; }' }); assert.ok((await compare()).far > 100, 'The check sees colors that are off'); await shifted.evaluate(node => node.remove());
+  await message.fill(long); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 12); await text(long);
   for (const [scale, size, width] of [[1, 14, 760], [1.25, 14, 760], [1.5, 13, 420], [0.8, 17, 760], [2, 11, 300], [1.1, 16, 1000]]) {
     await client.send('Emulation.setDeviceMetricsOverride', { width, height: 760, deviceScaleFactor: scale, mobile: false });
     await page.evaluate(size => document.documentElement.style.setProperty('--font-size-prompt', `${size}px`), size);
-    for (const top of [0, 97, 100000]) {
-      await message.evaluate((input, top) => { input.scrollTop = top; }, top); 
-      // The page follows a new width over several frames.
-      await field.evaluate(async element => { let last = '', calm = 0; for (let i = 0; i < 120 && calm < 8; i++) { await new Promise(requestAnimationFrame); const box = element.getBoundingClientRect(), now = [box.x, box.y, box.width, box.height].join(); calm = now === last ? calm + 1 : 0; last = now; } });
-      await message.evaluate((input, top) => { input.scrollTop = top; }, top); await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-      const off = await compare();
-      assert.ok(off.same && off.ink > 300 && off.far === 0, `the colors are off the text at zoom ${scale}, size ${size}, width ${width}, scrolled ${top}: ${JSON.stringify(off)}`);
-    }
+    // The page follows a new width over several frames.
+    await message.evaluate(async element => { let last = '', calm = 0; for (let i = 0; i < 120 && calm < 8; i++) { await new Promise(requestAnimationFrame); const box = element.getBoundingClientRect(), now = [box.x, box.y, box.width, box.height].join(); calm = now === last ? calm + 1 : 0; last = now; } });
+    const off = await message.evaluate(field => {
+      const box = field.getBoundingClientRect(), inner = box.left + field.clientWidth, wrong = [];
+      for (const label of field.querySelectorAll('.picture-mark')) {
+        const { left, right, height } = label.getBoundingClientRect(), chip = label.closest('.message-chip'), line = parseFloat(getComputedStyle(field).lineHeight);
+        // The letters on both sides stay clear of it.
+        const beside = (from, end) => { const range = document.createRange(), text = from; if (text?.nodeType !== Node.TEXT_NODE || !text.length) return null; range.setStart(text, end ? text.length - 1 : 0); range.setEnd(text, end ? text.length : 1); return range.getBoundingClientRect(); };
+        const own = label.getBoundingClientRect(), before = beside(chip.previousSibling, true), after = beside(chip.nextSibling, false), over = other => other && other.width && Math.min(own.right, other.right) - Math.max(own.left, other.left) > 1 && Math.min(own.bottom, other.bottom) - Math.max(own.top, other.top) > 4;
+        if (left < box.left - 1 || right > inner + 1 || height > 1.6 * line || over(before) || over(after)) wrong.push([label.textContent, left, right, height, line]);
+      }
+      return { wrong, wide: field.scrollWidth - field.clientWidth };
+    });
+    assert.deepEqual(off, { wrong: [], wide: 0 }, `labels at zoom ${scale}, size ${size}, width ${width}`);
   }
   await client.send('Emulation.clearDeviceMetricsOverride'); await page.setViewportSize({ width: 760, height: 760 });
-  await page.evaluate(() => { document.documentElement.style.removeProperty('--font-size-prompt'); delete document.querySelector('.composer-field').dataset.draw; }); await style.evaluate(node => node.remove());
+  await page.evaluate(() => { document.documentElement.style.removeProperty('--font-size-prompt'); });
 
   // The window: words as one undo step, another picture with the same label, and a picture pasted over the marked label.
   await message.fill(both); await press(0);
@@ -73,26 +63,26 @@ export async function verifyPictureLabels(page, evidence) {
   const words = panel.getByRole('textbox', { name: 'Description' }); await words.fill(''); await page.keyboard.type('foo[1]\\bar'); assert.equal(await words.inputValue(), 'foo[1]\\bar', 'The field keeps what was typed');
   assert.match(await panel.getByRole('alert').textContent(), /brackets, backslashes/); assert.equal(await panel.getByRole('button', { name: 'Save' }).isDisabled(), true); await page.keyboard.press('Enter'); assert.equal(await panel.count(), 1); await text(both); await words.press('Control+a');
   await page.keyboard.type('X of the tab'); await page.keyboard.press('Enter'); const renamed = both.replace('close button', 'X of the tab'); await text(renamed); assert.equal(await panel.count(), 0); const strip = () => chips.locator('.attachment-name').allTextContents();
-  assert.deepEqual(await strip(), ['X of the tab', 'Limits']); await message.press('Control+z'); await text(both); assert.deepEqual(await strip(), ['close button', 'Limits'], 'The strip follows the label'); await message.press('Control+y'); await text(renamed); await message.press('Control+z'); await text(both);
+  assert.deepEqual(await strip(), ['X of the tab', 'Limits']); await message.press('Control+z'); await text(both); assert.deepEqual(await strip(), ['close button', 'Limits'], 'What it shows follows the label'); await message.press('Control+y'); await text(renamed); await message.press('Control+z'); await text(both);
   await page.evaluate(() => { window.__pick = { ...window.__pick, key: 'picked-new', name: 'other.png', attachment: { ...window.__pick.attachment, id: 'pending-other', name: 'other.png' } }; });
   await press(1); await panel.getByRole('button', { name: 'Replace picture…' }).click(); await page.waitForFunction(() => window.__requests.some(({ method, params }) => method === 'releaseAttachment' && params.attachmentId === 'pending-limits'));
   assert.equal(await panel.getByRole('textbox', { name: 'Description' }).inputValue(), 'Limits'); await page.keyboard.press('Escape'); await text(both); assert.equal(await chips.count(), 2);
   assert.equal(await page.evaluate(() => window.__requests.findLast(({ method }) => method === 'pickAttachments').params.picture), true);
   const marked = both.indexOf('[Image 1'); await select(marked, both.indexOf(']') + 1); await bring('paste', 'image.png');
   const over = both.replace('Image 1', 'Image 3'); await text(over); await page.waitForFunction(() => document.querySelectorAll('.composer-attachment').length === 2);
-  await message.press('Control+z'); await text(both); assert.equal(await chips.count(), 3, 'The old picture is back with its label'); await message.press('Control+y'); await text(over); assert.equal(await chips.count(), 2);
-  // Remove in the strip, with the focus there, is one step of the field's own undo, with the typing before it.
+  await message.press('Control+z'); await text(both); assert.deepEqual(await strip(), ['close button', 'Limits'], 'The old picture is back with its label'); await message.press('Control+y'); await text(over); assert.equal(await chips.count(), 2);
+  // Remove in its window, with the focus there, is one step of the field's own undo, with the typing before it.
   await message.fill(''); await message.focus(); await message.pressSequentially('Keep these words.'); await select(5, 10); await bring('paste', 'image.png'); const kept = /^Keep \[Image \d+: these\] words\.$/;
   await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 1); const labelled = await value(); assert.match(labelled, kept); await page.waitForFunction(() => ![...document.querySelectorAll('.attachment-state')].some(state => state.textContent === 'Uploading…'));
-  await chips.last().locator('.remove-attachment').click(); await text('Keep these words.'); await message.press('Control+z'); await text(labelled); await message.press('Control+z'); await text('Keep these words.');
+  await press(0); await panel.getByRole('button', { name: 'Remove', exact: true }).click(); await text('Keep these words.'); await message.press('Control+z'); await text(labelled); await message.press('Control+z'); await text('Keep these words.');
   await message.press('Control+z'); assert.ok((await value()).length < 17, 'and further back into the typing'); await message.press('Control+y'); await message.press('Control+y'); await text(labelled); await message.press('Control+y'); await text('Keep these words.');
   await message.fill(over); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 2);
-  // Edited by hand it is text, and the picture stays above the text.
-  await select(over.indexOf('close button') + 5); await message.press('Backspace'); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 1); assert.equal(await chips.count(), 2);
+  // Backspace behind it takes the whole label, and the picture with it, as one step.
+  await select(over.indexOf('close button]') + 13); await message.press('Backspace'); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 1); await text(over.replace('[Image 3: close button]', ''));
   await message.press('Control+z'); await text(over); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 2);
   // Remove takes the picture; the user's words stay as text.
   await press(1); await panel.getByRole('button', { name: 'Remove' }).click(); await text(over.replace('[Image 2: Limits]', 'Limits')); assert.equal(await chips.count(), 1);
-  await page.getByRole('button', { name: 'Send message', exact: true }).click(); await page.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value === '');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click(); await page.waitForFunction(() => document.querySelector('[aria-label="Message"]').value === '');
   const sent = await page.evaluate(() => window.__requests.findLast(({ method }) => method === 'sendMessage').params);
   assert.match(sent.text, /^The gap next to the !\[close button\]\(t3-context:\/\/v1\/image\/image_1_[a-z0-9-]+\) looks odd\. \*\*Same\*\* in Limits\.$/); assert.equal(sent.attachmentIds.length, 1); assert.equal(sent.attachmentReferences.length, 1);
 
@@ -124,5 +114,5 @@ export async function verifyPictureLabels(page, evidence) {
   await back([{ key: 'old', contextId: 'image_1_old', name: 'image.png', mimeType: 'image/png', sizeBytes: 67 }]); await text('Look at [Image 1: the button] again, [doc](t3-context://v1/file/file_x).'); await page.waitForFunction(() => document.querySelectorAll('.picture-mark').length === 1);
   await back(); await message.fill('');
   await page.evaluate(original => { delete window.__pick; window.__replace({ ...original, queue: original.queue, fork: original.fork }); }, original); await page.setViewportSize(viewport);
-  console.log('PASS: picture labels: marked words from a drop, the paperclip and a paste; colors exactly behind the text at six zooms and sizes; the small window; undo, replace, remove and hand edits; sent, queued and edited messages without links.');
+  console.log('PASS: picture labels: marked words from a drop, the paperclip and a paste; in place at six zooms and sizes; the small window; undo, replace, remove, Backspace and a copied label; sent, queued and edited messages without links.');
 }

@@ -3,6 +3,7 @@
  * too-large picked file's local path, a
  * quoted citation, a reply to a response, a question answer carried over when Stop cancels its question, and an unrelated
  * host-state snapshot (contextUsage) arriving mid-typing. */
+import { removeLabel, removePicture } from "./messageBox.mjs";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import type { Page } from "playwright-core";
@@ -18,14 +19,13 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   const threadId = host.snapshot(viewId).activeThreadId;
   assert.ok(threadId, "verifyComposerUndo requires an active thread");
   const original = await message.inputValue();
-  const expected = async (value: string) => { await page.waitForFunction(value => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.value === value, value); };
-  const focused = () => page.waitForFunction(() => document.activeElement === document.querySelector('textarea[aria-label="Message"]'));
-  const caretAt = (position: number) => page.waitForFunction(at => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === at, position);
-  // Unlike `fill()`, a raw `.value` assignment genuinely clears the browser's native undo history, giving each
+  const expected = async (value: string) => { await page.waitForFunction(value => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.value === value, value, { timeout: 10_000 }).catch(async () => assert.equal(await message.inputValue(), value)); };
+  const focused = () => page.waitForFunction(() => document.activeElement === document.querySelector('[aria-label="Message"]'));
+  const caretAt = (position: number) => page.waitForFunction(at => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === at, position);
+  // Unlike `fill()`, setting `.value` loads another text without any undo history, giving each
   // scenario below a clean, predictable floor instead of reaching back into whatever an earlier scenario left behind.
   const reset = (value: string) => message.evaluate((element: HTMLTextAreaElement, value: string) => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(element, value);
-    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.value = value;
   }, value);
 
   // A suggested next prompt (T3 0.1.8) is an insertion path like any other: using one must cost
@@ -57,7 +57,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   const watchDisabled = () => message.evaluate((element: HTMLTextAreaElement) => {
     (window as unknown as { __disabledSeen: boolean }).__disabledSeen = false;
     const observer = new MutationObserver(() => { if (element.disabled) (window as unknown as { __disabledSeen: boolean }).__disabledSeen = true; });
-    observer.observe(element, { attributes: true, attributeFilter: ["disabled"] });
+    observer.observe(element, { attributes: true, attributeFilter: ["contenteditable", "aria-disabled"] });
     (window as unknown as { __disabledObserver: MutationObserver }).__disabledObserver = observer;
   });
   const disabledSeen = () => page.evaluate(() => {
@@ -67,7 +67,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await watchDisabled();
   client.failNextDispatch = "fixture refused this dispatch";
   await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await page.waitForFunction(() => !(document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.readOnly);
+  await page.waitForFunction(() => !(document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.readOnly);
   await expected("typed before a failed send");
   await message.focus();
   await message.press("Control+z");
@@ -86,12 +86,12 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
     field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
     document.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')!.click();
   });
-  await page.waitForFunction(() => { const field = document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement; return /\[Image/.test(field.value) && !field.readOnly; });
+  await page.waitForFunction(() => { const field = document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement; return /\[Image/.test(field.value) && !field.readOnly; });
   const withPicture = await message.inputValue(); assert.match(withPicture, /^typed before a picture ?\[Image/);
   await message.press("Control+z"); assert.equal((await message.inputValue()).trim(), "typed before a picture");
   await message.press("Control+z"); assert.ok((await message.inputValue()).length < "typed before a picture".length, "the typing before it still undoes");
   await message.press("Control+y"); await message.press("Control+y"); await expected(withPicture);
-  await page.getByRole("button", { name: /^Remove / }).first().click(); await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
+  await removePicture(page, "late.png"); await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
 
   // The same guard across a send that succeeds and clears the draft.
   await reset(""); await message.focus();
@@ -133,7 +133,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ id: payload.id, result: { attachments: [picked], errors: [] } }) });
   });
   await page.getByRole("button", { name: "Attach files", exact: true }).click();
-  await page.getByRole("button", { name: "Preview picked.png", exact: true }).waitFor();
+  await page.getByRole("button", { name: /^Picture \d+: picked\.png$/ }).waitFor();
   await page.unroute("**/rpc*");
   const attached = await message.inputValue();
   assert.match(attached, /^Before \[Image \d+: picked\.png\]attach\.$/, attached);
@@ -148,7 +148,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   assert.ok(afterAttachUndo.length < "Before attach.".length && "Before attach.".startsWith(afterAttachUndo), `undo must continue into the typing before a picked-file attach, not ${JSON.stringify(afterAttachUndo)}`);
   await message.press("Control+y"); await expected("Before attach.");
   await message.press("Control+y"); await expected(attached);
-  await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
+  await removePicture(page, "picked.png");
   await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
 
   // In Full access a picked file over the upload limit comes back as its local path (T3 Code #49745); with an
@@ -165,7 +165,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ id: payload.id, result: { attachments: [{ ...picked, key: "picked-key-2" }], errors: [], paths: ["/tmp/big capture.iso"] } }) });
   });
   await page.getByRole("button", { name: "Attach files", exact: true }).click();
-  await page.getByRole("button", { name: "Preview picked.png", exact: true }).waitFor();
+  await page.getByRole("button", { name: /^Picture \d+: picked\.png$/ }).waitFor();
   await page.unroute("**/rpc*");
   assert.equal(typeof (pickRequests[0] as { localPathFallback?: unknown } | undefined)?.localPathFallback, "boolean", "the picker says whether a too-large file may become its path");
   const withPath = await message.inputValue();
@@ -179,7 +179,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   assert.ok(afterPathUndo.length < "Read then attach.".length && "Read then attach.".startsWith(afterPathUndo), `undo must continue into the typing before an inserted path, not ${JSON.stringify(afterPathUndo)}`);
   await message.press("Control+y"); await expected("Read then attach.");
   await message.press("Control+y"); await expected(withPath);
-  await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
+  await removePicture(page, "picked.png");
   await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
 
   // The picked files are placed a frame after the reply. A composer replaced in between (a reconnect remounts it)
@@ -199,22 +199,22 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ id: payload.id, result: { attachments: [{ ...picked, key: "picked-key-3" }], errors: [], paths: ["/tmp/big capture.iso"] } }) });
   });
   await page.getByRole("button", { name: "Attach files", exact: true }).click();
-  await page.waitForFunction(() => !(document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.disabled
+  await page.waitForFunction(() => !(document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.disabled
     && (window as unknown as HeldFrames).__heldFrames.length > 0);
   await page.unroute("**/rpc*");
   const oldInput = await message.elementHandle();
   await host.reconnect();
-  await page.waitForFunction((previous) => { const input = document.querySelector('textarea[aria-label="Message"]'); return !!input && input !== previous; }, oldInput);
+  await page.waitForFunction((previous) => { const input = document.querySelector('[aria-label="Message"]'); return !!input && input !== previous; }, oldInput);
   await page.evaluate(() => {
     const held = window as unknown as HeldFrames; window.requestAnimationFrame = held.__frame;
     for (const callback of held.__heldFrames.splice(0)) held.__frame(callback);
   });
-  await page.getByRole("button", { name: "Preview picked.png", exact: true }).waitFor();
+  await page.getByRole("button", { name: /^Picture \d+: picked\.png$/ }).waitFor();
   const replaced = await message.inputValue();
   assert.match(replaced, /^Read\[Image \d+: picked\.png\] then attach\.$/, `a replaced composer adds the upload but not the path: ${replaced}`);
   await page.getByRole("alert").filter({ hasText: "Files over the upload limit were not added" }).waitFor();
   await page.getByRole("button", { name: "Dismiss error", exact: true }).click();
-  await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
+  await removePicture(page, "picked.png");
   await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
 
   // VS Code forwards native paste with execCommand('paste'). Model its nesting by
@@ -227,14 +227,14 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
     window.addEventListener("input", () => element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true })), { once: true });
     document.execCommand("insertText", false, " ");
   }, png);
-  await page.getByRole("button", { name: "Preview nested-paste.png", exact: true }).waitFor();
+  await page.getByRole("button", { name: /^Picture \d+: nested-paste\.png$/ }).waitFor();
   await page.waitForFunction(() => !document.querySelector(".attachment-state")?.textContent?.includes("Uploading"));
   const nestedPaste = await message.inputValue();
   assert.match(nestedPaste, /^Before nested paste\. \[Image \d+: nested-paste\.png\]/);
   await message.press("Control+z"); await expected("Before nested paste. ");
   await message.press("Control+y"); await expected(nestedPaste);
   await message.press("Control+z"); await expected("Before nested paste. ");
-  await page.getByRole("button", { name: "Remove nested-paste.png", exact: true }).click();
+  // The picture leaves with its label.
   await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
 
   // T3 0.1.17: one key pasted while the agent asks for a secret fills that request's empty field
@@ -272,7 +272,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await message.pressSequentially("Before a key.");
   // A synthetic paste has no default action, so it is retried until the server's support has arrived.
   await page.waitForFunction((key) => {
-    const element = document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement;
+    const element = document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement;
     if (!document.querySelector(".pasted-keys")) {
       const transfer = new DataTransfer(); transfer.setData("text/plain", `\nNOTE=1\nOPENROUTER_API_KEY=${key}`);
       element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
@@ -352,8 +352,8 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await message.press("Control+z"); await expected(quoted);
   await message.press("Control+y"); await expected(prependedQuote);
   await message.press("Control+z"); await expected(quoted);
-  await page.getByRole("button", { name: "Remove reference 1", exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector(".composer-chip"));
+  await removeLabel(page, page.locator(".context-chip").first());
+  await page.waitForFunction(() => !document.querySelector(".context-chip"));
 
   // Reply to a response (T3 0.1.10) is offered only by a server known to keep its record: hidden for an unknown
   // version and for 0.1.9, shown for a 0.1.10 preview. Inserting it is one native edit, like a quote.
@@ -383,11 +383,10 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   // First reply, into an empty composer: one undo step empties it again.
   await reset(""); await message.focus();
   await replyButton.first().click();
-  await page.waitForFunction(() => /^\[Live reply in /.test((document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.value ?? ""));
+  await page.waitForFunction(() => /^\[Live reply in /.test((document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.value ?? ""));
   const firstReply = await message.inputValue();
   assert.match(firstReply, replyToken); assert.equal(firstReply.replace(replyToken, ""), "");
-  assert.equal(await page.locator(".reply-chip").count(), 1, "a reply shows as a removable chip");
-  await page.getByRole("button", { name: "Cancel reply", exact: true }).waitFor();
+  assert.equal(await page.locator(".reply-chip").count(), 1, "a reply shows as a chip");
   await focused();
   await message.press("Control+z"); await expected("");
   await message.press("Control+y"); await expected(firstReply);
@@ -396,7 +395,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await message.pressSequentially("Before reply.");
   await expected("Before reply.");
   await replyButton.first().click();
-  await page.waitForFunction(() => /^\[Live reply in /.test((document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.value ?? ""));
+  await page.waitForFunction(() => /^\[Live reply in /.test((document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.value ?? ""));
   const typedReply = await message.inputValue();
   assert.match(typedReply, replyToken); assert.equal(typedReply.replace(replyToken, ""), "Before reply.");
   await focused();
@@ -409,13 +408,14 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   assert.ok(afterReplyUndo.length < "Before reply.".length && "Before reply.".startsWith(afterReplyUndo), `undo must continue into the typing before a reply, not ${JSON.stringify(afterReplyUndo)}`);
   await message.press("Control+y"); await expected("Before reply.");
   await message.press("Control+y"); await expected(typedReply);
-  await page.getByRole("button", { name: "Cancel reply", exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector(".composer-chip"));
-  await expected("Before reply.");
+  await removeLabel(page, page.locator(".reply-chip"));
+  await page.waitForFunction(() => !document.querySelector(".context-chip"));
+  // The label alone goes, as in T3 Code; the space behind it is text.
+  await expected(" Before reply.");
   // Cancelling the reply is one edit too: one undo brings the chip back, one redo cancels it again.
   await message.focus();
   await message.press("Control+z"); await expected(typedReply); await page.locator(".reply-chip").waitFor();
-  await message.press("Control+y"); await expected("Before reply."); await page.locator(".reply-chip").waitFor({ state: "hidden" });
+  await message.press("Control+y"); await expected(" Before reply."); await page.locator(".reply-chip").waitFor({ state: "hidden" });
   await serveVersion(fixtureVersion, 83);
   const restoredConfig = client.config as { environment?: unknown };
   if (fixtureEnvironment === undefined) delete restoredConfig.environment; else restoredConfig.environment = fixtureEnvironment;
@@ -444,7 +444,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await typeAnswer("use staging");
   await closed("cancelled");
   await expected("Before stop.\n\nuse staging");
-  assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('textarea[aria-label="Message"]')), false, "the carried answer must not keep the focus it borrowed");
+  assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('[aria-label="Message"]')), false, "the carried answer must not keep the focus it borrowed");
   await message.focus();
   await message.press("Control+z"); await expected("Before stop.");
   await message.press("Control+z");
@@ -489,7 +489,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
       await reset(""); await message.focus(); await message.pressSequentially(before);
       await expected(before);
       await insert();
-      const remove = page.getByRole("button", { name: "Remove side chat reference" });
+      const remove = page.locator('.context-chip[title^="Side chat: "]');
       await remove.waitFor(); await focused();
       const inserted = await message.inputValue();
       assert.match(inserted, /t3-context:\/\/v1\/thread\//);

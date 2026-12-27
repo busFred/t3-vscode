@@ -44,8 +44,7 @@ export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray
   });
   let cursor: number | undefined;
   // A paste, drop or picked file all insert their reference as a direct result of the action that produced it, so
-  // taking focus (if the textarea does not already have it, e.g. a drop while focus was elsewhere, or a file picked
-  // through a dialog that disabled the textarea while open) keeps the edit in the textarea's own undo history.
+  // the message box takes the focus with it, where the user goes on.
   updateDraft(draftKey, (draft) => {
     // Files never take the place of marked text; paths go after it.
     const after = selection && localPaths.length ? aroundLabels(draft, { start: selection.end, end: selection.end }) : undefined;
@@ -110,7 +109,7 @@ export function pasteComposerClipboard(draftKey: string, payload: ComposerClipbo
     // The same native paste transaction as for files.
     await new Promise<void>(resolve => setTimeout(() => afterComposing(resolve), 0));
     const plan = planComposerPaste(payload, readDraft(draftKey), selection, () => crypto.randomUUID());
-    // Like a typed paste, the insertion takes focus so the textarea's own undo history records it.
+    // Like a typed paste, the insertion takes the focus.
     updateDraft(draftKey, (current) => ({ ...current, text: plan.text, contexts: plan.contexts }), "take-focus", true);
     onInsert?.(plan.cursor);
   })());

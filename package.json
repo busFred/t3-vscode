@@ -728,6 +728,8 @@
     "@t3tools/client-runtime": "workspace:*",
     "@t3tools/contracts": "workspace:*",
     "@t3tools/shared": "workspace:*",
+    "@tiptap/core": "^3.31.3",
+    "@tiptap/pm": "^3.31.3",
     "clsx": "2.1.1",
     "dompurify": "3.4.16",
     "effect": "4.2.2",

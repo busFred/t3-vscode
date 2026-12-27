@@ -97,11 +97,11 @@ export async function verifyForkColumns(page, evidence) {
   await page.waitForTimeout(500); assert.equal((await check('at the start'))[0], 1);
   assert.ok(await page.evaluate(() => document.querySelector('[data-column="0"] [data-message-key="c0"]').getBoundingClientRect().top - document.querySelector('.transcript-list').getBoundingClientRect().top) < 40);
   // What is opened or typed stays, and the message box is the same one when the columns go.
-  await page.locator('textarea').first().evaluate(field => { field.dataset.same = 'yes'; });
+  await page.locator('.message-text').first().evaluate(field => { field.dataset.same = 'yes'; });
   await page.setViewportSize({ width: 560, height: 760 }); await page.locator('[data-column]').first().waitFor({ state: 'detached' }); assert.equal(await list.evaluate(element => element.hasAttribute('data-several-columns')), false);
   assert.match(await page.locator('.columns-control > button').getAttribute('title'), /^2 columns, 1 fits here$/);
   await page.setViewportSize({ width: 1400, height: 760 }); await page.locator('[data-column]').first().waitFor(); await page.setViewportSize({ width: 560, height: 760 }); await page.locator('[data-column]').first().waitFor({ state: 'detached' });
-  assert.equal(await page.locator('textarea').first().getAttribute('data-same'), 'yes');
+  assert.equal(await page.locator('.message-text').first().getAttribute('data-same'), 'yes');
   await control.click(); await page.getByRole('button', { name: 'Reset this tab' }).click(); await page.keyboard.press('Escape');
   await page.setViewportSize(viewport);
   await page.evaluate(state => window.__replace({ ...state, fork: undefined }), original);

@@ -27,7 +27,7 @@ export interface DraftAttachment {
   readonly words?: ReadonlyArray<string>;
   /** Those of them that the user gave; the others are the file's name. */
   readonly given?: ReadonlyArray<string>;
-  /** Another picture took its place. It is only there while an undo shows its label. */
+  /** Its label was taken out of the text, or another picture took its place. It is only there while an undo shows its label. */
   readonly aside?: boolean;
 }
 export interface AttachmentReference { readonly contextId: string; readonly attachmentId: string }

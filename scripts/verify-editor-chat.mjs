@@ -6,7 +6,7 @@ import { join } from 'node:path';
 export async function verifyEditorChat({ home, evidence, profile, workbench, sidebar, findWebview, chooseLiveTestModel, runCommand, preferenceWritten }) {
   await sidebar.wait('document.querySelector(".dedicated-sessions")');
   assert.equal(await sidebar.evaluate('document.querySelector(".account-usage").open'), false);
-  assert.equal(await sidebar.evaluate('document.querySelectorAll(".project-heading,.sidebar-modes,.chat-header,textarea").length'), 0);
+  assert.equal(await sidebar.evaluate('document.querySelectorAll(".project-heading,.sidebar-modes,.chat-header,textarea,.message-text").length'), 0);
   const title = workbench.locator('.part.sidebar .composite.title h2').filter({ visible: true }).first();
   assert.equal((await title.textContent()).trim().toLowerCase(), 't3 vscode');
   for (const mark of ['history', 'add', 'graph', 'link-external']) assert.equal(await workbench.locator(`.part.sidebar .composite.title .codicon-${mark}`).count(), 0);
@@ -26,8 +26,8 @@ export async function verifyEditorChat({ home, evidence, profile, workbench, sid
     return panel;
   };
   const setText = async (panel, text) => {
-    await panel.evaluate(`(() => { const input=document.querySelector('textarea[aria-label="Message"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,${JSON.stringify(text)});input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
-    await panel.wait(`document.querySelector('textarea[aria-label="Message"]').value === ${JSON.stringify(text)}`);
+    await panel.evaluate(`(() => { const input=document.querySelector('[aria-label="Message"]');input.messageField.load(${JSON.stringify(text)}, true); })()`);
+    await panel.wait(`document.querySelector('[aria-label="Message"]').messageField.value === ${JSON.stringify(text)}`);
   };
   const empty = await newChat();
   const emptyId = await empty.evaluate('document.querySelector(".chat-main").dataset.threadId');
@@ -44,10 +44,10 @@ export async function verifyEditorChat({ home, evidence, profile, workbench, sid
   const second = await newChat();
   const secondId = await second.evaluate('document.querySelector(".chat-main").dataset.threadId');
   await setText(second, 'Independent draft in the second editor');
-  assert.equal(await panel.evaluate('document.querySelector("textarea").value'), 'Independent draft in the first editor');
+  assert.equal(await panel.evaluate('document.querySelector(".message-text").messageField.value'), 'Independent draft in the first editor');
   await sidebar.evaluate(`document.querySelector('.thread[data-thread-id="${selectedId}"]').click()`);
   assert.equal(await second.evaluate('document.querySelector(".chat-main").dataset.threadId'), secondId);
-  assert.equal(await second.evaluate('document.querySelector("textarea").value'), 'Independent draft in the second editor');
+  assert.equal(await second.evaluate('document.querySelector(".message-text").messageField.value'), 'Independent draft in the second editor');
   console.log('PASS: sessions-only native sidebar, one New control, collapsed/refreshed usage, untouched deletion, inexpensive real editor reply and independent editor drafts');
 
   const settingsPath = join(home, 'workspace/.vscode/settings.json');
@@ -77,7 +77,7 @@ export async function verifyEditorChat({ home, evidence, profile, workbench, sid
     const value = [18, 17, 16][index]; const saved = preferenceWritten(`t3-vscode.${key}`, value);
     await input.focus(); await input.press('Control+a'); await input.pressSequentially(String(value)); await input.press('Tab'); await saved;
   }
-  await panel.wait('getComputedStyle(document.documentElement).fontSize === "18px" && getComputedStyle(document.querySelector("textarea")).fontSize === "17px"');
+  await panel.wait('getComputedStyle(document.documentElement).fontSize === "18px" && getComputedStyle(document.querySelector(".message-text")).fontSize === "17px"');
   await second.wait('getComputedStyle(document.documentElement).fontSize === "18px"');
   assert.equal(await workbench.getByText('Unable to write to User Settings', { exact: false }).count(), 0);
   await workbench.screenshot({ path: join(evidence, 'edh-native-settings.png') });
@@ -87,7 +87,7 @@ export async function verifyEditorChat({ home, evidence, profile, workbench, sid
   await panel.evaluate(`document.querySelector('.assistant-message a[href="example.ts#L2-L3"]').click()`);
   await workbench.locator('.monaco-editor').filter({ visible: true }).first().waitFor();
   await workbench.keyboard.press('Alt+k');
-  await panel.wait('document.querySelector(".context-label")?.textContent === "@example.ts:2-3"');
+  await panel.wait('document.querySelector(".context-label")?.textContent === "example.ts:2-3"');
   assert.ok((await panel.evaluate('document.querySelector(".context-label").title')).includes('export const final = 3;'));
   assert.equal(await second.evaluate('document.querySelectorAll(".context-chip").length'), 0);
   await workbench.locator('.tab').filter({ hasText: 'example.ts' }).first().click();
@@ -95,7 +95,7 @@ export async function verifyEditorChat({ home, evidence, profile, workbench, sid
   await workbench.keyboard.insertText(' // unsaved verification'); await workbench.keyboard.press('Home'); await workbench.keyboard.press('Shift+End'); await workbench.keyboard.press('Alt+k');
   await panel.wait('document.querySelectorAll(".context-chip").length === 2');
   assert.ok(!(await readFile(join(home, 'workspace/example.ts'), 'utf8')).includes('unsaved verification'));
-  assert.equal(await second.evaluate('document.querySelector("textarea").value'), 'Independent draft in the second editor');
+  assert.equal(await second.evaluate('document.querySelector(".message-text").messageField.value'), 'Independent draft in the second editor');
   console.log('PASS: native file links retain exact ranges; Alt+K captures unsaved editor text in the last focused chat without changing the other editor draft');
   if (process.argv.includes('--deep')) {
     const { verifyNativeTurns } = await import('./verify-native-turns.mjs');

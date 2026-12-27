@@ -52,11 +52,21 @@ export function forgottenPictures(text: string, attachments: ReadonlyArray<Draft
   return waiting.slice(0, Math.max(0, waiting.length - Math.max(0, Math.min(KEPT_ASIDE, MAX_DRAFT_FILES - live.size))));
 }
 export const nextPictureNumber = (attachments: ReadonlyArray<DraftAttachment> = [], used = 0): number => Math.max(used, ...attachments.map(({ number }) => number ?? 0)) + 1;
-/** Without the pictures that another one took the place of, unless an undo brought their label back. */
+/** Without those set aside, unless an undo brought their label back. */
 export function liveAttachments(text: string, attachments: ReadonlyArray<DraftAttachment> = []): ReadonlyArray<DraftAttachment> {
   if (!attachments.some(({ aside }) => aside)) return attachments;
-  const shown = new Set(pictureLabels(text, attachments).map(({ file }) => file.key));
+  const shown = inText(text, attachments);
   return attachments.filter((file) => !file.aside || shown.has(file.key));
+}
+/** The files whose label the text has. */
+export function inText(text: string, attachments: ReadonlyArray<DraftAttachment>): ReadonlySet<string> {
+  const ids = new Set<string>(collectComposerContextReferences(text).map(({ contextId }) => contextId));
+  return new Set([...pictureLabels(text, attachments).map(({ file }) => file.key), ...attachments.flatMap(({ key, contextId }) => contextId && ids.has(contextId) ? [key] : [])]);
+}
+/** A file is part of the message by its label. One whose label went out of the text waits aside, as an undo can bring it back. */
+export function asideWithLabel(attachments: ReadonlyArray<DraftAttachment>, before: string, after: string): ReadonlyArray<DraftAttachment> {
+  const had = inText(before, attachments), has = inText(after, attachments);
+  return attachments.some(({ key, aside }) => !aside && had.has(key) && !has.has(key)) ? attachments.map((file) => !file.aside && had.has(file.key) && !has.has(file.key) ? { ...file, aside: true } : file) : attachments;
 }
 
 /** The text with each label as the reference that is sent. */

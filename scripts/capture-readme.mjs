@@ -162,17 +162,15 @@ export async function captureReadme({ home, workbench, sidebar, findWebview, run
   await review.wait('document.body.classList.contains("vscode-light")');
   assert.equal(await review.evaluate('document.querySelector(".work-group-toggle").getAttribute("aria-expanded")'), 'false');
   await review.evaluate(`(() => {
-    const input=document.querySelector('textarea[aria-label="Message"]');
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'About this:  Could you expand on it?');
-    input.dispatchEvent(new Event('input',{bubbles:true}));
+    document.querySelector('[aria-label="Message"]').messageField.load('About this:  Could you expand on it?', true);
   })()`);
-  await review.wait('document.querySelector("textarea[aria-label=Message]").value === "About this:  Could you expand on it?"');
-  await review.evaluate('document.querySelector("textarea[aria-label=Message]").focus()');
+  await review.wait('document.querySelector("[aria-label=Message]").messageField.value === "About this:  Could you expand on it?"');
+  await review.evaluate('document.querySelector("[aria-label=Message]").focus()');
   await workbench.keyboard.press('Control+Home');
   for (let index = 0; index < 12; index++) await workbench.keyboard.press('ArrowRight');
-  assert.equal(await review.evaluate('document.querySelector("textarea[aria-label=Message]").selectionStart'), 12);
+  assert.equal(await review.evaluate('document.querySelector("[aria-label=Message]").messageField.selectionStart'), 12);
   // Like selecting transcript text with the pointer, leave the composer before moving the document selection.
-  await review.evaluate('document.querySelector("textarea[aria-label=Message]").blur()');
+  await review.evaluate('document.querySelector("[aria-label=Message]").blur()');
   await review.evaluate(`(() => {
     const source=document.querySelector('[data-assistant-citation-source]');
     const walker=document.createTreeWalker(source,NodeFilter.SHOW_TEXT);let node;
@@ -188,7 +186,7 @@ export async function captureReadme({ home, workbench, sidebar, findWebview, run
   await capture(review, 'quotes-and-code.png');
   await review.evaluate('document.querySelector(".citation-comment .primary").click()');
   await review.wait('!document.querySelector(".citation-comment") && document.querySelector(".context-chip")');
-  const prompt = await review.evaluate('document.querySelector("textarea[aria-label=Message]").value');
+  const prompt = await review.evaluate('document.querySelector("[aria-label=Message]").messageField.value');
   assert.ok(prompt.startsWith('About this: [❝1 Does this also apply when using label '));
   assert.ok(prompt.endsWith(' Could you expand on it?'));
   assert.ok(prompt.includes('t3-context://v1/assistant-quote/'));

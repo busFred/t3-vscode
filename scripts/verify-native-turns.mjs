@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
 export async function verifyNativeTurns({ home, evidence, workbench, panel, sidebar, runCommand }) {
     const setMessage = async (text) => {
-      await panel.evaluate(`(() => { const input = document.querySelector('textarea[aria-label="Message"]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, ${JSON.stringify(text)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await panel.evaluate(`(() => { const input = document.querySelector('[aria-label="Message"]'); input.messageField.load(${JSON.stringify(text)}, true); })()`);
     };
     const sendMessage = async (text) => { await setMessage(text); await panel.wait('!document.querySelector(".send-button").disabled'); await panel.evaluate('document.querySelector(".send-button").click()'); };
     const complete = async (marker) => {
@@ -52,11 +52,11 @@ export async function verifyNativeTurns({ home, evidence, workbench, panel, side
     console.log("PASS: native saved-turn diff compares adjacent checkpoints; an earlier creation diff remains unchanged after the next turn edits the working file");
     await runCommand('T3 VSCode: Open Chat in Editor Tab');
     await sendMessage("This is a Queue/Steer integration check in a disposable workspace. First use update_plan to record three steps: Start the integration check (completed), Wait for a follow-up (in_progress), Finish verification (pending). Then use your terminal tool to run sleep 20. Wait for that command to finish before responding. Include any follow-up marker in your final reply and mark all plan steps complete.");
-    await panel.wait('document.querySelector(".tasks-section") && document.querySelector("textarea[aria-label=\\"Message\\"]").title.includes("Enter to queue")', 90_000);
+    await panel.wait('document.querySelector(".tasks-section") && document.querySelector("[aria-label=\\"Message\\"]").title.includes("Enter to queue")', 90_000);
     assert.equal(await panel.evaluate('document.querySelectorAll("select[aria-label=\\"Follow-up delivery\\"]").length'), 0);
     await setMessage("Include QUEUE-STEER-OK in your final response.");
     await panel.wait('!document.querySelector(".send-button").disabled');
-    await panel.evaluate(`document.querySelector('textarea[aria-label="Message"]').focus()`);
+    await panel.evaluate(`document.querySelector('[aria-label="Message"]').focus()`);
     await workbench.keyboard.press('Enter');
     await panel.wait('document.querySelector(".queued-preview")?.textContent.includes("QUEUE-STEER-OK")');
     await workbench.screenshot({ path: join(evidence, "edh-queue-and-tasks.png") });
@@ -65,9 +65,9 @@ export async function verifyNativeTurns({ home, evidence, workbench, panel, side
     await panel.wait('!document.querySelector(".queued-message")');
     await setMessage("Also include CTRL-STEER-OK in your final response.");
     await panel.wait('!document.querySelector(".send-button").disabled');
-    await panel.evaluate(`document.querySelector('textarea[aria-label="Message"]').focus()`);
+    await panel.evaluate(`document.querySelector('[aria-label="Message"]').focus()`);
     await workbench.keyboard.press('Control+Enter');
-    await panel.wait('document.querySelector("textarea[aria-label=\\"Message\\"]").value === "" && !document.querySelector(".queued-message")');
+    await panel.wait('document.querySelector("[aria-label=\\"Message\\"]").messageField.value === "" && !document.querySelector(".queued-message")');
     await complete("QUEUE-STEER-OK");
     await complete("CTRL-STEER-OK");
     await panel.wait('!document.querySelector(".tasks-section")');

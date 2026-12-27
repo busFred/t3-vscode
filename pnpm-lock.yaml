@@ -29,6 +29,12 @@ importers:
       '@t3tools/shared':
         specifier: workspace:*
         version: link:vendor/shared
+      '@tiptap/core':
+        specifier: ^3.31.3
+        version: 3.35.2(@tiptap/pm@3.35.2)
+      '@tiptap/pm':
+        specifier: ^3.31.3
+        version: 3.35.2
       clsx:
         specifier: 2.1.1
         version: 2.1.1

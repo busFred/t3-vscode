@@ -139,7 +139,7 @@ export async function verifyForkQuestion(page, evidence) {
   assert.equal(await sheet.count(), 0);
   await card.getByRole('button', { name: 'Dismiss' }).click(); await ask.getByRole('button', { name: 'Dismiss' }).click();
   assert.deepEqual(await last(page, 'dismissRequest'), { threadId: await page.evaluate(() => window.__state.activeThreadId), requestId: 'again' });
-  const usage = card.getByRole('textbox', { name: 'Answer: Usage' }), message = page.locator('textarea[aria-label="Message"]');
+  const usage = card.getByRole('textbox', { name: 'Answer: Usage' }), message = page.locator('[aria-label="Message"]');
   const ready = count => page.waitForFunction(count => document.querySelectorAll('.answer-files .composer-chip').length === count && true, count);
   const answer = () => page.evaluate(() => { const { answers, files } = window.__held.later; return [answers.three?.customAnswer, files.map(file => file.name)]; });
   await page.evaluate(() => {

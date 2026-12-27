@@ -10,7 +10,8 @@ import type { ResponseContextRecord, ThreadContextRecord } from "@t3tools/contra
 import { aroundLabels, type TextSelection } from "../shared/composerAttachments";
 import { textReplacement } from "../shared/composerEditing";
 import { afterComposing, writesElsewhere } from "./borrowedFocus";
-import { draftFields, nextPictureNumber, toShortText } from "../shared/pictureLabels";
+import { messageField } from "./messageEditor/fieldInPage";
+import { asideWithLabel, draftFields, nextPictureNumber, toShortText } from "../shared/pictureLabels";
 
 export interface ComposerDraft extends ViewDraft { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext> }
 const EMPTY: ComposerDraft = { text: "", contexts: [] };
@@ -46,7 +47,7 @@ export function flushWaiting(key: string, boxless = false): void {
   if (!queue || beingSent.has(key) || !draftReady(key) || !(boxless || draftTextEditor(key))) return;
   waiting.delete(key);
   // The user may write in an answer or in Find by now.
-  const elsewhere = writesElsewhere(document.querySelector(".composer-field textarea"));
+  const elsewhere = writesElsewhere(messageField()?.dom ?? null);
   let after: TextSelection | undefined;
   for (const { update, edit, outside } of queue) {
     const before = readDraft(key).text; updateDraft(key, draft => update(draft, after), edit === "take-focus" && elsewhere && !outside ? "borrow-focus" : edit);
@@ -136,7 +137,8 @@ export function draftReady(key: string): boolean { return recovery.get(key)?.rea
 export function updateDraft(key: string, update: DraftChange, edit?: DraftTextEdit, own = false): void {
   if (!own && beingSent.has(key)) { wait(key, update, edit); return; }
   if (!recovery.get(key)?.ready) { const queued = mutations.get(key) ?? []; queued.push(update); mutations.set(key, queued); seek(key, 10_000); }
-  const previous = readDraft(key), next = update(previous);
+  const previous = readDraft(key), changed = update(previous);
+  const next = changed.attachments?.length && changed.text !== previous.text ? { ...changed, attachments: asideWithLabel(changed.attachments, previous.text, changed.text) } : changed;
   // Store first: replaying the change into the input notifies React, which must already see the text it will read back.
   drafts.set(key, next);
   if (edit && next.text !== previous.text) editors.get(key)?.(previous.text, next.text, edit);

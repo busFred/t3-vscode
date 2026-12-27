@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-const REST_MS = 700, MARGIN = 14, TARGET = "img.chat-media, .mermaid-svg, .attachment-preview img, .answer-files img, .composer-chip img";
+const REST_MS = 700, MARGIN = 14, TARGET = "img.chat-media, .mermaid-svg, .answer-files img, .composer-chip img";
 interface Preview { readonly source: Element; readonly src?: string; readonly svg?: string; readonly left: number; readonly top: number; readonly width: number; readonly height: number }
 
 /** How large it can be shown: never above its real size, and only if that is clearly more than what the chat shows. */
@@ -29,7 +29,7 @@ export function HoverPreview() {
       if (event.pointerType === "touch" || event.buttons) { close(); return; }
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest(".hover-preview")) return;
-      const next = target?.closest(TARGET) ?? null;
+      const next = target?.closest(TARGET) ?? target?.closest(".picture-mark")?.querySelector("img") ?? null;
       if (next === over) return;
       close(); over = next;
       if (next && !next.closest("dialog, .image-viewer")) timer = setTimeout(() => { if (next.isConnected) setPreview(previewOf(next)); }, REST_MS);
@@ -42,7 +42,7 @@ export function HoverPreview() {
   }, []);
   if (!preview) return null;
   // A click goes on to the viewer, where the picture has one: its own button, or a diagram's. Never another button nearby.
-  const open = () => { const source = preview.source, opener = source.closest<HTMLElement>("button.image-preview-button, button.inline-attachment, button.attachment-preview") ?? (source.matches(".mermaid-svg") ? source.parentElement?.querySelector<HTMLElement>(":scope > .expand-visual") : null); setPreview(null); opener?.click(); };
+  const open = () => { const source = preview.source, opener = source.closest<HTMLElement>("button.image-preview-button, button.inline-attachment, button.picture-mark") ?? (source.matches(".mermaid-svg") ? source.parentElement?.querySelector<HTMLElement>(":scope > .expand-visual") : null); setPreview(null); opener?.click(); };
   return createPortal(<div className="hover-preview" aria-hidden="true" style={{ left: preview.left, top: preview.top, width: preview.width, height: preview.height }} onPointerLeave={() => setPreview(null)}
     onPointerDown={open}>
     {preview.src ? <img src={preview.src} alt="" /> : <div dangerouslySetInnerHTML={{ __html: preview.svg! }} />}</div>, document.body);

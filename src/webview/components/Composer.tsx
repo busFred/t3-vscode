@@ -2,18 +2,20 @@ import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { keepCursor } from "../keepCursor";
 import { isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import { ImageCaptionEditor } from "./ImageCaptionEditor";
-import { ComposerMarks, labelAtPoint } from "./ComposerMarks";
-import { cleanWords, isGiven, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, presentWords, toSentMessage, toWireText, withWords } from "../../shared/pictureLabels";
+import { MessageEditor } from "../messageEditor/MessageEditor";
+import { ChipLabel, type ChipDraft } from "../messageEditor/ChipLabel";
+import type { MessageField, MessageChange, MessageHandlers } from "../messageEditor/MessageField";
+import { cleanWords, inText, isGiven, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, toSentMessage, toWireText, withWords } from "../../shared/pictureLabels";
 import { bridge } from "../bridge-client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon, FolderIcon, XIcon, FileIcon, ImageIcon, WandSparklesIcon, ZapIcon, ReplyIcon, MessagesSquareIcon, PencilIcon } from "lucide-react";
+import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon, FolderIcon, XIcon, FileIcon, WandSparklesIcon, ZapIcon } from "lucide-react";
 import { Events, type ComposerSuggestion, type HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests, type QuestionTurns } from "./PendingRequests";
 import { flushWaiting, holdDraft, useDraftIsBeingSent, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
-import { assistantQuoteLabel, assistantQuoteNumbers, contextIsReferenced, fileReferenceLabel, formatComposerMessage, insertFileReference, insertRecordReference, insertSideChatReference, removeContextReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
+import { assistantQuoteNumbers, contextIsReferenced, formatComposerMessage, insertFileReference, insertRecordReference, insertSideChatReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { applyClaudePromptEffortPrefix, getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
 import { effortDescriptor, effortOptionLabel, isPremiumSpeed, speedChoiceLabel, speedControl, steppedEffort, ultracodeOption } from "../../shared/modelOptions";
@@ -30,12 +32,10 @@ import { replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerSuggestions } from "./ComposerSuggestions";
 import { MentionFilterRow } from "./MentionFilterRow";
-import { MachineFileChip } from "./MachineFileChip";
 import { filterSuggestions, mentionBlock, noMatches, parseMentionFilter, type MentionScope } from "../../shared/mentionFilter";
 import { machineFilesForMessage } from "../../shared/machineFiles";
 import { useEscapeCloses } from "../secondClick";
 import { StopButton, useEscapeStop, type EndStop } from "../stops";
-import { insertNatively } from "../markdownField";
 import { AnswerTabs } from "./AnswerTabs";
 import { ConversationActivity } from "./ConversationActivity";
 import { idleStop, isStopDisabled, reconcileStop, STOP_PENDING_MAX_MS, stopClicked, stopKey, stopLabel, stopTimedOut } from "../../shared/stopPending";
@@ -43,12 +43,9 @@ import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/compo
 import { addDraftAttachments, hasPendingAttachmentWork, pasteAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
 import { buildComposerClipboard, parseComposerClipboardHtml, type ComposerClipboardPayload } from "../../shared/composerClipboard";
 import { writeComposerClipboard } from "../composerClipboard";
-import { canInsertLocalFilePaths, type DraftAttachment, type TextSelection } from "../../shared/composerAttachments";
-import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
-import { openVisual } from "./ChatMedia";
+import { canInsertLocalFilePaths, type AttachmentInsertionOptions, type DraftAttachment, type TextSelection } from "../../shared/composerAttachments";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { collectAssistantCitations } from "../../shared/messageCitations.js";
-import { changesListStructure, continueMarkdownList, formatMarkdown, indentMarkdown, protectMarkdownSelection, renumberMarkdownList, textReplacement, wrapMarkdownSelection, type MarkdownEdit, type MarkdownFormat } from "../../shared/composerEditing";
+import { formatMarkdown, indentMarkdown, protectMarkdownSelection, textReplacement, type MarkdownEdit, type MarkdownFormat } from "../../shared/composerEditing";
 import { useComposerPreferences } from "../composerPreferences";
 import { ComposerFormatting } from "./ComposerFormatting";
 import { ContextMeter } from "./ContextMeter";
@@ -60,7 +57,7 @@ import { ComposerRow } from "./ComposerRow";
 import { CloneBanner, MachineChip, draftMachineAway, draftSendBlock } from "./MachineChip";
 import { activeWorktreePreparations, WorktreePreparation } from "./WorktreePreparation";
 import { composerKeyIntent, composerShortcutHints } from "../../shared/sendShortcut";
-import { afterComposing, borrowFocus, isAway, isComposing, reachAway, writesElsewhere } from "../borrowedFocus";
+import { afterComposing, borrowFocus, isAway, isComposing, writesElsewhere } from "../borrowedFocus";
 import { nextActiveSession } from "../../shared/sessionTree";
 import { groupsSessions } from "../../shared/projectGroups";
 import { useSessionSort } from "../sessionSortPreference";
@@ -77,6 +74,8 @@ function localPathTarget(state: HostStateSnapshot) {
 }
 const DROPPED_PATHS = "Files over the upload limit were not added: the chat moved to another machine or left Full access.";
 const openModifier = isMac ? "Cmd" : "Ctrl";
+/** `$review` and a space behind it. */
+const SKILL_NAME = /(?:^|\s)\$[a-z][\w:.-]*\s/i;
 /** After this without a key the user is not writing, as in T3 Code. */
 const JUST_TYPED_MS = 1500;
 const DESCRIBED = { useSelectedTextAsImageDescription: true };
@@ -88,6 +87,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const draft = useComposerDraft(draftKey), { text, contexts } = draft;
   const labels = useMemo(() => pictureLabels(text, draft.attachments), [text, draft.attachments]);
   const attachments = useMemo(() => liveAttachments(text, draft.attachments), [text, draft.attachments]);
+  const looseFiles = useMemo(() => { const named = inText(text, attachments); return attachments.filter(({ key }) => !named.has(key)); }, [text, attachments]);
   const message = () => formatComposerMessage(toWireText(text, attachments), contexts);
   /** What an edit takes whole: a label of any kind. */
   const wholeRanges = () => references(text, contexts, draft.attachments);
@@ -100,10 +100,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const visibleContexts = contexts.map((context, index) => ({ context, index })).filter(({ context }) => contextIsReferenced(text, context));
   const quoteNumbers = useMemo(() => assistantQuoteNumbers(text, contexts), [text, contexts]);
   const typedAt = useRef(-Infinity);
-  const marks = useRef<HTMLDivElement>(null), pressedAt = useRef<{ x: number; y: number } | null>(null);
   const [caption, setCaption] = useState<{ readonly key: string; readonly start: number; readonly words: string; readonly anchor: DOMRect } | null>(null);
   const captionFile = caption ? attachments.find((file) => file.key === caption.key) : undefined;
-  const [peekDismissed, setPeekDismissed] = useState<string | null>(null);
   const touched = useRef(false);
   const markTouched = () => {
     if (touched.current || !state.activeThreadId) return;
@@ -124,14 +122,14 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   // suggestion still appears.
   const [dismissedSuggestionRun, setDismissedSuggestionRun] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  // Picked files wait here until the commit that re-enables the textarea, so their insertion replays into its undo history.
-  // The replay runs a frame later: inside React's effect flush, the controlled textarea would be reset after the input event.
+  // Picked files wait here until the commit that unlocks the message box, so their insertion is an edit of its own there.
+  // It runs a frame later, when the box has taken the new state over.
   const pickedFiles = useRef<{ draftKey: string; attachments: DraftAttachment[]; paths: string[]; selection: { start: number; end: number }; destination: string } | null>(null);
   // The host allowed the paths when it answered, but placing them waits for a commit and a frame. Just before the edit,
   // the paths still need this very input for their draft, a restored draft, and the same destination in Full access by
   // the newest host state received (not yet rendered, perhaps); otherwise only the uploaded files are added.
   const pathsStillPlaceable = (picked: { draftKey: string; destination: string }) => {
-    const live = latestHostState(), target = live ? localPathTarget(live) : null, input = textarea.current;
+    const live = latestHostState(), target = live ? localPathTarget(live) : null, input = field.current;
     return mounted.current && draftTextEditor(picked.draftKey) === editText && draftReady(picked.draftKey)
       && (live?.activeThreadId ?? "new") === picked.draftKey && target?.destination === picked.destination && target.allowed
       && !!input?.isConnected && !input.disabled;
@@ -167,7 +165,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);
   const [suggestionIndex, setSuggestionIndex] = useState(0);
   const closeModels = useCallback(() => setModelsOpen(false), []);
-  const textarea = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<MessageField>(null);
   const modelTrigger = useRef<HTMLButtonElement>(null);
   const controls = useRef<HTMLDivElement>(null);
   const overflow = useRef<HTMLDetailsElement>(null);
@@ -214,72 +212,46 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     : thread?.worktreePath ?? state.projects.find((item) => item.id === (thread?.projectId ?? state.draft.projectId))?.workspaceRoot ?? state.draft.workspaceRoot;
   const disabled = !recovery.ready || busy || state.sending || thread?.archived === true || thread?.providerNativeSubagent === true;
   /**
-   * A message in flight must not toggle the textarea's `disabled` attribute: doing so clears the
-   * element's native undo stack, so a send that then failed silently cost the user their history.
-   * `readOnly` blocks edits the same way while leaving that stack — and the caret — intact, and it
-   * still prevents typing during the send, so a successful clear cannot discard text typed meanwhile.
+   * A message in flight locks the message box with `readOnly` and never with `disabled`, which would take the cursor and the undo keys
+   * from it: a send that then failed would leave the user without them. It still keeps them from typing what a successful send clears.
    */
   const inFlight = busy || state.sending;
   // Restoring a draft holds the field read-only for the same reason. The first send in a new chat
-  // moves the draft key from "new" to the thread's id, and the new key starts out restoring; as a
-  // `disabled` toggle that wiped the undo stack on every first send. Insertions still refuse while
+  // moves the draft key from "new" to the thread's id, and the new key starts out restoring. Insertions still refuse while
   // restoring: paste and files check `disabled`, and no editor is registered.
   const restoring = !recovery.ready;
   const inputDisabled = thread?.archived === true || thread?.providerNativeSubagent === true;
-  const inputSelection = (): TextSelection => ({ start: textarea.current?.selectionStart ?? text.length, end: textarea.current?.selectionEnd ?? text.length });
-  const editing = useRef(false);
+  const inputSelection = (): TextSelection => ({ start: field.current?.selectionStart ?? text.length, end: field.current?.selectionEnd ?? text.length });
+  // Skills are asked for only once the text could name one.
+  const skillList = useBridgeQuery<ReadonlyArray<ComposerSuggestion>>("composerSuggestions", { kind: "skill", query: "", atPromptStart: false }, SKILL_NAME.test(text) && !disabled ? `skills:${draftKey}:${selection?.instanceId}:${referenceCheckoutRoot}` : null);
+  const skills = useRef(skillList.data); if (skillList.data) skills.current = skillList.data;
+  const parts = useMemo(() => {
+    const named = new Map(skills.current?.flatMap(({ value, skillName, description }) => skillName ? [[value.slice(1).trim(), { label: skillName, description }] as const] : []));
+    return { contexts, attachments: draft.attachments ?? [], ...(named.size ? { skill: (name: string) => named.get(name) ?? null } : {}) };
+  }, [contexts, draft.attachments, skillList.data]);
   /** A question has the place of the message box. The box stays there unseen, with its text, cursor and undo. */
   const [asking, setAsking] = useState(false), questions = useRef<QuestionTurns | null>(null);
   // Before the next key can come: a frame later one could be lost between the two boxes.
   const focusWhenBack = useRef(false);
-  useLayoutEffect(() => { if (asking || !focusWhenBack.current) return; focusWhenBack.current = false; textarea.current?.focus(); }, [asking]);
+  useLayoutEffect(() => { if (asking || !focusWhenBack.current) return; focusWhenBack.current = false; field.current?.focus(); }, [asking]);
   const showMessage = useRef(() => {}); showMessage.current = () => { if (asking) questions.current?.fold(); };
-  const numberingUndo = useRef<{ before: string; after: string; selection: TextSelection } | null>(null);
   const historyText = useRef<string | null>(null);
-  const repairNumbering = () => {
-    const input = textarea.current;
-    if (!input || !editingPreferences.listAssist) return;
-    const selection = inputSelection(), edit = renumberMarkdownList(input.value, selection);
-    if (edit) { numberingUndo.current = { before: input.value, after: input.value.slice(0, edit.start) + edit.text + input.value.slice(edit.end), selection }; applyEdit(edit); }
-  };
-  const applyEdit = (edit: MarkdownEdit | null, structural = false) => {
-    const input = textarea.current;
+  const applyEdit = (edit: MarkdownEdit | null) => {
+    const input = field.current;
     if (!edit || !input || disabled || picking) return;
-    if (isAway(input)) { reachAway(input, () => applyEdit(edit, structural)); return; }
-    input.focus(); editing.current = true;
-    insertNatively(input, edit.start, edit.end, edit.text);
-    setText(input.value); setCursor(edit.selection.start); setDismissedTrigger(null);
-    input.setSelectionRange(edit.selection.start, edit.selection.end); onSelectionChange(edit.selection);
-    editing.current = false;
-    if (structural) repairNumbering();
+    if (!isAway(input.dom)) input.focus();
+    input.replace(edit.start, edit.end, edit.text, edit.selection); setDismissedTrigger(null);
   };
-  // A draft write React applies by assigning `value` discards the undo history of this textarea, so every
-  // programmatic change is replayed into it as an edit instead. Unfocused or unmounted, the store write still stands.
+  // Every change of ours goes into the field as an edit, a step of its undo. It needs no focus, so nobody's cursor moves for it.
   const editText: DraftTextEditor = useCallback((previous: string, next: string, mode: DraftTextEdit) => {
-    const input = textarea.current;
+    const input = field.current;
     if (!input || input.disabled || !input.isConnected || input.value !== previous) return;
-    // A field that is away behind a question, or under its window, takes no focus, and so no native edit; nothing is drawn in between.
-    if (isAway(input)) return reachAway(input, () => editText(previous, next, mode));
-    const borrowing = mode === "borrow-focus" && document.activeElement !== input;
-    if (document.activeElement !== input) {
-      // Focusing an input in a webview the person is not using could pull keystrokes away from their editor, so a
-      // background carry-over is then a plain draft write: the text still lands, without a native undo step.
-      if (mode === "keep-focus" || (mode === "borrow-focus" && !document.hasFocus())) return;
-      // "borrow-focus" edits an unfocused field natively too, then hands focus back to whatever held it.
-      if (borrowing) return borrowFocus(() => { input.focus({ preventScroll: true }); if (document.activeElement === input) editText(previous, next, "take-focus"); });
-      input.focus(); if (document.activeElement !== input) return;
-    }
-    const edit = textReplacement(previous, next), { selectionStart, selectionEnd } = input;
-    // During a send the box is locked for the user only: assigning the text would cost every undo step, also when nothing is sent after all.
-    const locked = input.readOnly; input.readOnly = false; editing.current = true;
-    insertNatively(input, edit.start, edit.end, edit.text);
-    editing.current = false; input.readOnly = locked;
+    if (mode === "take-focus" && !isAway(input.dom)) input.focus();
+    const draft = readDraft(draftKey), edit = textReplacement(previous, next);
+    input.setParts({ contexts: draft.contexts, attachments: draft.attachments ?? [] });
     // Text that comes in by itself while the user is writing leaves the cursor where they write.
-    if (mode === "borrow-focus") {
-      const kept = (at: number) => at <= edit.start ? at : Math.max(edit.start, at - edit.end + edit.start) + edit.text.length;
-      input.setSelectionRange(kept(selectionStart), kept(selectionEnd));
-    }
-  }, []);
+    input.replace(edit.start, edit.end, edit.text, mode === "borrow-focus" ? "keep" : undefined);
+  }, [draftKey]);
   // Draft recovery can finish before React commits the restored value and clears readOnly.
   // Advertise an editor only after that commit, while the field can record native edits.
   const editable = recovery.ready && !inputDisabled && !picking;
@@ -287,13 +259,16 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (editable) return registerDraftTextEditor(draftKey, editText);
   }, [draftKey, editText, editable]);
   const applyFormat = (format: MarkdownFormat) => {
+    if (disabled || picking) return;
+    if (format === "bold" || format === "italic" || format === "strike" || format === "code") { field.current?.toggleMark(format); return; }
     const protectedSelection = protectMarkdownSelection(text, inputSelection(), wholeRanges());
     applyEdit(formatMarkdown(text, protectedSelection, format));
   };
   const trigger = detectComposerTrigger(text, cursor);
   const queryKind = trigger?.kind;
   const canSuggest = queryKind === "path" || queryKind === "slash-command" || queryKind === "skill";
-  const triggerKey = canSuggest && trigger ? `${draftKey}:${state.draft.projectId ?? state.draft.workspaceRoot}:${selection?.instanceId}:${trigger.kind}:${trigger.rangeStart}:${trigger.query}` : null;
+  const keyOf = ({ kind, rangeStart, query }: NonNullable<typeof trigger>) => `${draftKey}:${state.draft.projectId ?? state.draft.workspaceRoot}:${selection?.instanceId}:${kind}:${rangeStart}:${query}`;
+  const triggerKey = canSuggest && trigger ? keyOf(trigger) : null;
   const suggestionsOpen = triggerKey !== null && triggerKey !== dismissedTrigger && !disabled && !asking;
   // What stands behind `@` is the menu's whole state: the filter row and the keys both only write it there.
   const mention = trigger?.kind === "path" ? parseMentionFilter(trigger.query) : null;
@@ -308,19 +283,17 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const suggestions = useBridgeQuery<ReadonlyArray<ComposerSuggestion>>("composerSuggestions", { kind: queryKind, query: trigger?.query ?? "", atPromptStart: trigger !== null && trigger.rangeStart === promptStart(text) }, filters || filterBlock || scopePending ? null : triggerKey);
   const items = filters ?? suggestions.data ?? [];
   // Wherever the focus is: Shift+Tab goes from the text into the list, and on from there.
-  useEscapeCloses(suggestionsOpen ? () => { if (document.activeElement?.closest(".composer-menu")) textarea.current?.focus(); setDismissedTrigger(triggerKey); } : null);
-  // A picture shown from its chip, by the pointer or the focus.
-  useEscapeCloses(attachments.some((file) => file.previewUrl) ? () => { const key = [...document.querySelectorAll<HTMLElement>(".composer-attachment:is(:hover, :focus-within)")].find((chip) => chip.dataset.peek !== "off" && chip.querySelector(".attachment-peek"))?.dataset.key; if (key === undefined) return false; setPeekDismissed(key); } : null);
+  useEscapeCloses(suggestionsOpen ? () => { if (document.activeElement?.closest(".composer-menu")) field.current?.focus(); setDismissedTrigger(triggerKey); } : null);
   // And the options of the narrow box.
   useEscapeCloses(compactControls ? () => { const options = overflow.current; if (!options?.open) return false; if (options.contains(document.activeElement)) options.querySelector("summary")?.focus(); options.open = false; } : null);
   const highlighted = Math.min(suggestionIndex, Math.max(0, items.length - 1));
   useEffect(() => setSuggestionIndex(0), [triggerKey]);
   useEffect(() => { if (suggestionsOpen) document.getElementById(`composer-suggestion-${highlighted}`)?.scrollIntoView({ block: "nearest" }); }, [highlighted, suggestionsOpen]);
-  // Committing a new value drops the textarea's selection. Restoring it before the browser paints,
+  // A text that was set as a whole has its cursor at the end. Putting it back before the browser paints,
   // rather than a frame later, keeps a keystroke in that frame from landing back at the old caret.
   const pendingCaret = useRef<{ position: number; end?: number; focus: boolean } | null>(null);
   useLayoutEffect(() => {
-    const pending = pendingCaret.current; const input = textarea.current;
+    const pending = pendingCaret.current; const input = field.current;
     if (!pending || !input) return;
     pendingCaret.current = null;
     if (pending.focus) input.focus();
@@ -335,7 +308,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (!recovery.ready || text === historyText.current) return;
     if (isComposing()) { afterComposing(() => settle({})); return; }
     const synced = syncAssistantQuoteLabels(text, contexts); if (!synced) return;
-    const input = textarea.current;
+    const input = field.current;
     const caret = { start: synced.map(input?.selectionStart ?? text.length), end: synced.map(input?.selectionEnd ?? text.length) };
     updateDraft(draftKey, (draft) => draft.text === text ? { ...draft, text: synced.text } : draft, "keep-focus");
     pendingCaret.current = { position: caret.start, end: caret.end, focus: false };
@@ -345,7 +318,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (!recovery.ready || isComposing()) { if (recovery.ready) afterComposing(() => settle({})); return; }
     const synced = relabelWorktreeReferences(text, contexts, referenceCheckoutRoot);
     if (!synced) return;
-    const input = textarea.current;
+    const input = field.current;
     const caret = { start: synced.map(input?.selectionStart ?? text.length), end: synced.map(input?.selectionEnd ?? text.length) };
     updateDraft(draftKey, (draft) => draft.text === text ? { ...draft, text: synced.text, contexts: synced.contexts } : draft, "keep-focus");
     pendingCaret.current = { position: caret.start, end: caret.end, focus: false };
@@ -353,12 +326,6 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   }, [text, contexts, referenceCheckoutRoot, recovery.ready, draftKey, onSelectionChange, settled]);
   const placeCursor = (position: number, focus = false) => { pendingCaret.current = { position, focus }; };
   const focusCursor = (position: number) => placeCursor(position, true);
-  const namePicture = (file: DraftAttachment) => {
-    if (file.number === undefined) return;
-    const { start, end } = inputSelection(), before = text.slice(0, start), after = text.slice(end);
-    const label = `${before && !/\s$/.test(before) ? " " : ""}${pictureLabel(file.number, presentWords(file, labels))}${/^\s/.test(after) ? "" : " "}`, at = start + label.length;
-    applyEdit({ start, end, text: label, selection: { start: at, end: at } });
-  };
   /** Puts another filter behind the `@`, as one step of the field's own undo; the menu stays open. */
   const filterMentions = (query: string) => {
     if (!trigger) return;
@@ -399,11 +366,11 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       // Text that came from outside comes with a reveal of this tab, whatever sent it.
       const outside = takeOutsideCursor(draftKey);
       const nextCursor = detail?.cursor ?? outside;
-      const input = textarea.current;
+      const input = field.current;
       showMessage.current();
       endWish?.(); endWish = outside !== undefined && document.body.dataset.secondaryChat !== "true" && input ? keepCursor(input) : undefined;
       requestAnimationFrame(() => {
-        if (!input || input !== textarea.current) return;
+        if (!input || input !== field.current) return;
         input.focus();
         const remembered = nextCursor === undefined ? readDraftSelection(draftKey) : { start: nextCursor, end: nextCursor };
         if (remembered) {
@@ -422,18 +389,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   // A height dragged with the grip holds while the text changes; otherwise the box grows with the text.
   const [liveHeight, setLiveHeight] = useState<number | null | undefined>(undefined);
   const chosenHeight = liveHeight !== undefined ? liveHeight : editingPreferences.height === null ? null : clampComposerHeight(editingPreferences.height);
-  useEffect(() => {
-    if (!textarea.current) return;
-    if (chosenHeight !== null) {
-      textarea.current.style.maxHeight = textarea.current.style.height = `${chosenHeight}px`;
-      return;
-    }
-    textarea.current.style.maxHeight = "";
-    textarea.current.style.height = "auto";
-    textarea.current.style.height = `${Math.min(textarea.current.scrollHeight, AUTO_COMPOSER_CEILING)}px`;
-  }, [text, state.appearance.fontSizePrompt, chosenHeight]);
   useEffect(() => { setModelsOpen(false); }, [draftKey]);
-  useEffect(() => { if (recovery.ready && textarea.current) { const selection = readDraftSelection(draftKey); if (selection) { textarea.current.setSelectionRange(selection.start, selection.end); setCursor(selection.start); } } }, [draftKey, recovery.ready]);
+  useEffect(() => { if (recovery.ready && field.current) { const selection = readDraftSelection(draftKey); if (selection) { field.current.setSelectionRange(selection.start, selection.end); setCursor(selection.start); } } }, [draftKey, recovery.ready]);
   useEffect(() => {
     const dismiss = (event: PointerEvent) => { if (overflow.current && !overflow.current.contains(event.target as Node)) overflow.current.open = false; };
     document.addEventListener("pointerdown", dismiss);
@@ -492,14 +449,14 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const promptSuggestion = suggested && !text.trim() && !attachments.length && !disabled && !setupBlocked
     && suggested.runId !== dismissedSuggestionRun && suggested.text.trim() ? suggested : null;
   /** After something that took its time: the user may write in an answer or in Find by now. */
-  const focusBack = () => { if (!writesElsewhere(textarea.current)) textarea.current?.focus(); };
+  const focusBack = () => { if (!writesElsewhere(field.current?.dom ?? null)) field.current?.focus(); };
   /** A composer that is gone cannot show what went wrong with a send or a picked file, so the view's banner does. */
   const showError = (message: string) => {
     if (mounted.current) setAttachmentError(message || null);
     else if (message) window.dispatchEvent(new CustomEvent("t3-composer-error", { detail: message }));
   };
   const send = async (intent: "send" | "alternate" | "next" = "send") => {
-    if (keys.length && !disabled) { setAttachmentError(pendingKeysBlock(keys, savedKeyNames)); textarea.current?.focus(); return; }
+    if (keys.length && !disabled) { setAttachmentError(pendingKeysBlock(keys, savedKeyNames)); field.current?.focus(); return; }
     if ((!message() && !attachments.length) || disabled || setupBlocked || !selection || picking || placingPicked) return;
     const settle = holdDraft(draftKey); let to: string | undefined;
     try { to = await deliver(intent); } finally { settle(to); }
@@ -549,13 +506,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const pastePlainKey = (id: number) => {
     const item = keys.find((key) => key.id === id);
     if (!item) return;
-    applyEdit(appendEdit(textarea.current?.value ?? text, item.text, "\n")); removeKey(id);
+    applyEdit(appendEdit(field.current?.value ?? text, item.text, "\n")); removeKey(id);
   };
   // A duplicate replaces the saved reference of that name, or the earlier pending key.
   const replaceKey = (id: number) => {
     const item = keys.find((key) => key.id === id);
     if (!item) return;
-    const saved = pastedSecretReferenceFiles(textarea.current?.value ?? text).find((ref) => ref.name === item.name);
+    const saved = pastedSecretReferenceFiles(field.current?.value ?? text).find((ref) => ref.name === item.name);
     if (saved) applyEdit({ start: saved.start, end: saved.end, text: "", selection: { start: saved.start, end: saved.start } });
     else { const original = keys.find((key) => key.name === item.name); if (original && original.id !== id) removeKey(original.id); }
   };
@@ -574,18 +531,18 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     await new Promise<void>(afterComposing);
     // The references belong to the draft that pasted the keys; another draft keeps them pending.
     if (!mounted.current || liveDraftKey.current !== owner || bridge.chatId !== chat) return;
-    const { edit, inserted } = savedKeyReferences(textarea.current?.value ?? text, saved);
+    const { edit, inserted } = savedKeyReferences(field.current?.value ?? text, saved);
     if (!edit) return;
-    if (writesElsewhere(textarea.current)) borrowFocus(() => applyEdit(edit)); else applyEdit(edit);
+    if (writesElsewhere(field.current?.dom ?? null)) borrowFocus(() => applyEdit(edit)); else applyEdit(edit);
     updatePendingKeys(owner, (current) => current.filter((key) => !inserted.includes(key)));
   };
-  const addFiles = (files: ReadonlyArray<File>) => {
+  const addFiles = (files: ReadonlyArray<File>, options: AttachmentInsertionOptions = DESCRIBED) => {
     if (disabled || !files.length) return;
     markTouched(); setAttachmentError(null);
-    const selection = { start: textarea.current?.selectionStart ?? text.length, end: textarea.current?.selectionEnd ?? text.length };
+    const selection = { start: field.current?.selectionStart ?? text.length, end: field.current?.selectionEnd ?? text.length };
     void pasteAttachments(draftKey, files, state.activeThreadId, selection, (cursor) => {
       setCursor(cursor); placeCursor(cursor);
-    }, DESCRIBED).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause)));
+    }, options).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause)));
   };
   const pasteClipboard = (payload: ComposerClipboardPayload) => {
     if (disabled) return;
@@ -594,15 +551,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       setCursor(cursor); placeCursor(cursor);
     }).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause)));
   };
-  // A selection holding references is copied with what backs them; anything else is left to the browser.
-  const copySelection = (event: React.ClipboardEvent<HTMLTextAreaElement>, cut: boolean) => {
-    const input = event.currentTarget;
-    const clip = buildComposerClipboard({ text: input.value, contexts }, { start: input.selectionStart, end: input.selectionEnd }, state.clipboardNonce);
-    if (!clip || !writeComposerClipboard(event.nativeEvent, clip)) return;
-    if (cut) applyEdit({ start: clip.range.start, end: clip.range.end, text: "", selection: { start: clip.range.start, end: clip.range.start } });
+  // What is marked is copied with what backs its references.
+  const copySelection = (event: ClipboardEvent): boolean => {
+    const clip = buildComposerClipboard({ text: field.current?.value ?? text, contexts }, inputSelection(), state.clipboardNonce);
+    return !!clip && writeComposerClipboard(event, clip);
   };
   const pickFiles = () => {
-    const selection = { start: textarea.current?.selectionStart ?? text.length, end: textarea.current?.selectionEnd ?? text.length };
+    const selection = { start: field.current?.selectionStart ?? text.length, end: field.current?.selectionEnd ?? text.length };
     setPicking(true); setAttachmentError(null);
     // In Full access, as in T3 Code, a file over the upload limit is inserted as its local path instead.
     const { allowed: localPathFallback, destination } = localPathTarget(latestHostState() ?? state);
@@ -623,9 +578,9 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const addPicture = useRef((_: Promise<File>): boolean => false); addPicture.current = (coming) => {
     if (disabled) return false;
     const { activeThreadId } = state, clicked = inputSelection();
-    showMessage.current(); textarea.current?.focus(); markTouched(); setAttachmentError(null);
+    showMessage.current(); field.current?.focus(); markTouched(); setAttachmentError(null);
     void trackAttachmentWork(draftKey, coming.then((file) => new Promise<void>((done) => afterComposing(() => {
-      const shown = mounted.current && liveDraftKey.current === draftKey, input = shown ? textarea.current : null;
+      const shown = mounted.current && liveDraftKey.current === draftKey, input = shown ? field.current : null;
       done(pasteAttachments(draftKey, [file], activeThreadId, input ? { start: input.selectionStart, end: input.selectionEnd } : readDraftSelection(draftKey) ?? clicked, (cursor) => {
         if (shown && liveDraftKey.current === draftKey) { setCursor(cursor); placeCursor(cursor); }
       }, DESCRIBED, true).catch((cause: unknown) => showError(cause instanceof Error ? cause.message : String(cause))));
@@ -635,10 +590,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   useEffect(() => { const add = (event: Event) => { if (addPicture.current((event as CustomEvent<Promise<File>>).detail)) event.preventDefault(); }; window.addEventListener("t3-add-to-message", add); return () => window.removeEventListener("t3-add-to-message", add); }, []);
   // A whole-file reference has no position to carry, so it opens the file as-is.
   const openFileReference = (context: FileReference) => run("openLink", { href: context.range ? `${context.uri}:${context.range.start.line}:${context.range.start.column}` : context.uri });
-  const activateInlineReference = (position: number): boolean => {
-    const fileContext = fileReferenceOccurrences(text, contexts).find(ref => ref.start <= position && position < ref.end)?.context;
+  const activateInlineReference = (position: number, comment = true): boolean => {
+    const fileContext = fileReferenceOccurrences(text, contexts).find(ref => ref.start <= position && position <= ref.end)?.context;
     if (fileContext) { void openFileReference(fileContext); return true; }
-    const reference = collectComposerContextReferences(text).find((ref) => ref.start <= position && position < ref.end);
+    const reference = collectComposerContextReferences(text).find((ref) => ref.start <= position && position <= ref.end);
     if (reference?.kind === "thread") {
       const context = contexts.find(context => context.type === "thread" && context.record.contextId === reference.contextId);
       if (context?.type === "thread") { void run("openSessionTab", { threadId: context.record.threadId, environmentId: context.record.environmentId }); return true; }
@@ -649,17 +604,17 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     }
     if (reference?.kind === "assistant-quote") {
       const context = contexts.find((context) => context.type === "assistant" && context.contextId === reference.contextId);
-      if (context?.type === "assistant") { if (state.fork) openQuote(context.citation); else onEditCitation(context); return true; }
+      if (context?.type === "assistant") { if (state.fork && !comment) openQuote(context.citation); else onEditCitation(context); return true; }
     }
-    const label = labels.find((label) => label.start <= position && position < label.end);
+    const label = labels.find((label) => label.start <= position && position <= label.end);
     return label ? openCaption(label.start) : false;
   };
   const openCaption = (start: number): boolean => {
-    const label = labels.find((label) => label.start === start), node = marks.current?.querySelector(`[data-label-at="${start}"]`);
+    const label = labels.find((label) => label.start === start), node = field.current?.chipsShown().find((chip) => chip.range()?.start === start)?.dom;
     if (!label || !node || disabled || picking) return false;
     setCaption({ key: label.file.key, start, words: label.words, anchor: node.getBoundingClientRect() }); return true;
   };
-  const closeCaption = () => { setCaption(null); textarea.current?.focus(); };
+  const closeCaption = () => { setCaption(null); field.current?.focus(); };
   /** New words for one label, as one step of the field's own undo. The picture learns them first, so the label is its own at once. */
   const renamePicture = (at: { readonly key: string; readonly start: number }, value: string, given = true): void => {
     const words = cleanWords(value), current = readDraft(draftKey), label = pictureLabels(current.text, current.attachments).find((label) => label.start === at.start && label.file.key === at.key);
@@ -734,8 +689,61 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   // Beside the agent's turn this Stop ends the helpers and tasks too, unless the server lets them go on.
   const stopButton = canStop && thread ? <span className="stop-place"><StopButton className={stopping ? "stop-button stopping" : "stop-button"} stop={{ threadId: thread.id, ...(running ? {} : { everything: true as const }) }} hint={running ? "Still running. Click again to stop the agent." : "Still running. Click again to stop it."} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onStop={stopAgent}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</StopButton>
     {escapeStops ? <span className="harm-hint" role="status">Press Escape again to stop</span> : null}</span> : null;
-  const requests = <PendingRequests key="requests" state={state} writing={recovery.ready ? !!(text.trim() || attachments.length || visibleContexts.length || keys.length) || Date.now() - typedAt.current < JUST_TYPED_MS : undefined} focusMessage={() => { if (asking) focusWhenBack.current = true; else textarea.current?.focus(); }} turns={questions} onAsking={setAsking} stop={stopButton} />;
+  const requests = <PendingRequests key="requests" state={state} writing={recovery.ready ? !!(text.trim() || attachments.length || visibleContexts.length || keys.length) || Date.now() - typedAt.current < JUST_TYPED_MS : undefined} focusMessage={() => { if (asking) focusWhenBack.current = true; else field.current?.focus(); }} turns={questions} onAsking={setAsking} stop={stopButton} />;
   const activity = <ConversationActivity key={`activity:${draftKey}`} state={state} sendHeadNow={sendHeadNow} />;
+  /** A click on a label opens what it stands for, and Ctrl/Cmd+click on a quote its comment; elsewhere a click only places the cursor. */
+  const openAt = (event: React.MouseEvent) => {
+    const input = field.current, dom = event.target instanceof Element ? event.target.closest(".message-chip") : null; if (!input || !dom || event.shiftKey || event.altKey) return;
+    const chip = input.chipsShown().find((chip) => chip.dom === dom), at = chip?.range()?.start; if (!chip || at === undefined) return;
+    if (chip.node.type.name === "composer-mention") void run("openLink", { href: String(chip.node.attrs.path) });
+    else if (chip.node.type.name === "composer-citation") openQuote(chip.node.attrs.citation as AssistantCitation);
+    else activateInlineReference(at, event.ctrlKey || event.metaKey);
+  };
+  const chipDraft: ChipDraft = { contexts, attachments: draft.attachments ?? [], quoteNumbers, place: `${draftKey}:${machinesKey}`, locked: busy, onComment: state.fork ? onEditCitation : undefined };
+  const handlers: MessageHandlers = {
+    listAssist: () => editingPreferences.listAssist,
+    change: ({ value, start, end, textChanged, by }: MessageChange) => {
+      setCursor(start); onSelectionChange({ start, end }); if (!textChanged) return;
+      if (by !== "program") typedAt.current = Date.now();
+      if (by === "history") historyText.current = value;
+      setText(value); setDismissedTrigger(null);
+    },
+    copy: copySelection,
+    paste: (event) => {
+      const data = event.clipboardData; if (!data) return false;
+      // Our own HTML carries quotes, replies and files.
+      const html = data.types.includes("text/html") ? data.getData("text/html") : "";
+      const payload = html.includes("data-t3-composer=") ? parseComposerClipboardHtml(html, state.clipboardNonce) : undefined;
+      if (payload) { pasteClipboard(payload); return true; }
+      const files = data.files.length ? [...data.files] : [...data.items].map((item) => item.kind === "file" ? item.getAsFile() : null).filter((file): file is File => file !== null);
+      if (files.length) { addFiles(files); return true; }
+      const asText = Date.now() < pasteAsTextUntil.current; pasteAsTextUntil.current = 0;
+      const pasted = !asText && !disabled && !picking ? pastedKeyEdit(data.getData("text/plain"), inputSelection()) : null;
+      // T3 0.1.17: one key alone fills an open secret request's empty field; the draft is untouched.
+      if (pasted && thread && pasted.keys.length === 1 && !pasted.rest && fillPendingSecretRequest(thread.id, pasted.keys[0]!.value)) return true;
+      if (!pasted || !state.pastedSecretFiles) return false;
+      // Otherwise detected keys become chips and only the rest is pasted, as one step.
+      markTouched(); setAttachmentError(null); addPendingKeys(draftKey, pasted.keys); if (pasted.edit) applyEdit(pasted.edit);
+      return true;
+    },
+    key: (event) => {
+      if (isPasteAsTextShortcut(event, isMac)) pasteAsTextUntil.current = Date.now() + 1000;
+      const at = inputSelection();
+      if (event.key === "Enter" && event.altKey && activateInlineReference(at.start)) return true;
+      const intent = composerKeyIntent(event, { isMac, sendShortcut: state.sendShortcut, prompt: text, running, isNewChat: !thread, hasQueued: !!state.queue?.entries.length, composerEmpty: !text.trim() && !visibleContexts.length && !attachments.length });
+      if (suggestionsOpen) {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") { setSuggestionIndex(items.length ? (highlighted + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length : 0); return true; }
+        // Enter picks a suggestion whether it would send or start a new line; the opposite shortcut still sends.
+        // With nothing to pick, the key keeps its usual meaning, as in T3 Code's composer.
+        if (items[highlighted] && ((event.key === "Enter" && !event.shiftKey && (intent === "send" || intent === "newline")) || (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey))) { chooseSuggestion(items[highlighted]); return true; }
+      }
+      if (event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) { const edit = indentMarkdown(text, at, event.shiftKey); if (edit) applyEdit(edit); return !!edit; }
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && ["b", "i"].includes(event.key.toLowerCase())) { applyFormat(event.key.toLowerCase() === "b" ? "bold" : "italic"); return true; }
+      if (intent === "sendQueuedNow") { sendHeadNow.current?.(event.repeat); return true; }
+      if (intent === "send" || intent === "alternate" || intent === "next") { void send(intent); return true; }
+      return intent === "newline" && !!field.current?.newLine();
+    },
+  };
   const waits = !!state.fork && state.pending.userInputs.length > 0;
   return <div className={state.fork ? "composer-area with-row" : "composer-area"}><div className="composer-column">
     {state.fork ? null : requests}
@@ -748,128 +756,28 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     {/* Directly on the box, so that one line goes round both. */}
     {state.fork ? requests : null}
     <div className="composer-box" hidden={asking} data-away={asking || undefined} data-outlined={waits ? "message" : undefined} onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }} onDrop={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); addFiles([...event.dataTransfer.files]); } }}>
-      <ComposerResize height={chosenHeight} measure={() => textarea.current?.offsetHeight ?? MIN_COMPOSER_HEIGHT} onLive={setLiveHeight} onCommit={(height) => { setEditingPreferences({ height }); setLiveHeight(undefined); }} />
-      <ComposerFormatting disabled={disabled || picking} listAssist={editingPreferences.listAssist} onListAssist={() => setEditingPreferences({ listAssist: !editingPreferences.listAssist })} onAttach={pickFiles} onFormat={applyFormat} onIndent={(outdent) => applyEdit(indentMarkdown(text, inputSelection(), outdent, true), true)} assistIcon={Boolean(state.fork)} tabs={waits ? <AnswerTabs open="message" onOpen={() => questions.current?.open()} /> : undefined} />
+      <ComposerResize height={chosenHeight} measure={() => field.current?.dom.offsetHeight ?? MIN_COMPOSER_HEIGHT} onLive={setLiveHeight} onCommit={(height) => { setEditingPreferences({ height }); setLiveHeight(undefined); }} />
+      <ComposerFormatting disabled={disabled || picking} listAssist={editingPreferences.listAssist} onListAssist={() => setEditingPreferences({ listAssist: !editingPreferences.listAssist })} onAttach={pickFiles} onFormat={applyFormat} onIndent={(outdent) => applyEdit(indentMarkdown(text, inputSelection(), outdent, true))} assistIcon={Boolean(state.fork)} tabs={waits ? <AnswerTabs open="message" onOpen={() => questions.current?.open()} /> : undefined} />
       {promptSuggestion ? <div className="prompt-suggestion"><button type="button" className="prompt-suggestion-apply" title="Use this prompt" aria-label={`Use suggested prompt: ${promptSuggestion.text}`} onClick={() => {
-        // Through applyEdit, so the insertion joins the textarea's own undo history.
+        // Through applyEdit, so the insertion is a step of the message box's undo.
         applyEdit({ start: 0, end: text.length, text: promptSuggestion.text, selection: { start: promptSuggestion.text.length, end: promptSuggestion.text.length } });
         setDismissedSuggestionRun(promptSuggestion.runId);
       }}><WandSparklesIcon size={12} /><span>{promptSuggestion.text}</span></button>
         <button type="button" className="icon-button" aria-label="Dismiss suggested prompt" onClick={() => setDismissedSuggestionRun(promptSuggestion.runId)}><XIcon size={12} /></button></div> : null}
-      {suggestionsOpen ? <ComposerSuggestions row={state.fork && mention && scope && (scope.kinds.length > 1 || scope.machines.length) ? <MentionFilterRow filter={mention} scope={scope} onQuery={filterMentions} onRefocus={() => textarea.current?.focus()} /> : undefined} items={items} selected={highlighted} pending={scopePending || suggestions.pending} error={filterBlock ?? suggestions.error} empty={noMatches(mention)} onSelect={chooseSuggestion} onHighlight={setSuggestionIndex} /> : null}
+      {suggestionsOpen ? <ComposerSuggestions row={state.fork && mention && scope && (scope.kinds.length > 1 || scope.machines.length) ? <MentionFilterRow filter={mention} scope={scope} onQuery={filterMentions} onRefocus={() => field.current?.focus()} /> : undefined} items={items} selected={highlighted} pending={scopePending || suggestions.pending} error={filterBlock ?? suggestions.error} empty={noMatches(mention)} onSelect={chooseSuggestion} onHighlight={setSuggestionIndex} /> : null}
       {keys.length ? <PastedKeyChips keys={keys} savedNames={savedKeyNames} busy={securingKeys || busy} canSecure={state.pastedSecretFiles === true} onSecure={() => { void secureKeys(); }}
         onRemove={removeKey} onPlain={pastePlainKey} onRename={renameKey} onReplace={replaceKey} /> : null}
-      {attachments.length || visibleContexts.length ? <div className="composer-chips" role="group" aria-label="Message attachments and references">
-        {attachments.map((file) => {
-          const lead = <>{file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : file.mimeType.startsWith("image/") ? <ImageIcon size={12} /> : <FileIcon size={12} />}<span className="attachment-name">{file.number === undefined ? file.name : presentWords(file, labels) || "Picture"}</span></>;
-          return <div className={`composer-chip composer-attachment${file.error ? " attachment-failed" : ""}`} key={file.key} data-peek={peekDismissed === file.key ? "off" : undefined} title={`${file.name} · ${formatAttachmentSize(file.sizeBytes, undefined, "en")}${file.error ? `\n${file.error}` : ""}`}
-            data-key={file.key} onMouseLeave={() => setPeekDismissed(null)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPeekDismissed(null); }}>
-            {file.number === undefined ? null : <button type="button" className="name-picture" aria-label={`Name picture ${file.number} in the text`} title="Name it in the text, where the cursor is" disabled={disabled} /* The cursor stays where it is. */ onMouseDown={(event) => event.preventDefault()} onClick={() => namePicture(file)}><span className="picture-number">{file.number}</span></button>}
-            {file.previewUrl ? <button className="attachment-preview" aria-label={`Preview ${file.name}`} onClick={() => openVisual({ title: file.name, src: file.previewUrl!, draft: true })}>{lead}</button> : <span className="attachment-preview">{lead}</span>}
-            <span className="attachment-state">{file.pending ? "Uploading…" : file.error ? "Upload failed" : formatAttachmentSize(file.sizeBytes, undefined, "en")}</span>
-            {file.previewUrl ? <span className="attachment-peek" aria-hidden="true"><img src={file.previewUrl} alt="" /></span> : null}
-            <button className="icon-button remove-attachment" aria-label={`Remove ${file.name}`} disabled={busy} onClick={() => { void removeDraftAttachment(draftKey, file.key).catch((cause) => setAttachmentError(String(cause))); }}><XIcon size={12} /></button>
-          </div>;
-        })}
-        {visibleContexts.map(({ context, index }) => context.type === "environment" ? <MachineFileChip key={index} record={context.record} where={`${draftKey}:${machinesKey}`} disabled={busy} onRemove={() => updateDraft(draftKey, (draft) => ({ ...draft, text: removeContextReference(draft.text, context) }), "take-focus")} />
-          : context.type === "thread" ? <div className="composer-chip context-chip reply-chip" key={index}>
-          <button className="context-label" title={context.record.title} onClick={() => { void run("openSessionTab", { threadId: context.record.threadId, environmentId: context.record.environmentId }); }}><MessagesSquareIcon size={12} aria-hidden="true" /><span className="context-label-text">Side chat: {context.record.title}</span></button>
-          <button className="icon-button" aria-label="Remove side chat reference" disabled={busy} onClick={() => updateDraft(draftKey, draft => ({ ...draft, text: removeContextReference(draft.text, context) }), "take-focus")}><XIcon size={12} /></button>
-        </div> : context.type === "response" ? <div className="composer-chip context-chip reply-chip" key={index}>
-          {/* Opens the response it replies to, like the source button on a quote. */}
-          <button className="context-label" title={context.record.citation.text} onClick={() => window.dispatchEvent(new CustomEvent("t3-open-citation", { detail: context.record.citation }))}><ReplyIcon size={12} aria-hidden="true" /><span className="context-label-text">{context.record.from === "user" ? "Replying to you: " : context.record.subagents?.length ? `Replying to ${context.record.subagents.map((subagent) => subagent.title).join(", ")}: ` : "Replying to: "}{context.record.label}</span></button>
-          <button className="icon-button" aria-label="Cancel reply" disabled={busy} onClick={() => updateDraft(draftKey, (draft) => ({ ...draft, text: removeContextReference(draft.text, context) }), "take-focus")}><XIcon size={12} /></button>
-        </div> : <div className="composer-chip context-chip" key={index}>
-          <button className="context-label" data-quoted={context.type === "assistant" && context.citation.comment === undefined} title={context.type === "file" ? context.text || context.path : `${context.citation.text}${context.citation.comment ? `\nComment: ${context.citation.comment}` : ""}`} onClick={() => {
-            if (context.type === "assistant") { if (state.fork) openQuote(context.citation); else onEditCitation(context); }
-            else void openFileReference(context);
-          }}>{context.type === "file" ? `@${fileReferenceLabel(context)}` : assistantQuoteLabel(context.citation, quoteNumbers[index] ?? index + 1)}</button>
-          {state.fork && context.type === "assistant" ? <button className="icon-button" aria-label={context.citation.comment === undefined ? "Comment on this quote" : "Edit the comment"} title={context.citation.comment === undefined ? "Comment on this quote" : "Edit the comment"} disabled={busy} onClick={() => onEditCitation(context)}><PencilIcon size={12} /></button> : null}
-          {/* Disabled while a send owns the draft, like the attachment control: removing a chip mid-send
-              would drop it from the draft while the message still carries its marker. */}
-          <button className="icon-button" aria-label={`Remove reference ${index + 1}`} disabled={busy} onClick={() => updateDraft(draftKey, (draft) => ({ ...draft, text: removeContextReference(draft.text, context), contexts: draft.contexts.filter((_, position) => position !== index) }), "take-focus")}><XIcon size={12} /></button>
-        </div>)}
-      </div> : null}
+      {/* A draft from before the labels: its files have no place in the text. */}
+      {looseFiles.length ? <div className="composer-chips" role="group" aria-label="Attached files">{looseFiles.map((file) => <div className="composer-chip composer-attachment" key={file.key} title={file.name}>
+        {file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : <FileIcon size={12} />}<span className="attachment-name">{file.name}</span>
+        <button className="icon-button remove-attachment" aria-label={`Remove ${file.name}`} disabled={busy} onClick={() => { void removeDraftAttachment(draftKey, file.key).catch((cause) => setAttachmentError(String(cause))); }}><XIcon size={12} /></button></div>)}</div> : null}
       {attachmentError ? <div className="composer-attachment-error" role="alert">{attachmentError}</div> : null}
-      <div className="composer-field"><textarea ref={textarea} data-opening={opening || undefined} value={text} placeholder={running ? "Send a follow-up…" : "Ask anything, or describe a task…"} aria-label="Message" title={shortcutHint} aria-description={`${openModifier}+click a file reference to open its source, an image reference to describe it or a quote reference to edit its comment; Alt+Enter opens the reference at the cursor. A click on an image label opens its description; elsewhere a plain click only moves the caret, so a reference can be edited by hand.`} disabled={inputDisabled || picking} readOnly={inFlight || restoring} rows={2}
-        onBlur={(event) => onSelectionChange({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd })}
-        onMouseDown={(event) => { pressedAt.current = { x: event.clientX, y: event.clientY }; }}
-        onMouseMove={(event) => { event.currentTarget.style.cursor = labels.length && labelAtPoint(marks.current, event.clientX, event.clientY) !== undefined ? "pointer" : ""; }}
-        onClick={(event) => {
-          // Opening a reference moves the focus away, so the caret it was opened from is remembered here rather than on blur.
-          onSelectionChange({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd });
-          // A click on a label opens it, also while text is still marked from before; a drag that marks text does not.
-          if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && pressedAt.current && Math.hypot(event.clientX - pressedAt.current.x, event.clientY - pressedAt.current.y) < 4) {
-            const start = labelAtPoint(marks.current, event.clientX, event.clientY);
-            if (start !== undefined && openCaption(start)) return;
-          }
-          if (event.currentTarget.selectionStart !== event.currentTarget.selectionEnd) return;
-          // Elsewhere a plain click only places the caret, so a path can be retyped by hand — a file the suggestion
-          // list will never offer, such as one that is gitignored. Ctrl/Cmd+click opens it instead.
-          if (event.ctrlKey || event.metaKey) activateInlineReference(event.currentTarget.selectionStart);
-        }}
-        onCopy={(event) => copySelection(event, false)} onCut={(event) => copySelection(event, true)}
-        onPaste={(event) => {
-          // Our own HTML carries quotes, replies and files.
-          const html = event.clipboardData.types.includes("text/html") ? event.clipboardData.getData("text/html") : "";
-          const payload = html.includes("data-t3-composer=") ? parseComposerClipboardHtml(html, state.clipboardNonce) : undefined;
-          if (payload) { event.preventDefault(); pasteClipboard(payload); return; }
-          const files = event.clipboardData.files.length ? [...event.clipboardData.files] : [...event.clipboardData.items].map((item) => item.kind === "file" ? item.getAsFile() : null).filter((file): file is File => file !== null);
-          if (files.length) { event.preventDefault(); addFiles(files); return; }
-          const asText = Date.now() < pasteAsTextUntil.current; pasteAsTextUntil.current = 0;
-          const pasted = !asText && !disabled && !picking
-            ? pastedKeyEdit(event.clipboardData.getData("text/plain"), { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }) : null;
-          // T3 0.1.17: one key alone fills an open secret request's empty field; the draft is untouched.
-          if (pasted && thread && pasted.keys.length === 1 && !pasted.rest && fillPendingSecretRequest(thread.id, pasted.keys[0]!.value)) { event.preventDefault(); return; }
-          // Otherwise detected keys become chips and only the rest is pasted, as one native edit.
-          if (pasted && state.pastedSecretFiles) {
-            event.preventDefault(); markTouched(); setAttachmentError(null); addPendingKeys(draftKey, pasted.keys);
-            // VS Code delivers paste through execCommand('paste') and rejects a nested insertText, so the rest lands
-            // once that command returns, as the image paste path does; otherwise it would miss the undo history.
-            const rest = pasted.edit;
-            if (rest) setTimeout(() => applyEdit(rest), 0);
-          }
-        }}
-        aria-controls={suggestionsOpen ? "composer-suggestions" : undefined} aria-expanded={suggestionsOpen} aria-autocomplete="list" aria-activedescendant={suggestionsOpen && items.length ? `composer-suggestion-${highlighted}` : undefined}
-        onSelect={(event) => { setCursor(event.currentTarget.selectionStart); onSelectionChange({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }); }} onChange={(event) => {
-          typedAt.current = Date.now();
-          const value = event.target.value, type = (event.nativeEvent as InputEvent).inputType ?? "";
-          const repair = !editing.current && editingPreferences.listAssist && changesListStructure(text, value, type);
-          const automatic = numberingUndo.current;
-          if (automatic && (type === "historyUndo" && value === automatic.before || type === "historyRedo" && value === automatic.after)) event.target.setSelectionRange(automatic.selection.start, automatic.selection.end);
-          if (type === "historyUndo" || type === "historyRedo") historyText.current = value;
-          setText(value); setCursor(event.target.selectionStart); onSelectionChange({ start: event.target.selectionStart, end: event.target.selectionEnd }); setDismissedTrigger(null);
-          if (repair) requestAnimationFrame(() => { if (textarea.current?.value === value) repairNumbering(); });
-        }} onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-        if (isPasteAsTextShortcut(event, isMac)) pasteAsTextUntil.current = Date.now() + 1000;
-        if (event.key === "Enter" && event.altKey) {
-          if (activateInlineReference(event.currentTarget.selectionStart)) { event.preventDefault(); return; }
-        }
-        const intent = composerKeyIntent(event, { isMac, sendShortcut: state.sendShortcut, prompt: text, running, isNewChat: !thread, hasQueued: !!state.queue?.entries.length, composerEmpty: !text.trim() && !visibleContexts.length && !attachments.length });
-        if (suggestionsOpen && !event.nativeEvent.isComposing) {
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setSuggestionIndex(items.length ? (highlighted + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length : 0); return; }
-          // Enter picks a suggestion whether it would send or start a new line; the opposite shortcut still sends.
-          // With nothing to pick, the key keeps its usual meaning, as in T3 Code's composer.
-          if (items[highlighted] && ((event.key === "Enter" && !event.shiftKey && (intent === "send" || intent === "newline")) || (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey))) { event.preventDefault(); chooseSuggestion(items[highlighted]); return; }
-        }
-        if (!event.altKey && !event.ctrlKey && !event.metaKey) {
-          const selection = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd };
-          const edit = event.key === "Tab" ? indentMarkdown(text, selection, event.shiftKey)
-            : intent === "newline" && editingPreferences.listAssist ? continueMarkdownList(text, selection) : null;
-          if (edit) { event.preventDefault(); applyEdit(edit, true); return; }
-          const protectedSelection = protectMarkdownSelection(text, selection, wholeRanges());
-          const wrapped = wrapMarkdownSelection(text, protectedSelection, event.key);
-          if (wrapped) { event.preventDefault(); applyEdit(wrapped); return; }
-        }
-        if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && ["b", "i"].includes(event.key.toLowerCase())) {
-          event.preventDefault(); applyFormat(event.key.toLowerCase() === "b" ? "bold" : "italic"); return;
-        }
-        if (intent === "sendQueuedNow") { event.preventDefault(); sendHeadNow.current?.(event.repeat); return; }
-        if (intent === "send" || intent === "alternate" || intent === "next") { event.preventDefault(); void send(intent); }
-      }} />
-        {/* After the field, whose element it needs when it starts. */}
-        <ComposerMarks text={text} labels={labels} field={textarea} layer={marks} /></div>
+      <div className="composer-field" data-opening={opening || undefined} style={{ "--message-height": chosenHeight === null ? undefined : `${chosenHeight}px`, "--message-ceiling": `${AUTO_COMPOSER_CEILING}px` } as React.CSSProperties} onClick={openAt}>
+        <MessageEditor field={field} value={text} parts={parts} handlers={handlers} disabled={inputDisabled} readOnly={inFlight || restoring || picking} chip={(chip) => <ChipLabel chip={chip} draft={chipDraft} />} attributes={{
+          class: "message-text", role: "textbox", "aria-multiline": "true", "aria-label": "Message", title: shortcutHint, "aria-placeholder": running ? "Send a follow-up…" : "Ask anything, or describe a task…",
+          "aria-readonly": inFlight || restoring || picking ? "true" : undefined, "aria-disabled": inputDisabled ? "true" : undefined,
+          "aria-description": `${openModifier}+click a file reference to open its source, an image reference to describe it or a quote reference to edit its comment; Alt+Enter opens the reference at the cursor.`,
+          "aria-controls": suggestionsOpen ? "composer-suggestions" : undefined, "aria-expanded": String(suggestionsOpen), "aria-autocomplete": "list", "aria-activedescendant": suggestionsOpen && items.length ? `composer-suggestion-${highlighted}` : undefined }} /></div>
       {!selection && !draftMachineAway(state) ? <div className="composer-hint">No models available. Configure a provider in T3 Code.</div> : null}
       {/* The project is fixed by the window's folder or the chosen machine; the chip appears only with several folders, or none. */}
       {!thread && !state.draft.environmentId && state.workspaceRoots.length !== 1 ? <div className="composer-project"><button className="project-trigger" aria-label="Choose project" title={state.draft.workspaceRoot ?? projectLabel} disabled={busy || state.workspaceRoots.length === 1 || !!state.draft.environmentId} onClick={() => {

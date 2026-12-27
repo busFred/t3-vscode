@@ -1,4 +1,4 @@
-import { FileIcon, FolderIcon, XIcon } from "lucide-react";
+import { FileIcon, FolderIcon } from "lucide-react";
 import { isPathOnly, machineFileName, machineFileNote, machineFilePath, type MachineFileRecord, type MachineFileState } from "../../shared/machineFiles";
 import { useBridgeQuery } from "../useBridgeQuery";
 
@@ -9,13 +9,10 @@ function Label({ record: { file }, pathOnly, note }: { readonly record: MachineF
   </span>;
 }
 /** A file of another machine in a message that is not sent yet. `where` changes with the machines and with where the chat runs: what the agent will get hangs on both. */
-export function MachineFileChip({ record, where, disabled, onRemove }: { readonly record: MachineFileRecord; readonly where: string; readonly disabled: boolean; readonly onRemove: () => void }) {
+export function MachineFileLabel({ record, where }: { readonly record: MachineFileRecord; readonly where: string }) {
   const { file } = record, asked = useBridgeQuery<MachineFileState>("machineFileState", { record }, file.kind === "directory" ? null : `${record.contextId}:${where}`, 0);
   const state = file.kind === "directory" ? "folder" : asked.data;
-  return <div className="composer-chip context-chip" data-machine-file={state}>
-    <Label record={record} pathOnly={isPathOnly(state)} note={asked.error ?? machineFileNote(state, file.machine)} />
-    <button type="button" className="icon-button" aria-label={`Remove ${machineFileName(file)}`} disabled={disabled} onClick={onRemove}><XIcon size={12} /></button>
-  </div>;
+  return <span className="text-chip context-chip" data-machine-file={state}><Label record={record} pathOnly={isPathOnly(state)} note={asked.error ?? machineFileNote(state, file.machine)} /></span>;
 }
 export function SentMachineFile({ record }: { readonly record: MachineFileRecord }) {
   const pathOnly = !record.file.copy;

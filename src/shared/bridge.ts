@@ -242,6 +242,8 @@ export interface ComposerSuggestion {
   /** Absolute `file://` URL for path suggestions, so the renderer can bind one as a file reference. */
   readonly uri?: string;
   readonly threadContext?: import("@t3tools/contracts/composerContext").ThreadContextRecord;
+  /** What a skill's label in the message says. */
+  readonly skillName?: string;
   /** The entry is on another machine. */
   readonly machineFile?: import("./machineFiles.js").MachineFileRecord;
   /** Choosing it goes on in the menu with `value` behind the `@`; `kind` is null for a machine. */

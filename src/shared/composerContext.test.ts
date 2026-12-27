@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { collectAssistantCitations, withAssistantCitationComment } from "@t3tools/shared/assistantCitations";
 import { createAssistantTextSelector, findAssistantCitationText } from "../webview/components/t3/assistantTextSelection.js";
-import { assistantQuoteLabel, assistantQuoteNumbers, syncAssistantQuoteLabels, contextIsReferenced, fileReferenceLabel, formatComposerMessage, insertAssistantQuote, insertFileReference, removeContextReference, type FileReference } from "./composerContext.js";
+import { assistantQuoteLabel, assistantQuoteNumbers, syncAssistantQuoteLabels, contextIsReferenced, fileReferenceLabel, formatComposerMessage, insertAssistantQuote, insertFileReference, type FileReference } from "./composerContext.js";
 import { stripRenderedAssistantQuotes } from "./assistantQuoteText.js";
 import { insertAttachmentReferences } from "./composerAttachments.js";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { parseDraftTransfer } from "./viewDraft.js";
 import { citationKey } from "../webview/components/AssistantCitationLink.js";
+import { removeContextReference } from "./testing/removeContextReference.js";
 
 test("Quotes preserve code whitespace, rendered UTF-16 offsets and exact text through T3 citation encoding", () => {
   const text = "Before 😀\n\nconst  value = 42;\nAfter.";
