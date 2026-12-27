@@ -730,11 +730,17 @@ Session resources retain the current History selection for restoration. Opening 
   refused, the answers leave the page for an instant, which drops their steps, and Find's own step follows. `execCommand` asks nobody,
   so there the same is done before it. A step of the message while it is hidden or inert would be used up without effect and break the
   ones after it, so it is refused, or made and taken back at once.
+- A tab, a heading or Escape tells the card whether to be open, never to turn over: the card can have been turned since it was drawn.
+- At most one question is open and at most one is large, the same one. It alone takes digits and pictures of **Add to chat**, and none
+  opens by itself under it.
+- What comes in by itself (a reference, a late picture, a renamed label, words carried over) waits while an input method writes in any
+  field, then comes in its order (`afterComposing`). It borrows the focus without focus events, so an empty note stays open
+  (`borrowFocus`). A part that is away is lifted for that instant; `data-away` keeps what is still wanted, as it can come back meanwhile.
 - A refused answer is merged part by part with what the other view changed: text, each note, and the selection, option by option
   where several can be chosen (`mergeChoice`).
 - Stacked, the answers keep 200 px, where T3 Code has 110: the box here has its own tools. In less, Submit stays and the rest scrolls.
 - An answer begun with fork features stays reachable without them, in the card and page of v0.3.24. Its page covers the whole tab.
-- Validation: `fieldHistory.test.ts`, `questionChoice.test.ts`, `heldAnswers.test.ts`, `questionWindow.test.ts`, `verify-fork-question.mjs`, `verify-fork-answer-undo.mjs`, `verify-question-while-writing.mjs`, real VS Code `verify-edh.mjs --answers-only`.
+- Validation: `fieldHistory.test.ts`, `questionChoice.test.ts`, `heldAnswers.test.ts`, `questionWindow.test.ts`, `verify-fork-question.mjs`, `verify-fork-focus.mjs`, `verify-fork-answer-undo.mjs`, `verify-question-while-writing.mjs`, real VS Code `verify-edh.mjs --answers-only`.
 
 #### v0.3.24 — an option and own words together
 
@@ -923,9 +929,10 @@ Session resources retain the current History selection for restoration. Opening 
   any change of that list counts. An Escape that closes something, also a picture preview, never counts as one of the two. T3 Code's setting turns this off.
 - `keepHelpers` goes out only to 0.1.18-rev.1 and later. An older server would stop the helpers too, so Escape does not stop there.
 - Whatever closes on Escape uses the press, with `preventDefault` or `stopPropagation`; only a press nobody used is one of the two.
-  There is no list of what closes. An open suggestion list closes first, wherever the focus is. A second click on Stop counts only
+  There is no list of what closes. What shows without having the focus, such as suggestions, a hovered picture or past message and the
+  narrow box's options, closes first from wherever the focus is (`useEscapeCloses`). Every Stop is a `StopButton`. A second click on Stop counts only
   while all that it ends is the same: the turn, the tasks by their ids (`taskKey`), and every helper below (`stopTarget`).
-- Validation: `threadParity.test.ts`, `subagents.test.ts`, `verify-fork-stopping.mjs`.
+- Validation: `threadParity.test.ts`, `subagents.test.ts`, `verify-fork-stopping.mjs`, `verify-fork-focus.mjs`.
 
 #### Unreleased — the parent shows what it is approving
 

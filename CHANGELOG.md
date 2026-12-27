@@ -2,12 +2,13 @@
 
 ## Unreleased
 
-Everything here needs **Fork Features** (Settings → Connection), which is off unless you turned it on. With it off, only the player of a sound file changes. It works with every T3 Code that 0.3.24 works with; the one part that needs a newer fork says so.
+Everything here needs **Fork Features** (Settings → Connection), which is off unless you turned it on. With it off, only the player of a sound file, **Escape** on what hovering shows, and writing with an input method change. It works with every T3 Code that 0.3.24 works with; the one part that needs a newer fork says so.
 
 ### Questions
 
 - **A question and your answer are one block** inside one yellow line, with the tabs **Answer** and **My message**. Each has its own text and its own undo, in an answer word by word, also after you went to the other one, to the next question or to the large window and back. A file in an answer is no undo step, as before; remove it with its **×**.
-- A reference that you add from the editor while a question is large joins your message as one undo step, and you go on in your answer.
+- A reference that you add from the editor while a question is large joins your message as one undo step, and you go on in your answer or note where you were.
+- While you write a word with an input method, references and pictures wait until it is finished.
 - **+ note** beside an option takes your words on that option, with formatting, pictures and files. Notes go out with the answer, also for options you did not pick.
 - **The large question is a window.** Drag its title to move it, an edge or corner to resize it, and the line between text and answers to share the space. A double click on the title or the line brings the standard back. Size and place are kept.
 - **Whatever waits for you is yellow** in the session list and the worktrees, also while the agent works on. Blue is left for work and for the open chat.
@@ -20,7 +21,7 @@ Everything here needs **Fork Features** (Settings → Connection), which is off 
 - **A bar on the message box shows what still runs**, such as helpers and commands. Click it for the list; **Stop** is only there. Each helper also has its own.
 - **Stop asks for a second click** within four seconds, as does removing a queued message. The second click counts only for what the first one showed. **Stop and remove need a second click** in T3 Code's settings turns that off here too.
 - **Escape twice** stops the agent when nothing is left to close, and leaves its helpers running. This, and a **Stop** that leaves them running, needs T3 Code fork 0.1.18-rev.1.
-- **Escape** also closes the list of files and commands when the focus is in the list or on a button beside it.
+- **Escape** also closes the list of files and commands, a picture or past message shown by hovering, and the options of a narrow box, wherever the focus is.
 
 ### Chat
 
