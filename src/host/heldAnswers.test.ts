@@ -74,4 +74,6 @@ test("A side question sends its own text and leaves the rest; with a file it is 
   await assert.rejects(answers.submit(ref, revision, still, async () => assert.fail(), "side"), /takes no files/);
   revision = edit({ type: "remove", key: "a" }, file("b")); await answers.submit(ref, revision, still, async (held, files) => { assert.deepEqual([held.side?.customAnswer, files], ["/side Why?", {}]); }, "side");
   assert.deepEqual([at()?.answers, at()?.files.length], [{ side: {}, q: { customAnswer: "mine" } }, 1]);
+  revision = edit({ type: "answer", question: "side", answer: { customAnswer: "/side Why?", selectedOptionValues: ["Left"], notes: { Left: "near the door" } } }); await answers.submit(ref, revision, still, async () => {}, "side");
+  assert.deepEqual(at()?.answers.side, { selectedOptionValues: ["Left"], notes: { Left: "near the door" } }, "only what was sent is gone");
 });

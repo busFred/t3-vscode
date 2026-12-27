@@ -89,7 +89,10 @@ export class HeldAnswers<Attachment> {
       // Noted first: a window that ends now says after its reload that this may have been sent.
       patch({ unsure: true }); gone = true;
       try { await send(start.answers, attachments); } catch (cause) { if (refused(cause)) { gone = false; patch({ unsure: start.unsure }); } throw cause; }
-      if (side === undefined) this.remove(ref); else patch({ answers: { ...start.answers, [side]: {} }, revision: ++this.revisions, unsure: start.unsure });
+      if (side === undefined) { this.remove(ref); return; }
+      // Only the text went out; what is picked and noted there still answers the question.
+      const { customAnswer: _, ...kept } = start.answers[side] ?? {};
+      patch({ answers: { ...start.answers, [side]: kept }, revision: ++this.revisions, unsure: start.unsure });
     } finally {
       // The server may use the files of an answer whose reply was lost.
       if (!gone) for (const attachment of uploaded) this.port.release(attachment, ref.machine);
