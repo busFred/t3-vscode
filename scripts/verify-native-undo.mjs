@@ -52,6 +52,17 @@ async function verifyUndo(options) {
   if (failures.length || missing.length) throw new AggregateError(failures, `Native undo: ${missing.length} of ${PARTS.length} parts have no pass`);
 }
 /** Clicks a webview element for real; the target frame is found by matching its on-screen size. */
+const showReferenceFile = async ({ home, workbench, runCommand }) => {
+  const file = workbench.locator('.tab').filter({ has: workbench.locator('.label-name').filter({ hasText: /^undo-reference\.ts$/ }) }).first();
+  if (await file.count()) await file.click();
+  else {
+    await runCommand('Go to File...');
+    await workbench.locator('.quick-input-widget input').filter({ visible: true }).fill(join(home, 'workspace/undo-reference.ts'));
+    await workbench.locator('.quick-input-list .monaco-list-row').filter({ hasText: 'undo-reference.ts' }).first().waitFor();
+    await workbench.keyboard.press('Enter');
+  }
+  await workbench.locator('.editor-instance .view-lines').filter({ visible: true }).first().click();
+};
 const clicker = (workbench) => async (view, selector, group = "left") => {
   await workbench.bringToFront();
   await view.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'nearest',inline:'nearest'})`);
@@ -159,17 +170,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     catch { throw new Error(`Expected ${JSON.stringify(text)}, got ${JSON.stringify(await value(view))}; ${JSON.stringify(await view.evaluate('window.__undoLog'))}`); }
   };
   const baseline = 'Before insertion after.';
-  const openReferenceFile = async () => {
-    const file = workbench.locator('.tab').filter({ has: workbench.locator('.label-name').filter({ hasText: /^undo-reference\.ts$/ }) }).first();
-    if (await file.count()) await file.click();
-    else {
-      await runCommand('Go to File...');
-      await workbench.locator('.quick-input-widget input').filter({ visible: true }).fill(join(home, 'workspace/undo-reference.ts'));
-      await workbench.locator('.quick-input-list .monaco-list-row').filter({ hasText: 'undo-reference.ts' }).first().waitFor();
-      await workbench.keyboard.press('Enter');
-    }
-    await workbench.locator('.editor-instance .view-lines').filter({ visible: true }).first().click();
-  };
+  const openReferenceFile = () => showReferenceFile({ home, workbench, runCommand });
   // A 0.1.15 server titles a new conversation with a model a few seconds after its first message, so a title read
   // earlier may already be stale, and a hidden webview's heading does not update. Look the tab up again by the
   // conversation's current title (its heading, or its live Sessions row) until one matches.
@@ -492,7 +493,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
 }
 
 /** The answer to a question, a box that comes and goes, against the real key routing of VS Code. The test model asks once. */
-export async function verifyAnswerUndo({ workbench, sidebar, findWebview, forkFeatures, chooseLiveTestModel }) {
+export async function verifyAnswerUndo({ home, workbench, sidebar, findWebview, runCommand, forkFeatures, chooseLiveTestModel }) {
   const click = clicker(workbench), own = '.answer-box .question-custom', tab = (name) => `.answer-tabs > button:nth-child(${name === 'answer' ? 1 : 2})`;
   await forkFeatures(true); await sidebar.wait('document.querySelector(".dedicated-sessions.low-rows")', 60_000);
   await click(sidebar, 'button[aria-label="New thread"]'); const view = await findWebview('panel'); await view.wait(`document.querySelector('${message}') && document.querySelector('.composer-area.with-row')`);
@@ -512,6 +513,15 @@ export async function verifyAnswerUndo({ workbench, sidebar, findWebview, forkFe
   await click(view, '[data-question-large]'); await view.wait('document.activeElement?.closest(".question-page")', 5_000); await focused(own); await steps('Control+z', ['tall '], 'The large window'); await steps('Control+y', ['tall oak'], 'The large window, redo');
   await workbench.keyboard.press('Escape'); await view.wait('!document.querySelector(".question-page")', 5_000);
   await click(view, tab('message')); await focused(message); await workbench.keyboard.press('Control+z'); await holds(message, 'Hi ther', 'The message keeps its own undo'); await workbench.keyboard.press('Control+y'); await holds(message, 'Hi there', 'and its redo');
+  // Find beside the answer: its undo is its own. With the focus on an option nothing is undone, neither in the answer nor in the message behind it.
+  const find = '.session-find .find-input input'; await click(view, tab('answer')); await focused(own); await workbench.keyboard.press('Control+a'); await workbench.keyboard.press('Control+x'); await holds(own, '', 'Cut'); await workbench.keyboard.press('Control+v'); await holds(own, 'tall oak', 'Pasted before Find'); await workbench.keyboard.press('Control+f'); await focused(find);
+  await workbench.keyboard.press('Control+z'); await workbench.keyboard.press('Control+y'); await workbench.keyboard.type('q'); await holds(find, 'q', 'Find'); await workbench.keyboard.press('Control+z'); await holds(find, '', 'Find undoes its own'); await holds(own, 'tall oak', 'and nothing of the answer'); await workbench.keyboard.press('Escape'); await view.wait(`!document.querySelector('${find}')`, 5_000);
+  await view.evaluate('document.querySelector(".question-option input").focus()'); await workbench.keyboard.press('Control+z'); await workbench.keyboard.press('Control+z'); await workbench.keyboard.press('Control+y'); await new Promise((done) => setTimeout(done, 300)); await holds(own, 'tall oak', 'Undo on an option'); await holds(message, 'Hi there', 'Undo on an option, the message');
+  // A reference from the editor while the question is large.
+  await writeFile(join(home, 'workspace/undo-reference.ts'), 'const undoReference = 1;\n'); await click(view, '[data-question-large]'); await view.wait('document.activeElement?.closest(".question-page")', 5_000);
+  await showReferenceFile({ home, workbench, runCommand }); await workbench.keyboard.press('Control+Home'); await workbench.keyboard.press('Shift+End'); await workbench.keyboard.press('Control+k'); await view.wait(`document.querySelector('${message}').value.includes('undo-reference.ts') && document.hasFocus()`); await new Promise((done) => setTimeout(done, 300));
+  const referred = await view.evaluate(`document.querySelector('${message}').value`); await focused(own).catch(async (error) => { throw new Error(`${error.message}: ${await view.evaluate('document.activeElement.outerHTML.slice(0, 200) + document.hasFocus()')}`); }); await workbench.keyboard.type('!'); await holds(own, 'tall oak!', 'The answer goes on'); await workbench.keyboard.press('Control+z'); await holds(own, 'tall oak', 'and its undo'); await workbench.keyboard.press('Escape'); await view.wait('!document.querySelector(".question-page")', 5_000);
+  await click(view, message); await focused(message); await workbench.keyboard.press('Control+z'); await holds(message, 'Hi there', 'The reference is one step'); await workbench.keyboard.press('Control+z'); await holds(message, 'Hi ther', 'and the typing before it another'); await workbench.keyboard.press('Control+y'); await workbench.keyboard.press('Control+y'); await holds(message, referred, 'Both again');
   // Sent, so that no open question disturbs what runs next against this server.
   await click(view, tab('answer')); await focused(own); await holds(own, 'tall oak', 'Kept'); await workbench.keyboard.press('Enter'); await view.wait('!document.querySelector(".question-card")', 60_000);
 }

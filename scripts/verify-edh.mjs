@@ -358,7 +358,7 @@ try {
     await recordNativeUndoPass(fileURLToPath(new URL('..', import.meta.url)), { vscode: vscodeBinary });
   } else if (answersOnly) {
     const { verifyAnswerUndo } = await import('./verify-native-undo.mjs');
-    await verifyAnswerUndo({ workbench, sidebar, findWebview, forkFeatures, chooseLiveTestModel });
+    await verifyAnswerUndo({ home, workbench, sidebar, findWebview, runCommand, forkFeatures, chooseLiveTestModel });
     await workbench.screenshot({ path: join(evidence, 'edh-answer-undo.png') });
     console.log('PASS: with Fork Features an answer keeps its own undo and redo over the message and the large window, and the message keeps its own');
   } else if (moveOnly) {
