@@ -1200,19 +1200,19 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 /* Fork features: a question card with one question at a time, and its page over the chat. */
 .question-card .question-head { display: flex; align-items: center; gap: 6px; }
 .question-card.collapsed:not(.secret-card) { padding: 0 6px 0 10px; border-color: var(--waiting-edge); border-radius: 0; background: var(--waiting); }
-.question-card.collapsed:not(.secret-card) .request-heading { min-height: 30px; margin: 0; color: var(--waiting-text); } .question-card.collapsed .request-heading > svg { color: inherit; }
+.question-card.collapsed:not(.secret-card) .request-heading { min-height: 32px; margin: 0; color: #1a1a1a; } .question-card.collapsed .request-heading > svg { color: #8a4b00; }
 .request-heading > strong { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .request-question { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .request-answer { flex: none; padding: 3px 9px; border: 1px solid #8a8f98; background: #fff; color: #111; }
 /* While a question waits, one line goes round what the user is writing: the question, the Answer tab and the box in yellow, or the
    My message tab and the box in the accent color. The tool row stays outside, and the open tab has a bold upper edge. */
 .pending-requests.on-box { max-height: none; overflow: visible; }
 .on-box > :is(.approval-card, .secret-card, .child-approval) { max-height: 42vh; overflow: auto; }
-.on-box > .question-card.collapsed { margin: 0 12px; border-bottom-width: 0; }
+.on-box > .question-card.collapsed { margin: 0 12px; border-bottom-width: 0; } .on-box > .question-card.collapsed .request-heading { min-height: 30px; color: var(--waiting-text); } .on-box > .question-card.collapsed .request-heading > svg { color: inherit; }
 .question-card.asks { padding: 0; border: 0; border-radius: 0; background: none; margin: 0; }
 .question-part { margin: 0 12px; border: 2px solid var(--waiting-edge); border-bottom: 0; background: var(--card); }
 .question-card.asks .question-head, .question-page-bar { gap: 4px; min-height: 30px; padding-left: 8px; border-bottom: 1px solid var(--waiting-edge); background: var(--waiting-title); color: var(--waiting-text); }
 .question-card.asks .request-heading { color: inherit; } .question-asked { color: inherit; font-size: .75rem; } .question-head > small { flex: none; }
-:is(.question-head, .question-page-bar) > .icon-button { flex: none; width: 26px; height: 24px; color: inherit; } :is(.question-head, .question-page-bar) > .icon-button:hover { background: #0002; }
+.question-head > .icon-button { width: 24px; height: 24px; } :is(.asks .question-head, .question-page-bar) > .icon-button { flex: none; width: 26px; height: 24px; color: inherit; } :is(.asks .question-head, .question-page-bar) > .icon-button:hover { background: #0002; }
 .question-scroll { max-height: min(26rem, 44dvh, 100dvh - 19rem); min-height: 4.5rem; overflow: auto; padding: 8px 12px; }
 .answer-box { padding: 8px; } .answer-box > .question-custom, .answer-box > .question-custom:focus { min-height: 47px; max-height: 220px; margin: 0; padding: 1px 4px 5px; border: 0; outline: 0; border-radius: 0; background: none; color: inherit; font-size: var(--font-size-prompt, 14px); line-height: 1.6; }
 .answer-box > .question-custom.dropping { outline: 2px dashed var(--ring); } .answer-none { margin: 0; padding: 6px 4px; color: var(--muted-foreground); } .answer-box > .request-actions { margin-top: 3px; }
@@ -1246,12 +1246,13 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 :is(.composer-area, .question-page, .question-plain-page) .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 85%, var(--background)); }
 :is(.composer-area, .question-page, .question-plain-page) .btn.danger { border-color: var(--destructive); }
 .question-card .question-head > .request-heading { flex: 1; margin: 0; min-height: 28px; }
-.question-dismiss { position: relative; flex: none; display: flex; align-self: stretch; }
+.question-dismiss { position: relative; flex: none; } .question-dismiss > .btn { padding: 2px 10px; } .question-dismiss > .btn > svg { display: none; }
 .unsent-answer { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: -10px 0 16px; padding-left: 14px; font-size: .75rem; } .unsent-answer small { flex-basis: 100%; color: var(--destructive); }
 .closed-question { display: flex; align-items: center; gap: 16px; } .closed-question > div { min-width: 0; } .closed-question strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .closed-question p { margin: 2px 0 0; } .closed-question > .btn { flex: none; margin-left: auto; }
-/* As high as the row and up to its end. */
-.question-dismiss > .btn { padding: 0 10px; border-radius: 0; } .question-dismiss .btn.danger { background: #b42318; border-color: #b42318; color: #fff; } .question-dismiss .btn.danger:hover { background: #941b12; } .question-dismiss > .btn > svg { display: none; }
-@container (max-width: 400px) { .question-dismiss > .btn { padding: 0 8px; } .question-dismiss > .btn > svg { display: block; } .question-dismiss > .btn > span { display: none; } }
+/* With fork features as high as the row and up to its end. */
+:is(.asks, .question-page) .question-dismiss { display: flex; align-self: stretch; } :is(.asks, .question-page) .question-dismiss > .btn { padding: 0 10px; border-radius: 0; }
+:is(.asks, .question-page) .question-dismiss .btn.danger { background: #b42318; border-color: #b42318; color: #fff; } :is(.asks, .question-page) .question-dismiss .btn.danger:hover { background: #941b12; }
+@container (max-width: 400px) { :is(.asks, .question-page) .question-dismiss > .btn { padding: 0 8px; } :is(.asks, .question-page) .question-dismiss > .btn > svg { display: block; } :is(.asks, .question-page) .question-dismiss > .btn > span { display: none; } }
 .question-dismiss-ask { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(260px, 80vw); padding: 10px 12px; border: 1px solid var(--vscode-widget-border, var(--input)); border-radius: 6px; background: var(--vscode-editorWidget-background, var(--card)); color: var(--foreground); box-shadow: 0 4px 18px #0004; font-size: .8125rem; }
 .question-dismiss-ask p { margin: 0 0 9px; } .question-dismiss-ask strong { display: block; }
 .question-dismiss-ask div { display: flex; justify-content: flex-end; gap: 6px; }
@@ -1263,7 +1264,7 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-shared { margin: 8px 0; border-top: 1px solid var(--border); padding-top: 6px; }
 .question-shared > summary { cursor: pointer; font-weight: 600; }
 .answer-files { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-.answer-files .composer-chip { height: auto; min-height: 24px; padding-block: 2px; }
+:is(.asks, .question-page) .answer-files .composer-chip { height: auto; min-height: 24px; padding-block: 2px; }
 .answer-files img { max-width: 88px; max-height: 46px; border-radius: 3px; }
 .answer-files .composer-chip.failed { border-color: var(--destructive); }
 .question-custom.dropping { outline: 2px dashed var(--ring); outline-offset: -2px; }
@@ -1288,7 +1289,7 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-page-answer fieldset { margin-bottom: 12px; } .question-page-answer legend { margin-bottom: 8px; font-weight: 600; }
 .sheet > .question-page-body { display: block; overflow: auto; } .sheet .answer-fit { overflow: visible; } .sheet .question-page-content { overflow: visible; padding: 12px; } .sheet > .question-page-body > .question-page-answer { max-height: none; }
 /* Fork features off again: an answer begun with them, in the look this card had before. */
-.question-card:not(.asks) .question-dismiss, .question-plain-bar > .question-dismiss { align-self: center; } :is(.question-card:not(.asks) .question-dismiss, .question-plain-bar > .question-dismiss) > .btn { padding: 2px 10px; border-radius: 3px; }
+.question-plain-bar > .btn, .question-plain-bar > .question-dismiss > .btn { flex: none; padding: 4px 11px; } .question-plain-page .request-actions { margin-top: auto; padding-top: 10px; }
 .question-plain-page { position: fixed; inset: 0; z-index: 35; display: flex; flex-direction: column; min-width: 0; background: var(--background); container-type: inline-size; font-size: var(--font-size-prompt, 14px); }
 .question-plain-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-bottom: 1px solid var(--border); } .question-plain-bar > .question-tabs { flex: 1; align-self: stretch; border: 0; }
 .question-plain-page > .question-page-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 35%); } .question-plain-page > .question-page-body > .question-page-answer { overflow: auto; max-height: none; padding: 14px; border-top: 0; border-left: 1px solid var(--border); }
