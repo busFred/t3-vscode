@@ -239,7 +239,8 @@ try {
     const { verifyNativeReferences } = await import('./verify-native-references.mjs');
     await verifyNativeReferences({ home, evidence, workbench, sidebar, findWebview, runCommand });
   } else if (requestsOnly) {
-    await sidebar.wait('document.querySelector(".dedicated-sessions")');
+    await writeFile(join(home, 'workspace/example.ts'), '', { flag: 'a' }); await forkFeatures(false);
+    await sidebar.wait('document.querySelector(".dedicated-sessions:not(.low-rows)")');
     // Remove notifications replayed on startup before generating a fresh request.
     await workbench.keyboard.press('F1');
     await workbench.locator('.quick-input-widget input').filter({ visible: true }).fill('>Notifications: Clear All Notifications');
@@ -270,6 +271,7 @@ try {
     await workbench.locator('.monaco-editor').filter({ visible: true }).first().waitFor();
     assert.equal(await inputTabs.count(), 2);
     await notification.getByRole('button', { name: 'Open session', exact: true }).click();
+    await inputPanel.wait('document.querySelector(".chat-heading strong")');
     const title = await inputPanel.evaluate('document.querySelector(".chat-heading strong").textContent');
     await workbench.waitForFunction(title => document.querySelector('.tab[aria-selected="true"]')?.textContent.includes(title), title);
     assert.equal(await inputTabs.count(), 2, 'Notification must reveal the existing tab instead of duplicating it');
@@ -284,6 +286,7 @@ try {
 
     // Typed answers survive Stop (T3 Code 0.1.10): what was typed into an open question card moves to the composer
     // when Stop cancels the question, as one native edit after the draft, and the earlier typing stays undoable.
+    // Only a question the agent waits for: T3 Code 0.1.18 leaves one that does not hold the agent open after Stop.
     // Real clicks and keystrokes only: the carry runs through VS Code's focus and key routing, which harnesses miss.
     const realClick = async (view, selector) => {
       await workbench.bringToFront();
@@ -302,7 +305,7 @@ try {
     const composerValue = () => inputPanel.evaluate(`document.querySelector('${composer}').value`);
     await realClick(inputPanel, composer);
     await inputPanel.wait(`document.activeElement === document.querySelector('${composer}') && document.hasFocus()`, 10_000);
-    await workbench.keyboard.insertText('This is a UI verification. Use your request_user_input tool to ask exactly one question: what is your favourite colour? Give two options, Red and Blue. Wait for my answer and do no other work.');
+    await workbench.keyboard.insertText('This is a UI verification. Use the request_user_input tool that blocks until I answer, never an asynchronous or non-blocking one such as ask_user, to ask exactly one question: what is your favourite colour? Give two options, Red and Blue. Wait for my answer and do no other work.');
     await workbench.keyboard.press('Enter');
     await inputPanel.wait('document.querySelector(".question-card textarea")', 120_000);
     const draft = 'Draft before stop.';
