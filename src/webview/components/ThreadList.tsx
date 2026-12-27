@@ -111,10 +111,10 @@ export function ThreadList({ state, onSelect, compact = false }: {
   // The history picker keeps its flat list; without fork features both give the same shelves.
   const { needsYou, sections, active, snoozed, settled, archived } = useMemo(() => compact ? { ...sessionShelves(sessionThreads, matching, sort), needsYou: NO_WAITING, sections: NO_SECTIONS } : sessionInbox(sessionThreads, matching, sort, !!query), [sessionThreads, matching, sort, compact, !!query]);
   const order = useMemo(() => activeOrder({ needsYou, active }, groups), [needsYou, active, groups]);
-  // Shelves and what is chosen inside a session stay as they are.
+  // The projects inside the shelves close too; the shelves themselves and what is chosen inside a session stay as they are.
   const collapseAll = useRef(() => {}); collapseAll.current = () => {
     if (!fork) return;
-    closeProjects((order.projects ?? []).map(({ group }) => `active:${group.id}`));
+    if (groups) closeProjects(Object.entries({ active: order.rest, snoozed, settled, archive: archived }).flatMap(([section, nodes]) => groupByProject(nodes, groups).map(({ group }) => `${section}:${group.id}`)));
     close(sessionThreads.filter(thread => isOpen(thread.id)).map(thread => thread.id));
   };
   useEffect(() => compact ? undefined : bridge.on(Events.collapseSessions, () => collapseAll.current()), [compact]);

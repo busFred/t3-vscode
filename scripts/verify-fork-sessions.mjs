@@ -147,6 +147,11 @@ async function verifyCollapse(page, list) {
   await list.locator('.project-row .tree-row-label').first().click(); await expand('Work on the app');
   assert.equal(await list.locator('details').filter({ hasText: /^Subagents/ }).evaluate(group => group.open), false, 'The groups inside stay as they were');
   await page.evaluate(() => window.postMessage({ event: 'collapseSessions' }, '*')); await list.locator('.session-expanded-groups').waitFor({ state: 'detached' }); assert.deepEqual(await open(), []);
+  // The projects inside a shelf close as well, the shelf stays open.
+  const shelf = page.locator('.history-shelf').filter({ hasText: /^Settled/ }), inside = shelf.locator('.project-row .tree-row-label'); await shelf.locator('summary').first().click(); await inside.first().waitFor();
+  const openInside = () => shelf.locator('[aria-expanded="true"]').count();
+  assert.equal(await openInside(), 0, 'It closed with the others'); await inside.first().click(); assert.equal(await openInside(), 1);
+  await page.getByRole('button', { name: 'Collapse all', exact: true }).click(); assert.equal(await openInside(), 0); assert.equal(await shelf.evaluate(shelf => shelf.open), true); await inside.first().click(); await shelf.locator('summary').first().click();
   for (const at of [0, 1]) await list.locator('.project-row .tree-row-label').nth(at).click();
   await page.evaluate(() => window.__replace({ fork: window.__on }));
 }
