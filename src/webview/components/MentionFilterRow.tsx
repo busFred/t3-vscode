@@ -34,7 +34,7 @@ export function MentionFilterRow({ filter, scope, onQuery, onRefocus }: { readon
     {shown ? <button ref={anchor} type="button" tabIndex={-1} className="mention-machine" aria-haspopup="menu" aria-expanded={open} aria-pressed={elsewhere} aria-label={`Machine: ${shown.name}`} title="Search the files of another machine, or type @:file{" onClick={() => setOpen(!open)}>
       {shown.local ? <MonitorIcon size={12} /> : <ServerIcon size={12} />}<span>{shown.name}</span><ChevronDownIcon size={11} />
     </button> : null}
-    {open && shown ? createPortal(<div ref={menu} className="thread-actions-popup machine-menu" role="menu" aria-label="Machine" style={place ?? { visibility: "hidden" }} onKeyDown={(event) => {
+    {open && shown ? createPortal(<div ref={menu} className="thread-actions-popup machine-menu mention-machines" role="menu" aria-label="Machine" style={place ?? { visibility: "hidden" }} onKeyDown={(event) => {
       if (event.key === "Escape") { event.preventDefault(); close(); onRefocus(); return; }
       const buttons = [...(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])], index = buttons.indexOf(document.activeElement as HTMLButtonElement);
       const next = event.key === "ArrowDown" ? (index + 1) % buttons.length : event.key === "ArrowUp" ? (index - 1 + buttons.length) % buttons.length : null;
