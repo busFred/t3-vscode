@@ -61,7 +61,7 @@ export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadI
     files: files.filter(({ key }) => !newer.some((edit) => edit.type === "remove" && edit.key === key)),
     choice: (question: string): HeldChoice | undefined => newer.flatMap((edit) => edit.type === "answer" && edit.question === question ? [edit.answer] : [])[0] ?? held?.answers[question],
     set: (question: string, answer: HeldChoice) => send({ type: "answer", question, answer }),
-    add: (question: string, all: ReadonlyArray<File>) => { for (const file of all) void send(base64(file).then((data) => ({ type: "add", base64: data, file: { key: crypto.randomUUID(), question, name: file.name || "image.png", type: file.type } }))).catch(() => undefined); },
+    add: (question: string, all: ReadonlyArray<File>, option?: string) => { for (const file of all) void send(base64(file).then((data) => ({ type: "add", base64: data, file: { key: crypto.randomUUID(), question, name: file.name || "image.png", type: file.type, ...(option === undefined ? {} : { option }) } }))).catch(() => undefined); },
     remove: (key: string) => { void send({ type: "remove", key }).catch(() => undefined); },
     show: (index: number) => { void send({ type: "show", index }).catch(() => undefined); },
     /** Goes back to what the extension has. Only while something was refused. */

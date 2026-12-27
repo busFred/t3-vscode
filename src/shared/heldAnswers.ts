@@ -1,7 +1,14 @@
+import type { OptionNotes } from "./optionNotes.js";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 /** What was typed and chosen for one question. */
-export type HeldChoice = Pick<PendingUserInputDraftAnswer, "customAnswer" | "selectedOptionValues">;
-export interface HeldFile { readonly key: string; readonly question: string; readonly name: string; readonly type: string }
+export type HeldChoice = Pick<PendingUserInputDraftAnswer, "customAnswer" | "selectedOptionValues"> & { /** Beside single options, by their values. */ readonly notes?: OptionNotes };
+export interface HeldFile { readonly key: string; readonly question: string; readonly name: string; readonly type: string; /** It stands under the note on this option. */ readonly option?: string }
+/** Names of the files under notes of one question, for its answer. */
+export function noteFiles(files: ReadonlyArray<HeldFile>, question: string): { readonly noteFiles?: Readonly<Record<string, ReadonlyArray<string>>> } {
+  const all: Record<string, string[]> = {};
+  for (const file of files) if (file.question === question && file.option !== undefined) (all[file.option] ??= []).push(file.name);
+  return Object.keys(all).length ? { noteFiles: all } : {};
+}
 /** A half-finished answer as the extension has it. A view shows it and sends edits; it keeps nothing of its own. */
 export interface HeldAnswer {
   /** Raised by every change of what would be sent. */
@@ -31,18 +38,18 @@ export type AnswerEdit =
   | { readonly type: "add"; readonly file: HeldFile; readonly base64: string }
   | { readonly type: "remove"; readonly key: string }
   | { readonly type: "show"; readonly index: number };
-export const holdsAnything = (answer: HeldAnswer | undefined): answer is HeldAnswer => !!answer && (answer.files.some((file) => !file.missing) || Object.values(answer.answers).some((entry) => !!entry.customAnswer?.trim() || !!entry.selectedOptionValues?.length));
+export const holdsAnything = (answer: HeldAnswer | undefined): answer is HeldAnswer => !!answer && (answer.files.some((file) => !file.missing) || Object.values(answer.answers).some((entry) => !!entry.customAnswer?.trim() || !!entry.selectedOptionValues?.length || Object.keys(entry.notes ?? {}).length > 0));
 const isText = (value: unknown): value is string => typeof value === "string";
 /** From a renderer, so checked. */
 export function parseAnswerEdit(value: unknown): AnswerEdit {
   const edit = (value ?? {}) as Record<string, unknown>;
   if (edit.type === "answer" && isText(edit.question)) {
-    const { customAnswer, selectedOptionValues } = (edit.answer ?? {}) as Record<string, unknown>;
-    if ((customAnswer === undefined || isText(customAnswer)) && (selectedOptionValues === undefined || Array.isArray(selectedOptionValues) && selectedOptionValues.every(isText)))
-      return { type: "answer", question: edit.question, answer: { ...(isText(customAnswer) ? { customAnswer } : {}), ...(selectedOptionValues ? { selectedOptionValues: selectedOptionValues as string[] } : {}) } };
+    const { customAnswer, selectedOptionValues, notes } = (edit.answer ?? {}) as Record<string, unknown>;
+    if ((customAnswer === undefined || isText(customAnswer)) && (selectedOptionValues === undefined || Array.isArray(selectedOptionValues) && selectedOptionValues.every(isText)) && (notes === undefined || typeof notes === "object" && notes !== null && !Array.isArray(notes) && Object.values(notes).every(isText)))
+      return { type: "answer", question: edit.question, answer: { ...(isText(customAnswer) ? { customAnswer } : {}), ...(selectedOptionValues ? { selectedOptionValues: selectedOptionValues as string[] } : {}), ...(notes ? { notes: notes as OptionNotes } : {}) } };
   }
   const file = edit.file as Record<string, unknown> | undefined;
-  if (edit.type === "add" && file && isText(file.key) && isText(file.question) && isText(file.name) && isText(file.type) && isText(edit.base64)) return { type: "add", base64: edit.base64, file: { key: file.key, question: file.question, name: file.name, type: file.type } };
+  if (edit.type === "add" && file && isText(file.key) && isText(file.question) && isText(file.name) && isText(file.type) && isText(edit.base64) && (file.option === undefined || isText(file.option))) return { type: "add", base64: edit.base64, file: { key: file.key, question: file.question, name: file.name, type: file.type, ...(isText(file.option) ? { option: file.option } : {}) } };
   if (edit.type === "remove" && isText(edit.key)) return { type: "remove", key: edit.key };
   if (edit.type === "show" && Number.isSafeInteger(edit.index) && Number(edit.index) >= 0) return { type: "show", index: Number(edit.index) };
   throw new Error("Invalid answer.");

@@ -1,5 +1,5 @@
 import { readableText, sentPicturesByFile } from "../../shared/pictureLabels";
-import { shownAnswer } from "../../shared/questionChoice";
+import { shownAnswer, typedWords } from "../../shared/questionChoice";
 import { openWhenItComes } from "../questionPlaces";
 import { savedAnchor } from "../chatPresentation";
 import { holdsAnything } from "../../shared/heldAnswers";
@@ -193,8 +193,8 @@ const AnsweringContext = createContext<HostStateSnapshot["answering"]>(undefined
 function UnsentAnswer({ item, threadId }: { readonly item: QuestionItem; readonly threadId: string }) {
   const run = useActions(), answering = useContext(AnsweringContext), answer = answering?.held[firstRequestId(item.requestId)];
   if (!answering || !holdsAnything(answer) || answer.sending) return null;
-  const text = item.questions.flatMap(({ id, question }) => {
-    const { customAnswer, selectedOptionValues } = answer.answers[id] ?? {}, own = [selectedOptionValues?.join(", "), customAnswer?.trim()].filter(Boolean).join("\n\n");
+  const text = item.questions.flatMap((asked) => {
+    const { id, question } = asked, own = [answer.answers[id]?.selectedOptionValues?.join(", "), typedWords(asked, answer.answers[id])].filter(Boolean).join("\n\n");
     return own ? [item.questions.length > 1 ? `${question.split("\n\n")[0]}\n${own}` : own] : [];
   }).join("\n\n");
   return <div className="unsent-answer" role="group" aria-label="Your answer"><span>Your answer is still here.</span>

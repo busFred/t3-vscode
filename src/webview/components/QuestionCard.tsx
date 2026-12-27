@@ -4,12 +4,13 @@ import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleHelpIcon, CopyIcon,
 import { seedUserInputDraftAnswers, type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { HostStateSnapshot } from "../../shared/bridge";
-import { answerToSend, isOptionPicked, pickOption, typeWords } from "../../shared/questionChoice";
+import { OptionNote } from "./OptionNote";
+import { answerToSend, isOptionPicked, noteOption, pickOption, takesNotes, typeWords } from "../../shared/questionChoice";
 import { parseSideChatCommand } from "../../shared/sideChats";
 import { useActions } from "../actions";
 import { forgetQuestionAnswers, recalledQuestionAnswers } from "../questionAnswers";
 import { citeInAnswer, setAnswerField, useAnswerPicture, useHeldAnswer, useQuestionPage } from "../questionCards";
-import { type HeldAnswer } from "../../shared/heldAnswers";
+import { noteFiles, type HeldAnswer, type HeldChoice } from "../../shared/heldAnswers";
 import { HeldNote, useReconnecting } from "../reconnecting";
 import { selectionMarkdown } from "../selectionMarkdown";
 import { RowMenu, type RowMenuRequest } from "./RowMenu";
@@ -94,9 +95,9 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   const show = (next: number) => { setIndex(next); answer.show(next); };
   const disabled = busy || !!mine?.sending || prompt.responseCapability === "not_resumable", takesText = question.allowCustomAnswer !== false || !question.options.length;
   const filesOf = (id: string) => answer.files.filter((file) => file.question === id), filesReady = (id: string) => filesOf(id).filter((file) => !file.missing).length;
-  const draftOf = ({ id }: Question): PendingUserInputDraftAnswer => { const files = filesReady(id); return { ...(answer.choice(id) ?? seeds[id]), ...(files ? { attachmentCount: files } : {}) }; };
+  const draftOf = ({ id }: Question): HeldChoice & PendingUserInputDraftAnswer => { const files = filesReady(id); return { ...(answer.choice(id) ?? seeds[id]), ...noteFiles(answer.files, id), ...(files ? { attachmentCount: files } : {}) }; };
   const answered = (entry: Question) => entry.required === false || answerToSend(entry, draftOf(entry)) !== null;
-  const touched = (entry: Question) => { const draft = draftOf(entry); return answerToSend(entry, draft) !== null && !!(draft.customAnswer?.trim() || draft.selectedOptionValues?.length || draft.attachmentCount); };
+  const touched = (entry: Question) => { const draft = draftOf(entry); return answerToSend(entry, draft) !== null && !!(draft.customAnswer?.trim() || draft.selectedOptionValues?.length || draft.notes || draft.attachmentCount); };
   const thread = state.threads.find((entry) => entry.id === threadId);
   const sideQuestion = thread?.sideChatBlock === undefined ? questions.find((entry) => parseSideChatCommand(draftOf(entry).customAnswer ?? "")) : undefined;
   const valid = !!sideQuestion || questions.every(answered);
@@ -106,11 +107,14 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     void answer.submit(sideQuestion?.id).finally(() => setBusy(false));
   };
   const dismiss = () => { setBusy(true); void answer.settle().then(() => run("dismissRequest", { threadId, requestId }), () => undefined).finally(() => setBusy(false)); };
-  const addFiles = (files: ReadonlyArray<File>) => {
+  const addFiles = (files: ReadonlyArray<File>, option?: string) => {
     setFileError(state.answering?.files ? null : "This T3 Code takes no files in answers. Send them as a message.");
-    if (state.answering?.files) answer.add(question.id, files);
+    if (state.answering?.files) answer.add(question.id, files, option);
   };
 
+  // An option's note: the one just opened or in use, and the option that a file dialog was opened for.
+  const [noting, setNoting] = useState<string | null>(null), pickedFor = useRef<string | undefined>(undefined), notes = takesNotes(question);
+  const noteField = () => { const field = document.activeElement; return field instanceof HTMLTextAreaElement && field.matches(".question-note") && root.current?.contains(field) ? field : null; };
   const root = useRef<HTMLFormElement>(null), content = useRef<HTMLDivElement>(null), wasOpen = useRef(false);
   const [preferences, setPreferences] = useComposerPreferences(), picker = useRef<HTMLInputElement>(null), { dateTime } = useDateTimeFormat();
   const answerField = () => root.current?.querySelector<HTMLTextAreaElement>("textarea.question-custom") ?? null;
@@ -152,23 +156,28 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     onDragLeave: (event: DragEvent<HTMLElement>) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDropping(false); },
     onDrop: (event: DragEvent) => { setDropping(false); if (!event.dataTransfer.files.length) return; event.preventDefault(); event.stopPropagation(); addFiles([...event.dataTransfer.files]); },
   } : {};
+  const editor = markdownField(() => noteField() ?? answerField(), preferences.listAssist), next = index < questions.length - 1;
+  const fileList = (files: typeof answer.files) => files.length ? <div className="answer-files" role="group" aria-label="Files of this answer">{files.map((file) => <AnswerFile key={file.key} file={file} machine={machine} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={answer.remove} />)}</div> : null;
   const fields = <fieldset key={`answer:${question.id}`} disabled={disabled}><legend>{question.question}</legend>
     <div className="question-options">{question.options.map((option, at) => {
-      const value = option.value ?? option.label, selected = isOptionPicked(question, draftOf(question), value);
-      return <label className={selected ? "question-option selected" : "question-option"} key={value}>
+      const value = option.value ?? option.label, selected = isOptionPicked(question, draftOf(question), value), id = `${question.id}:${value}`;
+      const note = answer.choice(question.id)?.notes?.[value] ?? "", files = filesOf(question.id).filter((file) => file.option === value), noted = notes && (note !== "" || files.length > 0 || noting === id);
+      const row = <label className={selected ? "question-option selected" : "question-option"} key={value}>
         <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={at < 9 ? `${at + 1} Alt+${at + 1}` : undefined} onClick={(event) => { choose(value); if (event.detail) focusAnswer(); }} readOnly />
-        <span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>{at < 9 ? <kbd className="question-option-key" aria-hidden="true">{at + 1}</kbd> : null}</label>;
+        <span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>{at < 9 ? <kbd className="question-option-key" aria-hidden="true">{large ? `Alt+${at + 1}` : at + 1}</kbd> : null}</label>;
+      return notes ? <div key={value}><div className="question-option-row">{row}<button type="button" className="note-add" style={noted ? { visibility: "hidden" } : undefined} aria-label={`Add a note to ${option.label}`} onClick={() => setNoting(id)}>+ note</button></div>
+        {noted ? <OptionNote label={option.label} text={note} focus={noting === id} files={fileList(files)} onEditingKey={editor.key} onFiles={(files) => addFiles(files, value)} onFocus={(field) => { setNoting(id); setAnswerField(field); }}
+          onChange={(text) => { setNoting(id); change(noteOption(answer.choice(question.id) ?? seeds[question.id], value, text)); }} onLeave={() => setNoting((before) => before === id ? null : before)} onDone={focusAnswer} /> : null}</div> : row;
     })}</div>
   </fieldset>;
-  const editor = markdownField(answerField, preferences.listAssist), next = index < questions.length - 1;
   const toMessage = () => { setLarge(false); onToggle(); };
   const box = <div className="answer-box" data-outlined="answer">
-    <ComposerFormatting disabled={disabled || !takesText} listAssist={preferences.listAssist} onListAssist={() => setPreferences({ listAssist: !preferences.listAssist })} onAttach={() => picker.current?.click()} onFormat={editor.format} onIndent={editor.indent} tabs={<AnswerTabs open="answer" onOpen={toMessage} />} />
-    <input ref={picker} type="file" multiple hidden onChange={(event) => { addFiles([...event.target.files ?? []]); event.target.value = ""; focusAnswer(); }} />
+    <ComposerFormatting disabled={disabled || !takesText} listAssist={preferences.listAssist} onListAssist={() => setPreferences({ listAssist: !preferences.listAssist })} onAttach={() => { const note = noteField(); pickedFor.current = note ? noting?.slice(question.id.length + 1) : undefined; picker.current?.click(); }} onFormat={editor.format} onIndent={editor.indent} tabs={<AnswerTabs open="answer" onOpen={toMessage} />} />
+    <input ref={picker} type="file" multiple hidden onChange={(event) => { addFiles([...event.target.files ?? []], pickedFor.current); event.target.value = ""; if (pickedFor.current === undefined) focusAnswer(); }} />
     {takesText ? <CustomAnswer key={question.id} disabled={disabled} onEditingKey={editor.key} sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={question.options.length ? "Comment on the whole question" : "Your answer…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
       onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); addFiles([...event.clipboardData.files]); }}
       onChange={(event) => change(typeWords(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : <p className="answer-none">Pick an option above.</p>}
-    {filesOf(question.id).length ? <div className="answer-files" role="group" aria-label="Files of this answer">{filesOf(question.id).map((file) => <AnswerFile key={file.key} file={file} machine={machine} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={answer.remove} />)}</div> : null}
+    {fileList(filesOf(question.id).filter((file) => file.option === undefined || !notes))}
     {answer.error ? <p className="composer-attachment-error" role="alert">{answer.error}{answer.discard ? <> <button type="button" className="text-button" onClick={answer.discard}>Discard my change</button></> : null}</p> : null}{mine?.unsure && !mine.sending ? <p className="composer-attachment-error" role="status">This may have been sent. Look before you send again.</p> : null}
     {fileError ? <p className="composer-attachment-error" role="alert">{fileError}</p> : null}
     {prompt.responseCapability === "not_resumable" ? <p className="subtle">The provider process has ended. Restart the turn to respond.</p> : null}<HeldNote held={held} />

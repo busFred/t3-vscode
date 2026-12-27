@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerToSend, readableAnswer, shownAnswer, isOptionPicked, pickOption, typeWords } from "./questionChoice.js";
+import { answerToSend, noteOption, readableAnswer, shownAnswer, isOptionPicked, pickOption, takesNotes, typeWords } from "./questionChoice.js";
 
 const options = [{ label: "Left side", value: "left" }, { label: "Right side", value: "right" }], one = { id: "q", options }, many = { ...one, multiSelect: true };
 
@@ -40,4 +40,15 @@ test("Where a label is another option's value the history shows the answer as it
   const mixed = [{ label: "Blue", value: "Red" }, { label: "Red", value: "r" }];
   assert.equal(readableAnswer(mixed, "Red"), "Red"); assert.equal(readableAnswer(mixed, "Red\n\nplease"), "Red\n\nplease"); assert.equal(readableAnswer(mixed, "r\n\nplease"), "Red\n\nplease"); assert.equal(readableAnswer(mixed, "Blue"), "Blue");
   assert.equal(shownAnswer(options, ["left", "own words"]), "Left side, own words"); assert.equal(shownAnswer(options, { answers: ["left"] }), "Left side"); assert.equal(shownAnswer(mixed, ["Red", "r"]), "Red, Red");
+});
+
+test("Notes on options go before the words, as T3 Code writes them, and count as an answer", () => {
+  const one = { id: "q", options: [{ label: "Left", value: "left" }, { label: "Right", value: "right" }, { label: "Right", value: "far" }] };
+  let draft = noteOption(pickOption(one, undefined, "left"), "right", "Only after\nthe test"); draft = typeWords(one, noteOption(draft, "left", "good"), "Thanks");
+  assert.equal(answerToSend(one, draft), 'left\n\nNote on "Left": good\nNote on "Right" (option 2, not chosen): Only after\n  the test\n\nThanks');
+  assert.deepEqual(pickOption(one, draft, "left").notes, { right: "Only after\nthe test", left: "good" }, "Picking leaves them");
+  assert.equal(answerToSend(one, { notes: { left: "why?" } }), 'Note on "Left" (not chosen): why?'); assert.equal(answerToSend(one, noteOption({ notes: { left: "why?" } }, "left", "")), null);
+  assert.equal(answerToSend(one, { noteFiles: { left: ["a.png", "b.txt"] }, notes: { left: "see" } }), 'Note on "Left" (not chosen): see (attached: a.png, b.txt)');
+  assert.deepEqual(answerToSend({ ...one, multiSelect: true }, { selectedOptionValues: ["left"], notes: { left: "x" } }), ["left", 'Note on "Left": x']);
+  const exact = { ...one, allowCustomAnswer: false }; assert.equal(takesNotes(exact), false); assert.equal(answerToSend(exact, { selectedOptionValues: ["left"], notes: { left: "x" } }), "left");
 });

@@ -29,7 +29,7 @@ import { resolveDateFormat, resolveTimeFormat, type DateFormat, type TimeFormat 
 import { ComposerDraftStore, type StoredComposerDraft } from "./composerDraftStore.js";
 import { isAccountNameEntry } from "@t3tools/shared/everywhereAccounts";
 import { AnswerRefused, HeldAnswers, type AnswerPort, type AnswerRef } from "./heldAnswers.js";
-import { parseAnswerEdit, type Answering } from "../shared/heldAnswers.js";
+import { noteFiles, parseAnswerEdit, type Answering } from "../shared/heldAnswers.js";
 import { firstRequestId } from "../shared/reopenedQuestions.js";
 import { answerToSend } from "../shared/questionChoice.js";
 import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-requests";
@@ -2948,10 +2948,10 @@ export class HostState {
         if (reason) throw new AnswerRefused(reason);
         created = await this.sendMessage(held[side]?.customAnswer ?? "", threadId, viewId, "auto", [], [], [], [], still); return;
       }
-      const asked = questions()!, seeds = seedUserInputDraftAnswers(asked, {}), limit = getProviderAttachmentLimitError(Object.values(files).flat());
+      const asked = questions()!, seeds = seedUserInputDraftAnswers(asked, {}), limit = getProviderAttachmentLimitError(Object.values(files).flat()), kept = this.held.ofThread(machine, threadId)[firstRequestId(requestId)]?.files ?? [];
       if (limit) throw new AnswerRefused(limit);
       const answers = Object.fromEntries(asked.map((question) => {
-        const answer = answerToSend(question, { ...(held[question.id] ?? seeds[question.id]), ...(files[question.id] ? { attachmentCount: files[question.id]!.length } : {}) }, this.answersByLabel(threadId));
+        const answer = answerToSend(question, { ...(held[question.id] ?? seeds[question.id]), ...noteFiles(kept, question.id), ...(files[question.id] ? { attachmentCount: files[question.id]!.length } : {}) }, this.answersByLabel(threadId));
         if (answer === null && question.required !== false) throw new AnswerRefused("Answer every question first.");
         return [question.id, answer ?? ""];
       }));

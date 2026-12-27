@@ -23,7 +23,7 @@ export async function verifyForkQuestion(page, evidence) {
     const options = [{ label: 'Tomato', description: '' }, { label: 'Pepper', description: '' }], question = (id, more) => ({ id, header: id, question: `Which ${id}?`, options, ...more });
     window.__replace({ fork: { window: 'one', groups: [] }, answering: { machine: 'far', files: true, held: {} }, pending: { approvals: [], secrets: [], userInputs: [{ requestId: 'words', createdAt: new Date().toISOString(), responseCapability: 'live', dismissible: true, questions: [question('plant'), question('pot', { multiSelect: true }), question('exact', { allowCustomAnswer: false })] }] } });
   });
-  const box = name => page.getByRole('textbox', { name: `Answer: ${name}` }), choice = name => page.getByRole(name === 'pot' ? 'checkbox' : 'radio', { name: 'Tomato' }), given = () => page.evaluate(() => window.__held.words.answers);
+  const tabOf = name => page.getByRole('tab', { name: new RegExp(`^${name}`) }), box = name => page.getByRole('textbox', { name: `Answer: ${name}` }), choice = name => page.getByRole(name === 'pot' ? 'checkbox' : 'radio', { name: 'Tomato' }), given = () => page.evaluate(() => window.__held.words.answers);
   await box('plant').fill('1) yes 2) no'); await choice('plant').click(); assert.equal(await box('plant').inputValue(), '1) yes 2) no'); assert.equal(await choice('plant').isChecked(), true);
   // After the click letters, digits and spaces go on in the text; Alt+digit picks also from inside it; the picked one goes with a second click.
   await page.keyboard.type(', 3'); await choice('plant').focus(); await page.keyboard.type('x'); await page.keyboard.press('Backspace'); assert.equal(await box('plant').inputValue(), '1) yes 2) no, 3'); assert.equal(await choice('plant').isChecked(), true);
@@ -38,6 +38,16 @@ export async function verifyForkQuestion(page, evidence) {
   await page.getByRole('tab', { name: 'exact' }).click(); await page.keyboard.press('1'); assert.equal(await choice('exact').isChecked(), true, 'Without a field a digit picks'); await page.getByRole('tab', { name: 'plant' }).click(); assert.equal(await box('plant').inputValue(), '1) yes 2) no, 3!');
   await page.waitForFunction(() => window.__held.words.answers.exact); assert.deepEqual(await given(), { plant: { customAnswer: '1) yes 2) no, 3!', selectedOptionValues: ['Tomato'] }, pot: { customAnswer: '2 of them please', selectedOptionValues: ['Tomato'] }, exact: { selectedOptionValues: ['Tomato'] } });
   await page.getByRole('button', { name: 'Back to the chat' }).click();
+  // A note on one option: its own field with formatting, native undo and files; Enter goes on in the answer, and an empty one that is left is gone.
+  await tabOf('plant').click(); const addNote = page.getByRole('button', { name: 'Add a note to Pepper' }), note = page.getByRole('textbox', { name: 'Note on Pepper' });
+  await addNote.click(); await page.keyboard.press('Escape'); assert.equal(await note.count(), 0); assert.equal(await page.locator('.question-card.asks').count(), 1, 'Escape closed the empty note, not the question');
+  await addNote.click(); await page.keyboard.type('hot 1'); await note.press('Control+a'); await page.locator('.answer-box').getByRole('button', { name: 'Bold' }).click(); assert.equal(await note.inputValue(), '**hot 1**'); assert.equal(await box('plant').inputValue(), '1) yes 2) no, 3!');
+  await note.press('Control+z'); assert.equal(await note.inputValue(), 'hot 1'); assert.equal(await choice('plant').isChecked(), true, 'A digit in a note picks nothing');
+  await note.evaluate(field => { const data = new DataTransfer(); data.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0))], 'pepper.png', { type: 'image/png' })); field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); });
+  await page.locator('.question-note-box .composer-chip').waitFor(); await note.focus(); await page.keyboard.press('Enter'); assert.equal(await box('plant').evaluate(field => field === document.activeElement), true);
+  if (evidence) await page.screenshot({ path: `${evidence}/fork-question-note.png` });
+  await choice('plant').click(); await page.waitForFunction(() => window.__held.words.answers.plant.notes?.Pepper === 'hot 1' && !window.__held.words.answers.plant.selectedOptionValues); assert.deepEqual(await page.evaluate(() => window.__held.words.files.map(({ name, option }) => [name, option])), [['pepper.png', 'Pepper']]);
+  assert.equal(await page.getByRole('button', { name: /^Add a note/ }).count(), 1); await tabOf('exact').click(); assert.equal(await page.getByRole('button', { name: /^Add a note/ }).count(), 0, 'An exact answer takes none');
   await page.evaluate(() => {
     const option = label => ({ label, description: '' }), text = markdown => [{ type: 'markdown', markdown }];
     const prompt = { requestId: 'ask', createdAt: new Date().toISOString(), responseCapability: 'live', dismissible: true, context: text('Shared: **all of it** is about the new list.'), questions: [

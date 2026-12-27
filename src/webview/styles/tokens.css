@@ -1211,8 +1211,13 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 [data-outlined], [data-outlined]:focus-within { border: 2px solid var(--box-line); border-top: 0; border-radius: 0; padding: 8px 7px 7px; }
 /* Rows, as in the app: the mark and the hovered or picked row's color say enough. */
 :is(.asks, .question-page) .question-options { gap: 1px; margin: 0 -6px; } :is(.asks, .question-page) .question-option { border: 0; border-radius: 0; padding: 6px; }
-:is(.asks, .question-page) .question-option:hover { background: var(--muted); } :is(.asks, .question-page) .question-option.selected { background: color-mix(in srgb, var(--foreground) 14%, var(--card)); }
+:is(.asks, .question-page) :is(.question-option-row, .question-options > .question-option):hover { background: var(--muted); }
+:is(.asks, .question-page) :is(.question-option-row:has(> .selected), .question-options > .question-option.selected) { background: color-mix(in srgb, var(--foreground) 14%, var(--card)); }
 :is(.asks, .question-page) .question-option-key { border: 0; border-radius: 0; background: color-mix(in srgb, var(--foreground) 12%, var(--card)); color: var(--foreground); }
+.question-option-row { display: flex; align-items: flex-start; } .question-option-row > .question-option { flex: 1; min-width: 0; }
+.note-add { flex: none; margin: 8px 6px 0 2px; padding: 0 2px; border: 0; border-bottom: 1px dotted currentColor; background: none; color: var(--foreground); font-size: .75rem; line-height: 1.45; } .note-add:hover { border-bottom-style: solid; } .note-add:focus-visible { outline: 1px solid var(--ring); outline-offset: 1px; }
+.question-note-box { margin: 1px 6px 8px 31px; }
+.question-note { display: block; width: 100%; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--foreground) 45%, var(--card)); border-radius: 0; background: var(--vscode-input-background, var(--card)); color: var(--vscode-input-foreground, var(--foreground)); font-size: var(--font-size-prompt, 14px); line-height: 1.5; resize: none; } .question-note:focus { outline: 1px solid var(--ring); outline-offset: -1px; }
 /* From edge to edge of the box, whose line begins below it, beside the open tab. */
 .formatting-with-tabs { display: flex; align-items: stretch; margin: -8px -9px 6px; border: 1px solid color-mix(in srgb, var(--foreground) 30%, var(--input)); border-bottom: 2px solid var(--box-line); background: var(--vscode-sideBarTitle-background, var(--vscode-sideBar-background, transparent)); color: var(--vscode-sideBarTitle-foreground, var(--vscode-sideBar-foreground, var(--foreground))); }
 .formatting-with-tabs > .composer-formatting { flex: 1; min-width: 0; margin: 0; padding: 4px 8px; border: 0; background: none; } .formatting-with-tabs > :not(.all) { flex-wrap: nowrap; }
