@@ -1366,7 +1366,7 @@ button.composer-row-item:hover:not(:disabled) { background: var(--muted); }
 /* What cannot be split fits into a column and has one height in all of them. */
 .chat-conversation.columns .chat-media { max-height: var(--column-block-height, 40vh); }
 .chat-conversation.columns .html-visual-slot { max-height: calc(var(--column-block-height, 40vh) - 34px); }
-.chat-conversation.columns .mermaid-svg svg { max-height: calc(var(--column-block-height, 40vh) - 60px); }
+.chat-conversation.columns .mermaid-svg svg { max-height: calc(var(--column-block-height, 40vh) - 85px); }
 .column-notes { position: absolute; inset: 0; pointer-events: none; } .column-notes.of-list { inset: auto auto 0 0; height: var(--column-height, 100%); }
 .moved-block { position: absolute; inset-inline: 26px; display: flex; align-items: center; height: 28px; overflow: hidden; }
 .moved-block.top { top: calc(var(--gap-top) - 28px); clip-path: inset(max(0px, calc(28px - var(--gap-top))) 0 0 0); } .moved-block.foot { bottom: calc(var(--gap-foot) + 20px); }

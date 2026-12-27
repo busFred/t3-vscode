@@ -77,12 +77,13 @@ for (const id of [SIDEBAR_VIEW_ID, "tab-one", "tab-two", "tab-three", "tab-narro
   registry.add(id, view.webview, id !== SIDEBAR_VIEW_ID); bridge.attach(view.webview, id);
 }
 host.onDidChangeState(() => bridge.pushState());
-const bundle = await readFile(new URL("../dist/webview.js", import.meta.url));
+const bundle = await readFile(new URL("../dist/webview.js", import.meta.url)), diagrams = await readFile(new URL("../dist/mermaid.js", import.meta.url));
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? "/", "http://fixture.invalid");
     const id = url.searchParams.get("view") ?? "tab-one";
     const view = views.get(id);
+    if (url.pathname === "/mermaid.js") { response.setHeader("content-type", "text/javascript"); response.end(diagrams); return; }
     if (!view) { response.writeHead(404); response.end(); return; }
     if (url.pathname === "/webview.js") { response.setHeader("content-type", "text/javascript"); response.end(bundle); return; }
     if (url.pathname === "/events") {
