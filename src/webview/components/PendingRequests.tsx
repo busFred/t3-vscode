@@ -17,7 +17,7 @@ import type { SendShortcut } from "../../shared/sendShortcut";
 import { digitShortcutQuestion } from "../../shared/questionShortcuts";
 import { answerToSend, isOptionPicked, pickOption, typeWords } from "../../shared/questionChoice";
 import { firstRequestId } from "../../shared/reopenedQuestions";
-import { isFolded, openQuestion, turnQuestion } from "../questionPlaces";
+import { isFolded, openQuestion, questionToReopen, turnQuestion } from "../questionPlaces";
 import { carryUnsentAnswersToDraft, forgetQuestionAnswers, noteUnansweredQuestions, pruneQuestionAnswers, recalledQuestionAnswers, rememberQuestionAnswers, restoreUnsentAnswers } from "../questionAnswers";
 
 /** Collapsed summary: the first non-empty line of the approval's command or prompt. */
@@ -239,7 +239,7 @@ export function PendingRequests({ state, writing, focusMessage, turns, onAsking,
   useLayoutEffect(() => { onAsking(asking); }, [asking, onAsking]);
   useLayoutEffect(() => () => onAsking(false), [onAsking]);
   const turn = (requestId: string) => { const opens = openId !== requestId; turnQuestion(threadId!, askedIds, requestId, opens); redraw({}); if (!opens) focusMessage(); };
-  turns.current = { open: () => { const id = askedIds.find((id) => threadId && isFolded(threadId, id)) ?? askedIds[0]; if (id && openId === undefined) turn(id); }, fold: () => { if (openId !== undefined) turn(openId); } };
+  turns.current = { open: () => { const id = threadId ? questionToReopen(threadId, askedIds) : undefined; if (id && openId === undefined) turn(id); }, fold: () => { if (openId !== undefined) turn(openId); } };
   // With the focus beside the card Escape folds it, too; whatever is open above it closes first.
   useEffect(() => {
     if (!asking) return;
