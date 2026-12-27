@@ -270,7 +270,7 @@ export function stopTarget(thread: ThreadSummary, threads: ReadonlyArray<ThreadS
     under.add(entry.id); if (threadIsWorking(entry) || entry.backgroundWork) helpers.push([entry.id, entry.activeRunId, entry.backgroundWork?.taskKey]);
   }
   const remote = thread.remoteSubagents?.filter(({ status }) => statusIsWorking(status)).map(({ id }) => id) ?? [];
-  return JSON.stringify([thread.id, thread.activeRunId, thread.backgroundWork?.taskKey, helpers.sort(([a], [b]) => a! < b! ? -1 : 1), remote.sort()]);
+  return JSON.stringify([thread.id, thread.stopSubagent?.subagentId, thread.activeRunId, thread.backgroundWork?.taskKey, helpers.sort(([a], [b]) => a! < b! ? -1 : 1), remote.sort()]);
 }
 
 export function subagentStatus(item: Extract<WireTurnItem, { type: "subagent" }>, child?: ThreadSummary): string {

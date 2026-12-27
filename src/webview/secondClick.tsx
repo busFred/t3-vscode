@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import type { ThreadSummary } from "../shared/bridge";
+import { stopTarget } from "../shared/sessionTree";
 
 /** Whether a button that stops or removes asks first: with Fork Features on, and not turned off in T3 Code's settings. */
 export const SecondClicks = createContext(false);
@@ -38,9 +40,32 @@ export function HarmButton({ target, hint, onConfirm, className = "", children, 
   </>;
 }
 
+/**
+ * Every Stop is one of these, so that none can forget what its second click may end: the turn of `thread`, its tasks and the helpers under
+ * it, among all `threads`. `also` names what is not a conversation here, or is the whole of it when `thread` is undefined.
+ */
+export function StopButton({ thread, threads, also = "", ...props }: Omit<ComponentProps<typeof HarmButton>, "target"> & { readonly thread: ThreadSummary | undefined; readonly threads: ReadonlyArray<ThreadSummary>; readonly also?: string }) {
+  return <HarmButton {...props} target={`${also} ${thread ? stopTarget(thread, threads) : ""}`} />;
+}
+
 const ESCAPE_CONFIRM_MS = 2_000;
 /** Something stands over the chat and is closed first, also when the focus is not in it. */
 export const overChat = () => document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], dialog[open]') !== null || !!document.getElementById("root")?.inert;
+/**
+ * What shows over the chat without the focus in it, as after hovering, closes on Escape from wherever the focus is, before what lies below.
+ * `close` says false when there was nothing. One press closes one thing.
+ */
+export function useEscapeCloses(close: (() => boolean | void) | null): void {
+  const latest = useRef(close); latest.current = close; const shown = close !== null;
+  useEffect(() => {
+    if (!shown) return;
+    const press = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229 || overChat() || latest.current?.() === false) return;
+      event.preventDefault(); event.stopPropagation();
+    };
+    window.addEventListener("keydown", press, true); return () => window.removeEventListener("keydown", press, true);
+  }, [shown]);
+}
 /**
  * Escape stops the agent only when it is pressed twice and nothing else took either press. Whatever closes on Escape takes it, by
  * `preventDefault` or `stopPropagation`. `target` is the turn, or null when nothing can be stopped.

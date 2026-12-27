@@ -29,7 +29,7 @@ import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerSuggestions } from "./ComposerSuggestions";
-import { HarmButton, overChat, useEscapeStop } from "../secondClick";
+import { StopButton, useEscapeCloses, useEscapeStop } from "../secondClick";
 import { insertNatively } from "../markdownField";
 import { AnswerTabs } from "./AnswerTabs";
 import { ConversationActivity } from "./ConversationActivity";
@@ -724,8 +724,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     {state.remoteSession || state.fork ? null : <WorktreeSelector state={state} disabled={busy || state.sending || thread?.providerNativeSubagent === true} />}
   </div>;
   // Beside the agent's turn this Stop ends the helpers and tasks too, unless the server lets them go on.
-  const stopEnds = canStop && thread && !(running && state.fork?.stopKeepsHelpers) ? `${currentStopKey} ${stopTarget(thread, state.threads)}` : currentStopKey;
-  const stopButton = canStop && thread ? <span className="stop-place"><HarmButton className={stopping ? "stop-button stopping" : "stop-button"} target={stopEnds} hint={running ? "Still running. Click again to stop the agent." : "Still running. Click again to stop it."} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onConfirm={stopAgent}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</HarmButton>
+  const stopButton = canStop && thread ? <span className="stop-place"><StopButton className={stopping ? "stop-button stopping" : "stop-button"} thread={running && state.fork?.stopKeepsHelpers ? undefined : thread} threads={state.threads} also={currentStopKey} hint={running ? "Still running. Click again to stop the agent." : "Still running. Click again to stop it."} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onConfirm={stopAgent}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</StopButton>
     {escapeStops ? <span className="harm-hint" role="status">Press Escape again to stop</span> : null}</span> : null;
   const requests = <PendingRequests key="requests" state={state} writing={recovery.ready ? !!(text.trim() || attachments.length || visibleContexts.length || keys.length) || Date.now() - typedAt.current < JUST_TYPED_MS : undefined} focusMessage={() => { if (asking) focusWhenBack.current = true; else textarea.current?.focus(); }} turns={questions} onAsking={setAsking} stop={stopButton} />;
   const activity = <ConversationActivity key={`activity:${draftKey}`} state={state} sendHeadNow={sendHeadNow} />;

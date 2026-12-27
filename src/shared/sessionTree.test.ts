@@ -267,4 +267,5 @@ test("What a Stop ends is named down to the helpers of helpers, whatever order t
   assert.notEqual(stopTarget(own, [own, helper, { ...deep, activeRunId: "next" }]), known); assert.notEqual(stopTarget(own, [own, helper]), known);
   const work = { subagents: 0, monitors: 0, tasks: 1, commands: 0, holdsCompletion: true, startedAt: null };
   assert.notEqual(stopTarget({ ...own, backgroundWork: { ...work, taskKey: "a" } }, []), stopTarget({ ...own, backgroundWork: { ...work, taskKey: "b" } }, []));
+  assert.notEqual(stopTarget({ ...own, stopSubagent: { subagentId: "a" } } as typeof own, []), stopTarget({ ...own, stopSubagent: { subagentId: "b" } } as typeof own, []));
 });
