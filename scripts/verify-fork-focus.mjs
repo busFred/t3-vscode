@@ -34,8 +34,10 @@ export async function verifyForkFocus(page) {
 
   // An empty note stays open, with the cursor, whatever comes in under the window.
   await message.fill('Hi '); await pose('noted'); await toAnswer.click(); await box('noted').waitFor(); await large(); await sheet.waitFor(); await page.getByRole('button', { name: 'Add a note to Yes' }).click(); await note.waitFor();
-  // As VS Code does when the keyboard goes to an editor: the focus is emptied, and only then the window has none.
-  await page.evaluate(() => { document.activeElement.blur(); document.hasFocus = () => false; }); await page.waitForTimeout(250); assert.equal(await note.count(), 1, 'Away in an editor'); await page.evaluate(() => { delete document.hasFocus; });
+  // As VS Code does when the keyboard goes to an editor: the focus is emptied, then the window loses the keyboard, which can be back before anyone looks.
+  await page.evaluate(() => { document.activeElement.blur(); window.dispatchEvent(new Event('blur')); }); await page.waitForTimeout(250); assert.equal(await note.count(), 1, 'Away in an editor');
+  // Left for an empty place here, it goes.
+  await note.focus(); await page.evaluate(() => document.activeElement.blur()); await note.waitFor({ state: 'detached', timeout: 1_500 }); await page.getByRole('button', { name: 'Add a note to Yes' }).click(); await note.waitFor();
   await refer('note.md');
   assert.equal(await note.count(), 1, 'The empty note'); assert.equal(await uses(note), true); await page.keyboard.type('ab'); await page.keyboard.press('ArrowLeft'); await refer('more.md'); await page.keyboard.type('-'); assert.equal(await note.inputValue(), 'a-b', 'The cursor where it was'); assert.match(await text(), /note\.md.*more\.md/); await page.keyboard.press('Control+a'); await page.keyboard.press('Delete');
   await page.getByRole('button', { name: 'Back to the chat' }).click(); await sheet.waitFor({ state: 'detached' }); await clear();

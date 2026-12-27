@@ -735,7 +735,7 @@ Session resources retain the current History selection for restoration. Opening 
   opens by itself under it.
 - What comes in by itself (a reference, a late picture, a renamed label, words carried over) waits while an input method writes in any
   field, then comes in its order (`afterComposing`). It borrows the focus without focus events, so an empty note stays open
-  (`borrowFocus`). VS Code empties the focus before the window loses the keyboard, so a note decides a moment later. A part that is away is lifted for that instant; `data-away` keeps what is still wanted, as it can come back meanwhile.
+  (`borrowFocus`). VS Code empties the focus just before the window loses the keyboard, so an empty note that loses it to nothing waits for that loss before it goes. A part that is away is lifted for that instant; `data-away` keeps what is still wanted, as it can come back meanwhile.
 - A refused answer is merged part by part with what the other view changed: text, each note, and the selection, option by option
   where several can be chosen (`mergeChoice`).
 - Stacked, the answers keep 200 px, where T3 Code has 110: the box here has its own tools. In less, Submit stays and the rest scrolls.

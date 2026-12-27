@@ -13,12 +13,17 @@ export function OptionNote({ undoId, label, text, focus, files, onEditingKey, on
 }) {
   const field = useRef<HTMLTextAreaElement>(null); useOwnUndo(undoId, field);
   const latest = useRef(onLeave); latest.current = onLeave;
+  // Left for nothing here, the keyboard may have gone to a file dialog or an editor, and the note stays: VS Code empties the focus just before
+  // the window loses it. The loss itself is what counts. A look at the focus later on can come when it is back already.
+  const leaveSoon = () => {
+    const timer = setTimeout(() => { window.removeEventListener("blur", stay); if (field.current && document.activeElement !== field.current) latest.current(); }, 150), stay = () => clearTimeout(timer);
+    window.addEventListener("blur", stay, { once: true });
+  };
   useLayoutEffect(() => { if (focus) field.current?.focus(); }, []);
   useLayoutEffect(() => { const input = field.current; if (!input) return; input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight + 2, 200)}px`; }, [text]);
   return <div className="question-note-box" onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); event.stopPropagation(); onFiles([...event.dataTransfer.files]); }}>
     <textarea ref={field} rows={1} className="question-note" aria-label={`Note on ${label}`} value={text} onChange={(event) => onChange(event.target.value)} onFocus={(event) => onFocus(event.currentTarget)}
-      // Left for something else here. Else the keyboard may have gone to a file dialog or an editor: VS Code empties the focus before the window tells of it.
-      onBlur={(event) => { if (event.relatedTarget) onLeave(); else setTimeout(() => { if (field.current && document.hasFocus() && document.activeElement !== field.current) latest.current(); }, 150); }}
+      onBlur={(event) => { if (event.relatedTarget) onLeave(); else if (document.hasFocus()) leaveSoon(); }}
       onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); onFiles([...event.clipboardData.files]); }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return;
