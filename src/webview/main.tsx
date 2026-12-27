@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { installNativeUndo } from "./nativeUndo";
+import { installOwnUndo } from "./ownUndo";
 import "./styles/tokens.css";
 
 // Keep portable dark utility classes aligned; colors come from native VS Code variables.
@@ -14,6 +15,7 @@ syncTheme();
 new MutationObserver(syncTheme).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
 installNativeUndo(window);
+installOwnUndo(document);
 
 const container = document.getElementById("root");
 if (container) {

@@ -1,31 +1,6 @@
 import assert from 'node:assert/strict';
 
 const last = (page, method) => page.evaluate(method => window.__requests.findLast(request => request.method === method)?.params, method);
-/** An answer and a note come back with their own undo after the message, another question and the large window, and never take the message's. */
-async function verifyKeptUndo(page) {
-  await page.evaluate(() => {
-    const question = id => ({ id, header: id, question: `What about ${id}?`, options: [{ label: 'Yes', description: '' }] });
-    window.__replace({ fork: { window: 'one', groups: [] }, answering: { machine: 'far', files: true, held: {} }, pending: { approvals: [], secrets: [], userInputs: [] } });
-    window.__trees = () => window.__replace({ pending: { approvals: [], secrets: [], userInputs: [{ requestId: 'kept', createdAt: new Date().toISOString(), responseCapability: 'live', dismissible: true, questions: [question('oak'), question('elm')] }] } });
-  });
-  const oak = page.getByRole('textbox', { name: 'Answer: oak' }), elm = page.getByRole('textbox', { name: 'Answer: elm' }), note = page.getByRole('textbox', { name: 'Note on Yes' }), message = page.getByRole('textbox', { name: 'Message', exact: true }), sheet = page.locator('.question-page');
-  const toMessage = page.getByRole('tab', { name: 'My message' }), toAnswer = page.getByRole('tab', { name: 'Answer', exact: true }), tab = name => page.getByRole('tab', { name: new RegExp(`^${name}`) });
-  const steps = async (field, key, texts, what) => { for (const text of texts) { await page.keyboard.press(`Control+${key}`); await page.waitForTimeout(20); assert.equal(await field.inputValue(), text, what); } };
-  const round = async (field, what) => { await steps(field, 'z', ['tal', 'ta', 't', ''], what); await steps(field, 'y', ['t', 'ta', 'tal', 'tall'], `${what}, again`); };
-  await message.click(); await page.keyboard.type('Hi'); await page.evaluate(() => window.__trees()); await toAnswer.click(); await oak.waitFor(); await page.keyboard.type('tall');
-  await toMessage.click(); await toAnswer.click(); await oak.waitFor(); await round(oak, 'My message and back');
-  await tab('elm').click(); await elm.click(); await page.keyboard.type('e'); await tab('oak').click(); await oak.click(); await round(oak, 'The next question and back');
-  await page.getByRole('button', { name: 'Open the question large' }).click(); await sheet.waitFor(); await round(oak, 'In the large window'); await page.keyboard.type('!'); await sheet.getByRole('button', { name: 'Bold' }).click(); assert.equal(await oak.inputValue(), 'tall!**text**');
-  await page.getByRole('button', { name: 'Back to the chat' }).click(); await sheet.waitFor({ state: 'detached' }); await oak.click(); await steps(oak, 'z', ['tall!', 'tall', 'tal'], 'Typed large, taken back in the card');
-  // What was taken back can be made again after the way over the message, and typing goes on from there.
-  await toMessage.click(); await toAnswer.click(); await oak.waitFor(); await steps(oak, 'y', ['tall', 'tall!'], 'Redo'); await steps(oak, 'z', ['tall'], 'and back'); await page.waitForFunction(() => window.__held.kept.answers.oak.customAnswer === 'tall');
-  await page.getByRole('button', { name: 'Add a note to Yes' }).click(); await page.keyboard.type('no'); await page.getByRole('button', { name: 'Open the question large' }).click(); await sheet.waitFor(); await note.click(); await steps(note, 'z', ['n', ''], 'A note, too'); await steps(note, 'y', ['n', 'no'], 'A note, again'); await page.keyboard.press('Enter'); await page.getByRole('button', { name: 'Back to the chat' }).click(); await sheet.waitFor({ state: 'detached' });
-  // The message's undo is its own, also right after an answer; none of this was sent as an edit.
-  await toMessage.click(); await message.click(); await steps(message, 'z', [''], 'The message'); await steps(message, 'y', ['Hi'], 'The message, again'); assert.deepEqual(await page.evaluate(() => [window.__held.kept.answers.oak.customAnswer, window.__held.kept.answers.oak.notes]), ['tall', { Yes: 'no' }]);
-  // Another view changed the answer: it is not undone here.
-  await page.evaluate(() => { const held = window.__held.kept; window.__raise(held); held.answers = { ...held.answers, oak: { customAnswer: 'theirs' } }; const { base64: _, ...kept } = held; window.__replace({ answering: { ...window.__state.answering, held: { kept } } }); });
-  await toAnswer.click(); await oak.waitFor(); assert.equal(await oak.inputValue(), 'theirs'); await page.keyboard.type('!'); await steps(oak, 'z', ['theirs'], 'Only what was typed since'); await toMessage.click(); await message.fill(''); await page.waitForTimeout(1600);
-}
 /** The question card with fork features: one question at a time, Dismiss that asks, files and cited text, and its page. */
 export async function verifyForkQuestion(page, evidence) {
   const original = await page.evaluate(() => ({ state: window.__state, className: document.body.className })), viewport = page.viewportSize();
@@ -86,10 +61,9 @@ export async function verifyForkQuestion(page, evidence) {
       { id: 'one', header: 'Workspaces', question: 'Where do they stand?', options: [option('Own tab'), option('Same list')], context: text('Own part of the first question.') },
       { id: 'two', header: 'Which window', question: 'Where should a workspace open?', options: [option('New window'), option('This window')], context: text(`Own part of the second question.\n\n${'A longer line of text to scroll through.\n\n'.repeat(30)}`) },
       { id: 'three', header: 'Usage', question: 'What should it show?', options: [] }] };
-    window.__asked = () => window.__replace({ fork: { window: 'one', groups: [] }, answering: { machine: 'far', files: true, held: {} }, pending: { approvals: [], userInputs: [prompt], secrets: [] } });
+    window.__replace({ fork: { window: 'one', groups: [] }, answering: { machine: 'far', files: true, held: {} }, pending: { approvals: [], userInputs: [prompt], secrets: [] } });
   });
   const card = page.locator('.question-card'), sheet = page.locator('.question-page'), tab = name => page.getByRole('tab', { name });
-  await verifyKeptUndo(page); await page.evaluate(() => window.__asked());
   // One question at a time: its own part first, and what all share folded from the second one on.
   await card.getByText('Where do they stand?').waitFor();
   assert.equal(await card.locator('fieldset').count(), 1);
@@ -176,10 +150,6 @@ export async function verifyForkQuestion(page, evidence) {
     window.__open = (requestId, more) => window.__replace({ transcript: [row('waiting')], fork, answering: answering(), pending: { approvals: [], secrets: [], userInputs: [{ requestId, createdAt: now, responseCapability: 'live', dismissible: true, questions }] }, ...more });
     window.__close = more => window.__replace({ transcript: [row('cancelled')], fork, answering: answering(), pending: { approvals: [], secrets: [], userInputs: [] }, ...more });
     window.__hold = later => window.__replace({ answering: { ...window.__state.answering, held: later ? { later } : {} } });
-  // Heading and Dismiss look as they did in 0.3.24.
-  const look = (target, ...names) => target.evaluate((element, names) => names.map(name => getComputedStyle(element)[name]), names), drawn = value => page.evaluate(value => { const probe = document.body.appendChild(document.createElement('i')); probe.style.color = value; const { color } = getComputedStyle(probe); probe.remove(); return color; }, value);
-  assert.deepEqual(await look(card.getByRole('button', { name: 'Dismiss' }), 'padding', 'borderRadius', 'backgroundColor'), ['2px 10px', '3px', await drawn('var(--destructive)')]); assert.deepEqual(await look(card.locator('.question-head > .icon-button'), 'width', 'height'), ['24px', '24px']);
-  await card.locator('.request-heading').click(); assert.deepEqual(await look(card.locator('.request-heading'), 'minHeight', 'color'), ['32px', 'rgb(26, 26, 26)']); assert.deepEqual(await look(card.locator('.request-heading > svg'), 'color'), ['rgb(138, 75, 0)']); if (evidence) await page.screenshot({ path: `${evidence}/fork-question-off-closed.png` }); await card.locator('.request-heading').click(); await usage.waitFor();
     window.__open('later');
   });
   await usage.fill('Not yet'); await usage.evaluate(field => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 300; const data = new DataTransfer(); data.items.add(new File([Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); });
@@ -206,6 +176,10 @@ export async function verifyForkQuestion(page, evidence) {
   const added = '.asks, .answer-box, [data-outlined], .answer-tabs, .note-add, .question-page, .question-page-edge, .question-page-line, .question-card .stop-place';
   assert.deepEqual([await page.locator(added).count(), await card.locator('.composer-formatting').count(), await message.isVisible(), await card.locator('.answer-files .composer-chip').count()], [0, 0, true, 1]);
   await usage.click(); await page.keyboard.press('Control+b'); assert.equal(await usage.inputValue(), 'Not yet?', 'No editing keys either');
+  // Heading and Dismiss look as they did in 0.3.24.
+  const look = (target, ...names) => target.evaluate((element, names) => names.map(name => getComputedStyle(element)[name]), names), drawn = value => page.evaluate(value => { const probe = document.body.appendChild(document.createElement('i')); probe.style.color = value; const { color } = getComputedStyle(probe); probe.remove(); return color; }, value);
+  assert.deepEqual(await look(card.getByRole('button', { name: 'Dismiss' }), 'padding', 'borderRadius', 'backgroundColor'), ['2px 10px', '3px', await drawn('var(--destructive)')]); assert.deepEqual(await look(card.locator('.question-head > .icon-button'), 'width', 'height'), ['24px', '24px']);
+  await card.locator('.request-heading').click(); assert.deepEqual(await look(card.locator('.request-heading'), 'minHeight', 'color'), ['32px', 'rgb(26, 26, 26)']); assert.deepEqual(await look(card.locator('.request-heading > svg'), 'color'), ['rgb(138, 75, 0)']); if (evidence) await page.screenshot({ path: `${evidence}/fork-question-off-closed.png` }); await card.locator('.request-heading').click(); await usage.waitFor();
   if (evidence) await page.screenshot({ path: `${evidence}/fork-question-off.png` });
   await card.getByRole('button', { name: 'Open the question large' }).click(); const plain = page.locator('.question-plain-page'); await plain.waitFor(); assert.equal(await page.locator(added).count(), 0); if (evidence) await page.screenshot({ path: `${evidence}/fork-question-off-large.png` });
   await plain.getByRole('button', { name: 'Back to the chat' }).click(); await plain.waitFor({ state: 'detached' });

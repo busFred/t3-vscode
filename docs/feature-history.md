@@ -715,8 +715,8 @@ Session resources retain the current History selection for restoration. Opening 
 
 #### Unreleased — question and answer as one block, notes and a window (fork features)
 
-- The answer has a box of its own in the place of the message box, which stays mounted behind it. Both keep their native undo, and
-  text that arrives for the hidden message is still one undo step.
+- The answer has a box of its own in the place of the message box, which stays mounted behind it. The message box keeps the
+  browser's undo, and text that arrives for it while it is hidden is still one undo step.
 - Notes go before the words of the answer as `Note on "…": …`, the form T3 Code writes and reads, so every server and agent takes
   them. Files of a note go with the question's files and are named in it.
 - Size, place and split of the large question are kept once for this computer, not per question. A tab under 640 px is filled.
@@ -730,7 +730,7 @@ Session resources retain the current History selection for restoration. Opening 
   where several can be chosen (`mergeChoice`).
 - Stacked, the answers keep 200 px, where T3 Code has 110: the box here has its own tools. In less, Submit stays and the rest scrolls.
 - An answer begun with fork features stays reachable without them, in the card and page of v0.3.24. Its page covers the whole tab.
-- Validation: `keptUndo.test.ts`, `questionChoice.test.ts`, `heldAnswers.test.ts`, `questionWindow.test.ts`, `verify-fork-question.mjs`, `verify-question-while-writing.mjs`.
+- Validation: `fieldHistory.test.ts`, `questionChoice.test.ts`, `heldAnswers.test.ts`, `questionWindow.test.ts`, `verify-fork-question.mjs`, `verify-fork-answer-undo.mjs`, `verify-question-while-writing.mjs`, real VS Code `verify-edh.mjs --answers-only`.
 
 #### v0.3.24 — an option and own words together
 
@@ -918,12 +918,12 @@ Session resources retain the current History selection for restoration. Opening 
 - What stops asks for a second click, and an armed button forgets it when its target changes. The bar's Stop acts on all it lists, so
   any change of that list counts. An Escape that closes something, also a picture preview, never counts as one of the two. T3 Code's setting turns this off.
 - `keepHelpers` goes out only to 0.1.18-rev.1 and later. An older server would stop the helpers too, so Escape does not stop there.
+- Whatever closes on Escape uses the press, with `preventDefault` or `stopPropagation`; only a press nobody used is one of the two.
+  There is no list of what closes. A second click on Stop counts only while the tasks are the same ones, by their ids (`taskKey`).
 - Validation: `threadParity.test.ts`, `subagents.test.ts`, `verify-fork-stopping.mjs`.
 
 #### Unreleased — the parent shows what it is approving
 
-- Whatever closes on Escape uses the press, with `preventDefault` or `stopPropagation`; only a press nobody used is one of the two.
-  There is no list of what closes. A second click on Stop counts only while the tasks are the same ones, by their ids (`taskKey`).
 - The card no longer offers a blind **Approve**. It showed only the request kind and the child's
   title, so a reader could approve a command they never saw. Approve appears only once the request
   itself is on screen, behind an explicit **Show request**; Decline and Open conversation stay.

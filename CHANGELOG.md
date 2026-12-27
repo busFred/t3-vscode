@@ -6,7 +6,7 @@ Everything here needs **Fork Features** (Settings → Connection), which is off 
 
 ### Questions
 
-- **A question and your answer are one block** inside one yellow line, with the tabs **Answer** and **My message**. Each has its own text and its own undo, also after you went to the other one, to the next question or to the large window and back. A file in an answer is no undo step, as before; remove it with its **×**.
+- **A question and your answer are one block** inside one yellow line, with the tabs **Answer** and **My message**. Each has its own text and its own undo, in an answer word by word, also after you went to the other one, to the next question or to the large window and back. A file in an answer is no undo step, as before; remove it with its **×**.
 - **+ note** beside an option takes your words on that option, with formatting, pictures and files. Notes go out with the answer, also for options you did not pick.
 - **The large question is a window.** Drag its title to move it, an edge or corner to resize it, and the line between text and answers to share the space. A double click on the title or the line brings the standard back. Size and place are kept.
 - **Whatever waits for you is yellow** in the session list and the worktrees, also while the agent works on. Blue is left for work and for the open chat.

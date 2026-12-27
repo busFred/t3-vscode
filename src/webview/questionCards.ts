@@ -3,6 +3,7 @@ import type { ChatPosition, HostStateSnapshot } from "../shared/bridge";
 import { mergeChoice, type AnswerEdit, type HeldAnswer, type HeldChoice } from "../shared/heldAnswers";
 import { firstRequestId } from "../shared/reopenedQuestions";
 import { bridge } from "./bridge-client";
+import { asOneEdit } from "./ownUndo";
 
 const edits = new Set<Promise<unknown>>();
 /** Before the chat moves: the extension has to have the last words. */
@@ -122,7 +123,7 @@ export function citeInAnswer(text: string, target = field?.isConnected ? field :
   if (!target?.isConnected || target.disabled) return false;
   const quote = text.trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n"), before = target.value.slice(0, target.selectionStart), value = target.value;
   target.focus();
-  // A native edit, so the field's own undo takes it back in one step.
-  document.execCommand("insertText", false, `${!before || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n"}${quote}\n\n`);
+  // Like typing, so the field's own undo takes it back in one step.
+  asOneEdit(target, () => { document.execCommand("insertText", false, `${!before || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n"}${quote}\n\n`); });
   return target.value !== value;
 }

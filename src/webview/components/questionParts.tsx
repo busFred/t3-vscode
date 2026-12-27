@@ -6,12 +6,12 @@ import { answerKeySubmits, type SendShortcut } from "../../shared/sendShortcut";
 import { keyBesideAnswer } from "../../shared/questionShortcuts";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { HtmlVisual } from "./HtmlVisual";
-import { useKeptUndo } from "../keptUndo";
+import { useOwnUndo } from "../ownUndo";
 
 const isMac = navigator.userAgent.includes("Mac");
 /** Grows with the answer like the composer, then scrolls; the send shortcut submits and the other Enter inserts a newline. */
-export function CustomAnswer({ sendShortcut, onEditingKey, undoId, ...props }: ComponentProps<"textarea"> & { /** Whose undo it goes on with, when it comes back. */ readonly undoId?: string; readonly sendShortcut: SendShortcut | undefined; /** Gets every key that does not submit, and says whether it was its own. */ readonly onEditingKey?: (event: KeyboardEvent) => boolean }) {
-  const field = useRef<HTMLTextAreaElement>(null), undo = useKeptUndo(undoId ?? "", String(props.value ?? ""));
+export function CustomAnswer({ sendShortcut, onEditingKey, undoId, ...props }: ComponentProps<"textarea"> & { /** Whose undo it goes on with, when it comes back. Without one it has the browser's. */ readonly undoId?: string; readonly sendShortcut: SendShortcut | undefined; /** Gets every key that does not submit, and says whether it was its own. */ readonly onEditingKey?: (event: KeyboardEvent) => boolean }) {
+  const field = useRef<HTMLTextAreaElement>(null); useOwnUndo(undoId, field);
   useLayoutEffect(() => {
     if (!field.current) return;
     field.current.style.height = "auto";
@@ -22,7 +22,7 @@ export function CustomAnswer({ sendShortcut, onEditingKey, undoId, ...props }: C
     if (!answerKeySubmits(event, isMac, sendShortcut, event.currentTarget.value)) { if (onEditingKey?.(event)) event.preventDefault(); return; }
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();
-  }} {...props} {...(undoId ? { onInput: undo.onInput, onFocus: (event) => { undo.onFocus(event); props.onFocus?.(event); } } : {})} />;
+  }} {...props} />;
 }
 
 /** Letters pressed beside the answer field go into it, and digits pick an option. */
