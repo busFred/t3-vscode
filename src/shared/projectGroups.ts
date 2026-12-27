@@ -37,6 +37,10 @@ export interface ForkState {
   readonly accountNames?: import("@t3tools/contracts/everywhereSettings").EverywhereSettings;
   /** Message columns of chats that have no choice of their own. */
   readonly columns?: import("./chatColumns.js").ChatColumnsChoice;
+  /** Stop beside Send ends only the agent's own turn; older servers stop its helpers with it. */
+  readonly stopKeepsHelpers?: true;
+  /** Turned off in T3 Code's settings: what stops or removes does it at the first click. */
+  readonly oneClickStops?: true;
 }
 
 export type SidebarTab = "sessions" | "workspaces" | "worktrees" | "tasks";

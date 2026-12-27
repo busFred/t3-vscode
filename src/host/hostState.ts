@@ -74,7 +74,7 @@ import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2T
 import { parseSideChatMessage, sideChatBlockCode, sideChatBlockMessage, type SideChatBlock } from "../shared/sideChats.js";
 import { threadIsWorking } from "../shared/sessionTree.js";
 import { FORK_UNAVAILABLE_MESSAGE, slashSuggestions } from "../shared/composerSuggestions.js";
-import { presentRunStop } from "@t3tools/client-runtime/state/thread-execution";
+import { presentPendingBackgroundWork, presentRunStop } from "@t3tools/client-runtime/state/thread-execution";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import { withSubagentWorkingState, statusIsWorking } from "../shared/sessionTree.js";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -2776,7 +2776,8 @@ export class HostState {
         interactionMode: Schema.decodeUnknownSync(ProviderInteractionMode)(input.interactionMode) });
     });
   }
-  interrupt(id: string): Promise<void> {
+  /** The agent's own turn, or with `everything` also its helpers and commands. */
+  interrupt(id: string, everything = false): Promise<void> {
     return this.enqueue(async () => {
       this.requireThread(id);
       // thread.stop only holds a run that is still queued, so a just-sent message is cancelled instead.
@@ -2792,7 +2793,7 @@ export class HostState {
         if (cancelled) { this.acceptedMessages.delete(id); this.emit(); return; }
       }
       // Thread-wide Stop includes work omitted from paginated history and delegated tasks.
-      await this.client.dispatch({ type: "thread.stop", commandId: randomUUID(), threadId: id });
+      await this.client.dispatch({ type: "thread.stop", commandId: randomUUID(), threadId: id, ...(!everything && this.stopKeepsHelpers(id) ? { keepHelpers: true } : {}) });
     });
   }
   private forceStopRun(id: string) {
@@ -2920,6 +2921,7 @@ export class HostState {
     return ref;
   }
   /** An unknown version counts as an older one: a label is readable everywhere. */
+  private stopKeepsHelpers(threadId: string | null | undefined): boolean { return !!threadId && forkFeatureEnabled("stopKeepsHelpers", this.forkOn, this.configForThread(threadId)?.environment?.serverVersion); }
   private answersByLabel(threadId: string): boolean { return !forkFeatureEnabled("answersWithWords", true, this.configForThread(threadId)?.environment?.serverVersion); }
   editAnswer(viewId: string, ref: AnswerRef, revision: number, input: unknown): number {
     const edit = parseAnswerEdit(input);
@@ -4018,7 +4020,7 @@ export class HostState {
     const places = new Set(roots.map((root) => this.repositoryIdentities.get(this.pathIdentity(root)) ?? this.pathIdentity(root)));
     return places.size === 0 ? "none" : places.size === 1 ? "one" : "several";
   }
-  private forkState(viewId: string, threads: readonly OrchestrationV2ThreadShell[]): Pick<HostStateSnapshot, "fork"> {
+  private forkState(viewId: string, threads: readonly OrchestrationV2ThreadShell[], activeThreadId: string | null | undefined): Pick<HostStateSnapshot, "fork"> {
     if (!this.forkOn) return {};
     const all = this.projectsOnMachines(), visible = this.visibleProjects(), window = this.windowProjects();
     const groups = this.memo("projectGroups", [all, visible, threads], () => {
@@ -4031,7 +4033,7 @@ export class HostState {
     const everywhere = this.client.config?.settings?.everywhere;
     const accountNames = this.memo("accountNames", [everywhere], () => Object.fromEntries(Object.entries(everywhere ?? {}).filter(([key]) => isAccountNameEntry(key))));
     return { fork: { window, groups, ...(workspaces ? { workspaces } : {}),
-      ...(columns ? { columns } : {}), ...(Object.keys(accountNames).length ? { accountNames } : {}) } satisfies ForkState };
+      ...(columns ? { columns } : {}), ...(this.stopKeepsHelpers(activeThreadId) ? { stopKeepsHelpers: true as const } : {}), ...(everywhere?.["client.stopNeedsSecondClick"]?.value === false ? { oneClickStops: true as const } : {}), ...(Object.keys(accountNames).length ? { accountNames } : {}) } satisfies ForkState };
   }
   private threadList(threads: readonly OrchestrationV2ThreadShell[], now: number) {
     return this.memo("threadList", [threads, this.client.config, this.options.forkFeaturesEnabled?.() === true, this.nextSnooze(threads, now),
@@ -4168,7 +4170,9 @@ export class HostState {
               kind: task.kind,
               label: task.description?.trim() || task.command?.trim() || task.taskId,
               ...(task.awaited === true ? { awaited: true } : {}),
+              ...(task.kind === "subagent" && task.childThreadId ? { threadId: task.childThreadId } : {}),
             })),
+            ...(this.forkOn ? { title: presentPendingBackgroundWork(pendingBackgroundTasks)!.title } : {}),
           } } : {}),
           pendingRuntimeRequest: (() => {
             const request = thread.pendingRuntimeRequest ?? projection?.runtimeRequests.find((request) => request.status === "pending");
@@ -4228,7 +4232,7 @@ export class HostState {
       ...(activeThreadId && this.remoteThread(activeThreadId) ? { remoteSession: this.remoteThread(activeThreadId)! } : {}),
       ...this.environmentsSection(peerLinks),
       ...(() => { const projectMachines = viewId === SIDEBAR_VIEW_ID ? this.projectMachines() : undefined; return projectMachines ? { projectMachines } : {}; })(),
-      threads: this.threadList(threads, now), ...this.forkState(viewId, threads), ...this.answering(viewId),
+      threads: this.threadList(threads, now), ...this.forkState(viewId, threads, activeThreadId), ...this.answering(viewId),
       // A new conversation offers its chosen machine's providers.
       providers: (activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.providers ?? [],
       archiveLoaded: this.archive !== null, archiveLoading: this.archiveLoad !== null, ...(this.archiveError ? { archiveError: this.archiveError } : {}),

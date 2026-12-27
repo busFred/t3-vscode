@@ -229,7 +229,9 @@ export interface ThreadSummary {
     readonly holdsCompletion: boolean;
     readonly startedAt: string | null;
     /** The roster itself, so a reader can see what is still running rather than only how much. */
-    readonly items?: ReadonlyArray<{ readonly kind: string; readonly label: string; readonly awaited?: boolean }>;
+    readonly items?: ReadonlyArray<{ readonly kind: string; readonly label: string; readonly awaited?: boolean; /** The helper's own conversation. */ readonly threadId?: string }>;
+    /** One line for all of it, in T3 Code's words. */
+    readonly title?: string;
   };
 }
 export type ThreadSearchMatch = OrchestrationThreadSearchMatch;

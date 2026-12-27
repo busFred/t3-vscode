@@ -557,7 +557,7 @@ export class BridgeHandler {
         case "setModes": await this.hostState.setModes(params.threadId === undefined ? undefined : id(), params, viewId); break;
         case "openSettings": await this.showSettings(); break;
         case "forceStop": await this.hostState.forceStop(id(), stringParam(params, "runId")); break;
-        case "interrupt": await this.hostState.interrupt(id()); break;
+        case "interrupt": await this.hostState.interrupt(id(), params.everything === true); break;
         case "respondToRequest": {
           if (params.decision !== undefined && typeof params.decision !== "string") throw new Error("Invalid approval decision.");
           if (params.feedback !== undefined && typeof params.feedback !== "string") throw new Error("Invalid approval feedback.");

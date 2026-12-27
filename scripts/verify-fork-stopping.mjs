@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+
+/** The bar for what the conversation waits for, the second click on what stops or removes, and Escape pressed twice. */
+export async function verifyForkStopping(page, evidence) {
+  const original = await page.evaluate(() => window.__state), viewport = page.viewportSize();
+  await page.setViewportSize({ width: 760, height: 640 });
+  await page.evaluate(() => {
+    const id = window.__state.activeThreadId, own = window.__state.threads.find(thread => thread.id === id), ago = minutes => new Date(Date.now() - minutes * 60_000).toISOString();
+    const child = (name, title, fields) => ({ ...own, id: name, title, parentThreadId: id, relationshipToParent: 'subagent', status: 'running', activeRunId: `run-${name}`, workingStartedAt: ago(4), backgroundWork: undefined, pendingRuntimeRequest: null, stopSubagent: { threadId: id, subagentId: name }, ...fields });
+    window.__work = (fields = {}, more = {}) => ({ activeThreadId: id, fork: { window: 'one', groups: [], stopKeepsHelpers: true, ...fields }, acknowledgedWorking: undefined, queue: undefined, pending: { approvals: [], userInputs: [], secrets: [] }, tasks: undefined,
+      threads: [{ ...own, status: 'completed', activeRunId: null, waitingOnSubagents: true, backgroundWork: { subagents: 2, monitors: 0, tasks: 0, commands: 1, holdsCompletion: true, startedAt: null, title: 'Waiting for 2 subagents and 1 command',
+        items: [{ kind: 'command', label: 'pnpm run dev' }, { kind: 'subagent', label: 'Look for tests', threadId: 'tests' }, { kind: 'subagent', label: 'Read the guide', threadId: 'guide' }] }, ...more },
+        child('tests', 'Look for tests'), child('guide', 'Read the guide', { pendingRuntimeRequest: { id: 'q', kind: 'user_input', createdAt: ago(1) } })] });
+    window.__replace(window.__work());
+  });
+  const bar = page.locator('.background-bar'), row = bar.getByRole('button', { expanded: false }), stop = page.getByRole('button', { name: 'Stop generation', exact: true }), hint = page.locator('.harm-hint');
+  const sent = method => page.evaluate(method => window.__requests.filter(request => request.method === method).map(request => request.params), method);
+  const press = async key => { await page.keyboard.press(key); await page.waitForTimeout(40); };
+  await bar.waitFor();
+  assert.equal(await bar.getByRole('button').count(), 1, 'Closed it has no Stop'); assert.equal(await stop.count(), 0, 'The agent itself does not work');
+  assert.match(await bar.innerText(), /Waiting for 2 subagents and 1 command/);
+  const bounds = await bar.locator('.activity-summary').evaluate(element => { const [arrow, icon] = [...element.querySelectorAll('svg')].map(svg => svg.getBoundingClientRect().left); return [arrow, icon, element.getBoundingClientRect().width, element.closest('.conversation-activity').getBoundingClientRect().width]; });
+  assert.ok(bounds[0] < bounds[1] && bounds[2] > bounds[3] - 4, 'An arrow at the left, and the whole bar opens it');
+  if (evidence) await page.screenshot({ path: `${evidence}/fork-waiting-closed.png` });
+  await row.click();
+  assert.deepEqual(await bar.locator('.background-open > span').allTextContents(), ['Read the guide', 'Look for tests', 'pnpm run dev'], 'A helper that asks comes first, commands last');
+  assert.deepEqual(await bar.locator('.background-open > strong').allTextContents(), ['Open question']);
+  if (evidence) await page.screenshot({ path: `${evidence}/fork-waiting-open.png` });
+  // A helper's own Stop.
+  const helper = bar.getByRole('button', { name: 'Stop Look for tests', exact: true }), before = (await sent('stopSubagent')).length;
+  await helper.click(); assert.equal((await sent('stopSubagent')).length, before); await hint.getByText('Still running. Click again to stop it.').waitFor();
+  if (evidence) await page.screenshot({ path: `${evidence}/fork-second-click.png` });
+  await press('Escape'); assert.equal(await hint.count(), 0, 'Escape takes it back'); await helper.click(); await bar.locator('.background-open').last().click(); assert.equal(await hint.count(), 0, 'and so does a press elsewhere');
+  await helper.focus(); await press('Enter'); await hint.waitFor(); await press('Enter'); assert.deepEqual((await sent('stopSubagent')).slice(before), [{ threadId: 'thread-one', subagentId: 'tests' }]);
+  await bar.locator('.background-bar-row .background-stop').click(); await hint.getByText('Click again to stop them').waitFor(); await bar.locator('.background-bar-row .background-stop').click();
+  assert.deepEqual((await sent('interrupt')).at(-1), { threadId: 'thread-one', everything: true });
+  await bar.getByRole('button', { name: 'Open question' }).click(); assert.deepEqual((await sent('selectThread')).at(-1), { threadId: 'guide' });
+  // The agent works again: its Stop leaves the helpers, and theirs in the bar rests.
+  await page.evaluate(() => window.__replace(window.__work({}, { status: 'running', activeRunId: 'run-now' }))); await stop.waitFor(); await row.click();
+  assert.equal(await bar.locator('.background-bar-row .background-stop').isDisabled(), true);
+  const stops = (await sent('interrupt')).length, count = async () => (await sent('interrupt')).length - stops;
+  await stop.click(); await hint.getByText('Click again to stop the agent').waitFor(); assert.equal(await count(), 0);
+  // What was clicked for one turn never stops the next one.
+  await page.evaluate(() => window.__replace(window.__work({}, { status: 'running', activeRunId: 'run-next' }))); await hint.waitFor({ state: 'detached' });
+  await stop.click(); await stop.click(); assert.equal(await count(), 1); assert.deepEqual((await sent('interrupt')).at(-1), { threadId: 'thread-one' });
+  // Escape: first it closes what is open, then it asks, then it stops.
+  await page.evaluate(() => window.__replace(window.__work({}, { status: 'running', activeRunId: 'run-escape' })));
+  const field = page.getByRole('textbox', { name: 'Message', exact: true }); await field.focus();
+  await page.getByRole('button', { name: 'Choose model' }).click(); await press('Escape'); assert.equal(await hint.count(), 0, 'It closed the model list'); await field.focus();
+  await press('Escape'); await hint.getByText('Press Escape again to stop').waitFor(); assert.equal(await count(), 1);
+  if (evidence) await page.screenshot({ path: `${evidence}/fork-escape.png` });
+  await page.waitForTimeout(2_100); assert.equal(await hint.count(), 0, 'Two seconds later it is forgotten');
+  await press('Escape'); await press('Escape'); assert.equal(await count(), 2);
+  // An older server would stop the helpers too, so Escape does nothing there; and one click is enough where the user chose that.
+  await page.evaluate(() => window.__replace(window.__work({ stopKeepsHelpers: undefined, oneClickStops: true }, { status: 'running', activeRunId: 'run-old' })));
+  await field.focus(); await press('Escape'); assert.equal(await hint.count(), 0); await stop.click(); assert.equal(await count(), 3);
+  await page.evaluate(state => window.__replace({ fork: undefined, tasks: undefined, queue: undefined, acknowledgedWorking: undefined, ...state }), original); await page.setViewportSize(viewport);
+  console.log('PASS: the bar for waiting work, a helper\'s own Stop, second clicks that forget, and Escape pressed twice.');
+}

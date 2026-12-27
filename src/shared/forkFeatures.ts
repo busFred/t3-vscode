@@ -7,6 +7,8 @@ const minimumForkVersions = {
   machinesInT3Code: "0.1.17-rev.4",
   /** An option and own words arrive as one answer that the server can take apart. */
   answersWithWords: "0.1.18-rev.1",
+  /** Stop can end only the agent's own turn and leave its helpers. */
+  stopKeepsHelpers: "0.1.18-rev.1",
 } as const;
 
 export type ForkFeature = keyof typeof minimumForkVersions;

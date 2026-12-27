@@ -29,6 +29,7 @@ import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerSuggestions } from "./ComposerSuggestions";
+import { HarmButton, useEscapeStop } from "../secondClick";
 import { ConversationActivity } from "./ConversationActivity";
 import { idleStop, isStopDisabled, reconcileStop, STOP_PENDING_MAX_MS, stopClicked, stopKey, stopLabel, stopTimedOut } from "../../shared/stopPending";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
@@ -423,7 +424,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     return () => observer.disconnect();
   }, [triggerLabel, speedLabel, runtimeMode, worktreeLabel, Boolean(state.worktrees), state.draft.projectId, thread?.projectId, state.appearance.fontSizeInterface, !!state.contextUsage]);
   const running = Boolean(thread?.activeRunId || state.queue?.activeRunId || state.acknowledgedWorking);
-  const canStop = running || Boolean(thread?.waitingOnSubagents || thread?.backgroundWork);
+  // Work that has the bar above the message box is stopped there, where Stop can leave it to go on.
+  const canStop = running || !(state.fork?.stopKeepsHelpers && thread?.backgroundWork?.items?.length) && Boolean(thread?.waitingOnSubagents || thread?.backgroundWork);
   // Stop shows "Stopping…" and ignores repeat clicks until the run stops, the run changes, or 10 s pass.
   const currentStopKey = stopKey(thread?.id, thread?.activeRunId ?? state.queue?.activeRunId);
   const [storedStop, setStoredStop] = useState(() => idleStop(currentStopKey));
@@ -435,6 +437,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     return () => clearTimeout(timer);
   }, [stop.phase, currentStopKey]);
   const stopping = isStopDisabled(stop);
+  const stopAgent = () => {
+    if (stopping || !thread) return;
+    setStoredStop(stopClicked(currentStopKey));
+    // A stop the host could not send leaves nothing to wait for, so allow another try.
+    void run("interrupt", { threadId: thread.id, ...(running ? {} : { everything: true }) }).then((ok) => { if (!ok) setStoredStop((current) => current.key === currentStopKey ? idleStop(currentStopKey) : current); });
+  };
+  const escapeStops = useEscapeStop(state.fork?.stopKeepsHelpers && running && !stopping ? currentStopKey : null, stopAgent);
   const hints = composerShortcutHints({ isMac, sendShortcut: state.sendShortcut, prompt: text, running, canSteer: state.queue?.canSteer === true, isNewChat: !thread });
   // The tab's History order, so "next session" is the row below this one there.
   const [sessionSort] = useSessionSort();
@@ -818,12 +827,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           {sendBlock ? <span className="composer-shortcuts" role="status"><span>{sendBlock === "Send when it reconnects" ? "Your draft is kept" : sendBlock}</span><span>{sendBlock === "Send when it reconnects" ? sendBlock : "Your draft is kept"}</span></span>
             : <span className="composer-shortcuts" aria-hidden="true"><span>{hints.primary}</span><span>{hints.secondary}</span></span>}
           {thread?.forceStopRunId ? <button className="stop-button" title="Agent not responding to Stop" onClick={() => { void run("forceStop", { threadId: thread.id, runId: thread.forceStopRunId }); }}>Force stop</button> : null}
-          {canStop && thread ? <button className={stopping ? "stop-button stopping" : "stop-button"} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onClick={() => {
-            if (stopping) return;
-            setStoredStop(stopClicked(currentStopKey));
-            // A stop the host could not send leaves nothing to wait for, so allow another try.
-            void run("interrupt", { threadId: thread.id }).then((ok) => { if (!ok) setStoredStop((current) => current.key === currentStopKey ? idleStop(currentStopKey) : current); });
-          }}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</button> : null}
+          {canStop && thread ? <span className="stop-place"><HarmButton className={stopping ? "stop-button stopping" : "stop-button"} target={currentStopKey} hint={running ? "Still running. Click again to stop the agent." : "Still running. Click again to stop it."} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onConfirm={stopAgent}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</HarmButton>
+            {escapeStops ? <span className="harm-hint" role="status">Press Escape again to stop</span> : null}</span> : null}
           <button className="send-button" aria-label="Send message" title={policyBlock ?? shortcutHint} disabled={disabled || setupBlocked || picking || placingPicked || !selection || attachments.some((file) => !file.pending && !file.attachment) || (!text.trim() && !visibleContexts.length && !attachments.length)} onClick={(event) => { void send(event.ctrlKey || event.metaKey ? "alternate" : "send"); }}><ArrowUpIcon size={17} /></button>
         </div>
       </div>

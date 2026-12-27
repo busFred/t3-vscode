@@ -27,6 +27,16 @@ test("Stop dispatches thread.stop for active, background-only, subagent-only and
   }
 });
 
+test("Stop beside Send leaves the helpers where the server can, and stops them too where it cannot", async (t) => {
+  let on = true; const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => on }); t.after(() => host.dispose());
+  const stop = async (serverVersion: string, everything?: boolean) => {
+    client.config = { ...client.config, environment: { ...client.config.environment, serverVersion } as NonNullable<typeof client.config.environment> };
+    await host.interrupt("first", everything); return (client.commands.at(-1) as { keepHelpers?: boolean }).keepHelpers;
+  };
+  assert.deepEqual([await stop("0.1.18-rev.1"), await stop("0.1.18-rev.1", true), await stop("0.1.18-rev.0"), await stop("0.1.18")], [true, undefined, undefined, undefined]);
+  on = false; assert.equal(await stop("0.1.18-rev.1"), undefined);
+});
+
 test("Force stop requires an unresponsive Stop, server support and the same run", async (t) => {
   const { host, client } = await viewsHarness(); t.after(() => host.dispose());
   await host.selectThread("first");
