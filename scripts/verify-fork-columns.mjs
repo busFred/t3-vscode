@@ -11,7 +11,7 @@ export async function openColumnsChat(page) {
     window.__pageLoads = new WeakMap(); document.addEventListener('load', event => { if (event.target instanceof HTMLIFrameElement) window.__pageLoads.set(event.target, (window.__pageLoads.get(event.target) ?? 0) + 1); }, true);
     window.__replace({ activeThreadId: id, transcript, pending: { approvals: [], userInputs: [], secrets: [] }, history: { hasMore: false, loading: false, error: null }, threads: window.__state.threads.map(thread => thread.id === id ? { ...thread, activeRunId: null, status: 'idle', activityRunStatus: null } : thread), fork: { window: 'one', groups: [] } });
     // As drawn: the last observer of a frame hears of its sizes after the columns were placed by them.
-    const probe = document.body.appendChild(document.createElement('div')); probe.style.cssText = 'position:fixed;width:1px;height:1px;visibility:hidden';
+    const probe = document.body.appendChild(document.createElement('div')); probe.dataset.probe = ''; probe.style.cssText = 'position:fixed;width:1px;height:1px;visibility:hidden';
     window.__drawn = read => new Promise(done => requestAnimationFrame(() => { new ResizeObserver((_, own) => { own.disconnect(); done(read()); }).observe(probe); }));
     window.__shown = () => {
       const list = document.querySelector('.transcript-list'), frame = list.getBoundingClientRect(), result = [], cutPictures = [];
@@ -105,6 +105,6 @@ export async function verifyForkColumns(page, evidence) {
   await control.click(); await page.getByRole('button', { name: 'Reset this tab' }).click(); await page.keyboard.press('Escape');
   await page.setViewportSize(viewport);
   await page.evaluate(state => window.__replace({ ...state, fork: undefined }), original);
-  await control.waitFor({ state: 'detached' });
+  await control.waitFor({ state: 'detached' }); await page.evaluate(() => document.querySelector('[data-probe]')?.remove());
   console.log('PASS: two message columns: every line once and in order at the end, while scrolling back and at the start, whole pictures, a page that moves without loading again, and one column again in a narrow tab with the same message box.');
 }
