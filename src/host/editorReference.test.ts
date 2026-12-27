@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type * as vscode from "vscode";
-import { editorReference } from "./editorReference.js";
+import { editorReference, fileReference } from "./editorReference.js";
 import { fileReferenceLabel, formatComposerMessage } from "../shared/composerContext.js";
 import { BridgeHandler, WebviewRegistry } from "./bridge.js";
 import { SIDEBAR_VIEW_ID } from "./hostState.js";
@@ -61,4 +61,11 @@ test("Opening Usage preserves the last chat as the target for editor references"
   assert.equal(chat.messages.filter((raw) => (raw as { event?: string }).event === Events.insertReference).length, 1);
   assert.equal(usage.messages.some((raw) => (raw as { event?: string }).event === Events.insertReference), false);
   registry.remove("usage"); assert.equal(registry.focusedViewId, "chat");
+});
+
+test("With fork features and nothing selected the whole file is added, as in T3 Code; files and folders of the Explorer are too", () => {
+  const uri = { scheme: "file", fsPath: "/work/app/src/a.ts", toString: () => "file:///work/app/src/a.ts" }, at = { line: 4, character: 2 };
+  const editor = { document: { uri, getText: () => "" }, selection: { start: at, end: at, isEmpty: true } } as never;
+  assert.deepEqual(editorReference(editor, "/work/app", true), { type: "file", uri: "file:///work/app/src/a.ts", path: "/work/app/src/a.ts", label: "src/a.ts" }); assert.equal(editorReference(editor, "/work/app").range?.start.line, 5);
+  assert.equal(fileReference({ scheme: "file", fsPath: "/work/app", toString: () => "file:///work/app" }, "/work/app").label, "app", "A project's own folder has a name"); assert.throws(() => fileReference({ scheme: "untitled", fsPath: "x", toString: () => "untitled:x" }));
 });

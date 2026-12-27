@@ -135,6 +135,11 @@
         "category": "T3 VSCode"
       },
       {
+        "command": "t3-vscode.addToChat",
+        "title": "Add to Chat",
+        "category": "T3 VSCode"
+      },
+      {
         "command": "t3-vscode.reconnect",
         "title": "Reconnect to T3 Server",
         "category": "T3 VSCode",
@@ -257,6 +262,8 @@
         { "command": "t3-vscode.showThreads", "when": "!t3-vscode.projectsTab" },
         { "command": "t3-vscode.showProjects", "when": "t3-vscode.projectsTab" },
         { "command": "t3-vscode.collapseSessions", "when": "config.t3-vscode.forkFeatures.enabled" },
+        { "command": "t3-vscode.insertReference", "when": "!config.t3-vscode.forkFeatures.enabled" },
+        { "command": "t3-vscode.addToChat", "when": "config.t3-vscode.forkFeatures.enabled" },
         { "command": "t3-vscode.openWorkspace", "when": "config.t3-vscode.forkFeatures.enabled && t3-vscode.keepsWorkspaces" },
         { "command": "t3-vscode.moveToSecondarySidebar", "when": "false" },
         { "command": "t3-vscode.showMachines", "when": "!t3-vscode.machinesInT3Code" },
@@ -281,8 +288,20 @@
       "editor/context": [
         {
           "command": "t3-vscode.insertReference",
-          "when": "editorTextFocus",
+          "when": "editorTextFocus && !config.t3-vscode.forkFeatures.enabled",
           "group": "t3"
+        },
+        {
+          "command": "t3-vscode.addToChat",
+          "when": "editorTextFocus && resourceScheme =~ /^(file|vscode-remote)$/ && config.t3-vscode.forkFeatures.enabled",
+          "group": "t3"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "t3-vscode.addToChat",
+          "when": "resourceScheme =~ /^(file|vscode-remote)$/ && config.t3-vscode.forkFeatures.enabled",
+          "group": "5_t3"
         }
       ],
       "view/title": [

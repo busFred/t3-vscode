@@ -86,7 +86,12 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
     }, "take-focus");
     return cursor;
   }, []);
-  const openComment = useCallback((citation: AssistantCitation, anchor: AssistantCitationSourceAnchor) => { if (!citeInAnswer(quoteDisplayText(citation.text, true))) setCommentTarget({ citation, anchor, ...quoteTarget() }); }, [quoteTarget]);
+  const openComment = useCallback((citation: AssistantCitation, anchor: AssistantCitationSourceAnchor) => {
+    if (citeInAnswer(quoteDisplayText(citation.text, true))) return;
+    const target = quoteTarget();
+    if (!state.fork) { setCommentTarget({ citation, anchor, ...target }); return; }
+    window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: target.draftKey, cursor: insertQuote(citation, target.draftKey, target.selection) } }));
+  }, [quoteTarget, insertQuote, !!state.fork]);
   useEffect(() => {
     const open = (event: Event) => {
       const citation = (event as CustomEvent<AssistantCitation>).detail;

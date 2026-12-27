@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useActions } from "../actions";
+import { ForkFeatures } from "../forkFeatures";
 import { copyImage, imagePngBlob } from "../imageClipboard";
+import { addPictureToChat } from "../addPicture";
 
 interface Target { readonly src: string; readonly name: string; readonly path?: string | undefined; readonly x: number; readonly y: number }
 
@@ -20,7 +22,7 @@ async function pngBase64(src: string): Promise<string> {
  * the document and would otherwise show its text actions over an image.
  */
 export function ImageContextMenu() {
-  const run = useActions(); const menu = useRef<HTMLDivElement>(null);
+  const run = useActions(), fork = useContext(ForkFeatures); const menu = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<Target | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -48,6 +50,7 @@ export function ImageContextMenu() {
   // A failure stays in the menu so the user sees why nothing happened instead of a silent no-op.
   const attempt = (action: () => Promise<unknown>) => { void action().then(() => setTarget(null), (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))); };
   const choices: ReadonlyArray<{ label: string; act: () => Promise<unknown> }> = [
+    ...(fork ? [{ label: "Add to chat", act: () => addPictureToChat(target.src, target.name) }] : []),
     { label: "Copy image", act: () => copyImage(target.src) },
     { label: "Save image as…", act: async () => run("saveImage", { name: target.name, data: await pngBase64(target.src) }) },
     { label: "Open in editor", act: async () => run("openImage", target.path ? { path: target.path } : { name: target.name, data: await pngBase64(target.src) }) },

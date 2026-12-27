@@ -1,10 +1,11 @@
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { CopyIcon, QuoteIcon } from "lucide-react";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useActions } from "../actions";
-import { assistantQuoteMenuItems, clampMenuPosition, QUOTE_TOO_LONG_LABEL, type AssistantQuoteMenuAction } from "../../shared/assistantQuoteMenu";
+import { ForkFeatures } from "../forkFeatures";
+import { assistantQuoteMenuItems, CITE_ACTION_LABEL, clampMenuPosition, QUOTE_TOO_LONG_LABEL, type AssistantQuoteMenuAction } from "../../shared/assistantQuoteMenu";
 import { selectionMarkdown } from "../selectionMarkdown";
 import { quoteDisplayText } from "../../shared/assistantQuoteText";
 import { findAssistantCitationSourceAnchor, captureAssistantTextSelection, type AssistantCitationSourceAnchor } from "./t3/assistantTextSelection";
@@ -22,7 +23,7 @@ const ICONS = { copy: CopyIcon, markdown: CopyIcon, quote: QuoteIcon } as const;
 
 /** Keep the last valid selection, scoped to this session and its source message, after dismissal. */
 export function AssistantSelectionMenu({ viewport, onQuote }: { readonly viewport: HTMLElement | null; readonly onQuote: (citation: AssistantCitation, anchor: AssistantCitationSourceAnchor) => void }) {
-  const run = useActions(); const menu = useRef<HTMLDivElement>(null);
+  const run = useActions(), fork = useContext(ForkFeatures); const menu = useRef<HTMLDivElement>(null);
   const remembered = useRef<{ citation: AssistantCitation; markdown: string } | null>(null);
   const [target, setTarget] = useState<{ citation: AssistantCitation; markdown: string; anchor: AssistantCitationSourceAnchor; x: number; y: number } | null>(null);
   const [location, setLocation] = useState<{ x: number; y: number } | null>(null);
@@ -104,7 +105,7 @@ export function AssistantSelectionMenu({ viewport, onQuote }: { readonly viewpor
     return () => { document.removeEventListener("pointerdown", close); window.removeEventListener("blur", dismiss); window.removeEventListener("resize", dismiss); viewport?.removeEventListener("scroll", dismiss, true); };
   }, [target, viewport]);
   if (!target) return null;
-  const items = assistantQuoteMenuItems(target.citation.text.length);
+  const items = assistantQuoteMenuItems(target.citation.text.length, fork ? CITE_ACTION_LABEL : undefined);
   const choose = (action: AssistantQuoteMenuAction) => {
     if (action === "copy") void run("copyText", { text: quoteDisplayText(target.citation.text, true) });
     else if (action === "markdown") void run("copyText", { text: target.markdown });

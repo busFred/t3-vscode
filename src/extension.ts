@@ -29,7 +29,7 @@ import { getWorkspaceContext } from "./host/workspaceContext.js";
 import { Events, type ProjectSelection, type ProjectSummary } from "./shared/bridge.js";
 import { resolveMessageNavigation } from "./shared/messageNavigation.js";
 import { FONT_SIZE_KEYS, resolveAppearance, type AppearanceSettings } from "./shared/appearance.js";
-import { editorReference } from "./host/editorReference.js";
+import { editorReference, fileReference } from "./host/editorReference.js";
 import { registerNativeDiff } from "./host/nativeDiff.js";
 import { PICK_USAGE_PROVIDER, TOGGLE_USAGE_CHOICES } from "./shared/usageHover.js";
 import { readRefreshSettings, UsageStatusBar } from "./host/usageStatusBar.js";
@@ -245,10 +245,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     vscode.commands.registerCommand("t3-vscode.fontSettings", showSettings),
     vscode.commands.registerCommand("t3-vscode.settings", showSettings),
+    // One name for both: "Add to Chat" with fork features on. From the Explorer it brings files and folders, from the editor what is selected.
+    vscode.commands.registerCommand("t3-vscode.addToChat", async (_uri?: vscode.Uri, all?: ReadonlyArray<vscode.Uri>) => {
+      const picked = Array.isArray(all) ? all as ReadonlyArray<vscode.Uri> : [];
+      if (!picked.length) { await vscode.commands.executeCommand("t3-vscode.insertReference"); return; }
+      try { for (const one of picked) await provider.insertReference(fileReference(one, vscode.workspace.getWorkspaceFolder(one)?.uri.fsPath)); }
+      catch (cause) { await nativeUi.showErrorMessage(String(cause)); }
+    }),
     vscode.commands.registerCommand("t3-vscode.insertReference", async () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor) { await nativeUi.showInformationMessage("Select text in a file to reference it in T3 VSCode."); return; }
-      try { await provider.insertReference(editorReference(editor, vscode.workspace.getWorkspaceFolder(editor.document.uri)?.uri.fsPath)); }
+      try { await provider.insertReference(editorReference(editor, vscode.workspace.getWorkspaceFolder(editor.document.uri)?.uri.fsPath, forkFeaturesEnabled)); }
       catch (cause) { await nativeUi.showErrorMessage(String(cause)); }
     }),
     // Read state follows what the person can see: an unfocused window reads nothing.

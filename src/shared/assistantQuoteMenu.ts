@@ -2,6 +2,8 @@ import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistant
 
 /** Quoting opens the optional-comment editor for either message author. */
 export const QUOTE_ACTION_LABEL = "Quote";
+/** With fork features, as in T3 Code: it goes into the message at once, and the pencil on its chip adds a comment. */
+export const CITE_ACTION_LABEL = "Cite";
 export const QUOTE_TOO_LONG_LABEL = "Shorten selection";
 export type AssistantQuoteMenuAction = "copy" | "markdown" | "quote";
 export interface AssistantQuoteMenuItem {
@@ -16,12 +18,12 @@ export interface AssistantQuoteMenuItem {
  * Copy leads because suppressing the native menu takes the platform's own copy with it.
  * Oversized selections remain copyable but cannot be quoted.
  */
-export function assistantQuoteMenuItems(textLength: number): ReadonlyArray<AssistantQuoteMenuItem> {
+export function assistantQuoteMenuItems(textLength: number, label = QUOTE_ACTION_LABEL): ReadonlyArray<AssistantQuoteMenuItem> {
   const disabled = textLength > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
   return [
     { action: "copy", label: "Copy as plain text", disabled: false, separated: false },
     { action: "markdown", label: "Copy as Markdown", disabled: false, separated: false },
-    { action: "quote", label: QUOTE_ACTION_LABEL, disabled, separated: true },
+    { action: "quote", label, disabled, separated: true },
   ];
 }
 

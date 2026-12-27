@@ -32,7 +32,7 @@ export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }
     }}>
-      {src ? <button className="image-caption-preview" aria-label="Preview image" title={name} onClick={() => openVisual({ title: caption || name, src })}><img src={src} alt="" /></button> : null}
+      {src ? <button className="image-caption-preview" aria-label="Preview image" title={name} onClick={() => openVisual({ title: caption || name, src, draft: true })}><img src={src} alt="" /></button> : null}
       <div className="image-caption-fields">
         <label>Description<input ref={input} type="text" value={caption} maxLength={200} onChange={event => setCaption(event.target.value)} aria-invalid={!fits || undefined} aria-describedby={fits ? undefined : "image-caption-error"} /></label>
         {fits ? null : <p id="image-caption-error" className="image-caption-error" role="alert">A description can't have brackets, backslashes or double spaces.</p>}

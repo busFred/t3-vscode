@@ -6,7 +6,7 @@ import { ComposerMarks, labelAtPoint } from "./ComposerMarks";
 import { cleanWords, isGiven, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, presentWords, toSentMessage, toWireText, withWords } from "../../shared/pictureLabels";
 import { bridge } from "../bridge-client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon, FolderIcon, XIcon, FileIcon, ImageIcon, WandSparklesIcon, ZapIcon, ReplyIcon, MessagesSquareIcon } from "lucide-react";
+import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon, FolderIcon, XIcon, FileIcon, ImageIcon, WandSparklesIcon, ZapIcon, ReplyIcon, MessagesSquareIcon, PencilIcon } from "lucide-react";
 import { Events, type ComposerSuggestion, type HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests, type QuestionTurns } from "./PendingRequests";
@@ -589,6 +589,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       showPickerError(result.errors.join("\n"));
     })).catch((cause) => showPickerError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); textarea.current?.focus(); });
   };
+  const openQuote = (citation: AssistantCitation) => window.dispatchEvent(new CustomEvent("t3-open-citation", { detail: citation }));
+  const addPicture = useRef({ addFiles, disabled }); addPicture.current = { addFiles, disabled };
+  // "Add to chat" on a picture. An open question takes it into its answer instead.
+  useEffect(() => { const add = (event: Event) => { if (addPicture.current.disabled) return; event.preventDefault(); showMessage.current(); textarea.current?.focus(); addPicture.current.addFiles([(event as CustomEvent<File>).detail]); }; window.addEventListener("t3-add-to-message", add); return () => window.removeEventListener("t3-add-to-message", add); }, []);
   // A whole-file reference has no position to carry, so it opens the file as-is.
   const openFileReference = (context: FileReference) => run("openLink", { href: context.range ? `${context.uri}:${context.range.start.line}:${context.range.start.column}` : context.uri });
   const activateInlineReference = (position: number): boolean => {
@@ -606,7 +610,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (reference?.kind === "assistant-quote") {
       const index = contexts.findIndex((context) => context.type === "assistant" && context.contextId === reference.contextId);
       const context = contexts[index];
-      if (context?.type === "assistant") { onEditCitation(context.citation, index); return true; }
+      if (context?.type === "assistant") { if (state.fork) openQuote(context.citation); else onEditCitation(context.citation, index); return true; }
     }
     const label = labels.find((label) => label.start <= position && position < label.end);
     return label ? openCaption(label.start) : false;
@@ -721,7 +725,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           const lead = <>{file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : file.mimeType.startsWith("image/") ? <ImageIcon size={12} /> : <FileIcon size={12} />}{file.number === undefined ? null : <span className="picture-number" aria-hidden="true">{file.number}</span>}<span className="attachment-name">{file.number === undefined ? file.name : presentWords(file, labels) || "Picture"}</span></>;
           return <div className={`composer-chip composer-attachment${file.error ? " attachment-failed" : ""}`} key={file.key} data-peek={peekDismissed === file.key ? "off" : undefined} title={`${file.name} · ${formatAttachmentSize(file.sizeBytes, undefined, "en")}${file.error ? `\n${file.error}` : ""}`}
             onKeyDown={(event) => { if (event.key === "Escape" && file.previewUrl) setPeekDismissed(file.key); }} onMouseLeave={() => setPeekDismissed(null)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPeekDismissed(null); }}>
-            {file.previewUrl ? <button className="attachment-preview" aria-label={`Preview ${file.name}`} onClick={() => openVisual({ title: file.name, src: file.previewUrl! })}>{lead}</button> : <span className="attachment-preview">{lead}</span>}
+            {file.previewUrl ? <button className="attachment-preview" aria-label={`Preview ${file.name}`} onClick={() => openVisual({ title: file.name, src: file.previewUrl!, draft: true })}>{lead}</button> : <span className="attachment-preview">{lead}</span>}
             <span className="attachment-state">{file.pending ? "Uploading…" : file.error ? "Upload failed" : formatAttachmentSize(file.sizeBytes, undefined, "en")}</span>
             {file.previewUrl ? <span className="attachment-peek" aria-hidden="true"><img src={file.previewUrl} alt="" /></span> : null}
             <button className="icon-button remove-attachment" aria-label={`Remove ${file.name}`} disabled={busy} onClick={() => { void removeDraftAttachment(draftKey, file.key).catch((cause) => setAttachmentError(String(cause))); }}><XIcon size={12} /></button>
@@ -736,9 +740,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           <button className="icon-button" aria-label="Cancel reply" disabled={busy} onClick={() => updateDraft(draftKey, (draft) => ({ ...draft, text: removeContextReference(draft.text, context) }), "take-focus")}><XIcon size={12} /></button>
         </div> : <div className="composer-chip context-chip" key={index}>
           <button className="context-label" data-quoted={context.type === "assistant" && context.citation.comment === undefined} title={context.type === "file" ? context.text || context.path : `${context.citation.text}${context.citation.comment ? `\nComment: ${context.citation.comment}` : ""}`} onClick={() => {
-            if (context.type === "assistant") onEditCitation(context.citation, index);
+            if (context.type === "assistant") { if (state.fork) openQuote(context.citation); else onEditCitation(context.citation, index); }
             else void openFileReference(context);
           }}>{context.type === "file" ? `@${fileReferenceLabel(context)}` : assistantQuoteLabel(context.citation, quoteNumbers[index] ?? index + 1)}</button>
+          {state.fork && context.type === "assistant" ? <button className="icon-button" aria-label={context.citation.comment === undefined ? "Comment on this quote" : "Edit the comment"} title={context.citation.comment === undefined ? "Comment on this quote" : "Edit the comment"} disabled={busy} onClick={() => onEditCitation(context.citation, index)}><PencilIcon size={12} /></button> : null}
           {/* Disabled while a send owns the draft, like the attachment control: removing a chip mid-send
               would drop it from the draft while the message still carries its marker. */}
           <button className="icon-button" aria-label={`Remove reference ${index + 1}`} disabled={busy} onClick={() => updateDraft(draftKey, (draft) => ({ ...draft, text: removeContextReference(draft.text, context), contexts: draft.contexts.filter((_, position) => position !== index) }), "take-focus")}><XIcon size={12} /></button>

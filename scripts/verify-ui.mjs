@@ -1,5 +1,6 @@
 import { verifyMessageOptions } from "./verify-message-options.mjs";
 import { verifyForkStopping } from "./verify-fork-stopping.mjs";
+import { verifyForkAddToChat } from "./verify-fork-add-to-chat.mjs";
 import { verifyForkSessions } from "./verify-fork-sessions.mjs";
 import { verifyForkColumns } from "./verify-fork-columns.mjs";
 import { verifyForkMedia } from "./verify-fork-media.mjs";
@@ -1276,6 +1277,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await verifyForkColumns(main, evidence);
   await main.evaluate((surface) => { if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; window.__replace({}); }, surface);
   await verifyForkStopping(main, evidence);
+  await verifyForkAddToChat(main, evidence);
   await verifyForkSessions(main, evidence);
   assert.deepEqual(errors, []);
   console.log("PASS: configurable instant message rail, pagination, virtualized jumps, streaming read position, nested subagents/live hover cards/parent return, native frame bridge, interactive HTML, images, Mermaid, KaTeX and equation copying; markdown, collapsed work groups, tool details, diff, model catalog, modes, send, approvals, questions, narrow navigation, themes, virtualization, projectless first message, draft controls, folder selection, empty model catalog");

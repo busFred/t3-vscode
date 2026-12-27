@@ -116,6 +116,12 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   // An option's note: the one just opened or in use, and the option that a file dialog was opened for.
   const [noting, setNoting] = useState<string | null>(null), pickedFor = useRef<string | undefined>(undefined), notes = takesNotes(question);
   const noteField = () => { const field = document.activeElement; return field instanceof HTMLTextAreaElement && field.matches(".question-note") && root.current?.contains(field) ? field : null; };
+  const addPicture = useRef(addFiles); addPicture.current = addFiles;
+  useEffect(() => {
+    if (!open && !large || disabled || !takesText || !state.answering?.files) return;
+    const add = (event: Event) => { event.preventDefault(); addPicture.current([(event as CustomEvent<File>).detail]); };
+    window.addEventListener("t3-add-to-answer", add); return () => window.removeEventListener("t3-add-to-answer", add);
+  }, [open, large, disabled, takesText, !!state.answering?.files]);
   const root = useRef<HTMLFormElement>(null), content = useRef<HTMLDivElement>(null), wasOpen = useRef(false);
   const [preferences, setPreferences] = useComposerPreferences(), picker = useRef<HTMLInputElement>(null), { dateTime } = useDateTimeFormat();
   const answerField = () => root.current?.querySelector<HTMLTextAreaElement>("textarea.question-custom") ?? null;

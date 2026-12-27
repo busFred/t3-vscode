@@ -1257,6 +1257,7 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-shared { margin: 8px 0; border-top: 1px solid var(--border); padding-top: 6px; }
 .question-shared > summary { cursor: pointer; font-weight: 600; }
 .answer-files { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.answer-files .composer-chip { height: auto; min-height: 24px; padding-block: 2px; }
 .answer-files img { max-width: 88px; max-height: 46px; border-radius: 3px; }
 .answer-files .composer-chip.failed { border-color: var(--destructive); }
 .question-custom.dropping { outline: 2px dashed var(--ring); outline-offset: -2px; }

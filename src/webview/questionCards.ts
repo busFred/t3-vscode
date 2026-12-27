@@ -99,7 +99,7 @@ export function useQuestionPage(threadId: string, requestId: string) {
 /** The answer field used last, while it is there: text cited from the chat goes into it instead of the message box. */
 let field: HTMLTextAreaElement | null = null;
 export const setAnswerField = (next: HTMLTextAreaElement | null): void => { field = next; };
-export function citeInAnswer(text: string, target = field): boolean {
+export function citeInAnswer(text: string, target = field?.isConnected ? field : document.querySelector<HTMLTextAreaElement>(".answer-box .question-custom")): boolean {
   if (!target?.isConnected || target.disabled) return false;
   const quote = text.trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n"), before = target.value.slice(0, target.selectionStart), value = target.value;
   target.focus();

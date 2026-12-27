@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckIcon, CopyIcon, ImageIcon, Maximize2Icon, ScanIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ImageIcon, Maximize2Icon, MessageSquarePlusIcon, ScanIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
 import { mediaKindFromPath } from "@t3tools/shared/filePreview";
 import type { ChatAsset, ChatAssetReference, ChatAssetSource } from "../../shared/chatVisuals";
 import { bridge } from "../bridge-client";
 import { useActions } from "../actions";
 import { copyImage } from "../imageClipboard";
+import { addPictureToChat } from "../addPicture";
+import { ForkFeatures } from "../forkFeatures";
 import { FIT, MAX_ZOOM, ZOOM_STEP, canPan, clampPan, currentScale, fitScale, formatZoom, wheelFactor, zoomBy, zoomKey, type Point, type Size, type ZoomState } from "../imageZoom";
 
 const assets = new Map<string, Promise<ChatAsset>>();
@@ -40,11 +42,11 @@ export function ExpandedVisual({ title, children, onClose, className = "" }: { t
   }, [onClose]);
   return createPortal(<div className="visual-expanded" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}><div className={`visual-expanded-content ${className}`} onClick={(event) => event.stopPropagation()}><button type="button" className="icon-button" autoFocus aria-label="Close preview" onClick={onClose}><XIcon size={17} /></button>{children}</div></div>, document.body);
 }
-export function openVisual(detail: { title: string; src: string } | { title: string; svg: string }) {
+export function openVisual(detail: { title: string; src: string; /** It is in the message box already. */ draft?: boolean } | { title: string; svg: string }) {
   window.dispatchEvent(new CustomEvent("t3-expand-visual", { detail }));
 }
 /** Zoom is absolute (1 = natural pixels) and null while fitting; the image sits at natural size and is scaled and panned with one transform. */
-function ImageViewer({ title, src }: { title: string; src: string }) {
+function ImageViewer({ title, src, canAdd, onDone }: { title: string; src: string; canAdd: boolean; onDone: () => void }) {
   const stage = useRef<HTMLDivElement>(null); const drag = useRef<{ id: number; x: number; y: number; pan: Point } | null>(null);
   const [view, setView] = useState<Size>({ width: 0, height: 0 }); const [image, setImage] = useState<Size>({ width: 0, height: 0 });
   const [state, setState] = useState<ZoomState>(FIT); const [dragging, setDragging] = useState(false);
@@ -84,6 +86,7 @@ function ImageViewer({ title, src }: { title: string; src: string }) {
       <span className="image-zoom-label">{ready ? formatZoom(scale) : "…"}</span>
       <button type="button" className="icon-button" title="Zoom in (+)" aria-label="Zoom in" disabled={!ready || scale >= MAX_ZOOM} onClick={() => zoom(ZOOM_STEP)}><ZoomInIcon size={15} /></button>
       <button type="button" className="icon-button" title="Fit to window (0)" aria-label="Fit to window" disabled={!ready || state.zoom === null} onClick={() => setState(FIT)}><ScanIcon size={15} /></button>
+      {canAdd ? <button type="button" className="icon-button" title="Add to chat" aria-label="Add to chat" onClick={() => { void addPictureToChat(src, title).then(onDone, (cause: unknown) => setStatus({ ok: false, text: cause instanceof Error ? cause.message : String(cause) })); }}><MessageSquarePlusIcon size={15} /></button> : null}
       <button type="button" className="icon-button" title="Copy image (Ctrl+C)" aria-label="Copy image" onClick={() => latest.current.copy()}>{status?.ok ? <CheckIcon size={15} /> : <CopyIcon size={15} />}</button>
       <span className={`image-copy-status${status?.ok === false ? " failed" : ""}`} role="status">{status?.text}</span>
     </div>
@@ -99,12 +102,12 @@ function ImageViewer({ title, src }: { title: string; src: string }) {
 }
 /** Lives outside virtualized rows so opening a preview cannot evict its own dialog. */
 export function VisualDialog() {
-  const [visual, setVisual] = useState<{ title: string; src?: string; svg?: string } | null>(null);
+  const [visual, setVisual] = useState<{ title: string; src?: string; svg?: string; draft?: boolean } | null>(null), fork = useContext(ForkFeatures);
   useEffect(() => {
     const open = (event: Event) => setVisual((event as CustomEvent).detail);
     window.addEventListener("t3-expand-visual", open); return () => window.removeEventListener("t3-expand-visual", open);
   }, []);
-  return visual ? <ExpandedVisual title={visual.title} className={visual.src ? "image-viewer" : ""} onClose={() => setVisual(null)}>{visual.src ? <ImageViewer key={visual.src} title={visual.title} src={visual.src} /> : <div className="mermaid-svg" dangerouslySetInnerHTML={{ __html: visual.svg ?? "" }} />}</ExpandedVisual> : null;
+  return visual ? <ExpandedVisual title={visual.title} className={visual.src ? "image-viewer" : ""} onClose={() => setVisual(null)}>{visual.src ? <ImageViewer key={visual.src} title={visual.title} src={visual.src} canAdd={fork && !visual.draft} onDone={() => setVisual(null)} /> : <div className="mermaid-svg" dangerouslySetInnerHTML={{ __html: visual.svg ?? "" }} />}</ExpandedVisual> : null;
 }
 
 export function ChatMedia({ src, alt = "Image", threadId, source, attachmentId, kind: requestedKind, reference: explicitReference, display = "inline" }: {
