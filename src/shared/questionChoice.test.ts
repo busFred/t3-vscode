@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerToSend, noteOption, readableAnswer, shownAnswer, isOptionPicked, pickOption, takesNotes, typeWords } from "./questionChoice.js";
+import { answerToSend, noteOption, readableAnswer, shownAnswer, isOptionPicked, pickOption, takesNotes, typedWords, typeWords } from "./questionChoice.js";
+import { noteFiles } from "./heldAnswers.js";
 
 const options = [{ label: "Left side", value: "left" }, { label: "Right side", value: "right" }], one = { id: "q", options }, many = { ...one, multiSelect: true };
 
@@ -51,4 +52,14 @@ test("Notes on options go before the words, as T3 Code writes them, and count as
   assert.equal(answerToSend(one, { noteFiles: { left: ["a.png", "b.txt"] }, notes: { left: "see" } }), 'Note on "Left" (not chosen): see (attached: a.png, b.txt)');
   assert.deepEqual(answerToSend({ ...one, multiSelect: true }, { selectedOptionValues: ["left"], notes: { left: "x" } }), ["left", 'Note on "Left": x']);
   const exact = { ...one, allowCustomAnswer: false }; assert.equal(takesNotes(exact), false); assert.equal(answerToSend(exact, { selectedOptionValues: ["left"], notes: { left: "x" } }), "left");
+});
+
+test("options may be named like what every object has", () => {
+  const names = ["constructor", "__proto__", "toString"], asked = { id: "q", options: names.map((label) => ({ label })) };
+  for (const name of names) {
+    assert.equal(answerToSend(asked, pickOption(asked, {}, name)), name);
+    const noted = noteOption(pickOption(asked, {}, name), name, "why"); assert.equal(answerToSend(asked, noted), `${name}\n\nNote on "${name}": why`);
+    assert.equal(typedWords(asked, { ...noted, ...noteFiles([{ key: "f", question: "q", name: "a.png", type: "image/png", option: name }], "q") }), `Note on "${name}": why (attached: a.png)`);
+    assert.deepEqual(noteOption(noted, name, "").notes, undefined);
+  }
 });

@@ -8,6 +8,7 @@ import { OptionNote } from "./OptionNote";
 import { answerToSend, isOptionPicked, noteOption, pickOption, takesNotes, typeWords } from "../../shared/questionChoice";
 import { parseSideChatCommand } from "../../shared/sideChats";
 import { useActions } from "../actions";
+import { own } from "../../shared/optionNotes";
 import { forgetQuestionAnswers, recalledQuestionAnswers } from "../questionAnswers";
 import { citeInAnswer, setAnswerField, useAnswerPicture, useHeldAnswer, useQuestionPage } from "../questionCards";
 import { noteFiles, type HeldAnswer, type HeldChoice } from "../../shared/heldAnswers";
@@ -168,7 +169,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   const fields = <fieldset key={`answer:${question.id}`} disabled={disabled}><legend>{question.question}</legend>
     <div className="question-options">{question.options.map((option, at) => {
       const value = option.value ?? option.label, selected = isOptionPicked(question, draftOf(question), value), id = `${question.id}:${value}`;
-      const note = answer.choice(question.id)?.notes?.[value] ?? "", files = filesOf(question.id).filter((file) => file.option === value), noted = notes && (note !== "" || files.length > 0 || noting === id);
+      const note = own(answer.choice(question.id)?.notes, value) ?? "", files = filesOf(question.id).filter((file) => file.option === value), noted = notes && (note !== "" || files.length > 0 || noting === id);
       const row = <label className={selected ? "question-option selected" : "question-option"} key={value}>
         <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={at < 9 ? `${at + 1} Alt+${at + 1}` : undefined} onClick={(event) => { choose(value); if (event.detail) focusAnswer(); }} readOnly />
         <span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>{at < 9 ? <kbd className="question-option-key" aria-hidden="true">{large ? `Alt+${at + 1}` : at + 1}</kbd> : null}</label>;

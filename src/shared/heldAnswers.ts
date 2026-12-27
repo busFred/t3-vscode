@@ -1,13 +1,13 @@
-import type { OptionNotes } from "./optionNotes.js";
+import { own, type OptionNotes } from "./optionNotes.js";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 /** What was typed and chosen for one question. */
 export type HeldChoice = Pick<PendingUserInputDraftAnswer, "customAnswer" | "selectedOptionValues"> & { /** Beside single options, by their values. */ readonly notes?: OptionNotes };
 export interface HeldFile { readonly key: string; readonly question: string; readonly name: string; readonly type: string; /** It stands under the note on this option. */ readonly option?: string }
 /** Names of the files under notes of one question, for its answer. */
 export function noteFiles(files: ReadonlyArray<HeldFile>, question: string): { readonly noteFiles?: Readonly<Record<string, ReadonlyArray<string>>> } {
-  const all: Record<string, string[]> = {};
-  for (const file of files) if (file.question === question && file.option !== undefined) (all[file.option] ??= []).push(file.name);
-  return Object.keys(all).length ? { noteFiles: all } : {};
+  const all = new Map<string, string[]>();
+  for (const file of files) if (file.question === question && file.option !== undefined) all.set(file.option, [...all.get(file.option) ?? [], file.name]);
+  return all.size ? { noteFiles: Object.fromEntries(all) } : {};
 }
 /** A half-finished answer as the extension has it. A view shows it and sends edits; it keeps nothing of its own. */
 export interface HeldAnswer {
