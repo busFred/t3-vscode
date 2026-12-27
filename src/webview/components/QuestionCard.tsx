@@ -68,8 +68,7 @@ const COUNTS = ["", "", "both", "all three", "all four", "all five"];
 /** The question's own part first. What all of them share was read with the first one, so later ones have it folded. */
 function Context({ prompt, question, index, threadId }: { readonly prompt: ThreadPendingUserInput; readonly question: Question; readonly index: number; readonly threadId: string }) {
   const own = question.context?.length ? <QuestionContext parts={question.context} threadId={threadId} requestId={prompt.requestId} /> : null;
-  const shared = prompt.context?.length || prompt.replies?.length ? <><QuestionContext parts={prompt.context} threadId={threadId} requestId={prompt.requestId} />
-    {prompt.replies?.map((reply) => <div key={reply.runId} className="question-history"><strong>You asked: {reply.question}</strong><QuestionContext parts={reply.answer} threadId={threadId} requestId={prompt.requestId} /></div>)}</> : null;
+  const shared = prompt.context?.length ? <QuestionContext parts={prompt.context} threadId={threadId} requestId={prompt.requestId} /> : null;
   if (!shared) return own;
   if (prompt.questions.length === 1) return <>{shared}{own}</>;
   return <>{own}{index > 0 && own ? <details className="question-shared"><summary>What {COUNTS[prompt.questions.length] ?? `all ${prompt.questions.length}`} questions are about</summary>{shared}</details> : <div className={own ? "question-shared" : undefined}>{shared}</div>}</>;

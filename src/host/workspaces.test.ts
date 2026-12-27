@@ -53,6 +53,7 @@ test("Workspaces are made, changed and deleted as T3 Code's own entries", async 
   const rows = host.workspaces.all().rows;
   const id = await host.workspaces.create("Release", rows.filter((row) => row.name !== "docs"));
   assert.ok(Object.keys(patches[0]!).every((key) => key.startsWith(`workspace.${id}.`)));
+  assert.equal(patches[0]![`workspace.${id}.pins`]?.value, false, "The main window's pins are not copied into a new workspace, as in the app");
   assert.deepEqual(names(host), [{ name: "Release", projects: ["app", "site"], missing: ["site"] }]);
   open = id; assert.equal(host.snapshot().fork?.workspaces?.[0]?.here, true);
   // Its machine goes away: the project stays when something else is saved.

@@ -72,7 +72,6 @@ function UserInput({ byLabel, prompt, threadId, sideChatAvailable, sendShortcut,
   return <form ref={card} className={open ? "question-card" : "question-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onTurn)} onSubmit={(event) => { event.preventDefault(); submit(); }}>
     <RequestHeading question={prompt.questions[0]} open={open} summary={questionSummary(prompt.questions[0])} onTurn={onTurn} />
     {open ? <><QuestionContext parts={prompt.context} threadId={threadId} requestId={prompt.requestId} />
-    {prompt.replies?.map((reply) => <div key={reply.runId} className="question-history"><strong>You asked: {reply.question}</strong><QuestionContext parts={reply.answer} threadId={threadId} requestId={prompt.requestId} /></div>)}
     {prompt.questions.map((question) => <fieldset key={question.id} data-question={question.id} disabled={disabled} onFocus={() => setFocusedQuestion(question.id)}><legend>{question.question}</legend>
       <QuestionContext parts={question.context} threadId={threadId} requestId={prompt.requestId} />
       <div className="question-options">{question.options.map((option, index) => {

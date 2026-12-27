@@ -70,14 +70,13 @@ test("A question card's pages and pictures resolve by its request, and only what
     id: TurnItemId.make("ask"), threadId: ThreadId.make("first"), type: "user_input_request", status: "waiting", requestId: "request-1",
     context: [{ type: "markdown", markdown: "![before](assets/before.png)" }, page("card-page")],
     questions: [{ id: "q", header: "Look", question: "Which?", options: [], context: [page("own-page")] }],
-    replies: [{ runId: "run", question: "Why?", answer: [page("reply-page")] }],
   } as unknown as OrchestrationV2TurnItem;
   const projection = await client.getThreadProjection("first");
   client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 2, projection: { ...projection, turnItems: [item],
     visibleTurnItems: [{ position: 0, visibility: "local", sourceThreadId: item.threadId, sourceItemId: item.id, item }] } });
   const source = { sourceThreadId: "first", itemId: "request-1" };
   const before = client.assetRequests.length;
-  for (const attachmentId of ["card-page", "own-page", "reply-page"]) {
+  for (const attachmentId of ["card-page", "own-page"]) {
     await host.chatAsset("first", source, { kind: "html", attachmentId });
     assert.deepEqual(client.assetRequests.at(-1), { _tag: "attachment", attachmentId, fileName: "visualization.html", mimeType: "text/html", disposition: "inline" });
   }
@@ -85,5 +84,5 @@ test("A question card's pages and pictures resolve by its request, and only what
   await assert.rejects(host.chatAsset("first", source, { kind: "html", attachmentId: "someone-elses" }), /no rendered HTML page/);
   await assert.rejects(host.chatAsset("first", source, { kind: "html" }), /no rendered HTML page/);
   await assert.rejects(host.chatAsset("first", source, { kind: "media", path: "/etc/passwd" }), /does not belong/);
-  assert.equal(client.assetRequests.length, before + 4);
+  assert.equal(client.assetRequests.length, before + 3);
 });

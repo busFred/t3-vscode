@@ -88,7 +88,7 @@ export class WorkspaceStore {
   }
   async create(name: string, rows: ReadonlyArray<ProjectRow>): Promise<string> {
     const id = randomUUID(), projects = rows.flatMap((row) => projectEntries(row.name, row.projects, this.port.label));
-    await this.change((entries, now) => writeWorkspace(entries, { id, name, projects, threads: new Set(), hidden: new Set() }, now));
+    await this.change((entries, now) => writeWorkspace(entries, { id, name, projects, threads: new Set(), hidden: new Set(), pins: new Map(), copiesPinsBefore: null }, now));
     return id;
   }
   /** `name` only when the user changed it. `rows` are those the user saw, with what the workspace held then; a project that is not among them stays. `gone` are the keys taken out of the missing ones. */
