@@ -14,6 +14,8 @@ export async function verifyForkStopping(page, evidence) {
     window.__replace(window.__work());
   });
   const bar = page.locator('.background-bar'), row = bar.getByRole('button', { expanded: false }), stop = page.getByRole('button', { name: 'Stop generation', exact: true }), hint = page.locator('.harm-hint');
+  // Sooner than the four seconds after which it forgets by itself.
+  const gone = () => hint.waitFor({ state: 'detached', timeout: 1_500 });
   const sent = method => page.evaluate(method => window.__requests.filter(request => request.method === method).map(request => request.params), method);
   const press = async key => { await page.keyboard.press(key); await page.waitForTimeout(40); };
   await bar.waitFor();
@@ -41,7 +43,7 @@ export async function verifyForkStopping(page, evidence) {
   await page.evaluate(() => window.__replace(window.__work())); await bar.getByText('pnpm run dev').waitFor();
   // Also when it reads the same: another task with the same words, or one beyond those that are listed.
   const tasks = key => page.evaluate(key => window.__replace(window.__work({}, { backgroundWork: { ...window.__work().threads[0].backgroundWork, taskKey: key } })), key);
-  await tasks('one'); await all.click(); await hint.waitFor(); await tasks('one'); await page.waitForTimeout(60); assert.equal(await hint.count(), 1, 'The same tasks'); await tasks('two'); await hint.waitFor({ state: 'detached' }); await all.click(); assert.equal((await sent('interrupt')).length, sentStops); await press('Escape');
+  await tasks('one'); await all.click(); await hint.waitFor(); await tasks('one'); await page.waitForTimeout(60); assert.equal(await hint.count(), 1, 'The same tasks'); await tasks('two'); await gone(); await all.click(); assert.equal((await sent('interrupt')).length, sentStops); await press('Escape');
   await bar.getByRole('button', { name: 'Open question' }).click(); assert.deepEqual((await sent('selectThread')).at(-1), { threadId: 'guide' }); await page.waitForTimeout(100);
   // The agent works again: its Stop leaves the helpers, and theirs in the bar rests.
   await page.evaluate(() => window.__replace(window.__work({}, { status: 'running', activeRunId: 'run-now' }))); await stop.waitFor(); await row.click();
@@ -49,8 +51,15 @@ export async function verifyForkStopping(page, evidence) {
   const stops = (await sent('interrupt')).length, count = async () => (await sent('interrupt')).length - stops;
   await stop.click(); await hint.getByText('Click again to stop the agent').waitFor(); assert.equal(await count(), 0);
   // What was clicked for one turn never stops the next one.
-  await page.evaluate(() => window.__replace(window.__work({}, { status: 'running', activeRunId: 'run-next' }))); await hint.waitFor({ state: 'detached' });
+  await page.evaluate(() => window.__replace(window.__work({}, { status: 'running', activeRunId: 'run-next' }))); await gone();
   await stop.click(); await stop.click(); assert.equal(await count(), 1); assert.deepEqual((await sent('interrupt')).at(-1), { threadId: 'thread-one' });
+  // An older server: only its background work is left, and it goes with this Stop. Other work asks again.
+  const older = (key, more = {}) => page.evaluate(({ key, more }) => window.__replace(window.__work({ stopKeepsHelpers: undefined }, { backgroundWork: { ...window.__work().threads[0].backgroundWork, taskKey: key }, ...more })), { key, more }), asksAgain = async what => { await gone(); const sum = await count(); await stop.click(); await page.waitForTimeout(40); assert.equal(await count(), sum, what); await press('Escape'); };
+  await older('one'); await stop.click(); await hint.waitFor(); await older('one'); await page.waitForTimeout(60); assert.equal(await hint.count(), 1, 'The same work'); await older('two'); await asksAgain('Other work');
+  await older('two', { status: 'running', activeRunId: 'run-with' }); await stop.click(); await hint.waitFor(); await older('three', { status: 'running', activeRunId: 'run-with' }); await asksAgain('Other work beside the turn');
+  // A helper that began something else since the first click is not stopped by the second.
+  const turned = run => page.evaluate(run => { const next = window.__work(); window.__replace({ ...next, threads: next.threads.map(thread => thread.id === 'tests' ? { ...thread, activeRunId: run } : thread) }); }, run), stopped = async () => (await sent('stopSubagent')).length;
+  await turned('run-a'); if (await row.count() && await bar.locator('.background-bar-list').count() === 0) await row.click(); await helper.click(); await hint.waitFor(); const asOf = await stopped(); await turned('run-b'); await gone(); await helper.click(); assert.equal(await stopped(), asOf, 'The helper\'s next turn'); await press('Escape');
   // Escape: first it closes what is open, then it asks, then it stops.
   await page.evaluate(() => window.__replace(window.__work({}, { status: 'running', activeRunId: 'run-escape' })));
   const field = page.getByRole('textbox', { name: 'Message', exact: true }); await field.focus();
@@ -71,6 +80,12 @@ export async function verifyForkStopping(page, evidence) {
   await between(() => chip.focus(), () => chipPicture.isVisible(), 'The picture of a chip');
   await page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<button id="closer">Open</button>'); const closer = document.querySelector('#closer'); closer.dataset.open = ''; closer.addEventListener('keydown', event => { if (event.key !== 'Escape' || !('open' in closer.dataset)) return; event.stopPropagation(); delete closer.dataset.open; }); });
   await between(() => page.locator('#closer').focus(), () => page.locator('#closer').evaluate(element => 'open' in element.dataset), 'Something that keeps the press'); await page.evaluate(() => document.querySelector('#closer').remove());
+  // The list of commands closes wherever the focus is, and its press is none of the two. The mock answers with commands while this is set.
+  const list = page.locator('#composer-suggestions'); await page.evaluate(() => { window.__sideChatFixture = { record: {} }; });
+  for (const [where, go] of [['in the text', async () => {}], ['in the list', () => list.getByRole('option').last().focus()], ['on a button', () => page.getByRole('button', { name: 'Choose model' }).focus()]]) {
+    await field.fill('/'); await list.getByRole('option').first().waitFor(); await go(); await press('Escape'); assert.equal(await list.count(), 0, `Escape closes the list, with the focus ${where}`); assert.equal(await hint.count(), 0, where); if (where !== 'on a button') assert.equal(await field.evaluate(input => document.activeElement === input), true, where); assert.equal(await count(), 1, where); await field.fill('');
+  }
+  await page.evaluate(() => { delete window.__sideChatFixture; });
   await page.locator('.composer-attachment .remove-attachment').first().click(); await chip.waitFor({ state: 'detached' }); await field.focus();
   await press('Escape'); await press('Escape'); assert.equal(await count(), 2);
   // An older server would stop the helpers too, so Escape does nothing there; and one click is enough where the user chose that.

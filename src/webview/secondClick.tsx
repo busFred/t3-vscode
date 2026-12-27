@@ -40,7 +40,7 @@ export function HarmButton({ target, hint, onConfirm, className = "", children, 
 
 const ESCAPE_CONFIRM_MS = 2_000;
 /** Something stands over the chat and is closed first, also when the focus is not in it. */
-const covered = () => document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], dialog[open]') !== null || !!document.getElementById("root")?.inert;
+export const overChat = () => document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], dialog[open]') !== null || !!document.getElementById("root")?.inert;
 /**
  * Escape stops the agent only when it is pressed twice and nothing else took either press. Whatever closes on Escape takes it, by
  * `preventDefault` or `stopPropagation`. `target` is the turn, or null when nothing can be stopped.
@@ -58,7 +58,7 @@ export function useEscapeStop(target: string | null, onStop: () => void): boolea
     if (target === null) return;
     const press = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.repeat || event.isComposing) return;
-      const over = covered(); let free = false;
+      const over = overChat() || document.getElementById("composer-suggestions") !== null; let free = false;
       // Added now, it is the last to hear of this press.
       const last = () => {
         free = !over && !event.defaultPrevented && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey; if (!free) return;

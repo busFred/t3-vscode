@@ -20,6 +20,7 @@ Everything here needs **Fork Features** (Settings → Connection), which is off 
 - **Stop asks for a second click** within four seconds, as does removing a queued message. The second click counts only for what the first one showed. **Stop and remove need a second click** in T3 Code's settings turns that off here too.
 - **Escape twice** stops the agent when nothing is left to close, and leaves its helpers running. This, and a **Stop** that leaves them running, needs T3 Code fork 0.1.18-rev.1.
 
+- **Escape** also closes the list of files and commands when the focus is in the list or on a button beside it.
 ### Chat
 
 - **Cite** replaces **Quote**: it puts the text at the cursor at once, into your message or the answer you are writing. The pencil on its chip adds a comment. A click on the chip, or on a quote in a sent message, goes back to where it is from, also in your own messages.

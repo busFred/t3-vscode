@@ -919,7 +919,8 @@ Session resources retain the current History selection for restoration. Opening 
   any change of that list counts. An Escape that closes something, also a picture preview, never counts as one of the two. T3 Code's setting turns this off.
 - `keepHelpers` goes out only to 0.1.18-rev.1 and later. An older server would stop the helpers too, so Escape does not stop there.
 - Whatever closes on Escape uses the press, with `preventDefault` or `stopPropagation`; only a press nobody used is one of the two.
-  There is no list of what closes. A second click on Stop counts only while the tasks are the same ones, by their ids (`taskKey`).
+  There is no list of what closes. An open suggestion list closes first, wherever the focus is. A second click on Stop counts only
+  while all that it ends is the same: the turn, the tasks by their ids (`taskKey`), and every helper below (`stopTarget`).
 - Validation: `threadParity.test.ts`, `subagents.test.ts`, `verify-fork-stopping.mjs`.
 
 #### Unreleased — the parent shows what it is approving

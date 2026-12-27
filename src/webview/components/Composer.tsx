@@ -29,7 +29,7 @@ import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerSuggestions } from "./ComposerSuggestions";
-import { HarmButton, useEscapeStop } from "../secondClick";
+import { HarmButton, overChat, useEscapeStop } from "../secondClick";
 import { insertNatively } from "../markdownField";
 import { AnswerTabs } from "./AnswerTabs";
 import { ConversationActivity } from "./ConversationActivity";
@@ -292,7 +292,16 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const triggerKey = canSuggest && trigger ? `${draftKey}:${state.draft.projectId ?? state.draft.workspaceRoot}:${selection?.instanceId}:${trigger.kind}:${trigger.rangeStart}:${trigger.query}` : null;
   const suggestions = useBridgeQuery<ReadonlyArray<ComposerSuggestion>>("composerSuggestions", { kind: queryKind, query: trigger?.query ?? "", atPromptStart: trigger !== null && trigger.rangeStart === promptStart(text) }, triggerKey);
   const items = suggestions.data ?? [];
-  const suggestionsOpen = triggerKey !== null && triggerKey !== dismissedTrigger && !disabled;
+  const suggestionsOpen = triggerKey !== null && triggerKey !== dismissedTrigger && !disabled && !asking;
+  // Wherever the focus is: Shift+Tab goes from the text into the list, and on from there.
+  useEffect(() => {
+    if (!suggestionsOpen) return;
+    const close = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || overChat()) return;
+      event.preventDefault(); if (document.activeElement?.closest("#composer-suggestions")) textarea.current?.focus(); setDismissedTrigger(triggerKey);
+    };
+    window.addEventListener("keydown", close); return () => window.removeEventListener("keydown", close);
+  }, [suggestionsOpen, triggerKey]);
   const highlighted = Math.min(suggestionIndex, Math.max(0, items.length - 1));
   useEffect(() => setSuggestionIndex(0), [triggerKey]);
   useEffect(() => { if (suggestionsOpen) document.getElementById(`composer-suggestion-${highlighted}`)?.scrollIntoView({ block: "nearest" }); }, [highlighted, suggestionsOpen]);
