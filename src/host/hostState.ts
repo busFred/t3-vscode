@@ -428,6 +428,8 @@ export class HostState {
     const source = sourceViewId ? this.requireView(sourceViewId) : blankView();
     if (chat && sourceViewId) for (const upload of this.uploads.values()) if (upload.owners.has(sourceViewId)) upload.owners.add(viewId);
     const view: ViewState = { ...source, sending: false, chatActive: chat, chatThreadId: chat ? source.activeThreadId : undefined };
+    // The first message was the source's own.
+    delete view.startedThreadId;
     // A new chat starts on the machine its source tab chose; a tab opened on an existing conversation does not.
     if (chat) delete view.draftEnvironmentId;
     this.views.set(viewId, view); this.emit();
@@ -1153,6 +1155,8 @@ export class HostState {
       if (draft.text || draft.contexts.length || draft.attachments?.length) this.emptyThreads.delete(threadId);
     }
     const record = known ?? this.composerDrafts.claim(this.draftScope(), threadId, viewId), owner = `draft:${record.id}`;
+    // The window clears the message only when it hears that the send is done. Until then what waits is all that is left.
+    if (this.composerDrafts.delivered(record)) { draft = next ?? { text: "", contexts: [] }; next = undefined; selection = undefined; }
     const attachments = draft.attachments?.map(file => {
       const previous = record.draft.attachments?.find(old => old.key === file.key);
       // A final upload reply may beat a renderer save containing the earlier pending slot.
@@ -2357,8 +2361,8 @@ export class HostState {
     if (draftKey === "new") this.pastedSecretThreads.delete(owner);
     for (const id of attachmentIds) { const upload = this.uploads.get(id); if (upload) upload.sent = true; }
     if (record) {
-      for (const file of record.draft.attachments ?? []) if (file.attachment) await this.releaseAttachment(file.attachment.id, `draft:${record.id}`);
-      this.composerDrafts.sent(record);
+      const { attachments } = record.draft; this.composerDrafts.sent(record);
+      for (const file of attachments ?? []) if (file.attachment) await this.releaseAttachment(file.attachment.id, `draft:${record.id}`);
     }
   }
   async refreshWorktrees(cleanupEnvironments = false): Promise<void> {

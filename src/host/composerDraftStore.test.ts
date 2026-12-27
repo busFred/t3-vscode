@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ComposerDraftStore } from "./composerDraftStore.js";
@@ -173,9 +173,25 @@ test("A sent draft leaves what came meanwhile: for the next message, for this on
   await open("new-tab"); host.saveComposerDraft("new", text("begin"), undefined, "new-tab"); during(() => {}); await host.sendDraft("begin", undefined, "new-tab"); assert.equal(host.snapshot("new-tab").startedThreadId, host.snapshot("new-tab").activeThreadId);
   await open("gone"); host.saveComposerDraft("new", text("begin"), undefined, "gone"); let began = ""; during(async () => { host.saveComposerDraft("new", text("begin"), undefined, "gone", text("later")); void host.removeView("gone"); });
   await host.sendDraft("begin", undefined, "gone").catch(() => undefined); began = (client.commands.findLast(({ type }) => type === "message.dispatch") as unknown as { threadId: string }).threadId; assert.equal(await open("back", began), "later");
+  // A view that opens beside it did not begin that chat.
+  host.registerView("beside", "new-tab"); assert.deepEqual([host.snapshot("beside").activeThreadId, host.snapshot("beside").startedThreadId], [host.snapshot("new-tab").activeThreadId, undefined]); await host.removeView("beside");
   // Nothing was sent, as the chat takes no message any more: with the tab closed what waits is found again, also by a window that opens after a crash.
   await open("waits", "second"); host.saveComposerDraft("second", text(""), undefined, "waits", text("later")); assert.equal(host.hasUnsentDraft("second"), true); host["composerDrafts"].flush();
   assert.equal(new ComposerDraftStore(directory).hasContent(host["draftScope"](), "second"), true); await host.removeView("waits"); assert.equal(await open("found", "second"), "later"); host.saveComposerDraft("second", text(""), undefined, "found"); await host.removeView("found");
+  // Delivered, but the window has not heard of it: its next save still has the message and its picture. Only what waits is kept, and no file.
+  const complete = host["completeSentDraft"].bind(host);
+  for (const thread of [undefined, "first"]) for (const closes of [true, false]) {
+    const view = `delivered-${thread}-${closes}`, key = thread ?? "new"; await open(view, thread); const picture = await host.uploadAttachment("sent.png", "image/png", new Uint8Array([1, 2]), view, thread), now = { ...text("now"), attachments: [picture] };
+    host.saveComposerDraft(key, now, undefined, view); during(() => {});
+    host["completeSentDraft"] = async (...args) => { await complete(...args); host.saveComposerDraft(key, now, undefined, view, text("later")); if (closes) void host.removeView(view); };
+    await host.sendDraft("now", thread, view, "auto", [picture.attachment!.id]); host["completeSentDraft"] = complete;
+    if (!closes) { const { draft, next } = host["composerDrafts"].owned(host["draftScope"](), key, view)!; assert.deepEqual([draft.text, draft.attachments, next], ["later", undefined, undefined]); host.saveComposerDraft(key, text(""), undefined, view, text("later")); await host.removeView(view); }
+    const sentTo = (client.commands.findLast(({ type }) => type === "message.dispatch") as unknown as { threadId: string }).threadId, again = `again-${view}`, found = closes || thread ? sentTo : undefined; assert.equal(await open(again, found), "later", view);
+    assert.equal((await host.restoreComposerDraft(found ?? "new", again)).draft.attachments, undefined); assert.deepEqual([client.deletedAttachments.includes(picture.attachment!.id), host["uploads"].has(picture.attachment!.id), readdirSync(directory).filter(name => name.endsWith(".bin"))], [false, false, []]);
+    host.saveComposerDraft(found ?? "new", text(""), undefined, again); await host.removeView(again);
+  }
+  // It was delivered, and the next one goes the usual way.
+  await open("next", "first"); host.saveComposerDraft("first", text("typed after it"), undefined, "next"); assert.equal(host["composerDrafts"].owned(host["draftScope"](), "first", "next")!.draft.text, "typed after it"); host.saveComposerDraft("first", text(""), undefined, "next"); await host.removeView("next");
   // A message that is not the draft's, as from an app in the conversation, takes nothing out of it.
   await open("app", "second"); host.saveComposerDraft("second", text("mine"), undefined, "app"); during(() => {}); await host.sendMessage("from an app", "second", "app"); assert.equal((await host.restoreComposerDraft("second", "app")).draft.text, "mine");
 });

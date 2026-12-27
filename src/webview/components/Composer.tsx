@@ -511,7 +511,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (sent) { clearDraft(draftKey); typedAt.current = -Infinity; }
     // Past the last session T3 Code opens a new conversation rather than wrapping to the top.
     if (sent && advance !== undefined && mounted.current) { void run(advance ? "selectThread" : "newChatTab", advance ? { threadId: advance } : undefined); return undefined; }
-    focusBack(); return state.activeThreadId ? undefined : latestHostState()?.startedThreadId;
+    focusBack(); return sent && !state.activeThreadId ? latestHostState()?.startedThreadId : undefined;
   };
   const removeKey = (id: number) => updatePendingKeys(draftKey, (current) => current.filter((key) => key.id !== id));
   const renameKey = (id: number, name: string) => updatePendingKeys(draftKey, (current) => current.map((key) => key.id === id ? { ...key, name } : key));

@@ -746,7 +746,8 @@ Session resources retain the current History selection for restoration. Opening 
 - What waited goes where the view goes on. The host says so (`startedThreadId`) only when it moved the view, as a chat on another machine
   may not be listed when the connection goes; then the view and the text stay in the new chat, and a closed tab leaves it there as well
   (`followStarted`). Nothing waits without an end: `seek` tries again until the text is in, and only text the host does not have yet keeps
-  a tab from moving. A chat that takes no message (archived, or a provider's own helper) refuses a reference with the reason.
+  a tab from moving. Only a message that was sent names a chat, and a new view does not take that name over from its source. Once a message
+  is delivered while its send still runs, a save of the window keeps only what waits, as the window clears the message only at the end. A chat that takes no message (archived, or a provider's own helper) refuses a reference with the reason.
 - That a message is being sent is known by the hold, not by the message box, so a box drawn anew stays locked. The lock is for the user:
   a picture that reaches the text during the send is a native edit, so undo still works when the message was not sent after all.
 - A picture on its way counts for `/fork` as one that is there: it is a message then, and forks nothing.

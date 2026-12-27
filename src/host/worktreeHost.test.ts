@@ -218,6 +218,16 @@ test('parallel runs bind independent checkouts and clear the successful composer
   assert.equal(new Set(f.host.worktrees!.snapshot().preparations.filter(p => p.groupId).map(p => p.groupId)).size, 1);
 });
 
+for (const count of [1, 2]) test(`a first message with ${count} worktree(s) is not brought back by a save after it was delivered`, async t => {
+  const f = await fixture(t), text = (value: string) => ({ text: value, contexts: [] }), complete = (f.host as any).completeSentDraft.bind(f.host);
+  f.host.registerView('new', undefined, false); f.host.beginNewChat('new');
+  await f.host.configureWorktree({ type: 'new', startFromOrigin: false, ...(count > 1 ? { runs: [{ modelSelection: f.selection, count }] } : {}) }, v2Project.id, 'new');
+  await f.host.restoreComposerDraft('new', 'new'); f.host.saveComposerDraft('new', text('begin'), undefined, 'new'); let closed = false;
+  (f.host as any).completeSentDraft = async (...args: any[]) => { await complete(...args); if (closed) return; f.host.saveComposerDraft('new', text('begin'), undefined, 'new', text('later')); if (args[1] === 'new' || count > 1) { closed = true; void f.host.removeView('new'); } };
+  await f.host.sendDraft('begin', undefined, 'new'); const first = f.client.commands.find(c => c.type === 'thread.create')!.threadId as string;
+  f.host.registerView('back', undefined, false); await f.host.selectThread(first, 'back'); assert.equal((await f.host.restoreComposerDraft(first, 'back')).draft.text, 'later');
+});
+
 test('references and suggestions identify external checkouts and never leak another project', async t => {
   const f = await fixture(t); await f.host.selectThread('root-session');
   const reference = { type: 'file' as const, uri: pathToFileURL(join(f.other, 'file.py')).href, path: join(f.other, 'file.py'), label: 'file.py' };

@@ -437,6 +437,16 @@ test("A first message whose chat is not listed, as the connection went, leaves t
   }
 });
 
+test("While a delivered first message waits for its chat to be listed, a save of the window does not bring it back", async (t) => {
+  const f = await fixture(); t.after(f.cleanup); const text = (value: string) => ({ text: value, contexts: [] }), view = "waits";
+  await f.host.chooseMachine("studio"); f.host.registerView(view, SIDEBAR_VIEW_ID, false); await f.host.restoreComposerDraft("new", view);
+  const picture = await f.host.uploadAttachment("sent.png", "image/png", new Uint8Array([1, 2]), view), now = { ...text("begin"), attachments: [picture] }; f.host.saveComposerDraft("new", now, undefined, view);
+  const listed = f.host["shellListsThread"].bind(f.host); f.host["shellListsThread"] = async (...args) => { f.host.saveComposerDraft("new", now, undefined, view, text("later")); void f.host.removeView(view); return listed(...args); };
+  await f.host.sendDraft("begin", undefined, view, "auto", [picture.attachment!.id]);
+  f.host.registerView("back", SIDEBAR_VIEW_ID, false); await f.host.selectThread("launched-1", "back"); const { draft } = await f.host.restoreComposerDraft("launched-1", "back");
+  assert.deepEqual([draft.text, draft.attachments, f.client.remoteDeletes], ["later", undefined, []]); f.host.registerView("empty", SIDEBAR_VIEW_ID, false); await f.host.startNewChat(undefined, "empty"); assert.equal((await f.host.restoreComposerDraft("new", "empty")).draft.text, "");
+});
+
 test("New Chat can reuse the secondary sidebar after a remote send or a local session", async (t) => {
   const f = await fixture({ withWorktrees: true, localWorktree: true }); t.after(f.cleanup);
   const id = "chat";

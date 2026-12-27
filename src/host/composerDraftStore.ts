@@ -13,7 +13,7 @@ export class ComposerDraftStore {
   private readonly claims = new Map<string, string>();
   private readonly dirty = new Set<string>();
   private readonly retained = new Map<string, number>();
-  private readonly sends = new Set<string>();
+  private readonly sends = new Map<string, "running" | "delivered">();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly instance = randomUUID();
   private lastUpdate = 0;
@@ -58,8 +58,11 @@ export class ComposerDraftStore {
   /** The view's own draft for `threadId`, while that is what is being sent. A tab that closes keeps it until then. */
   sending(scope: string, threadId: string, owner: string): StoredComposerDraft | undefined { const record = this.owned(scope, threadId, owner); return record && this.sends.has(record.id) ? record : undefined; }
   /** Until the result is called. */
-  send(record: StoredComposerDraft): () => void { this.sends.add(record.id); return () => { this.sends.delete(record.id); }; }
+  send(record: StoredComposerDraft): () => void { this.sends.set(record.id, "running"); return () => { this.sends.delete(record.id); }; }
+  /** The message is with the server, but its send still runs, as while the new chat is not listed yet. */
+  delivered(record: StoredComposerDraft): boolean { return this.sends.get(record.id) === "delivered"; }
   sent(record: StoredComposerDraft): void {
+    if (this.sends.has(record.id)) this.sends.set(record.id, "delivered");
     const { next } = record; record.next = undefined;
     this.save(record, next ?? { text: "", contexts: [] }); this.flush();
   }

@@ -62,6 +62,10 @@ export async function verifyForkHeld(page) {
   await page.waitForFunction(() => window.__state.activeThreadId === 'first-thread'); await page.evaluate(other => window.__replace({ threads: [...window.__state.threads, other], activeThreadId: 'other' }), { ...original.threads[0], id: 'other', title: 'Other' }); await settle(1_300); await page.evaluate(() => { delete window.__refuseRestore; });
   await page.waitForFunction(() => /later\.md/.test(window.__drafts['first-thread']?.draft.text ?? ''), null, { timeout: 6_000 }); assert.equal(await free(), 'free');
 
+  // A first message that is refused: what waited stays with it. The host names a chat that an earlier one began, and that is not this one.
+  await begin(''); await page.evaluate(() => { window.__sideChatFixture = { record: {} }; window.__replace({ activeThreadId: undefined, startedThreadId: 'thread-two', transcript: [] }); }); await settle(200); await message.fill('/side why? '); await settle(); await early(false); await reference('later.md'); await finish('Side chats start after the first message.');
+  await has(/^\/side why\?[^]*later\.md/); assert.ok(!/later\.md/.test((await saved('thread-two'))?.draft.text ?? '')); await undo(); assert.ok(!/later\.md/.test(await text())); await message.fill(''); await page.evaluate(() => { delete window.__sideChatFixture; });
+
   // Away and back while a picture is on its way: the message is still being sent. Nothing can be typed into it, and it goes out once.
   await begin('Only once '); await page.evaluate(() => { window.__uploadDelayMs = 900; }); const count = (await sent()).length; await early(false); await settle(); await other('other'); await settle(); await other('thread-one'); await message.waitFor(); await settle();
   assert.deepEqual([await message.evaluate(field => field.readOnly), await sendButton.isDisabled()], [true, true], 'It is still being sent'); await message.focus(); await page.keyboard.type('more'); await page.keyboard.press('Enter'); assert.ok(!(await text()).includes('more'));
