@@ -692,6 +692,10 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .attachment-thumbnail { display: flex; flex-direction: column; width: 96px; max-width: 100%; gap: 3px; }
 .attachment-thumbnail .chat-media { display: block; width: 96px; height: 72px; border: 1px solid #989da7; border-radius: 0; background: #fff; object-fit: contain; }
 .attachment-thumbnail { position: relative; }
+.attachments.sent-pictures { flex-wrap: nowrap; gap: 0; overflow-x: auto; overscroll-behavior-x: contain; margin-bottom: 4px; } .sent-pictures > .attachment-thumbnail { flex: none; width: 107px; margin-left: -1px; } .sent-pictures > .attachment-thumbnail:first-child { margin-left: 0; }
+.sent-pictures .chat-media { width: 107px; height: 80px; } .sent-pictures .image-preview-button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; } .sent-pictures .expand-visual { display: none; } .sent-pictures > .attachment-thumbnail > span:not(.picture-number, .chat-image) { padding: 0 3px; }
+.sent-pictures-count { margin: 0 0 6px; color: var(--muted-foreground); font-size: .75rem; text-align: right; }
+.citation-card-text[data-opens] { cursor: pointer; } .citation-card-text[data-opens]:hover { text-decoration: underline; text-decoration-thickness: 1px; }
 .attachment-thumbnail > .picture-number { position: absolute; top: 0; left: 0; z-index: 1; }
 .attachment-thumbnail > span:not(.picture-number) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-main[hidden] { display: none; }

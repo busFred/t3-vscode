@@ -51,6 +51,8 @@ export async function verifyMessageOptions(page) {
   await page.getByRole('button', { name: 'Open quote source', exact: true }).click();
   await page.waitForFunction(() => CSS.highlights.has('t3-assistant-citation'));
   assert.equal(await page.locator('.citation-source-notice').count(), 0);
+  // With fork features a click on the quoted words does the same.
+  await page.evaluate(() => { CSS.highlights.delete('t3-assistant-citation'); window.__replace({ fork: { window: 'one', groups: [] } }); }); await page.locator('.citation-card-text[data-opens]').click(); await page.waitForFunction(() => CSS.highlights.has('t3-assistant-citation')); await page.evaluate(() => window.__replace({ fork: undefined }));
   await page.getByRole("textbox", { name: "Message", exact: true }).click();
   await page.evaluate(original => window.__replace(original), original);
   console.log('PASS: live automatic/12/24-hour timestamps and tooltips; user selection copy/Markdown, recoverable context menu, optional-comment cancellation/save, attribution and source navigation.');

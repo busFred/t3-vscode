@@ -1,3 +1,4 @@
+import { ForkFeatures } from "../forkFeatures";
 import { readableText, sentPicturesByFile } from "../../shared/pictureLabels";
 import { shownAnswer, typedWords } from "../../shared/questionChoice";
 import { openWhenItComes } from "../questionPlaces";
@@ -45,6 +46,7 @@ import { MessageReferences } from "./MessageReferences";
 import { htmlVisual } from "../../shared/chatVisuals";
 import { HtmlVisual } from "./HtmlVisual";
 import { ChatMedia } from "./ChatMedia";
+import { SentPictures } from "./SentPictures";
 import { SubagentCard, SubagentState } from "./SubagentCard";
 import { createContext, useContext } from "react";
 import { SearchTargetContext, type SearchTarget } from "./SessionFind";
@@ -235,7 +237,7 @@ function ModelSwitchRow({ item }: { item: Extract<TranscriptItem["item"], { type
   </div>;
 }
 const TurnContent = memo(function TurnContent({ row, threadId, environmentId, assistantActions }: { row: TranscriptItem; threadId: string; environmentId: string; assistantActions?: AssistantActions | undefined }) {
-  const { item } = row; const run = useActions(), reopens = useContext(ReopenContext), answering = useContext(AnsweringContext);
+  const { item } = row; const run = useActions(), fork = useContext(ForkFeatures), reopens = useContext(ReopenContext), answering = useContext(AnsweringContext);
   // References come out before quotes are stripped: the stripper matches `> ` lines anywhere, so running it
   // first can rewrite a snapshot that repeats a quote, and the section then stops being attributable.
   const sent = useMemo(() => splitMessageReferences(item.type === "user_message" ? item.text : ""), [item]);
@@ -243,8 +245,17 @@ const TurnContent = memo(function TurnContent({ row, threadId, environmentId, as
   const markdown = (text: string) => <ChatMarkdown text={text} threadId={threadId} assetSource={assetSource} {...(item.type === "user_message" ? { context: item.context, attachments: item.attachments, source: { environmentId, threadId: row.sourceThreadId, messageId: item.messageId, author: "user" as const } } : {})} />;
   const pictures = useMemo(() => item.type === "user_message" ? sentPicturesByFile(item.text, item.context) : new Map<string, never>(), [item]);
   const openThread = (id: string) => { void run("selectThread", { threadId: id }); };
+  const attachments = (item: Extract<TranscriptItem["item"], { type: "user_message" }>) => {
+    const isMedia = ({ mimeType }: typeof item.attachments[number]) => /^(image|video|audio)\//.test(mimeType);
+    const show = (attachment: typeof item.attachments[number]) => isMedia(attachment) ? <div className="attachment-thumbnail" key={attachment.id} title={attachment.name}>{pictures.has(attachment.id) ? <span className="picture-number" aria-hidden="true">{pictures.get(attachment.id)!.number}</span> : null}<ChatMedia src={attachment.name} alt={attachment.name} threadId={threadId} source={assetSource} attachmentId={attachment.id} kind={attachment.mimeType.startsWith("video/") ? "video" : attachment.mimeType.startsWith("audio/") ? "audio" : "image"} /><span>{pictures.get(attachment.id)?.words || attachment.name}</span></div>
+      : <span key={attachment.id}><FileIcon size={12} />{attachment.name}</span>;
+    if (!item.attachments.length) return null;
+    const media = item.attachments.filter(isMedia), files = item.attachments.filter((attachment) => !isMedia(attachment));
+    if (!fork || !media.length) return <div className="attachments">{item.attachments.map(show)}</div>;
+    return <><SentPictures count={media.length}>{media.map(show)}</SentPictures>{files.length ? <div className="attachments">{files.map(show)}</div> : null}</>;
+  };
   switch (item.type) {
-    case "user_message": return <article className="message user-message" data-item-type={item.type}><ModelSwitchRow item={item} /><div className="user-bubble">{item.inputIntent === "steer" ? <span className="steer-label">↪ Steer</span> : null}{item.attachments.length ? <div className="attachments">{item.attachments.map((attachment, index) => /^(image|video|audio)\//.test(attachment.mimeType) ? <div className="attachment-thumbnail" key={attachment.id} title={attachment.name}>{pictures.has(attachment.id) ? <span className="picture-number" aria-hidden="true">{pictures.get(attachment.id)!.number}</span> : null}<ChatMedia src={attachment.name} alt={attachment.name} threadId={threadId} source={assetSource} attachmentId={attachment.id} kind={attachment.mimeType.startsWith("video/") ? "video" : attachment.mimeType.startsWith("audio/") ? "audio" : "image"} /><span>{pictures.get(attachment.id)?.words || attachment.name}</span></div> : <span key={index}><FileIcon size={12} />{attachment.name}</span>)}</div> : null}{sent.text || !sent.references.length ? markdown(stripRenderedAssistantQuotes(sent.text)) : null}<MessageReferences references={sent.references} scope={row.key} threadId={threadId} /></div>{/* Copy and search keep the sent payload: a row hides the snapshot from the page, not from the user. */}<RevertActions row={row} threadId={threadId} timestamp={item.startedAt} copyText={readableText(renderedMessageText(item.text))} /></article>;
+    case "user_message": return <article className="message user-message" data-item-type={item.type}><ModelSwitchRow item={item} /><div className="user-bubble">{item.inputIntent === "steer" ? <span className="steer-label">↪ Steer</span> : null}{attachments(item)}{sent.text || !sent.references.length ? markdown(stripRenderedAssistantQuotes(sent.text)) : null}<MessageReferences references={sent.references} scope={row.key} threadId={threadId} /></div>{/* Copy and search keep the sent payload: a row hides the snapshot from the page, not from the user. */}<RevertActions row={row} threadId={threadId} timestamp={item.startedAt} copyText={readableText(renderedMessageText(item.text))} /></article>;
     case "assistant_message": return <article className="message assistant-message" data-item-type={item.type}>
       {!item.runId ? <AssistantHeader /> : null}
       <ChatMarkdown text={item.text} threadId={threadId} source={{ environmentId, threadId: row.sourceThreadId, messageId: item.messageId }} assetSource={assetSource} streaming={item.streaming} />
@@ -340,7 +351,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
     });
     displayCache.current = next; return result;
   }, [transcript, boundaries]);
-  const subagentState = useMemo(() => ({ fork: !!state.fork, threads: state.threads, providers: state.providers, ...(state.activeThreadId ? { activeThreadId: state.activeThreadId } : {}) }), [!!state.fork, state.threads, state.providers, state.activeThreadId]);
+  const subagentState = useMemo(() => ({ threads: state.threads, providers: state.providers, ...(state.activeThreadId ? { activeThreadId: state.activeThreadId } : {}) }), [state.threads, state.providers, state.activeThreadId]);
   // Slug to display name for recorded model switches, rebuilt only when the catalog itself changes.
   const modelNames = useMemo(() => {
     const names = new Map<string, string>();

@@ -25,6 +25,13 @@ export async function verifyForkMedia(page, evidence) {
   if (evidence) await page.screenshot({ path: `${evidence}/fork-hover-preview.png` });
   await page.keyboard.press('Escape'); await page.locator('.hover-preview').waitFor({ state: 'detached' });
   await away(); await image.hover(); await page.locator('.hover-preview').waitFor(); await away(); await page.locator('.hover-preview').waitFor({ state: 'detached' });
+  // What the user sent: one row of equal frames, also for one alone, that scrolls sideways; arrow keys go along it, and the agent's picture stays as it is.
+  const sent = count => page.evaluate(count => { const own = window.__media[0]; window.__replace({ transcript: [{ ...own, key: 'sent', item: { ...own.item, id: 'sent', type: 'user_message', createdBy: 'user', creationSource: 'web', inputIntent: 'turn', messageId: 'sent', text: 'Look at these', attachments: Array.from({ length: count }, (_, at) => ({ type: 'image', id: `p${at}`, name: `shot-${at}.png`, mimeType: 'image/png', sizeBytes: 9 })) } }, window.__media[0]] }); }, count);
+  const row = page.locator('.sent-pictures'), frames = () => row.locator('img').evaluateAll(all => all.map(image => { const { width, height } = image.getBoundingClientRect(); return [width, height]; }));
+  await sent(1); await row.locator('img').waitFor(); assert.deepEqual(await frames(), [[107, 80]]); assert.equal(await page.locator('.sent-pictures-count').count(), 0);
+  await sent(12); await row.locator('img').nth(11).waitFor(); assert.deepEqual(new Set((await frames()).map(String)), new Set(['107,80'])); await page.getByText('12 pictures', { exact: true }).waitFor();
+  assert.ok(await row.evaluate(element => element.scrollWidth > element.clientWidth && element.getBoundingClientRect().right <= innerWidth)); if (evidence) await page.screenshot({ path: `${evidence}/fork-sent-pictures.png` });
+  await row.getByRole('button').first().focus(); await page.keyboard.press('ArrowRight'); assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Preview shot-1.png'); await page.keyboard.press('End'); assert.ok(await row.evaluate(element => element.scrollLeft > 0));
   await page.evaluate(state => window.__replace({ fork: undefined, ...state }), original); await image.waitFor({ state: 'detached' });
   console.log('PASS: a page opens large and returns without starting again; a resting pointer shows a picture larger; neither without fork features.');
 }
