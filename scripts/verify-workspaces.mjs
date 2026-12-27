@@ -38,7 +38,7 @@ try {
 
   // No folder open: projects, and a new workspace in two native steps.
   const tabs = await inSidebar(page, ".sidebar-tabs [role=tab]");
-  assert.deepEqual((await tabs.allTextContents()).map((text) => text.replace(/[\s\d]+$/, "")), ["Projects", "Workspaces", "Tasks"]);
+  assert.deepEqual((await tabs.allTextContents()).map((text) => text.replace(/[\s\d]+$/, "")), ["Projects", "Workspaces", "Scheduled"]);
   await tabs.nth(1).click(); await (await inSidebar(page, '[aria-label="New workspace"]')).click();
   let step = quick(page); await step.title("New workspace"); await step.input.fill("Release work"); await step.input.press("Enter");
   await step.title("Release work: projects");

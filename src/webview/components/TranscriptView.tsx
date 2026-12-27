@@ -1,5 +1,6 @@
 import { ForkFeatures } from "../forkFeatures";
 import { readableText, sentPicturesByFile } from "../../shared/pictureLabels";
+import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { shownAnswer, typedWords } from "../../shared/questionChoice";
 import { neverCame, openWhenItComes } from "../questionPlaces";
 import { savedAnchor } from "../chatPresentation";
@@ -33,6 +34,7 @@ import { T3VSCodeIcon } from "./T3VSCodeIcon";
 import { captureAssistantMessageOpening, findAssistantCitationSourceAnchor } from "./t3/assistantTextSelection";
 import { responseContextRecord } from "../../shared/composerContext";
 import { responseSubagents } from "../../shared/responseSubagents";
+import { forkFeatureEnabled } from "../../shared/forkFeatures";
 import { responseRepliesSupported } from "../../shared/serverVersion";
 import { addResponseReply } from "../composerDrafts";
 import { TurnChanges } from "./TurnChanges";
@@ -66,12 +68,13 @@ function ForkButton({ row, threadId }: { row: TranscriptItem; threadId: string }
   }}><GitForkIcon size={13} /></button>;
 }
 /** Set when the conversation's machine keeps reply records (T3 Code 0.1.10 or later); absent hides Reply. */
-const ReplyContext = createContext<((row: TranscriptItem) => void) | null>(null);
+const ReplyContext = createContext<{ readonly reply: (row: TranscriptItem) => void; readonly toOwn: boolean } | null>(null);
 /** Ported from T3 Code 0.1.10 `AssistantReplyButton`: attaches this response to the composer as what the next message replies to. */
 function ReplyButton({ row }: { row: TranscriptItem }) {
-  const reply = useContext(ReplyContext);
-  if (!reply || row.item.type !== "assistant_message" || row.item.streaming || !row.item.text.trim()) return null;
-  return <button className="icon-button reply-button" title="Reply to this response" aria-label="Reply to this response" onClick={() => reply(row)}><ReplyIcon size={13} /></button>;
+  const replies = useContext(ReplyContext), { item } = row, isOwn = item.type === "user_message";
+  if (!replies || !(isOwn ? replies.toOwn : item.type === "assistant_message" && !item.streaming) || !("text" in item) || !item.text.trim()) return null;
+  const hint = isOwn ? "Reply to this message" : "Reply to this response";
+  return <button className="icon-button reply-button" title={hint} aria-label={hint} onClick={() => replies.reply(row)}><ReplyIcon size={13} /></button>;
 }
 /** "Edit from here" (conversation-only rewind) and "Restore files to this point" (extension-owned git restore) on a user message. */
 function RevertActions({ row, threadId, timestamp, copyText }: { row: TranscriptItem; threadId: string; timestamp: string | null; copyText: string }) {
@@ -82,7 +85,7 @@ function RevertActions({ row, threadId, timestamp, copyText }: { row: Transcript
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The footer always carries the timestamp and copy; the pencil and return icons only join it when a checkpoint exists.
-  const footer = (actions: ReactNode) => <div className="response-actions user-message-footer"><MessageTimestamp value={timestamp} />{actions}<CopyButton text={copyText} /></div>;
+  const footer = (actions: ReactNode) => <div className="response-actions user-message-footer"><MessageTimestamp value={timestamp} />{actions}<CopyButton text={copyText} /><ReplyButton row={row} /></div>;
   if (row.revertTurnCount === undefined) return footer(null);
   const itemId = row.sourceItemId ?? row.item.id;
   const rewind = () => {
@@ -371,20 +374,23 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   const replySources = useRef({ transcript: state.transcript, threads: state.threads });
   replySources.current = { transcript: state.transcript, threads: state.threads };
   const reply = useMemo(() => !canReply || !id || !environmentId ? null : (row: TranscriptItem) => {
-    const { item } = row; if (item.type !== "assistant_message") return;
+    const { item } = row; if (item.type !== "assistant_message" && item.type !== "user_message") return;
+    const isOwn = item.type === "user_message", words = isOwn ? replaceComposerContextReferences(renderedMessageText(item.text), (reference) => reference.label).trim() : item.text;
     // The footer can outlive its message's rendered text in the virtualized list, so the raw text is the fallback.
     const source = [...document.querySelectorAll<HTMLElement>("[data-assistant-citation-source]")].find((element) => element.dataset.assistantCitationSource === item.messageId
       && element.dataset.assistantCitationThread === row.sourceThreadId && element.dataset.assistantCitationEnvironment === environmentId);
-    const opening = captureAssistantMessageOpening(source ?? null, item.text); if (!opening) return;
+    const opening = captureAssistantMessageOpening(source ?? null, words); if (!opening) return;
     const { transcript: rows, threads } = replySources.current;
     let record;
     try {
-      record = responseContextRecord({ citation: { environmentId, threadId: row.sourceThreadId, messageId: item.messageId, ...opening }, itemId: row.sourceItemId ?? item.id,
-        subagents: responseSubagents(rows, row.key, (threadId) => threads.find((entry) => entry.id === threadId)?.title) });
+      record = responseContextRecord({ citation: { environmentId, threadId: row.sourceThreadId, messageId: item.messageId, ...opening }, itemId: row.sourceItemId ?? item.id, ...(isOwn ? { isOwn, labelText: words } : {}),
+        subagents: isOwn ? [] : responseSubagents(rows, row.key, (threadId) => threads.find((entry) => entry.id === threadId)?.title) });
     } catch (cause) { console.warn("Could not reply to this response.", cause); return; }
     const cursor = addResponseReply(id, record);
     window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: id, cursor } }));
   }, [canReply, id, environmentId]);
+  const toOwn = forkFeatureEnabled("repliesToOwn", Boolean(state.fork), state.conversationServerVersion);
+  const replies = useMemo(() => reply && { reply, toOwn }, [reply, toOwn]);
   // "Waiting on a subagent" while the run has only launched children that still run (T3 0.1.10).
   const runStatus = runStatusLabel(state.transcript, activeRun);
   const activeHeader = activeRun ? boundaries.get(`${id}:${activeRun}`)?.first : undefined;
@@ -658,7 +664,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   if (!state.transcript.length && citationTarget && citationTarget.threadId === id) return <div className="chat-empty"><p role="status">{citationNotice ?? "Opening the source message…"}</p></div>;
   if (!id || (!state.transcript.length && !state.threadLoading && !working)) return <div className="chat-empty"><T3VSCodeIcon className="empty-wordmark" /><h1>What would you like to build?</h1><p>Start a conversation with an agent, or open a thread from your projects.</p></div>;
   if (state.threadLoading && !state.transcript.length && !working) return <div className="chat-empty"><p>Loading conversation…</p></div>;
-  return <ModelNamesContext.Provider value={modelNames}><SearchTargetContext.Provider value={searchTarget ?? null}><RevealContext.Provider value={reveal}><ReopenContext.Provider value={canReopen}><AnsweringContext.Provider value={state.answering}><RemoteSessionContext.Provider value={state.remoteSession?.label ?? null}><ReplyContext.Provider value={reply}><SubagentState value={subagentState}><RowStates.Provider value={leading > 0 ? several.current!.rowStates : null}><div ref={viewportRef} className="transcript-container" {...(leading > 0 ? { onToggleCapture: mirrorDetails } : {})} data-message-navigation={exchanges.length >= 2 ? state.messageNavigation ?? "left" : "off"} data-assistant-citation-viewport="" aria-label="Conversation"
+  return <ModelNamesContext.Provider value={modelNames}><SearchTargetContext.Provider value={searchTarget ?? null}><RevealContext.Provider value={reveal}><ReopenContext.Provider value={canReopen}><AnsweringContext.Provider value={state.answering}><RemoteSessionContext.Provider value={state.remoteSession?.label ?? null}><ReplyContext.Provider value={replies}><SubagentState value={subagentState}><RowStates.Provider value={leading > 0 ? several.current!.rowStates : null}><div ref={viewportRef} className="transcript-container" {...(leading > 0 ? { onToggleCapture: mirrorDetails } : {})} data-message-navigation={exchanges.length >= 2 ? state.messageNavigation ?? "left" : "off"} data-assistant-citation-viewport="" aria-label="Conversation"
     onPointerDown={startReading} onKeyDown={startReading} onTouchStart={(event) => { if (!onRail(event.target)) navigation.current += 1; startReading(); }} onWheel={(event) => { if (!onRail(event.target)) navigation.current += 1; startReading(); if (event.deltaY < 0) loadEarlierAtTop(); }}>
     {citationTarget && citationTarget.threadId === id && citationNotice ? <div className="citation-source-notice" role="status">{citationNotice}</div> : null}
     {navigationNotice ? <div className="citation-source-notice" role="status">{navigationNotice}</div> : null}

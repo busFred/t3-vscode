@@ -30,6 +30,8 @@ export interface ContextMenuItem<T extends string = string> {
   id: T;
   label: string;
   detail?: string;
+  /** The keys that do the same. Only menus the app draws itself show them. */
+  shortcut?: string;
   destructive?: boolean;
   disabled?: boolean;
   header?: boolean;
@@ -64,8 +66,10 @@ export type WorkspaceTaskbarMark = typeof WorkspaceTaskbarMark.Type;
 export const TrayMark = Schema.Struct({
   /** Whether any machine answers. The icon is gray while none does. */
   connected: Schema.Boolean,
-  /** The number of waiting sessions, drawn to lie over the icon at each size. Empty for none. */
+  /** That sessions wait, drawn to lie over the icon at each size. Empty for none. */
   badges: Schema.Array(Schema.Struct({ size: Schema.Number, png: Schema.Uint8Array })),
+  /** How many sessions wait, for the hint at the icon. Missing in older pages. */
+  waiting: Schema.optional(Schema.Number),
   /** Every workspace, in the order the tray window has them. */
   workspaces: Schema.Array(
     Schema.Struct({ id: WorkspaceMarkId, name: Schema.String, png: Schema.Uint8Array }),
@@ -98,6 +102,7 @@ export interface ContextMenuItemSchemaType {
   readonly id: string;
   readonly label: string;
   readonly detail?: string;
+  readonly shortcut?: string;
   readonly destructive?: boolean;
   readonly disabled?: boolean;
   readonly header?: boolean;
@@ -112,6 +117,7 @@ export const ContextMenuItemSchema: Schema.Codec<ContextMenuItemSchemaType> = Sc
   id: Schema.String,
   label: Schema.String,
   detail: Schema.optionalKey(Schema.String),
+  shortcut: Schema.optionalKey(Schema.String),
   destructive: Schema.optionalKey(Schema.Boolean),
   disabled: Schema.optionalKey(Schema.Boolean),
   header: Schema.optionalKey(Schema.Boolean),
@@ -130,6 +136,23 @@ export const ContextMenuItemSchema: Schema.Codec<ContextMenuItemSchemaType> = Sc
 // moves a screen reader into the menu. Electron assumes a mouse unless told.
 export const ContextMenuSource = Schema.Literals(["mouse", "keyboard"]);
 export type ContextMenuSource = typeof ContextMenuSource.Type;
+
+/** The menu of the desktop app itself, for a text field, a link or a picture, as the page draws it. */
+export const DesktopTextMenu = Schema.Struct({
+  menuId: Schema.Number,
+  items: Schema.Array(ContextMenuItemSchema),
+  position: Schema.Struct({ x: Schema.Number, y: Schema.Number }),
+  source: ContextMenuSource,
+  /** The thread pop-out it was opened in; null for the page's own window. */
+  threadPopoutName: Schema.NullOr(Schema.String),
+});
+export type DesktopTextMenu = typeof DesktopTextMenu.Type;
+
+export const DesktopTextMenuChoice = Schema.Struct({
+  menuId: Schema.Number,
+  itemId: Schema.String,
+});
+export type DesktopTextMenuChoice = typeof DesktopTextMenuChoice.Type;
 
 export type DesktopUpdateStatus =
   | "disabled"
@@ -1205,6 +1228,13 @@ export const DesktopRemoteFileManagerSchema = Schema.Literals([
 ]);
 export type DesktopRemoteFileManager = typeof DesktopRemoteFileManagerSchema.Type;
 
+/** The colors of a theme installed in VS Code on this computer, with those of the files it builds on. */
+export const DesktopVsCodeThemeSchema = Schema.Struct({
+  uiTheme: Schema.String,
+  colors: Schema.Record(Schema.String, Schema.String),
+});
+export type DesktopVsCodeTheme = typeof DesktopVsCodeThemeSchema.Type;
+
 /** `refused`: the host, user or path has something no address may have. */
 export const DesktopRemoteFolderResultSchema = Schema.Literals([
   "opened",
@@ -1429,6 +1459,13 @@ export interface DesktopBridge {
     position?: { x: number; y: number },
     source?: ContextMenuSource,
   ) => Promise<T | null>;
+  /**
+   * Whether this page draws the menu of its text fields, links and pictures. Until it says so, and
+   * in desktop versions without it, the system draws that menu.
+   */
+  setDrawsTextMenu?: (draws: boolean) => Promise<void>;
+  onTextMenu?: (listener: (menu: DesktopTextMenu) => void) => () => void;
+  chooseFromTextMenu?: (choice: DesktopTextMenuChoice) => Promise<void>;
   receiveProviderAuthCallback: (authorizationUrl: string) => Promise<string>;
   cancelProviderAuthCallback: (authorizationUrl: string) => Promise<void>;
   startFileDrag: (input: { environmentId: EnvironmentId; path: string }) => Promise<boolean>;
@@ -1446,6 +1483,8 @@ export interface DesktopBridge {
   probeRemoteEditors: () => Promise<readonly EditorId[]>;
   /** Whether `openRemoteFolder` has a program here; both are absent in desktop versions without them. */
   probeRemoteFileManager?: () => Promise<DesktopRemoteFileManager>;
+  /** Finds an installed VS Code theme by its name; absent in desktop versions without it. */
+  readVsCodeTheme?: (name: string) => Promise<DesktopVsCodeTheme | null>;
   /** Opens a folder of another machine in a file window on this computer. */
   openRemoteFolder?: (input: DesktopRemoteFolderInput) => Promise<DesktopRemoteFolderResult>;
   /** What "Set up this computer" shows, and one change to it. Both are absent in older versions. */

@@ -49,6 +49,7 @@ import { useComposerPreferences } from "../composerPreferences";
 import { ComposerFormatting } from "./ComposerFormatting";
 import { ContextMeter } from "./ContextMeter";
 import { relabelWorktreeReferences } from "../../shared/worktreeReferences";
+import { PermissionPicker, permissionModes } from "./PermissionPicker";
 import { WorktreeSelector, composerWorktreeLabel } from "./WorktreeSelector";
 import { ColumnsControl } from "./ColumnsControl";
 import { ComposerRow } from "./ComposerRow";
@@ -60,9 +61,6 @@ import { nextActiveSession } from "../../shared/sessionTree";
 import { groupsSessions } from "../../shared/projectGroups";
 import { useSessionSort } from "../sessionSortPreference";
 
-// Every mode `RuntimeMode` defines; a provider that reports no modes falls back to all of them,
-// so each one needs a label.
-const runtimeLabels: Record<RuntimeMode, string> = { "approval-required": "Ask permission", "auto-accept-edits": "Auto-accept edits", auto: "Auto", "full-access": "Full access" };
 const isMac = navigator.userAgent.includes("Mac");
 /** Where a picked file's local path would land, and whether T3 Code's Full-access rule allows it there. */
 function localPathTarget(state: HostStateSnapshot) {
@@ -341,6 +339,12 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   }, [text, contexts, referenceCheckoutRoot, recovery.ready, draftKey, onSelectionChange, settled]);
   const placeCursor = (position: number, focus = false) => { pendingCaret.current = { position, focus }; };
   const focusCursor = (position: number) => placeCursor(position, true);
+  const namePicture = (file: DraftAttachment) => {
+    if (file.number === undefined) return;
+    const { start, end } = inputSelection(), before = text.slice(0, start), after = text.slice(end);
+    const label = `${before && !/\s$/.test(before) ? " " : ""}${pictureLabel(file.number, presentWords(file, labels))}${/^\s/.test(after) ? "" : " "}`, at = start + label.length;
+    applyEdit({ start, end, text: label, selection: { start: at, end: at } });
+  };
   const chooseSuggestion = (item: ComposerSuggestion) => {
     if (!trigger) return;
     if (item.kind === "thread" && item.threadContext) {
@@ -420,9 +424,9 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       context.font = `${modelStyle.fontWeight} ${modelStyle.fontSize} ${modelStyle.fontFamily}`;
       const modelWidth = context.measureText(triggerLabel).width + 22 + (isPremiumSpeed(speed?.current) ? 16 : 0);
       const style = getComputedStyle(row);
+      const permissionWidth = context.measureText(permissionModes[runtimeMode].label).width + 28;
       context.font = `400 ${style.fontSize} ${style.fontFamily}`;
-      const traitsWidth = context.measureText(runtimeLabels[runtimeMode] ?? runtimeMode).width + 24
-        + (state.worktrees && (state.draft.projectId || thread?.projectId) ? context.measureText(worktreeLabel).width + 44 : 0);
+      const traitsWidth = permissionWidth + (state.worktrees && (state.draft.projectId || thread?.projectId) ? context.measureText(worktreeLabel).width + 44 : 0);
       const meterWidth = state.contextUsage ? context.measureText("100%").width + 27 : 0;
       setCompactControls(modelWidth + traitsWidth + meterWidth + 12 > row.clientWidth);
     };
@@ -697,10 +701,9 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       }}><option value="off">Off</option><option value="on">On</option></select></label> : null}
     </>,
   };
-  const traits = <div className="composer-traits">
-    <select aria-label="Permission mode" value={runtimeMode} disabled={busy || thread?.providerNativeSubagent || !selection} onChange={(event) => { void run("setModes", { ...target, runtimeMode: event.target.value }); }}>{(provider?.supportedRuntimeModes?.length ? provider.supportedRuntimeModes : RuntimeMode.literals).map((mode) => <option key={mode} value={mode} disabled={!!managedRuntimeModeDenial(state.managedPolicy, mode)} title={managedRuntimeModeDenial(state.managedPolicy, mode)}>{runtimeLabels[mode]}</option>)}</select>
-    {state.remoteSession || state.fork ? null : <WorktreeSelector state={state} disabled={busy || state.sending || thread?.providerNativeSubagent === true} />}
-  </div>;
+  const permissions = <PermissionPicker mode={runtimeMode} modes={provider?.supportedRuntimeModes?.length ? provider.supportedRuntimeModes : RuntimeMode.literals} denial={(mode) => managedRuntimeModeDenial(state.managedPolicy, mode)} narrow={compactControls}
+    disabled={busy || thread?.providerNativeSubagent === true || !selection} onPick={(mode) => { void run("setModes", { ...target, runtimeMode: mode }); }} />;
+  const worktree = state.remoteSession || state.fork ? null : <div className="composer-traits"><WorktreeSelector state={state} disabled={busy || state.sending || thread?.providerNativeSubagent === true} /></div>;
   // Beside the agent's turn this Stop ends the helpers and tasks too, unless the server lets them go on.
   const stopButton = canStop && thread ? <span className="stop-place"><StopButton className={stopping ? "stop-button stopping" : "stop-button"} stop={{ threadId: thread.id, ...(running ? {} : { everything: true as const }) }} hint={running ? "Still running. Click again to stop the agent." : "Still running. Click again to stop it."} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onStop={stopAgent}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</StopButton>
     {escapeStops ? <span className="harm-hint" role="status">Press Escape again to stop</span> : null}</span> : null;
@@ -731,9 +734,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         onRemove={removeKey} onPlain={pastePlainKey} onRename={renameKey} onReplace={replaceKey} /> : null}
       {attachments.length || visibleContexts.length ? <div className="composer-chips" role="group" aria-label="Message attachments and references">
         {attachments.map((file) => {
-          const lead = <>{file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : file.mimeType.startsWith("image/") ? <ImageIcon size={12} /> : <FileIcon size={12} />}{file.number === undefined ? null : <span className="picture-number" aria-hidden="true">{file.number}</span>}<span className="attachment-name">{file.number === undefined ? file.name : presentWords(file, labels) || "Picture"}</span></>;
+          const lead = <>{file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : file.mimeType.startsWith("image/") ? <ImageIcon size={12} /> : <FileIcon size={12} />}<span className="attachment-name">{file.number === undefined ? file.name : presentWords(file, labels) || "Picture"}</span></>;
           return <div className={`composer-chip composer-attachment${file.error ? " attachment-failed" : ""}`} key={file.key} data-peek={peekDismissed === file.key ? "off" : undefined} title={`${file.name} · ${formatAttachmentSize(file.sizeBytes, undefined, "en")}${file.error ? `\n${file.error}` : ""}`}
             data-key={file.key} onMouseLeave={() => setPeekDismissed(null)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPeekDismissed(null); }}>
+            {file.number === undefined ? null : <button type="button" className="name-picture" aria-label={`Name picture ${file.number} in the text`} title="Name it in the text, where the cursor is" disabled={disabled} /* The cursor stays where it is. */ onMouseDown={(event) => event.preventDefault()} onClick={() => namePicture(file)}><span className="picture-number">{file.number}</span></button>}
             {file.previewUrl ? <button className="attachment-preview" aria-label={`Preview ${file.name}`} onClick={() => openVisual({ title: file.name, src: file.previewUrl!, draft: true })}>{lead}</button> : <span className="attachment-preview">{lead}</span>}
             <span className="attachment-state">{file.pending ? "Uploading…" : file.error ? "Upload failed" : formatAttachmentSize(file.sizeBytes, undefined, "en")}</span>
             {file.previewUrl ? <span className="attachment-peek" aria-hidden="true"><img src={file.previewUrl} alt="" /></span> : null}
@@ -745,7 +749,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           <button className="icon-button" aria-label="Remove side chat reference" disabled={busy} onClick={() => updateDraft(draftKey, draft => ({ ...draft, text: removeContextReference(draft.text, context) }), "take-focus")}><XIcon size={12} /></button>
         </div> : context.type === "response" ? <div className="composer-chip context-chip reply-chip" key={index}>
           {/* Opens the response it replies to, like the source button on a quote. */}
-          <button className="context-label" title={context.record.citation.text} onClick={() => window.dispatchEvent(new CustomEvent("t3-open-citation", { detail: context.record.citation }))}><ReplyIcon size={12} aria-hidden="true" /><span className="context-label-text">{context.record.subagents?.length ? `Replying to ${context.record.subagents.map((subagent) => subagent.title).join(", ")}: ` : "Replying to: "}{context.record.label}</span></button>
+          <button className="context-label" title={context.record.citation.text} onClick={() => window.dispatchEvent(new CustomEvent("t3-open-citation", { detail: context.record.citation }))}><ReplyIcon size={12} aria-hidden="true" /><span className="context-label-text">{context.record.from === "user" ? "Replying to you: " : context.record.subagents?.length ? `Replying to ${context.record.subagents.map((subagent) => subagent.title).join(", ")}: ` : "Replying to: "}{context.record.label}</span></button>
           <button className="icon-button" aria-label="Cancel reply" disabled={busy} onClick={() => updateDraft(draftKey, (draft) => ({ ...draft, text: removeContextReference(draft.text, context) }), "take-focus")}><XIcon size={12} /></button>
         </div> : <div className="composer-chip context-chip" key={index}>
           <button className="context-label" data-quoted={context.type === "assistant" && context.citation.comment === undefined} title={context.type === "file" ? context.text || context.path : `${context.citation.text}${context.citation.comment ? `\nComment: ${context.citation.comment}` : ""}`} onClick={() => {
@@ -847,7 +851,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         <div ref={controls} className="composer-controls">
           <button ref={modelTrigger} className="model-trigger" title={triggerLabel} data-effort={effortValue || undefined} disabled={busy || thread?.providerNativeSubagent} onClick={() => setModelsOpen(!modelsOpen)} aria-expanded={modelsOpen} aria-label="Choose model">{isPremiumSpeed(speed?.current) ? <ZapIcon size={12} aria-hidden="true" /> : null}<span>{triggerLabel}</span><ChevronDownIcon size={12} /></button>
           {modelsOpen && modelTrigger.current ? <ModelPicker state={state} selection={selection} anchor={modelTrigger.current} onClose={closeModels} extras={pickerExtras} /> : null}
-          {compactControls ? <details ref={overflow} className="composer-options-overflow"><summary className="icon-button" aria-label={state.fork ? "Permissions" : "Permissions and worktree"} title={state.fork ? "Permissions" : "Permissions and worktree"}><MoreHorizontalIcon size={16} /></summary><div className="composer-options-popup">{traits}</div></details> : traits}
+          {permissions}
+          {compactControls && worktree ? <details ref={overflow} className="composer-options-overflow"><summary className="icon-button" aria-label="Worktree" title="Worktree"><MoreHorizontalIcon size={16} /></summary><div className="composer-options-popup">{worktree}</div></details> : worktree}
           <ContextMeter usage={state.contextUsage} />
         </div>
         <div className="composer-send-controls">

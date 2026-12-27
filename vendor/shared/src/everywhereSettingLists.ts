@@ -289,6 +289,7 @@ export const CLIENT_SETTING_TRAVEL = {
   telemetryTierUpdatedAt: "here",
   // `closeWindowBehavior` carries it, as "tray".
   keepRunningInTray: "here",
+  trayIconMark: "shared",
   // T3 Code's own layout only, or replaced by an alert of its own.
   fileLinkOpenTarget: "here",
   notificationsOnlyWhenNeeded: "here",

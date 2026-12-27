@@ -9,6 +9,8 @@ const minimumForkVersions = {
   answersWithWords: "0.1.18-rev.1",
   /** Stop can end only the agent's own turn and leave its helpers. */
   stopKeepsHelpers: "0.1.18-rev.1",
+  /** A reply can be to a message of the user's own, and the agent is told so. */
+  repliesToOwn: "0.1.18-rev.3",
 } as const;
 
 export type ForkFeature = keyof typeof minimumForkVersions;

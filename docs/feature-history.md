@@ -713,6 +713,12 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation status and notifications
 
+#### Unreleased — the question and the answer stand apart
+
+- The question is a box of its own with 12 px below it. One 2 px line goes round what is being written and its open tab only: yellow for the answer, the accent color for the own message. Two lines side by side looked like a mistake.
+- The question window has no **Answer** and **My message** tabs, no yellow line round its answer and a plain border: everything in it is the answer. What stays behind it in the chat is plain too.
+- The button for the window is at the left edge of the question's title, away from **Dismiss**.
+
 #### v0.3.25 — question and answer as one block, notes and a window (fork features)
 
 - The answer has a box of its own in the place of the message box, which stays mounted behind it. The message box keeps the
@@ -1070,6 +1076,11 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Compact composer
 
+#### Unreleased — permissions beside the model, always
+
+- The permission mode was a browser list with its own font, arrow and spacing, and in a narrow box it hid in an overflow menu. It is now a button like the model's (`PermissionPicker`), with T3 Code's names, a hint and a menu that says what each mode does; a narrow box shows its icon. The overflow menu holds only the worktree.
+- The writing fields take the editor's background, as in T3 Code.
+
 #### v0.3.25 — List assist is a picture (fork features)
 
 - List assist stands as a picture after the list buttons, gray while on, as in T3 Code. Without fork features it stays the words at the right end.
@@ -1317,6 +1328,10 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 
 ### Queue controls and task progress
 
+#### Unreleased — "To-do" and "Scheduled"
+
+- The agent's own list is called **To-do** and the sidebar tab **Scheduled**, as both were called "Tasks".
+
 #### v0.3.22 — messages an idle session keeps for later (fork 0.1.17-rev.4)
 
 - The queue reads **Waiting until** and the time when the server holds its messages until then. **Send now** still sends one at once.
@@ -1364,6 +1379,10 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - Retain the current composer draft and queued attachments through the existing inline Save/Cancel workflow.
 
 ### Attachment presentation
+
+#### Unreleased — name a picture again
+
+- The number of an attached picture is a button: it puts the picture's label in at the cursor, as one native edit.
 
 #### v0.3.25 — sent pictures in one row (fork features)
 
@@ -2444,6 +2463,10 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Accept whole-file references with no range or snapshot, so `@` menu picks and editor selections share one format.
 
 ### Assistant citations
+
+#### Unreleased — reply to an own message (fork features)
+
+- **Reply** also stands below the user's own messages, from T3 Code fork 0.1.18-rev.3 on, whose server tells the agent whose message it is. The label keeps the words of pictures, which a citation leaves out.
 
 #### v0.3.25 — Cite at once, and back to the source (fork features)
 

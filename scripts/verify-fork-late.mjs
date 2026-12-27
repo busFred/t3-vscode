@@ -9,7 +9,7 @@ export async function verifyForkLate(page) {
   await page.setViewportSize({ width: 1000, height: 760 }); await page.evaluate(() => window.__replace({ transcript: [window.__fixtures.user, window.__fixtures.assistant] })); await pose([]); await message.fill('');
 
   // Enlarge, then My message: it does not come back with the next change of the page.
-  await message.fill('Hi'); await pose(['big']); await toAnswer.click(); await box('big').waitFor(); await event('openQuestion', { requestId: 'big' }); await sheet.waitFor(); await sheet.getByRole('tab', { name: 'My message' }).click(); await settle();
+  await message.fill('Hi'); await pose(['big']); await toAnswer.click(); await box('big').waitFor(); await event('openQuestion', { requestId: 'big' }); await sheet.waitFor(); await sheet.getByRole('button', { name: 'Back to the chat' }).click(); await toMessage.click(); await settle();
   await pose(['big']); await settle(); assert.deepEqual([await sheet.count(), await page.locator('.answer-box').count(), await message.isVisible()], [0, 0, true], 'My message stays');
   // A click on blank space in the large question leaves the keys with it. The same without fork features, for an answer that was begun with them.
   for (const [id, fork] of [['big'], ['plain', null]]) {

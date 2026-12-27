@@ -31,7 +31,7 @@ export async function verifyScheduledTasks(sidebar: Page, chat: Page, other: Pag
   const drawer = chat.getByRole("region", { name: "Current session scheduled tasks" });
   await drawer.getByRole("button", { name: "Edit task Monitor this session" }).waitFor();
   assert.equal(await drawer.locator(".scheduled-task-row").count(), 1, "Current session never shows other or unlinked tasks");
-  await sidebar.getByRole("tab", { name: /^Tasks/ }).click();
+  await sidebar.getByRole("tab", { name: /^Scheduled/ }).click();
   assert.equal(await sidebar.locator("#tasks-manager > .task-scope-note").count(), 0, "A single-project manager starts directly with Tasks, without a duplicate project label");
   assert.equal(await sidebar.getByRole("combobox", { name: "Task project", exact: true }).count(), 0, "A single-project workspace needs no project selector");
   const list = sidebar.getByRole("region", { name: "Scheduled tasks by machine" });
@@ -39,7 +39,7 @@ export async function verifyScheduledTasks(sidebar: Page, chat: Page, other: Pag
   await sidebar.getByRole("textbox", { name: "Search tasks", exact: true }).fill("Other session");
   await sidebar.getByRole("button", { name: "Edit task Other session task" }).click();
   await sidebar.getByRole("textbox", { name: "Task name", exact: true }).fill("Unsaved task draft");
-  await sidebar.getByRole("button", { name: "Tasks", exact: true }).click();
+  await sidebar.getByRole("button", { name: "Scheduled", exact: true }).click();
   assert.equal(await sidebar.getByRole("textbox", { name: "Search tasks", exact: true }).inputValue(), "Other session");
   await sidebar.getByRole("button", { name: "Edit task Other session task" }).click();
   assert.equal(await sidebar.getByRole("textbox", { name: "Task name", exact: true }).inputValue(), "Unsaved task draft");
@@ -52,7 +52,7 @@ export async function verifyScheduledTasks(sidebar: Page, chat: Page, other: Pag
   await sidebar.evaluate(() => window.dispatchEvent(new MessageEvent("message", { data: { event: "showNavigation" }, source: window, origin: window.location.origin })));
   await sidebar.getByRole("tab", { name: "Sessions", exact: true }).waitFor();
   assert.equal(await sidebar.getByRole("tab", { name: "Sessions", exact: true }).getAttribute("aria-selected"), "true");
-  await sidebar.getByRole("tab", { name: /^Tasks/ }).click();
+  await sidebar.getByRole("tab", { name: /^Scheduled/ }).click();
   assert.equal(await sidebar.getByRole("textbox", { name: "Search tasks", exact: true }).inputValue(), "Other session");
   await sidebar.getByRole("button", { name: "Edit task Other session task" }).click();
   assert.equal(await sidebar.getByRole("textbox", { name: "Task name", exact: true }).inputValue(), "Unsaved task draft");

@@ -189,8 +189,8 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     })}</div>
   </fieldset>;
   const toMessage = () => { setLarge(false); onTurn(false); };
-  const box = <div className={fork ? "answer-box" : undefined} data-outlined={fork ? "answer" : undefined}>
-    {fork ? <ComposerFormatting disabled={disabled || !takesText} listAssist={preferences.listAssist} onListAssist={() => setPreferences({ listAssist: !preferences.listAssist })} onAttach={() => { const note = noteField(); pickedFor.current = note ? noting?.slice(question.id.length + 1) : undefined; picker.current?.click(); }} onFormat={editor.format} onIndent={editor.indent} assistIcon tabs={<AnswerTabs open="answer" onOpen={toMessage} />} /> : null}
+  const box = <div className={fork ? "answer-box" : undefined} data-outlined={fork && !large ? "answer" : undefined}>
+    {fork ? <ComposerFormatting disabled={disabled || !takesText} listAssist={preferences.listAssist} onListAssist={() => setPreferences({ listAssist: !preferences.listAssist })} onAttach={() => { const note = noteField(); pickedFor.current = note ? noting?.slice(question.id.length + 1) : undefined; picker.current?.click(); }} onFormat={editor.format} onIndent={editor.indent} assistIcon tabs={large ? undefined : <AnswerTabs open="answer" onOpen={toMessage} />} /> : null}
     <input ref={picker} type="file" multiple hidden onChange={(event) => { addFiles([...event.target.files ?? []], pickedFor.current); event.target.value = ""; if (pickedFor.current === undefined) focusAnswer(); }} />
     {takesText ? <CustomAnswer key={question.id} undoId={undoId()} disabled={disabled} onEditingKey={onEditingKey} sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={!question.options.length ? "Your answer…" : fork ? "Comment on the whole question" : "Add words, or answer in your own…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
       onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); addFiles([...event.clipboardData.files]); }}
@@ -214,12 +214,12 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   </form>, document.body);
   if (large) return <>
     {createPortal(<><div className="question-page-behind" /><form ref={root} tabIndex={-1} className={frame.className} style={frame.style} aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={leaveLarge}>
-      <div className="question-page-bar" {...frame.topRow}><CircleHelpIcon size={14} aria-hidden="true" />{several ? tabs : <strong>{question.header}</strong>}<span className="question-asked">{asked}</span><button type="button" className="icon-button" aria-label="Back to the chat" title="Back to the chat" onClick={() => setLarge(false)}><Minimize2Icon size={14} /></button>{dismissButton}</div>
+      <div className="question-page-bar" {...frame.topRow}><button type="button" className="icon-button" aria-label="Back to the chat" title="Back to the chat" onClick={() => setLarge(false)}><Minimize2Icon size={14} /></button>{several ? tabs : <strong>{question.header}</strong>}<span className="question-asked">{asked}</span>{dismissButton}</div>
       <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2>{context}</div>
         <div className="question-page-answer" style={frame.answersStyle}>{frame.line}<div className="question-scroll">{fields}</div><div className="answer-fit">{box}</div></div></div>
       {frame.edges}
     </form></>, document.body)}
-    <div className="question-card collapsed" aria-hidden="true"><span className="request-heading"><Maximize2Icon size={14} /><strong>Question</strong><span className="request-question">{question.question}</span></span></div>
+    <div className="question-card collapsed behind" aria-hidden="true"><span className="request-heading"><Maximize2Icon size={14} /><strong>Question</strong><span className="request-question">{question.question}</span></span></div>
   </>;
   if (!fork) return <form ref={root} className={open ? "question-card" : "question-card collapsed"} {...drop} onKeyDown={(event) => collapseOnEscape(event, open, onTurn)} onSubmit={onSubmit}>
     <div className="question-head"><RequestHeading question={question} open={open} summary="" onTurn={onTurn} />{open ? <>{enlargeButton}{dismissButton}</> : null}</div>
@@ -233,8 +233,8 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   </form>;
   return <form ref={root} className="question-card asks" {...drop} onKeyDown={(event) => collapseOnEscape(event, open, onTurn)} onSubmit={onSubmit}>
     <div className="question-part">
-      <div className="question-head"><button type="button" className="request-heading" aria-expanded aria-label={`Agent needs your input. Question: ${question.header}`} title="Back to my message" onClick={() => onTurn(false)}><ChevronDownIcon size={14} aria-hidden="true" /><strong>Question</strong><span className="request-question">· {question.header}<span className="question-asked"> · {asked}</span></span></button>
-        {several ? <small>{index + 1}/{questions.length}</small> : null}{enlargeButton}{dismissButton}</div>
+      <div className="question-head">{enlargeButton}<button type="button" className="request-heading" aria-expanded aria-label={`Agent needs your input. Question: ${question.header}`} title="Back to my message" onClick={() => onTurn(false)}><ChevronDownIcon size={14} aria-hidden="true" /><strong>Question</strong><span className="request-question">· {question.header}<span className="question-asked"> · {asked}</span></span></button>
+        {several ? <small>{index + 1}/{questions.length}</small> : null}{dismissButton}</div>
       <div className="question-scroll">{several ? tabs : null}{context}{fields}</div>
     </div>
     {box}

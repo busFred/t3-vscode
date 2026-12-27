@@ -87,7 +87,7 @@ export async function captureReadme({ home, workbench, sidebar, findWebview, run
   await math.wait('!document.querySelector(".session-find")');
 
   // The server's model catalog, its search and the effort/permission controls beside Send.
-  assert.ok(await math.evaluate('!!document.querySelector(\'select[aria-label="Permission mode"]\')'), 'The composer keeps a permission control');
+  assert.ok(await math.evaluate('!!document.querySelector(\'button[aria-label^="Permissions: "]\')'), 'The composer keeps a permission control');
   await click(math, '[aria-label="Choose model"]');
   await math.wait('document.querySelector(".model-picker")');
   await type(math, 'input[aria-label="Search models"]', 'gpt');

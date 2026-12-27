@@ -125,7 +125,7 @@ async function chooseEffort(page: Page, value: string) {
   await page.waitForFunction(() => !document.querySelector(".model-picker"));
 }
 /** The effort the composer shows, read from its model trigger. */
-const effortValue = (page: Page) => page.locator(".model-trigger").getAttribute("data-effort");
+const effortValue = (page: Page) => page.locator(".model-trigger:not(.permission-trigger)").getAttribute("data-effort");
 
 async function expectFonts(page: Page, expected: AppearanceSettings) {
   await page.waitForFunction((value) => {
@@ -343,10 +343,10 @@ try {
   assert.deepEqual(await searchGeometry(), emptySearch, 'Typing must not resize or move the session search field, input or action buttons');
   await sidebar.getByRole('button', { name: 'Clear search', exact: true }).click();
   assert.deepEqual(await searchGeometry(), emptySearch, 'Clearing must preserve the same search geometry');
-  await sidebar.getByRole('tab', { name: /^Tasks/ }).click();
+  await sidebar.getByRole('tab', { name: /^Scheduled/ }).click();
   const taskSearch = await searchGeometry();
-  assert.deepEqual(taskSearch.row, emptySearch.row, 'Sessions and Tasks search rows share their position and size');
-  assert.equal(await sidebar.locator('#tasks-manager .sidebar-search-add').count(), 0, 'Tasks create actions belong to their machine shelf');
+  assert.deepEqual(taskSearch.row, emptySearch.row, 'Sessions and Scheduled search rows share their position and size');
+  assert.equal(await sidebar.locator('#tasks-manager .sidebar-search-add').count(), 0, 'Scheduled create actions belong to their machine shelf');
   await sidebar.getByRole('button', { name: /^New task on / }).waitFor();
   assert.equal(taskSearch.field.x, emptySearch.field.x);
   assert.equal(taskSearch.field.y, emptySearch.field.y);
@@ -382,13 +382,12 @@ try {
   assert.equal(await narrowChat.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
   preferences = DEFAULT_APPEARANCE; host.refreshAppearance();
   await Promise.all([...pages, narrowChat].map((page) => expectFonts(page, preferences)));
-  assert.equal(await narrowChat.locator(".composer-box .composer-controls select, .composer-box .composer-controls .model-trigger").count(), 2, "Model and permission mode belong inside the composer; effort moved into the model picker");
+  assert.equal(await narrowChat.locator(".composer-box .composer-controls .model-trigger").count(), 2, "Model and permission mode belong inside the composer; effort moved into the model picker");
   assert.equal(await narrowChat.locator(".composer-box").evaluate((node) => getComputedStyle(node).borderRadius), "3px");
-  assert.equal(await narrowChat.locator(".model-trigger svg").count(), 1, "Model only needs its dropdown arrow");
+  assert.equal(await narrowChat.locator(".model-trigger:not(.permission-trigger) svg").count(), 1, "Model only needs its dropdown arrow");
   await narrowChat.setViewportSize({ width: 170, height: 820 });
   await chooseEffort(narrowChat, "high");
-  await narrowChat.getByLabel("Permissions and worktree", { exact: true }).click();
-  await narrowChat.getByRole("combobox", { name: "Permission mode" }).selectOption("auto");
+  await narrowChat.getByRole("button", { name: /^Permissions: / }).click(); await narrowChat.getByRole("menuitemradio", { name: /^Auto Supported/ }).click();
   await narrowChat.waitForFunction(() => (document.querySelector('.model-trigger') as HTMLElement).dataset.effort === "high");
   assert.equal(await effortValue(third), "max");
   await narrowChat.locator(".assistant-message p").first().click();
@@ -908,7 +907,7 @@ try {
   console.log("PASS: sessions-only sidebar, compact chat header, scoped message snippets, separate settlement/archive, keyboard slash and file menus, account-specific quota windows, adjacent-turn file diffs and narrow editor without overflow.");
   publishActivity(client, "second");
   await second.getByRole("button", { name: "Collapse queued messages" }).waitFor();
-  await second.getByRole("button", { name: "Expand tasks: 1 of 3 complete" }).click();
+  await second.getByRole("button", { name: "Expand to-do list: 1 of 3 complete" }).click();
   await second.getByText("Read the source", { exact: true }).waitFor();
   const queuedPreviewFont = await second.locator('.queued-preview').first().evaluate((element) => getComputedStyle(element).fontSize);
   const composerDraftBeforeQueueEdit = await input.inputValue();

@@ -63,7 +63,7 @@ async function chooseEffort(page, value) {
   await page.waitForFunction(() => !document.querySelector(".model-picker"));
 }
 /** The effort the composer shows, read from its model trigger. */
-const effortValue = (page) => page.locator(".model-trigger").getAttribute("data-effort");
+const effortValue = (page) => page.locator(".model-trigger:not(.permission-trigger)").getAttribute("data-effort");
 
 function mockBridge() {
   window.__requests = []; window.__drafts = {};
@@ -499,7 +499,7 @@ try {
     worktrees: { loading: false, settings: [], preparations: [], branches: [], items: [{ id: 'local-main', projectId: 'project-one', path: '/tmp/t3-vscode', branch: 'main', root: true, missing: false, active: false, threadIds: [] }] },
     threads: [...window.__state.threads, { ...window.__state.threads[0], id: 'remote-checkout-session', title: 'GPU checkout session', projectId: 'remote-one', worktreePath: '/home/me/feature' }],
     machineCheckouts: { gpu: { loading: false, branches: [], items: [{ id: 'remote-main', projectId: 'remote-one', path: '/home/me/t3-vscode', branch: 'main', root: true, missing: false, active: false, threadIds: [] }, { id: 'remote-feature', projectId: 'remote-one', path: '/home/me/feature', branch: 'feature/gpu', root: false, missing: false, active: false, threadIds: [] }] } } }));
-  await page.getByRole('tab', { name: 'Tasks' }).click();
+  await page.getByRole('tab', { name: 'Scheduled' }).click();
   const taskMachines = page.locator('#tasks-manager details.worktree-repository');
   await taskMachines.nth(1).locator('summary strong').waitFor();
   assert.deepEqual(await taskMachines.locator('summary strong').allTextContents(), ['Local workstation', 'GPU box']);
@@ -510,7 +510,7 @@ try {
   await taskMachines.nth(0).locator('summary').click();
   assert.equal(await taskMachines.nth(0).getAttribute('open'), null);
   await page.getByRole('tab', { name: 'Sessions' }).click();
-  await page.getByRole('tab', { name: 'Tasks' }).click();
+  await page.getByRole('tab', { name: 'Scheduled' }).click();
   assert.equal(await taskMachines.nth(0).getAttribute('open'), null, 'task machine fold survives navigation');
   await taskMachines.nth(0).locator('summary').click();
   await page.screenshot({ path: `${evidence}/tasks-machines.png` });
@@ -957,7 +957,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await page.getByRole("button", { name: "Kimi for Coding", exact: true }).click();
   await page.getByRole("button", { name: "Choose model", exact: true }).filter({ hasText: "Kimi for Coding" }).waitFor();
   await chooseEffort(page, "max");
-  await page.getByRole("combobox", { name: "Permission mode" }).selectOption("full-access");
+  await page.getByRole("button", { name: /^Permissions: / }).click(); await page.getByRole("menuitemradio", { name: "Full access" }).click();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("First message without a project");
   await page.screenshot({ path: `${evidence}/empty-sidebar.png` });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
@@ -1298,9 +1298,9 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await verifyForkHeld(main);
   await verifyForkMedia(main, evidence);
   await verifyForkColumns(main, evidence);
-  await main.evaluate((surface) => { if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; window.__replace({}); }, surface);
   await verifyForkStopping(main, evidence);
   await verifyForkAddToChat(main, evidence);
+  await main.evaluate((surface) => { if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; window.__replace({}); }, surface);
   await verifyForkSessions(main, evidence);
   assert.deepEqual(errors, []);
   console.log("PASS: configurable instant message rail, pagination, virtualized jumps, streaming read position, nested subagents/live hover cards/parent return, native frame bridge, interactive HTML, images, Mermaid, KaTeX and equation copying; markdown, collapsed work groups, tool details, diff, model catalog, modes, send, approvals, questions, narrow navigation, themes, virtualization, projectless first message, draft controls, folder selection, empty model catalog");

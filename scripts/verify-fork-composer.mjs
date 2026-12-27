@@ -33,10 +33,17 @@ export async function verifyForkComposer(page, evidence) {
   const used = await page.evaluate(() => window.__state.contextUsage), size = page.viewportSize(); await page.evaluate(() => window.__replace({ contextUsage: { usedTokens: 188_000, maxTokens: 200_000 } }));
   for (const width of [1000, 420, 330, 260]) {
     await page.setViewportSize({ width, height: 760 }); await page.locator('.composer-controls .context-meter').waitFor(); await page.waitForTimeout(120);
-    const at = await page.evaluate(() => { const box = selector => document.querySelector(selector).getBoundingClientRect(), last = document.querySelector('.composer-controls .composer-traits, .composer-controls .composer-options-overflow').getBoundingClientRect(); return { model: box('.model-trigger').right, mode: [last.left, last.right], meter: [box('.context-meter').left, box('.context-meter').right], send: box('.composer-send-controls').left, wide: document.documentElement.scrollWidth > innerWidth }; });
+    const at = await page.evaluate(() => { const box = selector => document.querySelector(selector).getBoundingClientRect(), last = document.querySelector('.composer-controls .permission-trigger').getBoundingClientRect(); return { model: box('.model-trigger').right, mode: [last.left, last.right], meter: [box('.context-meter').left, box('.context-meter').right], send: box('.composer-send-controls').left, wide: document.documentElement.scrollWidth > innerWidth }; });
     assert.ok(at.model <= at.mode[0] + 1 && at.mode[1] <= at.meter[0] + 1 && at.meter[1] <= at.send + 1 && !at.wide, `context usage at ${width}: ${JSON.stringify(at)}`);
     if (evidence && width !== 330) await page.screenshot({ path: `${evidence}/composer-usage-${width}.png` });
   }
+  // The mode looks like the model beside it, says what it means, and is one of the menu's.
+  await page.setViewportSize({ width: 1000, height: 760 }); const mode = page.getByRole('button', { name: /^Permissions: / }), model = page.getByRole('button', { name: 'Choose model' });
+  const looks = part => part.evaluate(node => { const style = getComputedStyle(node); return [style.fontFamily, style.fontSize, style.fontWeight, style.color, style.padding, node.offsetHeight]; }); assert.deepEqual(await looks(mode), await looks(model));
+  const gaps = await page.evaluate(() => { const parts = [...document.querySelectorAll('.composer-controls > :is(.model-trigger, .context-meter)')].map(part => part.getBoundingClientRect()); return [parts[1].left - parts[0].right, parts[2].left - parts[1].right]; }); assert.equal(gaps[0], gaps[1]);
+  assert.match(await mode.getAttribute('title'), /^Permissions: .+\. .+/); await mode.click(); const now = page.getByRole('menuitemradio', { checked: true }); await now.waitFor(); assert.ok(await now.evaluate(node => node === document.activeElement));
+  if (evidence) await page.screenshot({ path: `${evidence}/permissions.png` });
+  await page.getByRole('menuitemradio', { name: /^Full access/ }).click(); await page.waitForFunction(() => window.__requests.some(({ method, params }) => method === 'setModes' && params.runtimeMode === 'full-access')); assert.ok(await mode.evaluate(node => node === document.activeElement));
   await page.evaluate(used => window.__replace({ contextUsage: used }), used); await page.setViewportSize(size);
   console.log('PASS: machine, checkout and branch in one low row below the message box, wide and narrow, with their controls.');
 }

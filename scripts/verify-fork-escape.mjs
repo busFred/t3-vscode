@@ -19,7 +19,7 @@ export async function verifyForkEscape(page) {
   let sum; await page.locator('.tasks-section .activity-summary').click(); await stopsNow('It stops the agent');
   await page.locator('.tasks-section .activity-summary').click();
   const all = page.locator('.chat-header button, .composer-dock button, .composer-dock summary'), labels = () => all.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label') ?? button.textContent.trim()));
-  await fresh(); const names = await labels(), opened = [], wrong = [], rested = [], own = /queued messages$|^(Collapse|Expand) tasks|^All formatting$/;
+  await fresh(); const names = await labels(), opened = [], wrong = [], rested = [], own = /queued messages$|^(Collapse|Expand) to-do list|^All formatting$/;
   for (const [index, name] of names.entries()) {
     await fresh();
     const at = (await labels()).flatMap((label, at) => label === name ? [at] : [])[names.slice(0, index).filter(other => other === name).length], button = all.nth(at);

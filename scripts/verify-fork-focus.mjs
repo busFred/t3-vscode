@@ -18,7 +18,7 @@ export async function verifyForkFocus(page) {
   // A tab shows what it says, also when a reference has folded the card under the window.
   for (const again of [1, 2]) {
     await message.fill('Hi '); await pose(`turn${again}`); await toAnswer.click(); await box(`turn${again}`).waitFor(); await large(); await sheet.waitFor(); await page.keyboard.type('mine'); await refer('one.md'); if (again === 2) await refer('two.md');
-    await sheet.getByRole('tab', { name: 'My message' }).click(); await sheet.waitFor({ state: 'detached' }); await settle(); assert.equal(await page.locator('.answer-box').count(), 0, 'The question stays folded'); assert.equal(await uses(message), true); await page.keyboard.type('typed'); assert.match(await text(), /one\.md.*typed/); await toAnswer.click(); assert.equal(await box(`turn${again}`).inputValue(), 'mine'); await clear();
+    await sheet.getByRole('button', { name: 'Back to the chat' }).click(); await toMessage.click(); await sheet.waitFor({ state: 'detached' }); await settle(); assert.equal(await page.locator('.answer-box').count(), 0, 'The question stays folded'); assert.equal(await uses(message), true); await page.keyboard.type('typed'); assert.match(await text(), /one\.md.*typed/); await toAnswer.click(); assert.equal(await box(`turn${again}`).inputValue(), 'mine'); await clear();
   }
 
   // A second click on a tab changes nothing: the box it opened keeps the focus.
@@ -65,11 +65,11 @@ export async function verifyForkFocus(page) {
   await twice('hovering, with the focus in the message', async () => { await message.focus(); await rail.hover(); });
   await twice('the bar has the focus', async () => { await message.focus(); await rail.focus(); });
   await twice('the preview has the focus', async () => { await message.focus(); await rail.focus(); await glance.waitFor(); await glance.focus(); });
-  // The same for a chip's picture that is only hovered, and for the narrow box's options with the focus beside them.
+  // The same for a chip's picture that is only hovered, and for the permissions of the narrow box with the focus beside them.
   const shut = async (what, open, shown) => { await open(); assert.equal(await shown(), true, what); await page.keyboard.press('Escape'); await page.waitForTimeout(40); assert.deepEqual([await shown(), await hint.count()], [false, 0], what); await page.keyboard.press('Escape'); await hint.waitFor({ timeout: 1_500 }); assert.equal(await stops(), before, what); await page.waitForTimeout(2_100); };
   await page.mouse.move(500, 300); await message.click(); await picture('t3-add-to-message'); const chip = page.locator('.composer-attachment').first(); await chip.waitFor(); await settle(); await message.focus();
   await shut('A hovered chip', async () => { await chip.hover(); await settle(); }, () => page.locator('.attachment-peek').first().isVisible()); await page.mouse.move(500, 300);
-  await page.setViewportSize({ width: 250, height: 700 }); const options = page.locator('details.composer-options-overflow'); await options.waitFor(); await shut('The options', async () => { await options.locator('summary').click(); await message.focus(); }, () => options.evaluate(element => element.open)); await page.setViewportSize({ width: 1000, height: 760 });
+  await page.setViewportSize({ width: 250, height: 700 }); const options = page.getByRole('menu', { name: 'Permissions' }); const mode = page.getByRole('button', { name: /^Permissions: / }); await mode.click(); await options.waitFor(); await page.keyboard.press('Escape'); await options.waitFor({ state: 'detached' }); assert.deepEqual([await hint.count(), await stops(), await uses(mode)], [0, before, true], 'The permissions'); await page.setViewportSize({ width: 1000, height: 760 });
   await page.mouse.move(500, 300); await clear(); await page.evaluate(state => window.__replace({ fork: undefined, answering: undefined, messageNavigation: undefined, ...state }), original); await page.setViewportSize(viewport);
   console.log('PASS: what comes in by itself goes to one place and leaves the focus, a half-written word and an empty note alone; tabs show what they say; Escape closes a hovered preview first.');
 }

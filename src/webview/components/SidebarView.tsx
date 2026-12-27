@@ -50,7 +50,7 @@ export function SidebarView({ state, usageRequest, taskRequest, navigationReques
         <button role="tab" id="sessions-tab" data-tab="sessions" aria-controls="sessions-manager" aria-selected={tab === "sessions"} tabIndex={tab === "sessions" ? 0 : -1} title={sessions === "Projects" ? "Projects and their sessions" : "Sessions in this workspace's projects"} onClick={() => setTab("sessions")}>{sessions}</button>
         {order.includes("workspaces") ? <button role="tab" id="workspaces-tab" data-tab="workspaces" aria-controls="workspaces-manager" aria-selected={tab === "workspaces"} tabIndex={tab === "workspaces" ? 0 : -1} title="Projects that open together in one window" onClick={() => setTab("workspaces")}>Workspaces</button> : null}
         {order.includes("worktrees") ? <button role="tab" id="worktrees-tab" data-tab="worktrees" aria-controls="worktrees-manager" aria-selected={tab === "worktrees"} tabIndex={tab === "worktrees" ? 0 : -1} onClick={() => setTab("worktrees")}>Worktrees</button> : null}
-        <button role="tab" id="tasks-tab" data-tab="tasks" aria-controls="tasks-manager" aria-selected={tab === "tasks"} tabIndex={tab === "tasks" ? 0 : -1} onClick={() => setTab("tasks")}>Tasks <small>{state.scheduledTasks?.tasks.length ?? 0}</small></button>
+        <button role="tab" id="tasks-tab" data-tab="tasks" aria-controls="tasks-manager" aria-selected={tab === "tasks"} tabIndex={tab === "tasks" ? 0 : -1} onClick={() => setTab("tasks")}>Scheduled <small>{state.scheduledTasks?.tasks.length ?? 0}</small></button>
       </div>
       <div id="sessions-manager" className="sidebar-manager" role="tabpanel" aria-labelledby="sessions-tab" style={{ display: tab === "sessions" ? "flex" : "none" }}><ThreadList state={state} /></div>
       {order.includes("workspaces") ? <div id="workspaces-manager" className="sidebar-manager" role="tabpanel" aria-labelledby="workspaces-tab" style={{ display: tab === "workspaces" ? "flex" : "none" }}><WorkspaceList workspaces={state.fork!.workspaces} /></div> : null}
@@ -59,7 +59,7 @@ export function SidebarView({ state, usageRequest, taskRequest, navigationReques
         <MachineTaskList state={state} />
       </div>
     </div>
-    {draft && editing ? <ScheduledTaskEditor key={editing} state={state} draft={draft} returnLabel={tab === "sessions" ? sessions : "Tasks"} onChange={(value) => setDrafts((previous) => ({ ...previous, [editing]: value }))} onReturn={back}
+    {draft && editing ? <ScheduledTaskEditor key={editing} state={state} draft={draft} returnLabel={tab === "sessions" ? sessions : "Scheduled"} onChange={(value) => setDrafts((previous) => ({ ...previous, [editing]: value }))} onReturn={back}
       onReload={() => { const value = taskDraft(state, { taskId: draft.id, projectId: draft.projectId }); if (value) setDrafts((previous) => ({ ...previous, [editing]: value })); }} /> : null}
   </div>;
 }

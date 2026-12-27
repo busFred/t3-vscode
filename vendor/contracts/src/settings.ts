@@ -729,6 +729,10 @@ export const ClientSettingsFields = Schema.Struct({
   composerFormattingButtons: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   stopNeedsSecondClick: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   composerListAssist: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** How the tray icon says that sessions wait: all of it in the color, or a dot at its corner. */
+  trayIconMark: Schema.Literals(["icon", "dot"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("icon")),
+  ),
   sendShortcut: Schema.Literals(["enter", "mod-enter-multiline", "mod-enter"]).pipe(
     Schema.withDecodingDefault(Effect.succeed("enter")),
   ),

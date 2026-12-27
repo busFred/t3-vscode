@@ -109,7 +109,7 @@ export async function verifyForkSessions(page, evidence) {
   await page.getByRole('tab', { name: 'Sessions' }).click();
   await page.evaluate(() => window.__replace({ threads: window.__forkThreads(false), fork: undefined }));
   await list.getByText('section:rel/Testing', { exact: true }).first().waitFor();
-  assert.deepEqual(await page.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.firstChild.textContent.trim())), ['Sessions', 'Worktrees', 'Tasks']);
+  assert.deepEqual(await page.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.firstChild.textContent.trim())), ['Sessions', 'Worktrees', 'Scheduled']);
   assert.equal(await list.locator('.session-tree-node.waiting, .tree-row').count(), 0);
   await page.setViewportSize(viewport);
   await page.evaluate(({ state, surface, className }) => { document.body.className = className; if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; window.__replace(state); }, original);
@@ -169,7 +169,7 @@ async function verifyWindows(page, list, evidence) {
   const tabs = () => page.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.firstChild.textContent.trim()));
   const labels = () => list.locator('.tree-row-label strong, .session-tree-node .thread-title').allTextContents();
   await list.locator('.project-row').first().waitFor();
-  assert.deepEqual(await tabs(), ['Projects', 'Workspaces', 'Worktrees', 'Tasks']);
+  assert.deepEqual(await tabs(), ['Projects', 'Workspaces', 'Worktrees', 'Scheduled']);
   assert.deepEqual(await labels(), ['Asks', 'app', 'Work on the app', 'docs', 'Write a page']);
   assert.match(await list.locator('.waiting .thread-meta').innerText(), /docs/);
   const heights = selector => page.locator(selector).evaluateAll(rows => [...new Set(rows.filter(row => row.checkVisibility()).map(row => Math.round(row.getBoundingClientRect().height)))]);
@@ -200,9 +200,9 @@ async function verifyWindows(page, list, evidence) {
   // No folder open: no Worktrees, which was open, and a way into each project's folder.
   await page.evaluate(() => window.__replace({ workspaceRoots: [], fork: { ...window.__several.fork, window: 'none' } }));
   await list.getByRole('button', { name: 'Open the folder of app' }).click(); assert.deepEqual(await last(page, 'openProjectFolder'), { groupId: 'g-app' });
-  assert.deepEqual(await tabs(), ['Projects', 'Workspaces', 'Tasks']);
+  assert.deepEqual(await tabs(), ['Projects', 'Workspaces', 'Scheduled']);
   await page.evaluate(() => window.__replace({ workspaceRoots: ['/code/app'], fork: { ...window.__several.fork, window: 'one', workspaces: [] } }));
-  await page.getByRole('tab', { name: 'Sessions' }).waitFor(); assert.deepEqual(await tabs(), ['Sessions', 'Worktrees', 'Tasks']);
+  await page.getByRole('tab', { name: 'Sessions' }).waitFor(); assert.deepEqual(await tabs(), ['Sessions', 'Worktrees', 'Scheduled']);
   assert.equal(await list.locator('.tree-row').count(), 0);
 }
 

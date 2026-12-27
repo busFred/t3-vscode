@@ -60,6 +60,9 @@ export const RESPONSE_OPENING_MAX_CHARS = 300;
 export function responseContextRecord(input: {
   readonly citation: { readonly environmentId: string; readonly threadId: string; readonly messageId: string; readonly text: string; readonly start: number; readonly end: number; readonly prefix: string; readonly suffix: string };
   readonly itemId: string;
+  readonly isOwn?: boolean;
+  /** For a message whose text shows chips, which a citation leaves out. */
+  readonly labelText?: string;
   readonly subagents: ReadonlyArray<{ readonly threadId: string; readonly title: string; readonly environmentId?: string }>;
 }): ResponseContextRecord {
   const { environmentId, threadId, messageId, text, start, end, prefix, suffix } = input.citation;
@@ -71,9 +74,10 @@ export function responseContextRecord(input: {
   return Schema.decodeUnknownSync(ResponseContextRecord)({
     version: 1, kind: "response",
     contextId: toKindScopedComposerContextId("response", messageId),
-    label: responseLabel(text),
+    label: responseLabel(input.labelText ?? text),
     citation: { version: 1, environmentId, threadId, messageId, text, start, end, prefix, suffix },
     itemId: input.itemId,
+    ...(input.isOwn ? { from: "user" } : {}),
     ...(input.subagents.length > 0 ? { subagents: input.subagents.slice(0, RESPONSE_SUBAGENT_LIMIT).map(({ title, ...subagent }) => ({ ...subagent, title: sanitizeComposerContextLabel(title, "response") })) } : {}),
   });
 }

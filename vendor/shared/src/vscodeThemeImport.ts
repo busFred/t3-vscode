@@ -235,6 +235,13 @@ export function isVsCodeThemeFile(value: unknown): boolean {
   return hasWorkbenchColors || Array.isArray(value.tokenColors);
 }
 
+/** One file of a VS Code extension, null when it is not a JSON object. */
+export function readVsCodeJson(source: string): Record<string, unknown> | null {
+  const errors: ParseError[] = [];
+  const value: unknown = parse(source, errors, { allowTrailingComma: true });
+  return errors.length === 0 && isRecord(value) ? value : null;
+}
+
 export function parseThemeImport(source: string, resolve: M = mSource): ThemeDefinition {
   const errors: ParseError[] = [];
   const value: unknown = parse(source, errors, { allowTrailingComma: true });
@@ -545,18 +552,15 @@ export function parseVsCodeThemeFile(value: unknown, resolve: M = mSource): Them
     solidOver(onTabs, "tab.border") ??
     byType("#252526", "#f3f3f3", null, null) ??
     solidOver(onTabs, "contrastBorder");
-  const composerBackground =
-    solidOver(canvas, "input.background") ?? byType("#3c3c3c", "#ffffff", "#000000", "#ffffff");
-  const onComposer = hexToRgb(composerBackground);
   const composerBarBackground =
     solidOver(canvas, "sideBarTitle.background", "sideBar.background") ??
     byType("#252526", "#f3f3f3", "#000000", "#ffffff");
   const composer = composerThemeColors({
-    background: composerBackground,
-    foreground: solidOver(onComposer, "input.foreground", "foreground") ?? derived.text,
-    placeholder: solidOver(onComposer, "input.placeholderForeground") ?? derived.placeholder,
+    background: canvasHex,
+    foreground: solidOver(canvas, "editor.foreground", "foreground") ?? derived.text,
+    placeholder: solidOver(canvas, "input.placeholderForeground") ?? derived.placeholder,
     border:
-      solidOver(onComposer, "input.border", "widget.border", "panel.border", "contrastBorder") ??
+      solidOver(canvas, "input.border", "widget.border", "panel.border", "contrastBorder") ??
       byType(null, null, "#6fc3df", "#0f4a85"),
     barBackground: composerBarBackground,
     barForeground:

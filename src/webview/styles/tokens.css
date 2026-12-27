@@ -56,6 +56,8 @@
   --sidebar-foreground: var(--vscode-sideBar-foreground, var(--foreground));
   --sidebar-row-hover: var(--vscode-list-hoverBackground, #f4f4f5);
   --sidebar-row-active: var(--vscode-list-inactiveSelectionBackground, #e4e4e7);
+  /* Owner decision: every box one writes in has the editor's color, as it is one. VS Code's own input color is white in many themes. */
+  --writing: var(--vscode-editor-background, var(--card)); --writing-foreground: var(--vscode-editor-foreground, var(--foreground));
   --message-surface: var(--vscode-textBlockQuote-background, var(--muted));
   /* A list divider must read on the sidebar background; --border matches it in several light themes. */
   --list-separator: color-mix(in srgb, var(--foreground) 14%, transparent);
@@ -514,7 +516,7 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .account-limit-account { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 6px; align-items: center; font-size: .625rem; margin: 2px 0; }
 .account-limit-account .account-limit-bar { margin: 0; height: 3px; }
 .account-limit-account .account-limit-value { justify-content: flex-end; }
-:is(.composer-box, .answer-box) { background: var(--vscode-input-background, var(--card)); color: var(--vscode-input-foreground, var(--foreground)); border-radius: 3px; }
+:is(.composer-box, .answer-box) { background: var(--writing); color: var(--writing-foreground); border-radius: 3px; }
 .composer-box textarea::placeholder { color: var(--vscode-input-placeholderForeground, var(--muted-foreground)); }
 .thread-search { background: var(--vscode-input-background, var(--card)); color: var(--vscode-input-foreground, var(--foreground)); border-radius: 3px; }
 .chat-heading strong { font-size: .875rem; }
@@ -678,6 +680,7 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .attachment-preview { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; padding: 0; color: inherit; background: transparent; border: 0; text-align: left; }
 .attachment-preview > svg { flex: none; color: var(--muted-foreground); }
 .attachment-thumb { flex: none; width: 18px; height: 18px; border: 1px solid #989da7; background: #fff; object-fit: contain; }
+.name-picture { flex: none; padding: 0; border: 0; background: none; cursor: pointer; } .name-picture:hover > .picture-number { background: var(--picture-edge); } .name-picture:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .attachment-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attachment-state { flex: none; color: var(--muted-foreground); white-space: nowrap; }
 .attachment-failed { border-color: var(--destructive); }
@@ -836,6 +839,9 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .composer-bottom { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
 .composer-bottom .composer-controls { flex: 1; margin: 0; min-width: 0; }
 .composer-bottom .model-trigger { flex: 0 1 auto; max-width: 230px; }
+/* The model, the permissions and the context left stand equally far apart, and the first two look the same. */
+.composer-bottom .composer-controls { gap: 8px; } .composer-bottom .model-trigger { gap: 4px; padding: 4px 6px; } .composer-bottom .permission-trigger { flex: none; } .composer-bottom .model-trigger[aria-expanded="true"] { background: var(--muted); } .composer-bottom .context-meter { margin-left: 0; }
+.composer-traits:empty { display: none; } .menu-about { display: grid; gap: 1px; min-width: 0; } .menu-about > small { color: var(--muted-foreground); font-size: .6875rem; white-space: normal; }
 .composer-send-controls { margin-left: auto; gap: 6px; }
 .composer-shortcuts { display: flex; flex-direction: column; text-align: right; color: var(--muted-foreground); font-size: .5625rem; line-height: 1.35; white-space: nowrap; }
 @container (max-width: 570px) { .composer-shortcuts { display: none; } }
@@ -921,9 +927,10 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .sidebar-front { overflow: hidden; }
 /* Sessions keep a few rows when the sections above are open and long; those shrink to their titles first. */
 .sidebar-front > .sidebar-manager { min-height: min(96px, 20vh); overflow: hidden; }
-/* The lists' tabs look like editor tabs, on a gray darker than the side bar. */
+/* The lists' tabs look like editor tabs, on a gray darker than the side bar. A closed one takes the color of its bar, here and over
+   the chat: a theme's own can stand out more than the open one. */
 .sidebar-tabs { height: var(--sidebar-band-height); display: flex; flex: none; border-bottom: 1px solid var(--border); background: color-mix(in srgb, #000 15%, var(--sidebar)); }
-.sidebar-tabs > button { flex: none; padding: 3px 10px; border-right: 1px solid var(--vscode-contrastBorder, var(--vscode-tab-border, var(--border))); background: var(--vscode-tab-inactiveBackground, var(--sidebar)); color: var(--vscode-tab-inactiveForeground, var(--muted-foreground)); font-size: .75rem; }
+.sidebar-tabs > button { flex: none; padding: 3px 10px; border-right: 1px solid var(--vscode-contrastBorder, var(--vscode-tab-border, var(--border))); background: none; color: var(--sidebar-foreground); font-size: .75rem; }
 .sidebar-tabs > button:hover { color: var(--vscode-tab-activeForeground, var(--foreground)); }
 .sidebar-tabs > button[aria-selected="true"] { background: var(--vscode-tab-activeBackground, var(--background)); box-shadow: inset 0 2px var(--vscode-tab-activeBorderTop, var(--ring)); color: var(--vscode-tab-activeForeground, var(--foreground)); font-weight: 600; }
 .sidebar-tabs small { margin-left: 5px; color: inherit; }
@@ -1000,7 +1007,7 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .image-caption-preview img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .image-caption-fields { flex: 1 1 15rem; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
 .image-caption-editor label { display: block; font-size: .75rem; }
-.image-caption-editor input { display: block; width: 100%; margin-top: 4px; padding: 5px 7px; border: 1px solid var(--input); border-radius: 2px; background: var(--vscode-input-background, var(--card)); color: var(--vscode-input-foreground, var(--foreground)); font-size: .8125rem; }
+.image-caption-editor input { display: block; width: 100%; margin-top: 4px; padding: 5px 7px; border: 1px solid var(--input); border-radius: 2px; background: var(--writing); color: var(--writing-foreground); font-size: .8125rem; }
 .image-caption-editor input:focus { outline: 1px solid var(--ring); outline-offset: -1px; }
 .image-caption-error { margin: 0; color: var(--destructive); font-size: .75rem; }
 .image-caption-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1124,7 +1131,7 @@ body:has(.image-caption-editor) .visual-expanded { z-index: 130; }
 .task-project-select select { height: 28px; padding: 0 6px; border-radius: 4px; font-size: .75rem; background: var(--vscode-dropdown-background, var(--card)); color: var(--vscode-dropdown-foreground, var(--foreground)); border: 1px solid var(--vscode-dropdown-border, var(--input)); }
 
 .chat-tabs { flex: none; display: flex; min-width: 0; overflow-x: auto; background: var(--vscode-editorGroupHeader-tabsBackground, var(--sidebar)); border-bottom: 1px solid var(--border); }
-.chat-tab-slot { display: flex; align-items: center; flex: 0 1 auto; min-width: min(105px, 45%); max-width: min(220px, 80%); padding-right: 3px; color: var(--vscode-tab-inactiveForeground, var(--muted-foreground)); background: var(--vscode-tab-inactiveBackground, var(--sidebar)); border-right: 1px solid var(--vscode-tab-border, var(--border)); }
+.chat-tab-slot { display: flex; align-items: center; flex: 0 1 auto; min-width: min(105px, 45%); max-width: min(220px, 80%); padding-right: 3px; color: var(--vscode-tab-inactiveForeground, var(--muted-foreground)); background: none; border-right: 1px solid var(--vscode-tab-border, var(--border)); }
 .chat-tab-slot:hover { background: var(--vscode-tab-hoverBackground, var(--sidebar-row-hover)); }
 .chat-tab-slot[data-active=true] { color: var(--vscode-tab-activeForeground, var(--foreground)); background: var(--vscode-tab-activeBackground, var(--background)); box-shadow: inset 0 2px var(--vscode-tab-activeBorderTop, var(--ring)); }
 .chat-tab-slot[data-drop=before] { box-shadow: inset 2px 0 var(--ring); }
@@ -1203,13 +1210,16 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-card.collapsed:not(.secret-card) .request-heading { min-height: 32px; margin: 0; color: #1a1a1a; } .question-card.collapsed .request-heading > svg { color: #8a4b00; }
 .request-heading > strong { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .request-question { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .request-answer { flex: none; padding: 3px 9px; border: 1px solid #8a8f98; background: #fff; color: #111; }
-/* While a question waits, one line goes round what the user is writing: the question, the Answer tab and the box in yellow, or the
-   My message tab and the box in the accent color. The tool row stays outside, and the open tab has a bold upper edge. */
+/* While a question waits, one thin line goes round what the user is writing: the box and its open tab, like the character 凸, in
+   yellow for the answer and in the accent color for the own message. The tool row and the other tab stay outside, and the question
+   is a box of its own, clearly apart: two lines side by side look like a mistake. */
 .pending-requests.on-box { max-height: none; overflow: visible; }
 .on-box > :is(.approval-card, .secret-card, .child-approval) { max-height: 42vh; overflow: auto; }
+/* Its place behind the open question window: there the question itself is yellow. */
+.question-card.behind.collapsed:not(.secret-card) { border-color: color-mix(in srgb, var(--foreground) 35%, var(--card)); background: var(--card); } .on-box > .question-card.behind .request-heading { color: var(--muted-foreground); }
 .on-box > .question-card.collapsed { margin: 0 12px; border-bottom-width: 0; } .on-box > .question-card.collapsed .request-heading { min-height: 30px; color: var(--waiting-text); } .on-box > .question-card.collapsed .request-heading > svg { color: inherit; }
 .question-card.asks { padding: 0; border: 0; border-radius: 0; background: none; margin: 0; }
-.question-part { margin: 0 12px; border: 2px solid var(--waiting-edge); border-bottom: 0; background: var(--card); }
+.question-part { margin: 0 0 12px; border: 2px solid var(--waiting-edge); background: var(--card); }
 .question-card.asks .question-head, .question-page-bar { gap: 4px; min-height: 30px; padding-left: 8px; border-bottom: 1px solid var(--waiting-edge); background: var(--waiting-title); color: var(--waiting-text); }
 .question-card.asks .request-heading { color: inherit; } .question-asked { color: inherit; font-size: .75rem; } .question-head > small { flex: none; }
 .question-head > .icon-button { width: 24px; height: 24px; } :is(.asks .question-head, .question-page-bar) > .icon-button { flex: none; width: 26px; height: 24px; color: inherit; } :is(.asks .question-head, .question-page-bar) > .icon-button:hover { background: #0002; }
@@ -1227,15 +1237,14 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-option-row { display: flex; align-items: flex-start; } .question-option-row > .question-option { flex: 1; min-width: 0; }
 .note-add { flex: none; margin: 8px 6px 0 2px; padding: 0 2px; border: 0; border-bottom: 1px dotted currentColor; background: none; color: var(--foreground); font-size: .75rem; line-height: 1.45; } .note-add:hover { border-bottom-style: solid; } .note-add:focus-visible { outline: 1px solid var(--ring); outline-offset: 1px; }
 .question-note-box { margin: 1px 6px 8px 31px; }
-.question-note { display: block; width: 100%; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--foreground) 45%, var(--card)); border-radius: 0; background: var(--vscode-input-background, var(--card)); color: var(--vscode-input-foreground, var(--foreground)); font-size: var(--font-size-prompt, 14px); line-height: 1.5; resize: none; } .question-note:focus { outline: 1px solid var(--ring); outline-offset: -1px; }
+.question-note { display: block; width: 100%; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--foreground) 45%, var(--card)); border-radius: 0; background: var(--writing); color: var(--writing-foreground); font-size: var(--font-size-prompt, 14px); line-height: 1.5; resize: none; } .question-note:focus { outline: 1px solid var(--ring); outline-offset: -1px; }
 /* From edge to edge of the box, whose line begins below it, beside the open tab. */
 .formatting-with-tabs { display: flex; align-items: stretch; margin: -8px -9px 6px; border: 1px solid color-mix(in srgb, var(--foreground) 30%, var(--input)); border-bottom: 2px solid var(--box-line); background: var(--vscode-sideBarTitle-background, var(--vscode-sideBar-background, transparent)); color: var(--vscode-sideBarTitle-foreground, var(--vscode-sideBar-foreground, var(--foreground))); }
 .formatting-with-tabs > .composer-formatting { flex: 1; min-width: 0; margin: 0; padding: 4px 8px; border: 0; background: none; } .formatting-with-tabs > :not(.all) { flex-wrap: nowrap; }
 .answer-tabs { flex: none; align-self: flex-end; display: flex; height: 32px; } .formatting-more { display: none; } .answer-box { container-type: inline-size; }
 .answer-tabs > button { padding: 0 11px; border: 0; border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent); background: none; color: inherit; font-size: .8125rem; font-weight: 600; }
-.answer-tabs > button[aria-selected="true"] { position: relative; z-index: 1; margin: -1px 0 -2px; border: solid var(--box-line); border-width: 6px 2px 0; background: var(--vscode-input-background, var(--card)); color: var(--vscode-input-foreground, var(--foreground)); }
+.answer-tabs > button[aria-selected="true"] { position: relative; z-index: 1; margin: -1px 0 -2px; border: solid var(--box-line); border-width: 2px 2px 0; background: var(--writing); color: var(--writing-foreground); }
 .answer-tabs > button[aria-selected="true"]:last-child { margin-right: -1px; }
-.asks [data-outlined="answer"] .answer-tabs > button[aria-selected="true"] { margin-top: -3px; border-top-width: 9px; }
 .answer-tabs > button:focus-visible { outline: 2px solid var(--ring); outline-offset: -4px; }
 @container (max-width: 600px) { .formatting-more { display: inline-flex; } .formatting-with-tabs > :not(.all) > :is(.formatting-group:nth-of-type(n + 4), .formatting-right) { display: none; } }
 @container (max-width: 400px) { .formatting-with-tabs > :not(.all) > .formatting-group:nth-of-type(n + 2) { display: none; } .answer-tabs > button { padding: 0 7px; } .question-asked { display: none; } }
@@ -1269,7 +1278,7 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .answer-files .composer-chip.failed { border-color: var(--destructive); }
 .question-custom.dropping { outline: 2px dashed var(--ring); outline-offset: -2px; }
 .question-page-behind { position: fixed; inset: 0; z-index: 34; background: #0006; }
-.question-page { position: fixed; z-index: 35; border: 1px solid var(--waiting-edge); box-shadow: 0 8px 34px #0007; display: flex; flex-direction: column; min-width: 0; background: var(--background); container-type: inline-size; font-size: var(--font-size-prompt, 14px); }
+.question-page { position: fixed; z-index: 35; border: 1px solid color-mix(in srgb, var(--foreground) 35%, var(--card)); box-shadow: 0 8px 34px #0007; display: flex; flex-direction: column; min-width: 0; background: var(--background); container-type: inline-size; font-size: var(--font-size-prompt, 14px); }
 .question-page-bar { flex: none; display: flex; align-items: center; min-height: 34px; } .question-page-bar > svg { flex: none; } .question-page-bar > .question-asked { margin-left: auto; }
 .question-page-bar > .question-tabs { align-self: stretch; border: 0; } .question-page-bar > .question-tabs > button { color: inherit; } .question-page-bar > .question-tabs > button[aria-selected="true"] { border-bottom-color: currentColor; }
 .question-page.sheet { inset: 0; border: 0; } .question-page:not(.sheet) > .question-page-bar { touch-action: none; user-select: none; cursor: default; }
@@ -1285,7 +1294,7 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-page-content > h2 { margin: 0 0 4px; font-size: 1.1em; }
 .question-page-answer { display: flex; flex-direction: column; min-height: 0; padding: 12px; background: var(--sidebar); color: var(--sidebar-foreground); } .question-page-answer > .question-scroll { flex: 1; min-height: 3rem; max-height: none; padding: 0 0 12px; }
 /* However little room is left, the row with Submit stays in it, and the rest of the box scrolls behind that row. */
-.answer-fit { flex: 0 1 auto; min-height: 0; overflow: auto; scroll-padding-bottom: 40px; } .answer-fit .request-actions { position: sticky; bottom: 0; z-index: 2; padding-bottom: 2px; background: var(--vscode-input-background, var(--card)); }
+.answer-fit { flex: 0 1 auto; min-height: 0; overflow: auto; scroll-padding-bottom: 40px; } .answer-fit .request-actions { position: sticky; bottom: 0; z-index: 2; padding-bottom: 2px; background: var(--writing); }
 .question-page-answer fieldset { margin-bottom: 12px; } .question-page-answer legend { margin-bottom: 8px; font-weight: 600; }
 .sheet > .question-page-body { display: block; overflow: auto; } .sheet .answer-fit { overflow: visible; } .sheet .question-page-content { overflow: visible; padding: 12px; } .sheet > .question-page-body > .question-page-answer { max-height: none; }
 /* Fork features off again: an answer begun with them, in the look this card had before. */
@@ -1294,7 +1303,7 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-plain-page { position: fixed; inset: 0; z-index: 35; display: flex; flex-direction: column; min-width: 0; background: var(--background); container-type: inline-size; font-size: var(--font-size-prompt, 14px); }
 .question-plain-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-bottom: 1px solid var(--border); } .question-plain-bar > .question-tabs { flex: 1; align-self: stretch; border: 0; }
 .question-plain-page > .question-page-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 35%); } .question-plain-page > .question-page-body > .question-page-answer { overflow: auto; max-height: none; padding: 14px; border-top: 0; border-left: 1px solid var(--border); }
-.question-plain-page .question-custom { min-height: 70px; max-height: none; background: var(--vscode-input-background, var(--card)); color: var(--vscode-input-foreground, var(--foreground)); }
+.question-plain-page .question-custom { min-height: 70px; max-height: none; background: var(--writing); color: var(--writing-foreground); }
 @container (max-width: 560px) { .question-plain-page > .question-page-body { display: block; overflow: auto; } .question-plain-page .question-page-content, .question-plain-page > .question-page-body > .question-page-answer { overflow: visible; } }
 /* Fork features: machine, checkout and branch below the message box. */
 .composer-area.with-row { padding-bottom: 2px; }

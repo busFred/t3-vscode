@@ -1,5 +1,5 @@
 import { readableThemeColorOn, themeColorToHex } from "./themeColors.ts";
-import type { ThemeAppearance, ThemeColors, ThemeWorkbench } from "./themePalettes.ts";
+import type { ThemeColors, ThemeWorkbench } from "./themePalettes.ts";
 
 const readable = (color: string, surface: string) =>
   themeColorToHex(readableThemeColorOn(color, surface, 4.5)) ?? color;
@@ -22,22 +22,25 @@ export function composerThemeColors(input: {
   } satisfies ThemeWorkbench;
 }
 
-/** A VS Code theme imported before the message box had colors gets VS Code's own default. */
+/**
+ * A text box has the editor's color, not that of VS Code's own inputs, which a theme that
+ * softens its editor leaves white. Themes imported earlier hold the input's color.
+ */
 export function withComposerThemeColors(
   workbench: ThemeWorkbench | undefined,
   colors: ThemeColors,
-  appearance: ThemeAppearance,
 ): ThemeWorkbench | undefined {
-  if (!workbench || workbench.composerBackground) return workbench;
+  if (!workbench) return undefined;
   return {
-    ...composerThemeColors({
-      background: appearance === "dark" ? "#3c3c3c" : "#ffffff",
-      foreground: colors.text,
-      placeholder: colors.placeholder,
-      border: null,
-      barBackground: themeColorToHex(colors.sidebar) ?? colors.sidebar,
-      barForeground: colors.sidebarForeground,
-    }),
     ...workbench,
+    ...composerThemeColors({
+      background: themeColorToHex(colors.canvas) ?? colors.canvas,
+      foreground: workbench.composerForeground ?? colors.text,
+      placeholder: workbench.composerPlaceholder ?? colors.placeholder,
+      border: workbench.composerBorder ?? null,
+      barBackground:
+        workbench.composerBarBackground ?? themeColorToHex(colors.sidebar) ?? colors.sidebar,
+      barForeground: workbench.composerBarForeground ?? colors.sidebarForeground,
+    }),
   };
 }

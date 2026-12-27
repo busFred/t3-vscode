@@ -25,6 +25,10 @@ export async function verifyPictureLabels(page, evidence) {
   await page.waitForFunction(() => ![...document.querySelectorAll('.attachment-state')].some(state => state.textContent === 'Uploading…'));
   assert.deepEqual(await chips.locator('.picture-number').allTextContents(), ['1', '2']); assert.deepEqual(await chips.locator('.attachment-name').allTextContents(), ['close button', 'Limits']);
   if (evidence) await page.screenshot({ path: `${evidence}/composer-labels.png` });
+  // Its number names a picture again where the cursor is: one native edit, after which typing goes on.
+  await select(3); await page.getByRole('button', { name: 'Name picture 2 in the text' }).click(); const named = both.replace('The gap', 'The [Image 2: Limits] gap'); await text(named);
+  await page.keyboard.type('!'); await text(named.replace('Limits] gap', 'Limits]! gap')); await page.keyboard.press('Control+z'); await text(named); await page.keyboard.press('Control+z'); await text(both); await page.keyboard.press('Control+y'); await text(named); await page.keyboard.press('Control+z'); await text(both);
+  assert.equal(await chips.count(), 2);
 
   // The colors stand exactly behind the text: the field's letters and the hidden copy's, drawn in turn, are the same picture.
   const client = await page.context().newCDPSession(page), long = `${both}\n\n- [ ] a \`code\` __mark__ ~~gone~~\n\tTab  and  spaces   ${'averylongwordwithoutanybreak'.repeat(6)}\n# Title [Image 1: close button]\n${'More words that wrap at the edge of the box, [Image 2: Limits] and on. '.repeat(9)}\n`;
@@ -104,6 +108,12 @@ export async function verifyPictureLabels(page, evidence) {
   assert.deepEqual(await page.locator('.attachment-thumbnail .picture-number').allTextContents(), ['1', '2']); assert.equal(await page.locator('.attachment-thumbnail > span:last-child').first().textContent(), 'close button');
   const queued = page.locator('.queued-preview'); assert.match(await queued.textContent(), /the \[Image 1: close button\] looks odd/); assert.ok(!(await queued.getAttribute('title')).includes('t3-context'));
   if (evidence) await page.screenshot({ path: `${evidence}/sent-labels.png` });
+  // A reply to one's own message, from the server that tells the agent whose message it is.
+  const toOwn = page.getByRole('button', { name: 'Reply to this message' }), ofServer = conversationServerVersion => page.evaluate(conversationServerVersion => window.__replace({ conversationServerVersion }), conversationServerVersion);
+  await ofServer('0.1.18-rev.2'); await page.waitForTimeout(150); assert.equal(await toOwn.count(), 0); await ofServer('0.1.18-rev.3'); await message.fill(''); await message.click(); await message.pressSequentially('Mind this.'); await toOwn.click();
+  await page.locator('.reply-chip').getByText('Replying to you:').waitFor(); assert.match(await value(), /^\[The gap next to the close button looks odd[^\]]*\]\(t3-context:\/\/v1\/response\/[^)]+\) Mind this\.$/);
+  if (evidence) await page.screenshot({ path: `${evidence}/reply-to-own.png` });
+  await message.press('Control+z'); await text('Mind this.'); await message.fill(''); await page.evaluate(version => window.__replace({ conversationServerVersion: version }), original.conversationServerVersion);
   await page.getByRole('button', { name: 'Edit queued message' }).click(); const edit = page.getByRole('textbox', { name: 'Edit queued message' });
   assert.ok(!(await edit.inputValue()).includes('t3-context')); await edit.press('Control+Home'); await edit.pressSequentially('First: '); await page.getByRole('button', { name: 'Save queued message' }).click();
   await page.waitForFunction(() => window.__requests.some(({ method, params }) => method === 'queueAction' && params.action === 'edit' && params.text.startsWith('First: The gap next to the ![close button](t3-context://v1/image/image_1_')));
