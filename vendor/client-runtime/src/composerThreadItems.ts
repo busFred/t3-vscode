@@ -6,10 +6,13 @@ import { fileBasename } from "@t3tools/shared/path";
 
 import type { EnvironmentProject, EnvironmentThreadShell } from "./state/models.ts";
 import type { ThreadOpenLedger, ThreadSearchShell } from "./state/threadSearch.ts";
+import { sortThreads } from "./state/threadSort.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
-const COMPOSER_THREAD_RESULT_LIMIT = 5;
+const MIXED_RESULT_LIMIT = 5;
+/** Rows when the `@` menu lists one kind only. */
+export const FILTERED_RESULT_LIMIT = 20;
 
 export type ComposerProjectCandidate = Pick<
   EnvironmentProject,
@@ -20,9 +23,11 @@ export function matchComposerProjectItems(input: {
   projects: ReadonlyArray<ComposerProjectCandidate>;
   environmentId: EnvironmentId;
   query: string;
+  /** Only projects are listed, so they show before anything is typed, and more of them. */
+  isFiltered?: boolean;
 }) {
   const query = foldSearchQuery(input.query);
-  if (query.length === 0) return [];
+  if (query.length === 0 && !input.isFiltered) return [];
   const exact: ComposerProjectCandidate[] = [];
   const partial: ComposerProjectCandidate[] = [];
   for (const project of input.projects) {
@@ -36,7 +41,7 @@ export function matchComposerProjectItems(input: {
   }
   return exact
     .concat(partial)
-    .slice(0, 5)
+    .slice(0, input.isFiltered ? FILTERED_RESULT_LIMIT : MIXED_RESULT_LIMIT)
     .map((project) => ({
       id: `project:${project.environmentId}:${project.id}`,
       type: "path" as const,
@@ -76,11 +81,13 @@ export function matchComposerThreadItems(
     now: number;
     /** This client's own opens, which rank like the palette's. */
     threadOpens: ThreadOpenLedger;
+    /** Only threads are listed, so the latest show before anything is typed, and more of them. */
+    isFiltered?: boolean;
   },
   resolve: M = mSource,
 ): ComposerThreadItem[] {
   const query = foldSearchQuery(input.query);
-  if (query.length === 0) return [];
+  if (query.length === 0 && !input.isFiltered) return [];
   // Closing an unused side chat deletes it, so only one with a message is offered.
   const isOwnSideChat = (shell: ComposerThreadCandidate) =>
     shell.lineage.sideChat === true &&
@@ -97,14 +104,18 @@ export function matchComposerThreadItems(
       shell.delegatedFrom == null &&
       (isListedThreadLineage(shell.lineage) || isOwnSideChat(shell)),
   );
-  return rankSearchItems(candidates, (shell, options) =>
-    scoreThreadSearch(query, input.threadOpens.subject(shell, null), input.now, {
-      ...options,
-      picks: false,
-    }),
-  )
-    .slice(0, COMPOSER_THREAD_RESULT_LIMIT)
-    .map(({ item: shell }) => {
+  const ranked =
+    query.length === 0
+      ? sortThreads(candidates, "updated_at")
+      : rankSearchItems(candidates, (shell, options) =>
+          scoreThreadSearch(query, input.threadOpens.subject(shell, null), input.now, {
+            ...options,
+            picks: false,
+          }),
+        ).map(({ item }) => item);
+  return ranked
+    .slice(0, input.isFiltered ? FILTERED_RESULT_LIMIT : MIXED_RESULT_LIMIT)
+    .map((shell) => {
       const machine =
         shell.environmentId === input.environmentId
           ? undefined

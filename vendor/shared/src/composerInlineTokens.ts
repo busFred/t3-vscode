@@ -1,5 +1,5 @@
 import { collectComposerContextReferences } from "./composerContextReferences.ts";
-import { composerFileLinkPath } from "./composerTrigger.ts";
+import { composerFileLinkPath, isMentionFilterWord } from "./composerTrigger.ts";
 import { SCRIPT_PUNCTUATION } from "./markdownLinks.ts";
 import { fileBasename } from "./path.ts";
 
@@ -196,7 +196,9 @@ function collectMentionTokens(text: string): ComposerInlineToken[] {
       if (
         !path ||
         (quotedPath === undefined &&
-          (SCOPED_PACKAGE_REFERENCE_REGEX.test(path) || DECORATOR_CALL_REFERENCE_REGEX.test(path)))
+          (SCOPED_PACKAGE_REFERENCE_REGEX.test(path) ||
+            DECORATOR_CALL_REFERENCE_REGEX.test(path) ||
+            isMentionFilterWord(path)))
       ) {
         continue;
       }

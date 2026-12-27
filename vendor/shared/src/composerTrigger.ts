@@ -179,6 +179,83 @@ function detectComposerPathTrigger(token: string, tokenStart: number, cursor: nu
   };
 }
 
+const MENTION_KINDS = ["file", "session", "project", "model"] as const;
+export type MentionKind = (typeof MENTION_KINDS)[number];
+
+export interface MentionFilter {
+  /** What the `@` menu lists: the filters themselves, the machines, or what the filter lets through. */
+  readonly stage: "filters" | "machines" | "search";
+  readonly kind: MentionKind | null;
+  /** The machine named in `@:file{…}`, as typed. */
+  readonly machine: string | null;
+  /** The part of the trigger's query that is the filter; `query` is what follows it. */
+  readonly prefix: string;
+  readonly query: string;
+}
+
+const MACHINE_FILTER_PATTERN = /^:files?\{([^{}]*)(?:(\}) ?)?/iu;
+const KIND_FILTER_PATTERN = /^:(file|session|project|model)s?(?: |$)/iu;
+
+/** Whether a word after `@` starts a typed filter, so it names no file. */
+export const isMentionFilterWord = (word: string): boolean =>
+  /^:(?:files?\{|(?:file|session|project|model)s?$)/iu.test(word);
+
+/** Reads the filter at the start of an `@` query, as in `@:file rep` or `@:file{Work server} rep`. */
+export function parseMentionFilter(query: string): MentionFilter {
+  const onMachine = MACHINE_FILTER_PATTERN.exec(query);
+  if (onMachine) {
+    const [match, name = "", closed] = onMachine;
+    const rest = query.slice(match.length);
+    if (closed) {
+      return { stage: "search", kind: "file", machine: name.trim(), prefix: match, query: rest };
+    }
+    if (rest === "") {
+      const prefix = query.slice(0, query.length - name.length);
+      return { stage: "machines", kind: "file", machine: null, prefix, query: name };
+    }
+  }
+  const byKind = KIND_FILTER_PATTERN.exec(query);
+  if (byKind) {
+    const prefix = byKind[0];
+    const kind = MENTION_KINDS.find((candidate) => candidate === byKind[1]?.toLowerCase()) ?? null;
+    return { stage: "search", kind, machine: null, prefix, query: query.slice(prefix.length) };
+  }
+  const isFilterStart =
+    query.startsWith(":") &&
+    MENTION_KINDS.some((kind) => kind.startsWith(query.slice(1).toLowerCase()));
+  return isFilterStart
+    ? { stage: "filters", kind: null, machine: null, prefix: ":", query: query.slice(1) }
+    : { stage: "search", kind: null, machine: null, prefix: "", query };
+}
+
+/** The `@` query that `parseMentionFilter` reads as this filter. */
+export function formatMentionFilter(filter: {
+  readonly kind: MentionKind | null;
+  readonly machine: string | null;
+  readonly query: string;
+}): string {
+  if (filter.kind === null) return filter.query;
+  const machine = filter.machine === null ? "" : `{${filter.machine}}`;
+  return `:${filter.kind}${machine} ${filter.query}`;
+}
+
+const FILTERED_MENTION_MAX_CHARS = 256;
+// The forms with a space in them; without one the filter is an ordinary `@` word.
+const FILTERED_MENTION_PATTERN =
+  /^@:(?:files?\{[^{}@\r\n\t]*(?:\} ?[^\s@]*)?|(?:file|session|project|model)s? [^\s@]*)$/iu;
+
+function detectFilteredMention(text: string, cursor: number): ComposerTrigger | null {
+  const windowStart = Math.max(0, cursor - FILTERED_MENTION_MAX_CHARS);
+  const found = text.slice(windowStart, cursor).lastIndexOf("@:");
+  if (found < 0) return null;
+  const rangeStart = windowStart + found;
+  const before = text[rangeStart - 1];
+  if (before !== undefined && before !== "(" && !isWhitespace(before)) return null;
+  const mention = text.slice(rangeStart, cursor);
+  if (!FILTERED_MENTION_PATTERN.test(mention) || isLineReferenceQuery(mention)) return null;
+  return { kind: "path", query: mention.slice(1), rangeStart, rangeEnd: cursor };
+}
+
 const WHITESPACE_SCAN_CHUNK = 1024;
 
 export function detectComposerTrigger(
@@ -187,6 +264,8 @@ export function detectComposerTrigger(
   isWhitespaceChar?: (char: string) => boolean,
 ): ComposerTrigger | null {
   const cursor = clampCursor(text, cursorInput);
+  const filteredMention = detectFilteredMention(text, cursor);
+  if (filteredMention) return filteredMention;
   const wsCheck = isWhitespaceChar ?? isWhitespace;
   let tokenIdx = cursor - 1;
   // Pasted blobs can be one huge word; skip whole whitespace-free chunks before the per-character scan.

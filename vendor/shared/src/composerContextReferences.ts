@@ -6,6 +6,7 @@ import {
   type ComposerContextRecord,
   type ElementContextDetails,
   type KnownComposerContextRecord,
+  type MachineFile,
   type EnvironmentContextRecord,
   type ThreadContextRecord,
 } from "@t3tools/contracts/composerContext";
@@ -19,6 +20,7 @@ import {
   expandAssistantCitationsForProvider,
   type AssistantCitationCommentAuthor,
 } from "./assistantCitations.ts";
+import { fileBasename, joinedPath } from "./path.ts";
 import { graphemeCutIndex, trimCutPrefix } from "./String.ts";
 import { replaceThreadLinks, threadLinkCandidates, threadLinkLabelText } from "./threadLinks.ts";
 
@@ -134,6 +136,43 @@ export function environmentContextRecord(
     label: sanitizeComposerContextLabel(label, "environment"),
     environmentId,
   };
+}
+
+/** One record per file of a machine, so picking the same file twice reuses its chip. */
+export function machineFileContextRecord(
+  environmentId: EnvironmentId,
+  file: Omit<MachineFile, "copy">,
+): EnvironmentContextRecord {
+  const fullPath = joinedPath(file.cwd, file.path);
+  return {
+    version: 1,
+    kind: "environment",
+    contextId: toKindScopedComposerContextId("environment", `${environmentId}:${fullPath}`),
+    label: sanitizeComposerContextLabel(
+      `${fileBasename(file.path)} (${file.machine})`,
+      "environment",
+    ),
+    environmentId,
+    file,
+  };
+}
+
+/** The attachments that only carry the bytes of a machine's file; its chip stands for them. */
+export function machineFileCopyIds(
+  records: ReadonlyArray<ComposerContextRecord> | undefined,
+): ReadonlySet<string> {
+  const copies = new Set(
+    records?.flatMap((record) =>
+      record.kind === "environment" && "file" in record && record.file?.copy
+        ? [record.file.copy.contextId]
+        : [],
+    ),
+  );
+  return new Set(
+    records?.flatMap((record) =>
+      copies.has(record.contextId) && "attachmentId" in record ? [record.attachmentId] : [],
+    ),
+  );
 }
 
 /**
@@ -529,6 +568,17 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
       return lines.join("\n");
     }
     case "environment":
+      if (record.file) {
+        const { cwd, path, kind, machine, copy } = record.file;
+        return [
+          `${kind === "file" ? "file" : "folder"} on another machine: ${joinedPath(cwd, path)}`,
+          `machine: ${machine}`,
+          `environmentId: ${record.environmentId}`,
+          copy
+            ? `Its content at the time of sending is the attached file "${copy.name}". Read that copy. Changing it does not change the original.`
+            : "Its content is not attached. The path exists on that machine only, not here. To read it, work there: link the machine if needed with t3_environment_link, then pass environmentId, or target.environmentId for delegate_task.",
+        ].join("\n");
+      }
       return [
         `label: ${record.label}`,
         `environmentId: ${record.environmentId}`,
