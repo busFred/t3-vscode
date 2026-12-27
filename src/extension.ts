@@ -217,6 +217,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("t3-vscode.newThread", () => provider.newChat()),
     vscode.commands.registerCommand("t3-vscode.showThreads", () => provider.showThreads()),
     vscode.commands.registerCommand("t3-vscode.showProjects", () => provider.showThreads()),
+    vscode.commands.registerCommand("t3-vscode.collapseSessions", () => provider.collapseSessions()),
     vscode.commands.registerCommand("t3-vscode.openWorkspace", async () => {
       if (!forkFeaturesEnabled) { await nativeUi.showInformationMessage("Workspaces need Fork Features. Turn them on in the settings of T3 VSCode."); return; }
       try { await workspaces!.pick(); }

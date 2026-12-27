@@ -5,12 +5,13 @@ import { filterThreadListTags } from "../../shared/threadListTags";
 import { compareSessions } from "../../shared/sessionSort";
 import { UserIcon } from "lucide-react";
 import { useDateTimeFormat } from "../timeFormat";
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { ArchiveIcon, CheckIcon, PlusIcon, SearchIcon, MessagesSquareIcon, PinIcon, XIcon, MessageCircleQuestionIcon, CircleDashedIcon, HourglassIcon, LoaderCircleIcon, ChevronRightIcon, CircleXIcon, CircleStopIcon, BotIcon, ArrowDownUpIcon, ServerIcon, WandSparklesIcon, AlarmClockIcon, CircleCheckIcon, TagIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
+import { ArchiveIcon, CheckIcon, PlusIcon, SearchIcon, MessagesSquareIcon, PinIcon, XIcon, MessageCircleQuestionIcon, CircleDashedIcon, HourglassIcon, LoaderCircleIcon, ChevronRightIcon, CircleXIcon, CircleStopIcon, BotIcon, ArrowDownUpIcon, ServerIcon, WandSparklesIcon, AlarmClockIcon, CircleCheckIcon, TagIcon, FolderIcon, FolderOpenIcon, CopyMinusIcon } from "lucide-react";
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import type { HostStateSnapshot, ThreadSearchMatch, ThreadSummary } from "../../shared/bridge";
 import { searchThreads } from "../../shared/composerSuggestions";
 import { useActions } from "../actions";
+import { bridge, Events } from "../bridge-client";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
 import { ScheduledTaskRows } from "./ScheduledTaskList";
@@ -33,13 +34,22 @@ function elapsedLabel(start: string | null | undefined, now: number): string {
   return seconds < 60 ? "<1m" : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m`;
 }
 
+/** The list gets shorter by what a click closes and could scroll away under the mouse, so it keeps its height until the mouse leaves the row. */
+function keepUnderPointer(event: MouseEvent<HTMLElement>): void {
+  const list = event.currentTarget.closest<HTMLElement>(".thread-sections > *"), row = event.currentTarget.closest(".project-row");
+  if (!list || !row || !event.detail) return;
+  list.style.minHeight = `${list.offsetHeight}px`;
+  row.addEventListener("pointerleave", () => list.style.removeProperty("min-height"), { once: true });
+}
+
 /** A project above its sessions, as low as VS Code's own tree rows. */
-const ProjectRow = memo(function ProjectRow({ group, count, open, buttons, folderButton, onToggle, run }: {
-  readonly group: ProjectGroup; readonly count: number; readonly open: boolean; readonly buttons: boolean; readonly folderButton: boolean; readonly onToggle: () => void; readonly run: ReturnType<typeof useActions>;
+const ProjectRow = memo(function ProjectRow({ group, count, open, buttons, folderButton, sessionsOpen, onToggle, onCollapse, run }: {
+  readonly group: ProjectGroup; readonly count: number; readonly open: boolean; readonly buttons: boolean; readonly folderButton: boolean; readonly sessionsOpen: boolean; readonly onToggle: () => void; readonly onCollapse: () => void; readonly run: ReturnType<typeof useActions>;
 }) {
   return <div className="tree-row project-row">
     <button type="button" className="tree-row-label" aria-expanded={open} aria-label={`${group.title}, ${count} ${count === 1 ? "session" : "sessions"}`} title={[group.title, group.note, group.folder].filter(Boolean).join("\n")} onClick={onToggle}>
       <ChevronRightIcon size={14} className={open ? "rotate-90" : ""} /><FolderIcon size={14} /><strong>{group.title}</strong>{group.note ? <small>{group.note}</small> : null}<small>{count}</small></button>
+    {sessionsOpen ? <button type="button" className="icon-button project-collapse" aria-label={`Collapse sessions of ${group.title}`} title="Collapse sessions" onClick={(event) => { keepUnderPointer(event); onCollapse(); }}><CopyMinusIcon size={13} /></button> : null}
     {buttons && folderButton && group.folder ? <button type="button" className="icon-button" aria-label={`Open the folder of ${group.title}`} title="Open folder" onClick={() => { void run("openProjectFolder", { groupId: group.id }); }}><FolderOpenIcon size={14} /></button> : null}
     {buttons && (group.newChatIn || group.noProject) ? <button type="button" className="icon-button" aria-label={`New chat in ${group.title}`} title="New chat" onClick={() => { void run("newChatTab", group.noProject ? { noProject: true } : { projectId: group.newChatIn }); }}><PlusIcon size={14} /></button> : null}
   </div>;
@@ -65,13 +75,13 @@ export function ThreadList({ state, onSelect, compact = false }: {
   const tagLabel = tagFilter.size ? `Filter by tag: ${[...tagFilter].sort().join(", ")}` : "Filter by tag";
   /** The grouped, low list of fork features; the history picker keeps its own. */
   const fork = compact ? undefined : state.fork, groups = groupsSessions(fork) ? fork!.groups : undefined;
-  const [closedProjects, toggleProject] = useSavedSet("closedProjects");
+  const [closedProjects, toggleProject, closeProjects] = useSavedSet("closedProjects");
   const [dropPin, setDropPin] = useState<{ readonly id: string; readonly after: boolean } | null>(null);
   const [draggingPin, setDraggingPin] = useState<string | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
   const [stopping, setStopping] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const { kept, isOpen, turn } = useKeptOpen(state.threads);
+  const { kept, isOpen, turn, close } = useKeptOpen(state.threads);
   const [settledOpen, setSettledOpen] = useState(false), [snoozedOpen, setSnoozedOpen] = useState(false);
   const run = useActions();
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -100,6 +110,13 @@ export function ThreadList({ state, onSelect, compact = false }: {
   // The history picker keeps its flat list; without fork features both give the same shelves.
   const { needsYou, sections, active, snoozed, settled, archived } = useMemo(() => compact ? { ...sessionShelves(sessionThreads, matching, sort), needsYou: NO_WAITING, sections: NO_SECTIONS } : sessionInbox(sessionThreads, matching, sort, !!query), [sessionThreads, matching, sort, compact, !!query]);
   const order = useMemo(() => activeOrder({ needsYou, active }, groups), [needsYou, active, groups]);
+  // Shelves and what is chosen inside a session stay as they are.
+  const collapseAll = useRef(() => {}); collapseAll.current = () => {
+    if (!fork) return;
+    closeProjects((order.projects ?? []).map(({ group }) => `active:${group.id}`));
+    close(sessionThreads.filter(thread => isOpen(thread.id)).map(thread => thread.id));
+  };
+  useEffect(() => compact ? undefined : bridge.on(Events.collapseSessions, () => collapseAll.current()), [compact]);
   const projectNames = useMemo(() => new Map(groups?.flatMap(group => group.projectIds.map(id => [id, group.title] as const))), [groups]);
   // Rows that stand on top because they wait, or in a section have no place among the pins.
   const placedIds = useMemo(() => new Set([...needsYou.map(({ node }) => node), ...[...sections.values()].flatMap(list => list.flatMap(({ open, settled }) => [...open, ...settled]))].map(node => node.thread.id)), [needsYou, sections]);
@@ -194,7 +211,7 @@ export function ThreadList({ state, onSelect, compact = false }: {
   };
   const projectSessions = (projects: ReadonlyArray<ProjectSessions>, section: string): ReactNode[] => projects.flatMap(({ group, nodes }) => {
     const key = `${section}:${group.id}`, open = !!query || !closedProjects.has(key);
-    return [<ProjectRow key={`project:${group.id}`} group={group} count={nodes.length} open={open} buttons={section === "active"} folderButton={fork?.window === "none"} onToggle={() => toggleProject(key)} run={run} />,
+    return [<ProjectRow key={`project:${group.id}`} group={group} count={nodes.length} open={open} buttons={section === "active"} folderButton={fork?.window === "none"} sessionsOpen={!query && open && nodes.some(node => isOpen(node.thread.id))} onCollapse={() => close(nodes.map(node => node.thread.id))} onToggle={() => toggleProject(key)} run={run} />,
       ...(open ? nodes.map(node => treeRow(node, section, 0, undefined, "project")) : [])];
   });
   const shelf = (nodes: SessionTreeNode[], section: string) => groups ? projectSessions(groupByProject(nodes, groups), section) : nodes.map(node => treeRow(node, section));
@@ -202,6 +219,7 @@ export function ThreadList({ state, onSelect, compact = false }: {
   return <aside className={compact ? "compact-history" : `projects-sidebar dedicated-sessions${fork ? " low-rows" : ""}`} aria-label={compact ? "Conversation history" : sessionsTabName(state)}>
     {compact ? <div className="history-heading"><strong>History</strong><span>Current workspace</span></div> : null}
     <div className="sidebar-search-row"><label className="thread-search thread-search-with-clear"><SearchIcon size={14} /><input placeholder="Search conversations…" aria-label="Search threads" value={search} onChange={(event) => setSearch(event.target.value)} /><button className="icon-button thread-search-clear" aria-label="Clear search" disabled={!search} style={{ visibility: search ? "visible" : "hidden" }} onClick={() => setSearch("")}><XIcon size={13} /></button></label>
+      {fork ? <button className="icon-button sidebar-search-add" aria-label="Collapse all" title="Collapse all" disabled={!!query} onClick={() => collapseAll.current()}><CopyMinusIcon size={15} /></button> : null}
       {compact ? null : <button ref={tagAnchor} className="icon-button sidebar-search-add" aria-label={tagLabel} title={tagLabel} aria-pressed={tagFilter.size > 0} aria-haspopup="menu" aria-expanded={tagOpen} onClick={() => { setTagOpen(!tagOpen); setSortOpen(false); setMenu(null); }}><TagIcon size={15} /></button>}
       {compact ? null : <button ref={sortAnchor} className="icon-button sidebar-search-add" aria-label="Sort sessions" aria-haspopup="menu" aria-expanded={sortOpen} title={`Sort sessions: ${SESSION_SORTS.find(option => option.value === sort)!.label} (date uses last activity)`} onClick={() => { setSortOpen(!sortOpen); setTagOpen(false); setMenu(null); }}><ArrowDownUpIcon size={15} /></button>}
       {/* Each tab renders its own +, so the name follows the visible list instead of a shared button mutating behind it. */}

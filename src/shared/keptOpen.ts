@@ -22,3 +22,11 @@ export function turnKeptOpen(kept: KeptOpen, session: string, row: string, open:
   if (Object.keys(rows).length) next.set(session, { seen: today, rows });
   return Object.fromEntries([...next].map(([id, value]) => [id, listed.has(id) ? { ...value, seen: today } : value] as const).filter(([, { seen }]) => today - seen <= KEEP_DAYS).slice(-MAX_SESSIONS));
 }
+/** Each of these sessions closes as by hand: the groups inside stay as the user left them. */
+export function closeKeptOpen(kept: KeptOpen, sessions: ReadonlySet<string>): KeptOpen {
+  return Object.fromEntries(Object.entries(kept).flatMap(([id, value]) => {
+    if (!sessions.has(id) || !value.rows[""]) return [[id, value]];
+    const { "": _open, ...rows } = value.rows;
+    return Object.keys(rows).length ? [[id, { ...value, rows }]] : [];
+  }));
+}

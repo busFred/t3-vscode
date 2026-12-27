@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readKeptOpen, turnKeptOpen, type KeptOpen } from "./keptOpen.js";
+import { closeKeptOpen, readKeptOpen, turnKeptOpen, type KeptOpen } from "./keptOpen.js";
 
 const DAY = 86_400_000, listed = (...ids: string[]) => new Set(ids);
 
@@ -22,4 +22,9 @@ test("A session that is gone leaves after sixty days, one that is still there do
 test("One session keeps the sixty rows turned last, and whether it is open itself", () => {
   let kept = turnKeptOpen({}, "a", "", true, listed("a"), DAY); for (let index = 0; index < 80; index++) kept = turnKeptOpen(kept, "a", `row${index}`, true, listed("a"), DAY);
   const rows = kept.a!.rows; assert.deepEqual([Object.keys(rows).length, rows[""], "row19" in rows, "row20" in rows, "row79" in rows], [61, true, false, true, true]);
+});
+
+test("Collapse all closes the listed sessions and keeps the groups inside as they were", () => {
+  const kept: KeptOpen = { a: { seen: 1, rows: { "": true, "section:Testing": false } }, b: { seen: 1, rows: { "": true } }, away: { seen: 1, rows: { "": true } } };
+  assert.deepEqual(closeKeptOpen(kept, listed("a", "b")), { a: { seen: 1, rows: { "section:Testing": false } }, away: { seen: 1, rows: { "": true } } });
 });

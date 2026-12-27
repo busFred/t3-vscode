@@ -7,12 +7,14 @@ export function useSavedSet(name: string) {
     const saved = bridge.readViewState<Record<string, unknown>>()?.[name];
     return new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === "string") : []);
   });
-  const toggle = useCallback((id: string) => setIds((previous) => {
+  const change = useCallback((edit: (next: Set<string>) => void) => setIds((previous) => {
     const next = new Set(previous);
-    if (!next.delete(id)) next.add(id);
+    edit(next);
     // Ids of what is long gone must not pile up.
     bridge.saveViewState({ ...bridge.readViewState<Record<string, unknown>>(), [name]: [...next].slice(-500) });
     return next;
   }), [name]);
-  return [ids, toggle] as const;
+  const toggle = useCallback((id: string) => change((next) => { if (!next.delete(id)) next.add(id); }), [change]);
+  const add = useCallback((more: ReadonlyArray<string>) => change((next) => { for (const id of more) next.add(id); }), [change]);
+  return [ids, toggle, add] as const;
 }

@@ -105,6 +105,7 @@ export async function verifyForkSessions(page, evidence) {
   await verifyKept(page, fill);
   await verifyPins(page, list, row);
   await verifyWindows(page, list, evidence);
+  await verifyCollapse(page, list);
   await page.getByRole('tab', { name: 'Sessions' }).click();
   await page.evaluate(() => window.__replace({ threads: window.__forkThreads(false), fork: undefined }));
   await list.getByText('section:rel/Testing', { exact: true }).first().waitFor();
@@ -130,6 +131,24 @@ async function verifyPins(page, list, row) {
   assert.equal(await page.getByRole('menuitem', { name: 'Move up', exact: true }).isDisabled(), true);
   await page.getByRole('menuitem', { name: 'Move down', exact: true }).click();
   assert.deepEqual(await last(page, 'reorderPins'), { threadId: 'x', beforeThreadId: 'z' });
+}
+/** Collapse all, for one project, and from VS Code's command palette. */
+async function verifyCollapse(page, list) {
+  await page.evaluate(() => window.__replace(window.__several)); await page.getByRole('tab', { name: 'Projects' }).click();
+  const open = () => list.locator('button[aria-expanded="true"]').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
+  const expand = name => list.getByRole('button', { name: `Expand session of ${name}`, exact: true }).click(), projects = ['app, 1 session', 'docs, 1 session'];
+  assert.deepEqual(await open(), projects); assert.equal(await list.locator('.project-collapse').count(), 0, 'Nothing to close in a project');
+  await expand('Asks'); await expand('Work on the app'); await expand('Write a page');
+  await list.locator('summary').filter({ hasText: /^Subagents/ }).nth(1).click();
+  const button = list.getByRole('button', { name: 'Collapse sessions of docs', exact: true }); await button.click();
+  assert.deepEqual(await open(), ['Collapse session of Asks', projects[0], 'Collapse session of Work on the app', projects[1]]);
+  await page.getByRole('button', { name: 'Collapse all', exact: true }).click(); assert.deepEqual(await open(), []);
+  assert.deepEqual(await list.locator('.thread').evaluateAll(rows => rows.map(row => row.dataset.threadId)), ['w'], 'The rows that wait stay listed');
+  await list.locator('.project-row .tree-row-label').first().click(); await expand('Work on the app');
+  assert.equal(await list.locator('details').filter({ hasText: /^Subagents/ }).evaluate(group => group.open), false, 'The groups inside stay as they were');
+  await page.evaluate(() => window.postMessage({ event: 'collapseSessions' }, '*')); await list.locator('.session-expanded-groups').waitFor({ state: 'detached' }); assert.deepEqual(await open(), []);
+  for (const at of [0, 1]) await list.locator('.project-row .tree-row-label').nth(at).click();
+  await page.evaluate(() => window.__replace({ fork: window.__on }));
 }
 /** What each kind of window shows, with rows no higher than VS Code's own. */
 async function verifyWindows(page, list, evidence) {
