@@ -1,8 +1,40 @@
 # Changelog
 
+## Unreleased
+
+Everything here needs **Fork Features** (Settings → Connection), which is off unless you turned it on. With it off, nothing changes. It works with every T3 Code that 0.3.24 works with; the one part that needs a newer fork says so.
+
+### Questions
+
+- **A question and your answer are one block** inside one yellow line, with the tabs **Answer** and **My message**. Each has its own text and its own undo.
+- **+ note** beside an option takes your words on that option, with formatting, pictures and files. Notes go out with the answer, also for options you did not pick.
+- **The large question is a window.** Drag its title to move it, an edge or corner to resize it, and the line between text and answers to share the space. A double click on the title or the line brings the standard back. Size and place are kept.
+- **Whatever waits for you is yellow** in the session list and the worktrees, also while the agent works on. Blue is left for work and for the open chat.
+- **Dismiss** is red, as large as the button beside it, and reaches the edge.
+
+### Stopping
+
+- **A bar on the message box shows what still runs**, such as helpers and commands. Click it for the list; **Stop** is only there. Each helper also has its own.
+- **Stop asks for a second click** within four seconds, as does removing a queued message. **Stop and remove need a second click** in T3 Code's settings turns that off here too.
+- **Escape twice** stops the agent when nothing is left to close, and leaves its helpers running. This, and a **Stop** that leaves them running, needs T3 Code fork 0.1.18-rev.1.
+
+### Chat
+
+- **Cite** replaces **Quote**: it puts the text at the cursor at once, into your message or the answer you are writing. The pencil on its chip adds a comment. A click on the chip, or on a quote in a sent message, goes back to where it is from, also in your own messages.
+- **Add to Chat** is in the menu of the editor and of the Explorer, for a selection, whole files and folders. **Add to chat** on a picture puts it into your message or answer.
+- **Pictures you sent** stand in one row, all of one size, also one alone. Pictures from the agent stay as they are.
+
+### Lists and usage
+
+- The band of a project is colored over its full width, and a line at the left marks what is inside an open session.
+- **Collapse all** closes every project and session in the list. A project has the same button for its own sessions.
+- A line on each usage bar shows how much would be left at an even pace.
+
 ## 0.3.24 — Prerelease
 
 Works best with T3 Code fork 0.1.18-rev.0. Older fork versions and official T3 Code work as they did with 0.3.23; what they lack stays hidden.
+
+Named sections, sessions grouped by project, tabs in a question and a question's large page need **Fork Features** (Settings → Connection), which is off unless you turned it on. Everything else is for everyone.
 
 ### Pictures in a message
 
