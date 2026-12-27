@@ -8,7 +8,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, optional grouping by project with waiting sessions on top and named sections, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | Unreleased |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, optional grouping by project with waiting sessions on top and named sections, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | v0.3.25 |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.23 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | v0.3.21 |
@@ -18,19 +18,19 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
 | [Conversation search](#conversation-search) | Searches native thread titles and message snippets. | v0.0.1 | v0.1.22 |
 | [Find in session](#find-in-session) | Progressive message-text and full-history occurrence search, persistent filters and collapsible Above/Side results. | v0.1.13 | v0.3.24 |
-| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers, and question cards with files, notes per option and a window of their own. | v0.0.1 | Unreleased |
+| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers, and question cards with files, notes per option and a window of their own. | v0.0.1 | v0.3.25 |
 | [Link requests](#link-requests) | Review or decline requests to link environments. | v0.3.7 | v0.3.7 |
 | [Message navigation rail](#message-navigation-rail) | Previews (with send time) and jumps between exchanges in the current conversation, centred in the whole conversation; earlier pages load at the top. | v0.0.8 | v0.3.24 |
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.24 |
-| [Subagent conversations](#subagent-conversations) | Nested local and remote child conversations in Sessions and Worktrees with a route back to the parent. | v0.0.1 | Unreleased |
+| [Subagent conversations](#subagent-conversations) | Nested local and remote child conversations in Sessions and Worktrees with a route back to the parent. | v0.0.1 | v0.3.25 |
 | [Untouched chat cleanup](#untouched-chat-cleanup) | Removes untouched root/worktree chats while retaining drafts and setup attempts for retry. | v0.0.8 | v0.2.0 |
-| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; native undo/redo in every chat tab. | v0.0.1 | Unreleased |
+| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; native undo/redo in every chat tab. | v0.0.1 | v0.3.25 |
 | [Context window meter](#context-window-meter) | Ring + percent after the model and mode showing live provider usage against the model's context window. | v0.2.2 | v0.3.24 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
 | [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle. | v0.0.6 | v0.3.17 |
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.22 |
-| [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description. | v0.0.1 | Unreleased |
+| [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description. | v0.0.1 | v0.3.25 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.24 |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.21 |
 | [Markdown and media](#markdown-and-media) | Formatted text, code, underline, tables, images, video and audio. | v0.0.1 | v0.3.15 |
@@ -44,12 +44,12 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | v0.3.22 |
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.22 |
 | [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.21 |
-| [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | Unreleased |
-| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | Unreleased |
+| [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.25 |
+| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | v0.3.25 |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | v0.3.20 |
-| [Editor references](#editor-references) | Inserts file ranges, and with fork features whole files and folders, with checkout-aware labels and preserved source URIs. | v0.0.4 | Unreleased |
-| [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | Unreleased |
+| [Editor references](#editor-references) | Inserts file ranges, and with fork features whole files and folders, with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.3.25 |
+| [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | v0.3.25 |
 | [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | v0.3.21 |
 | [Saved turn diffs](#saved-turn-diffs) | Shows agent-only response files, counts, the current checkpoint checkout branch and files merged in from a subagent checkout. | v0.0.6 | v0.3.0 |
 | [Revert and restore](#revert-and-restore) | "Edit from here" rewinds the conversation only; "Restore files to this point" is a separate, guarded extension-owned Git restore that keeps your edits where it can. | v0.2.2 | v0.3.0 |
@@ -102,7 +102,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 ### Sessions sidebar
 
-#### Unreleased — T3 Code's list, and yellow for what waits (fork features)
+#### v0.3.25 — T3 Code's list, and yellow for what waits (fork features)
 
 - The band of a project has its full width again, as the app's; v0.3.24 had it start after the arrow. A guide line in the theme's color
   marks what is inside a session.
@@ -713,7 +713,7 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation status and notifications
 
-#### Unreleased — question and answer as one block, notes and a window (fork features)
+#### v0.3.25 — question and answer as one block, notes and a window (fork features)
 
 - The answer has a box of its own in the place of the message box, which stays mounted behind it. The message box keeps the
   browser's undo, and text that arrives for it while it is hidden, or under the large question, is still one undo step.
@@ -756,6 +756,8 @@ Session resources retain the current History selection for restoration. Opening 
 - A refused answer is merged part by part with what the other view changed: text, each note, and the selection, option by option
   where several can be chosen (`mergeChoice`).
 - Stacked, the answers keep 200 px, where T3 Code has 110: the box here has its own tools. In less, Submit stays and the rest scrolls.
+- Messages sent while a question is open are not on its card any more, as T3 Code dropped them in 0.1.18-rev.2 (`replies`): they were
+  mostly about something else. An older server may still send them; they stay in the chat.
 - An answer begun with fork features stays reachable without them, in the card and page of v0.3.24. Its page covers the whole tab.
 - Validation: `fieldHistory.test.ts`, `questionChoice.test.ts`, `heldAnswers.test.ts`, `questionWindow.test.ts`, `verify-fork-question.mjs`, `verify-fork-focus.mjs`, `verify-fork-late.mjs`, `verify-fork-held.mjs`, `composerDraftStore.test.ts`, `verify-fork-answer-undo.mjs`, `verify-question-while-writing.mjs`, real VS Code `verify-edh.mjs --answers-only`.
 
@@ -939,7 +941,7 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Subagent conversations
 
-#### Unreleased — what still runs, with its own Stop (fork features)
+#### v0.3.25 — what still runs, with its own Stop (fork features)
 
 - A bar on the message box names helpers, commands and tasks. Stop appears only in the opened list, away from the arrow at the left.
 - What stops asks for a second click, and an armed button forgets it when its target changes. T3 Code's setting turns this off.
@@ -1068,11 +1070,11 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Compact composer
 
-#### Unreleased — List assist is a picture (fork features)
+#### v0.3.25 — List assist is a picture (fork features)
 
 - List assist stands as a picture after the list buttons, gray while on, as in T3 Code. Without fork features it stays the words at the right end.
 
-#### Unreleased — Add to chat for pictures (fork features)
+#### v0.3.25 — Add to chat for pictures (fork features)
 
 - A picture of the conversation goes through the same path as a pasted one, so it is one undo step and has a label. It goes into the
   answer while that box is open. Where it goes is decided at the click, not when it is ready. A picture that is in the draft already does not offer it.
@@ -1363,7 +1365,7 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 
 ### Attachment presentation
 
-#### Unreleased — sent pictures in one row (fork features)
+#### v0.3.25 — sent pictures in one row (fork features)
 
 - Every picture of the user has one size, also one alone, and many scroll sideways. The agent's pictures keep theirs.
 - Validation: `verify-fork-media.mjs`.
@@ -2170,7 +2172,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Account usage
 
-#### Unreleased — the mark for an even pace (fork features)
+#### v0.3.25 — the mark for an even pace (fork features)
 
 - The mark is T3 Code's: time left as a share of the window, none for a limit just begun and unused. A pooled bar has the mean of its
   accounts, as one account's reset would put it in the wrong place.
@@ -2269,7 +2271,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Status bar meters
 
-#### Unreleased — the mark for an even pace (fork features)
+#### v0.3.25 — the mark for an even pace (fork features)
 
 - Drawn into the hover's bars, one per account. The hover is redrawn when a mark moved by about 5 %, not every minute, because VS
   Code closes an open hover then.
@@ -2399,7 +2401,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Editor references
 
-#### Unreleased — Add to Chat (fork features)
+#### v0.3.25 — Add to Chat (fork features)
 
 - One entry in the menus of the editor and the Explorer, with T3 Code's name. Without a selection it is the whole file. The keys and
   `t3-vscode.insertReference` stay; the old menu entry shows only with fork features off.
@@ -2443,7 +2445,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Assistant citations
 
-#### Unreleased — Cite at once, and back to the source (fork features)
+#### v0.3.25 — Cite at once, and back to the source (fork features)
 
 - As in T3 Code, Cite inserts without asking for a comment, one undo step. The comment moved to the pencil on the chip, and a click
   on the chip or on a sent quote goes to the source, also in the user's own messages.

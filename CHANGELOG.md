@@ -1,38 +1,33 @@
 # Changelog
 
-## Unreleased
+## 0.3.25 — Prerelease
 
-Everything here needs **Fork Features** (Settings → Connection), which is off unless you turned it on. With it off, only the player of a sound file, **Escape** on what hovering shows and on the options of a narrow box, writing with an input method, and what happens while a message is being sent change. It works with every T3 Code that 0.3.24 works with; the one part that needs a newer fork says so.
+Works best with T3 Code fork 0.1.18-rev.2. Older fork versions and official T3 Code work as they did with 0.3.24; what they lack stays hidden.
+
+Most of this needs **Fork Features** (Settings → Connection), which is off unless you turned it on. What is under **Fixed** and the last point under **Questions** are for everyone.
 
 ### Questions
 
-- **A question and your answer are one block** inside one yellow line, with the tabs **Answer** and **My message**. Each has its own text and its own undo, in an answer word by word, also after you went to the other one, to the next question or to the large window and back. A file in an answer is no undo step, as before; remove it with its **×**.
-- A reference that you add from the editor while a question is large joins your message as one undo step, and you go on in your answer or note where you were.
-- While you write a word with an input method, references and pictures wait until it is finished.
-- **My message** right after opening a question large stays, and **Escape** closes the large question also after a click on empty space in it.
-- **Nothing is lost while a message is being sent.** A cited text, a file reference or a side chat that comes meanwhile goes into your next message, or into this one when it could not be sent. It was cleared with the sent message before. The message also stays locked when you go to another chat and come back, so it cannot be sent twice, and undo still works when it could not be sent.
-- A picture that is still on its way is no longer lost with **/fork**, and a reference that you add to an archived chat is refused with the reason.
-- Coming back from **Send** or a file choice no longer takes the cursor out of another text field.
-- **Edit from here** puts your old message above what you have written since, instead of replacing it.
+- **A question and your answer are one block** inside one yellow line, with the tabs **Answer** and **My message**. Each has its own text and its own undo.
 - **+ note** beside an option takes your words on that option, with formatting, pictures and files. Notes go out with the answer, also for options you did not pick.
 - **The large question is a window.** Drag its title to move it, an edge or corner to resize it, and the line between text and answers to share the space. A double click on the title or the line brings the standard back. Size and place are kept.
 - **Whatever waits for you is yellow** in the session list and the worktrees, also while the agent works on. Blue is left for work and for the open chat.
-- **Two views of one question** that change different parts of its answer keep both, also when each ticks another option. **/side** in an answer leaves what you picked and noted there.
-- With Fork Features turned off again, an answer that you had begun is still there, in the card as it was before.
+- Two views of one question that change different parts of its answer keep both.
 - **Dismiss** is red, as large as the button beside it, and reaches the edge.
+- As in T3 Code, a question no longer shows the messages you sent while it was open. They stay in the chat.
 
 ### Stopping
 
-- **A bar on the message box shows what still runs**, such as helpers and commands. Click it for the list; **Stop** is only there. Each helper also has its own.
-- **Stop asks for a second click** within four seconds, as does removing a queued message. The second click ends only what ran at the first one: when something new has started, nothing is stopped, and a message tells you to click **Stop** again. **Stop and remove need a second click** in T3 Code's settings turns that off here too.
-- **Escape twice** stops the agent, and leaves its helpers running, while the cursor is in your message or answer and nothing else is open or waits for you. This, and a **Stop** that leaves them running, needs T3 Code fork 0.1.18-rev.1.
-- **Escape** also closes the list of files and commands, a picture or past message shown by hovering, the scheduled tasks and the options of a narrow box, wherever the focus is.
+- **A bar on the message box shows what still runs**, such as helpers and commands. Click it for the list, where each helper has its own **Stop**.
+- **Stop asks for a second click** within four seconds, as does removing a queued message. When something new has started in between, nothing is stopped and a message says so. **Stop and remove need a second click** in T3 Code's settings turns this off here too.
+- **Escape twice** stops the agent and leaves its helpers running, while the cursor is in your message or answer and nothing else is open or waits for you. This needs T3 Code fork 0.1.18-rev.1 or later.
+- **Escape** also closes the list of files and commands, a picture or past message shown by hovering, and the scheduled tasks, wherever the focus is.
 
 ### Chat
 
 - **Cite** replaces **Quote**: it puts the text at the cursor at once, into your message or the answer you are writing. The pencil on its chip adds a comment. A click on the chip, or on a quote in a sent message, goes back to where it is from, also in your own messages.
-- **Add to Chat** is in the menu of the editor and of the Explorer, for a selection, whole files and folders. **Add to chat** on a picture puts it into the message or answer you were in at the click.
-- **Pictures you sent** stand in one row, all of one size, also one alone. Pictures from the agent stay as they are. A sound file you sent has a player wide enough to use.
+- **Add to Chat** is in the menu of the editor and of the Explorer, for a selection, whole files and folders. **Add to chat** on a picture puts it into the message or answer you were in.
+- **Pictures you sent** stand in one row, all of one size.
 - **List assist** is a picture beside the list buttons, as in T3 Code.
 
 ### Lists and usage
@@ -40,6 +35,18 @@ Everything here needs **Fork Features** (Settings → Connection), which is off 
 - The band of a project is colored over its full width, and a line at the left marks what is inside an open session.
 - **Collapse all** closes every project and session in the list, also inside Snoozed, Settled and Archive. A project has the same button for its own sessions.
 - A line on each usage bar shows how much would be left at an even pace.
+
+### Fixed
+
+- **Nothing is lost while a message is being sent.** A cited text, a file reference or a side chat that comes meanwhile goes into your next message, or into this one when it could not be sent. The message stays locked when you go to another chat and come back, so it cannot be sent twice, and undo still works when it could not be sent.
+- While you write a word with an input method, references and pictures wait until it is finished.
+- **Escape** closes the options of a narrow message box wherever the focus is, and what hovering shows.
+- Coming back from **Send** or a file choice no longer takes the cursor out of another text field.
+- A picture that is still on its way is no longer lost with **/fork**, and a reference that you add to an archived chat is refused with the reason.
+- **Edit from here** puts your old message above what you have written since, instead of replacing it.
+- A sound file you sent has a player wide enough to use.
+
+Bundled T3 Code fork client packages now come from v0.1.18-rev.2.
 
 ## 0.3.24 — Prerelease
 
