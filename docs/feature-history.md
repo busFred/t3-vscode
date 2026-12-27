@@ -716,7 +716,7 @@ Session resources retain the current History selection for restoration. Opening 
 #### Unreleased — question and answer as one block, notes and a window (fork features)
 
 - The answer has a box of its own in the place of the message box, which stays mounted behind it. The message box keeps the
-  browser's undo, and text that arrives for it while it is hidden is still one undo step.
+  browser's undo, and text that arrives for it while it is hidden, or under the large question, is still one undo step.
 - Notes go before the words of the answer as `Note on "…": …`, the form T3 Code writes and reads, so every server and agent takes
   them. Files of a note go with the question's files and are named in it.
 - Size, place and split of the large question are kept once for this computer, not per question. A tab under 640 px is filled.

@@ -143,7 +143,10 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     const chat = document.getElementById("root");
     if (chat) chat.inert = true;
     focusAnswer();
-    return () => { if (chat) chat.inert = false; requestAnimationFrame(() => root.current?.querySelector<HTMLElement>("[data-question-large]")?.focus()); };
+    // What comes from the editor reveals this tab for the message box, which is out of reach now, so the writing goes on here.
+    const goOn = () => { requestAnimationFrame(() => { if (!root.current?.contains(document.activeElement)) focusAnswer(); }); };
+    window.addEventListener("t3-focus-composer", goOn);
+    return () => { window.removeEventListener("t3-focus-composer", goOn); if (chat) chat.inert = false; requestAnimationFrame(() => (root.current?.querySelector<HTMLElement>("[data-question-large]") ?? document.querySelector<HTMLElement>(".composer-box:not([hidden]) textarea[aria-label=\"Message\"]"))?.focus()); };
   }, [large]);
   // Each question starts at its top.
   useLayoutEffect(() => { for (const part of root.current?.querySelectorAll(".question-scroll, .question-page-content") ?? []) part.scrollTop = 0; }, [index, large]);

@@ -253,9 +253,17 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const editText: DraftTextEditor = useCallback((previous: string, next: string, mode: DraftTextEdit) => {
     const input = textarea.current;
     if (!input || input.disabled || input.readOnly || !input.isConnected || input.value !== previous) return;
-    // A field that is away behind a question takes no focus, and so no native edit; nothing is drawn in between.
-    const away = input.closest<HTMLElement>(".composer-box[hidden]");
-    if (away) { away.hidden = false; try { return editText(previous, next, mode); } finally { away.hidden = true; } }
+    // A field that is away behind a question, or under its window, takes no focus, and so no native edit; nothing is drawn in between.
+    const away = input.closest<HTMLElement>(".composer-box[hidden]"), under = input.closest<HTMLElement>("[inert]");
+    if (away || under) {
+      const inUse = document.activeElement;
+      if (away) away.hidden = false; if (under) under.inert = false;
+      try { return editText(previous, next, mode); }
+      finally {
+        if (away) away.hidden = true;
+        if (under) { under.inert = true; input.blur(); if (inUse instanceof HTMLElement && inUse.isConnected) inUse.focus({ preventScroll: true }); }
+      }
+    }
     // "borrow-focus" edits an unfocused field natively too, then hands focus back to whatever held it.
     const borrowing = mode === "borrow-focus" && document.activeElement !== input;
     const giveBackTo = borrowing && document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
