@@ -38,20 +38,22 @@ export function HarmButton({ target, hint, onConfirm, className = "", children, 
   </>;
 }
 
-const ESCAPE_CONFIRM_MS = 2_000, CLOSES_ON_ESCAPE = '[role="dialog"], [role="alertdialog"], [role="menu"], #composer-suggestions, .composer-options-overflow[open], .question-card:not(.collapsed), .question-page';
+const ESCAPE_CONFIRM_MS = 2_000, CLOSES_ON_ESCAPE = '[role="dialog"], [role="alertdialog"], [role="menu"], #composer-suggestions, .composer-options-overflow[open], .question-card:not(.collapsed), .question-page, .hover-preview, .harm-armed';
 /** Escape closes things first, so it stops the agent only when it is pressed twice with nothing left to close. `target` is the turn, or null when nothing can be stopped. */
 export function useEscapeStop(target: string | null, onStop: () => void): boolean {
   const [pressed, setPressed] = useState<string | null>(null), latest = useRef({ pressed, onStop }); latest.current = { pressed, onStop };
   if (pressed !== null && pressed !== target) setPressed(null);
   useEffect(() => {
     if (pressed === null) return;
-    const timer = setTimeout(() => setPressed(null), ESCAPE_CONFIRM_MS); return () => clearTimeout(timer);
+    // A click goes on with something else, so it takes the first press back.
+    const forget = () => setPressed(null), timer = setTimeout(forget, ESCAPE_CONFIRM_MS); window.addEventListener("pointerdown", forget, true);
+    return () => { clearTimeout(timer); window.removeEventListener("pointerdown", forget, true); };
   }, [pressed]);
   useEffect(() => {
     if (target === null) return;
     let closes = false;
-    // Looked up before anything closes by this same press.
-    const before = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") closes = document.querySelector(CLOSES_ON_ESCAPE) !== null; };
+    // Looked up before anything closes by this same press. A press that closes something is not the first of the two.
+    const before = (event: globalThis.KeyboardEvent) => { if (event.key !== "Escape") return; closes = event.defaultPrevented || document.querySelector(CLOSES_ON_ESCAPE) !== null; if (closes) setPressed(null); };
     const after = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.repeat || event.isComposing || closes || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
       event.preventDefault();

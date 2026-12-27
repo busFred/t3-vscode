@@ -55,6 +55,12 @@ export async function verifyForkStopping(page, evidence) {
   await press('Escape'); await hint.getByText('Press Escape again to stop').waitFor(); assert.equal(await count(), 1);
   if (evidence) await page.screenshot({ path: `${evidence}/fork-escape.png` });
   await page.waitForTimeout(2_100); assert.equal(await hint.count(), 0, 'Two seconds later it is forgotten');
+  // A press that closes something is never one of the two, before or between them.
+  await press('Escape'); await hint.waitFor(); await page.getByRole('button', { name: 'Choose model' }).press('Enter'); await page.getByRole('dialog').first().waitFor(); await press('Escape'); assert.equal(await hint.count(), 0, 'A list opened and closed in between takes the first press back');
+  await field.focus(); await press('Escape'); await hint.waitFor(); await page.waitForTimeout(2_100);
+  await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 900; canvas.height = 600; canvas.getContext('2d').fillRect(0, 0, 900, 600); const image = new Image(); image.className = 'chat-media'; image.id = 'peek'; image.src = canvas.toDataURL(); image.style.cssText = 'position:fixed;left:80px;top:80px;width:120px;z-index:9'; document.body.append(image); });
+  await page.mouse.move(20, 20); await page.locator('#peek').hover(); const peek = page.locator('.hover-preview'); await peek.waitFor(); await press('Escape'); assert.equal(await peek.count(), 0); assert.equal(await hint.count(), 0, 'Escape only closed the picture'); assert.equal(await count(), 1);
+  await page.evaluate(() => document.querySelector('#peek').remove()); await page.mouse.move(20, 20);
   await press('Escape'); await press('Escape'); assert.equal(await count(), 2);
   // An older server would stop the helpers too, so Escape does nothing there; and one click is enough where the user chose that.
   await page.evaluate(() => window.__replace(window.__work({ stopKeepsHelpers: undefined, oneClickStops: true }, { status: 'running', activeRunId: 'run-old' })));

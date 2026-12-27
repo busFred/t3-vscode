@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 const REST_MS = 700, MARGIN = 14, TARGET = "img.chat-media, .mermaid-svg, .attachment-preview img, .answer-files img, .composer-chip img";
@@ -21,7 +21,7 @@ function previewOf(source: Element): Preview | null {
 
 /** Resting the pointer on a picture or diagram shows it larger. A page is used with the pointer, so nothing covers it. */
 export function HoverPreview() {
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null), shown = useRef(preview); shown.current = preview;
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined, over: Element | null = null;
     const close = () => { clearTimeout(timer); over = null; setPreview(null); };
@@ -34,10 +34,11 @@ export function HoverPreview() {
       close(); over = next;
       if (next && !next.closest("dialog, .image-viewer")) timer = setTimeout(() => { if (next.isConnected) setPreview(previewOf(next)); }, REST_MS);
     };
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+    // Escape closes only this, never also what lies below it.
+    const key = (event: KeyboardEvent) => { if (event.key !== "Escape") return; if (shown.current) { event.preventDefault(); event.stopPropagation(); } close(); };
     document.addEventListener("pointermove", move, { passive: true }); document.addEventListener("pointerdown", close); document.addEventListener("scroll", close, { capture: true, passive: true });
-    document.addEventListener("wheel", close, { passive: true }); document.addEventListener("keydown", key); document.documentElement.addEventListener("pointerleave", close); window.addEventListener("blur", close); window.addEventListener("resize", close);
-    return () => { clearTimeout(timer); document.removeEventListener("pointermove", move); document.removeEventListener("pointerdown", close); document.removeEventListener("scroll", close, { capture: true }); document.removeEventListener("wheel", close); document.removeEventListener("keydown", key); document.documentElement.removeEventListener("pointerleave", close); window.removeEventListener("blur", close); window.removeEventListener("resize", close); };
+    document.addEventListener("wheel", close, { passive: true }); window.addEventListener("keydown", key, true); document.documentElement.addEventListener("pointerleave", close); window.addEventListener("blur", close); window.addEventListener("resize", close);
+    return () => { clearTimeout(timer); document.removeEventListener("pointermove", move); document.removeEventListener("pointerdown", close); document.removeEventListener("scroll", close, { capture: true }); document.removeEventListener("wheel", close); window.removeEventListener("keydown", key, true); document.documentElement.removeEventListener("pointerleave", close); window.removeEventListener("blur", close); window.removeEventListener("resize", close); };
   }, []);
   if (!preview) return null;
   // A click goes on to the viewer, where the picture has one: its own button, or a diagram's. Never another button nearby.
