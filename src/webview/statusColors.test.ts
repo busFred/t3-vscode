@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const css = readFileSync(new URL("./styles/tokens.css", import.meta.url), "utf8");
-const states = ["active", "done", "failed", "woke"];
+const states = ["active", "asks", "done", "failed", "woke"];
 const values = (state: string) => [...css.matchAll(new RegExp(`--status-${state}:\\s*([^;]+);`, "g"))].map((match) => match[1]!);
 const light = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);

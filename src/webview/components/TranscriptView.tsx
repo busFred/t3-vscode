@@ -340,7 +340,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
     });
     displayCache.current = next; return result;
   }, [transcript, boundaries]);
-  const subagentState = useMemo(() => ({ threads: state.threads, providers: state.providers, ...(state.activeThreadId ? { activeThreadId: state.activeThreadId } : {}) }), [state.threads, state.providers, state.activeThreadId]);
+  const subagentState = useMemo(() => ({ fork: !!state.fork, threads: state.threads, providers: state.providers, ...(state.activeThreadId ? { activeThreadId: state.activeThreadId } : {}) }), [!!state.fork, state.threads, state.providers, state.activeThreadId]);
   // Slug to display name for recorded model switches, rebuilt only when the catalog itself changes.
   const modelNames = useMemo(() => {
     const names = new Map<string, string>();

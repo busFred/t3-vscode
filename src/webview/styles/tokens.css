@@ -49,6 +49,7 @@
   /* Labels of pictures, and the row of a waiting question: fixed too, each readable by itself. */
   --picture-number: #1f3a5f; --picture-label: #16283f; --picture-edge: #5b86bf; --picture-text: #dbe9fb;
   --waiting: #decfa6; --waiting-title: #e5c452; --waiting-edge: #d08700; --waiting-text: #1a1a1a;
+  --status-asks: #facc15; --status-asks-fill: #facc15;
   --status-failed: #ff5c5c;
   --status-woke: #ffa500;
   --sidebar: var(--vscode-sideBar-background, #fafafa);
@@ -66,6 +67,7 @@ body.vscode-light, body.vscode-high-contrast-light {
   --status-active: #0b4fc4;
   --status-done: #00692a; --status-done-fill: #00692a;
   --picture-number: #cfe0f5; --picture-label: #ecf2fe; --picture-edge: #86a8d8; --picture-text: #14315f;
+  --status-asks: #665000; --status-asks-fill: #f0b90b;
   --status-failed: #b01414;
   --status-woke: #8a4300;
 }
@@ -712,6 +714,7 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .subagent-title-status > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subagent-status { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; text-transform: capitalize; }
 .subagent-status.working, .subagent-status.input { color: var(--status-active); font-weight: 600; }
+.subagent-status.asks { color: var(--status-asks); font-weight: 600; }
 .subagent-status.failed { color: var(--status-failed); font-weight: 600; }
 .subagent-open time, .subagent-hover-card time { font-size: .78rem; white-space: nowrap; }
 .subagent-details { padding: 8px 12px; border-left: 1px solid var(--border); max-height: 360px; overflow: auto; }
@@ -863,7 +866,7 @@ textarea[data-opening]:not(:disabled) { cursor: pointer; }
 .background-bar-list > li { display: flex; align-items: center; min-width: 0; } .background-bar-list > .background-more { padding: 2px 9px 2px 29px; color: var(--muted-foreground); }
 .background-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; min-height: 24px; padding: 0 9px; border: 0; background: none; color: var(--foreground); text-align: left; } button.background-open:hover { background: var(--sidebar-row-hover); }
 .background-open > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .background-open > .command { font-family: var(--vscode-editor-font-family, monospace); }
-.background-open > i { flex: none; width: 9px; height: 9px; margin: 0 2px; border-radius: 50%; background: var(--status-active); } .background-open > i.asks { background: var(--waiting-edge); } .background-open > svg { flex: none; } .background-open > small { color: var(--muted-foreground); }
+.background-open > i { flex: none; width: 9px; height: 9px; margin: 0 2px; border-radius: 50%; background: var(--status-active); } .background-open > svg { flex: none; } .background-open > small { color: var(--muted-foreground); }
 .composer-area.with-row .activity-summary > svg:last-child { order: -1; } .composer-area.with-row .stop-button { color: var(--status-failed); }
 .background-list { list-style: none; margin: 0; padding: 2px 0 0; display: flex; flex-direction: column; gap: 2px; }
 .background-list li { display: flex; align-items: center; gap: 5px; font-size: .6875rem; color: var(--muted-foreground); }
@@ -1169,9 +1172,14 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .low-rows .thread-branch { font-size: .6875rem; }
 .low-rows .thread-tag { flex: 0 1 auto; min-width: 20px; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .625rem; line-height: 12px; }
 .low-rows .session-tree-node.project { margin-left: 9px; border-left: 1px solid var(--vscode-tree-indentGuidesStroke, var(--border)); }
-.low-rows .session-tree-node.waiting > .session-tree-row { background: color-mix(in srgb, var(--status-active) 20%, var(--sidebar)); box-shadow: inset 3px 0 var(--status-active); }
+/* With fork features whatever waits for the user is yellow, also while its agent goes on; blue is left for work and for the open chat. */
+.low-rows :is(.thread-dot.input, .thread-input) { color: var(--status-asks); }
+.low-rows .thread-dot.input, .background-open > i.asks { background: var(--status-asks-fill); box-shadow: inset 0 0 0 1px var(--waiting-edge); }
+.low-rows .thread.active .thread-input { color: inherit; } .tree-status.asks { color: var(--status-asks) !important; }
+.low-rows .session-tree-node.waiting > .session-tree-row { background: color-mix(in srgb, var(--status-asks-fill) 26%, var(--sidebar)); box-shadow: inset 3px 0 var(--waiting-edge); }
+.low-rows .session-tree-node.waiting > .session-tree-row:hover { background: color-mix(in srgb, var(--status-asks-fill) 36%, var(--sidebar)); }
 .low-rows .session-tree-node.waiting > .session-tree-row:has(> .thread.active) { background: var(--vscode-list-activeSelectionBackground, var(--sidebar-row-active)); }
-.low-rows .session-tree-node.waiting > .session-tree-row.holds-active { background: color-mix(in srgb, var(--status-active) 20%, var(--sidebar-row-active)); }
+.low-rows .session-tree-node.waiting > .session-tree-row.holds-active { background: color-mix(in srgb, var(--status-asks-fill) 26%, var(--sidebar-row-active)); }
 .low-rows .session-tree-row[draggable="true"] > .thread { cursor: grab; }
 .low-rows .session-tree-row.drop-before { box-shadow: inset 0 2px var(--status-active); }
 .low-rows .session-tree-row.drop-after { box-shadow: inset 0 -2px var(--status-active); }

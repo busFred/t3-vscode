@@ -50,12 +50,12 @@ export function worktreeTree(state: Pick<HostStateSnapshot, "projects" | "thread
   });
 }
 
-export type CheckoutStatus = { readonly text: string; readonly tone: "active" | "done" | "failed" | "woke" };
+export type CheckoutStatus = { readonly text: string; readonly tone: "active" | "asks" | "done" | "failed" | "woke" };
 /** The most urgent state among a checkout's sessions, in the words of the session list. */
 export function checkoutStatus(sessions: ReadonlyArray<ThreadSummary>): CheckoutStatus | undefined {
   const live = sessions.filter((thread) => !thread.archived && !thread.settled);
   const asks = live.map((thread) => thread.pendingRuntimeRequest).filter((request) => request != null);
-  if (asks.length) return { text: asks.some((request) => request.kind !== "user_input") ? "Approval" : "Input", tone: "active" };
+  if (asks.length) return { text: asks.some((request) => request.kind !== "user_input") ? "Approval" : "Input", tone: "asks" };
   if (live.some(threadIsWorking)) return { text: "Working", tone: "active" };
   if (live.some(threadIsWaiting)) return { text: "Waiting", tone: "active" };
   if (live.some((thread) => thread.unseen === "failed")) return { text: "Failed", tone: "failed" };
