@@ -250,9 +250,9 @@ const TurnContent = memo(function TurnContent({ row, threadId, environmentId, as
     const show = (attachment: typeof item.attachments[number]) => isMedia(attachment) ? <div className="attachment-thumbnail" key={attachment.id} title={attachment.name}>{pictures.has(attachment.id) ? <span className="picture-number" aria-hidden="true">{pictures.get(attachment.id)!.number}</span> : null}<ChatMedia src={attachment.name} alt={attachment.name} threadId={threadId} source={assetSource} attachmentId={attachment.id} kind={attachment.mimeType.startsWith("video/") ? "video" : attachment.mimeType.startsWith("audio/") ? "audio" : "image"} /><span>{pictures.get(attachment.id)?.words || attachment.name}</span></div>
       : <span key={attachment.id}><FileIcon size={12} />{attachment.name}</span>;
     if (!item.attachments.length) return null;
-    const media = item.attachments.filter(isMedia), files = item.attachments.filter((attachment) => !isMedia(attachment));
-    if (!fork || !media.length) return <div className="attachments">{item.attachments.map(show)}</div>;
-    return <><SentPictures count={media.length}>{media.map(show)}</SentPictures>{files.length ? <div className="attachments">{files.map(show)}</div> : null}</>;
+    const isPicture = ({ mimeType }: typeof item.attachments[number]) => mimeType.startsWith("image/"), images = item.attachments.filter(isPicture), others = item.attachments.filter((attachment) => !isPicture(attachment));
+    if (!fork || !images.length) return <div className="attachments">{item.attachments.map(show)}</div>;
+    return <><SentPictures count={images.length}>{images.map(show)}</SentPictures>{others.length ? <div className="attachments">{others.map(show)}</div> : null}</>;
   };
   switch (item.type) {
     case "user_message": return <article className="message user-message" data-item-type={item.type}><ModelSwitchRow item={item} /><div className="user-bubble">{item.inputIntent === "steer" ? <span className="steer-label">↪ Steer</span> : null}{attachments(item)}{sent.text || !sent.references.length ? markdown(stripRenderedAssistantQuotes(sent.text)) : null}<MessageReferences references={sent.references} scope={row.key} threadId={threadId} /></div>{/* Copy and search keep the sent payload: a row hides the snapshot from the page, not from the user. */}<RevertActions row={row} threadId={threadId} timestamp={item.startedAt} copyText={readableText(renderedMessageText(item.text))} /></article>;
