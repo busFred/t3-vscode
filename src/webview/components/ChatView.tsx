@@ -28,6 +28,7 @@ import { SessionHistory } from "./SessionHistory";
 import { useMoveChatMenu } from "./ChatTabs";
 import { bridge } from "../bridge-client";
 import { WorktreeHeader } from "./WorktreeHeader";
+import { useEscapeCloses } from "../secondClick";
 
 /** Short enough to stay readable as a draft token, and checked against the draft so one cannot shadow another. */
 function quoteContextId(contexts: ReadonlyArray<ComposerContext>): string {
@@ -49,6 +50,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   const [findOpen, setFindOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [scheduledOpen, setScheduledOpen] = useState(false);
+  useEscapeCloses(scheduledOpen ? () => { if (document.activeElement?.closest(".chat-scheduled-drawer")) document.querySelector<HTMLElement>('.chat-header [aria-label="Scheduled tasks"]')?.focus(); setScheduledOpen(false); } : null);
   const [creating, setCreating] = useState(false);
   const historyAnchor = useRef<HTMLButtonElement>(null);
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
@@ -119,11 +121,11 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
         <WorktreeHeader state={state} />
         {thread ? <ConversationPullRequest key={thread.id} thread={thread} /> : null}
         {thread ? <button className="icon-button" aria-label="Scheduled tasks" title={`Scheduled tasks (${state.scheduledTasks?.tasks.filter((task) => task.projectId === thread.projectId && task.originThreadId === thread.id).length ?? 0}) — tasks created by this session`} aria-expanded={scheduledOpen} onClick={() => setScheduledOpen(!scheduledOpen)}><CalendarClockIcon size={15} /></button> : null}
-        {thread ? <button className="icon-button" aria-label="Find in session" title="Find in this session (Ctrl/Cmd+F)" onClick={() => { setHistoryOpen(false); if (findOpen) closeFind(); else setFindOpen(true); }}><SearchIcon size={15} /></button> : null}
+        {thread ? <button className="icon-button" aria-label="Find in session" title="Find in this session (Ctrl/Cmd+F)" aria-expanded={findOpen} onClick={() => { setHistoryOpen(false); if (findOpen) closeFind(); else setFindOpen(true); }}><SearchIcon size={15} /></button> : null}
         <button ref={historyAnchor} className="icon-button" aria-label="History" title="History — switch conversation in this tab" aria-expanded={historyOpen} aria-controls={historyOpen ? "session-history" : undefined} onClick={() => { setHistoryOpen(!historyOpen); setThreadMenu(null); }}><HistoryIcon size={15} /></button>
         <button className="icon-button" aria-label={newChatLabel} title={newChatLabel} disabled={creating} onClick={() => { setCreating(true); setHistoryOpen(false); void run("newChatTab").finally(() => setCreating(false)); }}><PlusIcon size={15} /></button>
         <button className="icon-button" aria-label="Open Web UI" title="Open current conversation in your default browser" onClick={() => { void run("openWebUi"); }}><GlobeIcon size={15} /></button>
-        {thread ? <button className="icon-button" aria-label="Thread actions" onClick={(event) => { const box = event.currentTarget.getBoundingClientRect(); setThreadMenu(threadMenu ? null : { x: box.right, y: box.bottom + 5, alignRight: true }); }}><ChevronDownIcon size={14} /></button> : null}
+        {thread ? <button className="icon-button" aria-label="Thread actions" aria-haspopup="menu" aria-expanded={threadMenu !== null} onClick={(event) => { const box = event.currentTarget.getBoundingClientRect(); setThreadMenu(threadMenu ? null : { x: box.right, y: box.bottom + 5, alignRight: true }); }}><ChevronDownIcon size={14} /></button> : null}
       </header>
       {scheduledOpen && thread ? <div className="chat-scheduled-drawer"><ScheduledTaskList state={state} projectId={thread.projectId} originThreadId={thread.id} onClose={() => setScheduledOpen(false)} /></div> : null}
       {historyOpen && historyAnchor.current ? <SessionHistory state={state} anchor={historyAnchor.current} onClose={closeHistory} /> : null}

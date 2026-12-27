@@ -232,7 +232,7 @@ The composer keeps Markdown as editable text with a permanent grouped toolbar. L
 
 Model, effort and permission controls sit inside the composer, with shortcut hints beside Send. Stop appears immediately to its left while a run is working, leaving Send in place. If a supported run does not respond to Stop, **Force stop** appears beside it.
 
-With **Fork Features: Enabled** on, **Stop** asks for a second click within four seconds; turn off **Stop and remove need a second click** in T3 Code's settings to stop with one. Pressing **Escape** twice stops the agent too, once there is nothing left for Escape to close. With T3 Code fork 0.1.18-rev.1 or later both end only the agent's own work and leave its helpers running; an older T3 Code stops the helpers as well, and Escape does not stop there. While helpers, commands or tasks still run, a bar on the message box names them. Click it to see the list, open a helper, or stop one helper or all of it.
+With **Fork Features: Enabled** on, **Stop** asks for a second click within four seconds; turn off **Stop and remove need a second click** in T3 Code's settings to stop with one. Pressing **Escape** twice stops the agent too, while the cursor is in your message or answer and nothing else is open or waits for you. With T3 Code fork 0.1.18-rev.1 or later both end only the agent's own work and leave its helpers running; an older T3 Code stops the helpers as well, and Escape does not stop there. While helpers, commands or tasks still run, a bar on the message box names them. Click it to see the list, open a helper, or stop one helper or all of it.
 
 ### Queue and steer
 

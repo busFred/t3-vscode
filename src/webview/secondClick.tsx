@@ -66,9 +66,15 @@ export function useEscapeCloses(close: (() => boolean | void) | null): void {
     window.addEventListener("keydown", press, true); return () => window.removeEventListener("keydown", press, true);
   }, [shown]);
 }
+/** What is open in the header or on the message box, but for the parts of the page itself; and what waits there or in the chat for the user. */
+const OPEN = `:is(.chat-header, .composer-dock) :is([aria-expanded="true"]:not(.queue-section > *, .tasks-section > *, .formatting-more), details[open]),
+  #root [role="dialog"], .session-find, .approval-card, .secret-card, .queue-editor, .revert-confirm, .restore-preview`;
+/** The only place where Escape can mean the agent: the user writes, and nothing else is there that it could be meant for. */
+const onlyWriting = (): boolean => !!document.activeElement?.closest('.composer-field, .answer-box, .question-note-box') && !document.getElementById("root")?.inert && !document.querySelector(OPEN)
+  && [...document.body.children].every((part) => part.id === "root" || part.getClientRects().length === 0);
 /**
- * Escape stops the agent only when it is pressed twice and nothing else took either press. Whatever closes on Escape takes it, by
- * `preventDefault` or `stopPropagation`. `target` is the turn, or null when nothing can be stopped.
+ * Escape stops the agent only when it is pressed twice while the user only writes, and nothing used either press, by `preventDefault` or
+ * `stopPropagation`. `target` is the turn, or null when nothing can be stopped.
  */
 export function useEscapeStop(target: string | null, onStop: () => void): boolean {
   const [pressed, setPressed] = useState<string | null>(null), latest = useRef({ pressed, onStop }); latest.current = { pressed, onStop };
@@ -83,10 +89,10 @@ export function useEscapeStop(target: string | null, onStop: () => void): boolea
     if (target === null) return;
     const press = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.repeat || event.isComposing) return;
-      const over = overChat() || document.getElementById("composer-suggestions") !== null; let free = false;
+      const writes = onlyWriting(); let free = false;
       // Added now, it is the last to hear of this press.
       const last = () => {
-        free = !over && !event.defaultPrevented && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey; if (!free) return;
+        free = writes && !event.defaultPrevented && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey; if (!free) return;
         event.preventDefault();
         if (latest.current.pressed === target) { setPressed(null); latest.current.onStop(); } else setPressed(target);
       };

@@ -926,13 +926,15 @@ Session resources retain the current History selection for restoration. Opening 
 
 - A bar on the message box names helpers, commands and tasks. Stop appears only in the opened list, away from the arrow at the left.
 - What stops asks for a second click, and an armed button forgets it when its target changes. The bar's Stop acts on all it lists, so
-  any change of that list counts. An Escape that closes something, also a picture preview, never counts as one of the two. T3 Code's setting turns this off.
+  any change of that list counts. T3 Code's setting turns this off.
 - `keepHelpers` goes out only to 0.1.18-rev.1 and later. An older server would stop the helpers too, so Escape does not stop there.
-- Whatever closes on Escape uses the press, with `preventDefault` or `stopPropagation`; only a press nobody used is one of the two.
-  There is no list of what closes. What shows without having the focus, such as suggestions, a hovered picture or past message and the
-  narrow box's options, closes first from wherever the focus is (`useEscapeCloses`). Every Stop is a `StopButton`. A second click on Stop counts only
+- Escape twice counts only while the user just writes: the focus is in the message or an answer, and nothing is open in the header, on the
+  message box or over the page, no approval waits and no queued message is edited (`onlyWriting` in `secondClick.tsx`). The rule asks what
+  is there, not what closes, so a new surface blocks the stop without being named; the button of one in the header or on the box has
+  `aria-expanded`. `verify-fork-escape.mjs` presses every button there. What shows without having the focus, such as suggestions, a
+  hovered picture or the scheduled tasks, closes on Escape from wherever the focus is (`useEscapeCloses`). Every Stop is a `StopButton`. A second click on Stop counts only
   while all that it ends is the same: the turn, the tasks by their ids (`taskKey`), and every helper below (`stopTarget`).
-- Validation: `threadParity.test.ts`, `subagents.test.ts`, `verify-fork-stopping.mjs`, `verify-fork-focus.mjs`.
+- Validation: `threadParity.test.ts`, `subagents.test.ts`, `verify-fork-stopping.mjs`, `verify-fork-escape.mjs`, `verify-fork-focus.mjs`.
 
 #### Unreleased — the parent shows what it is approving
 

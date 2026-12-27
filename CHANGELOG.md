@@ -20,8 +20,8 @@ Everything here needs **Fork Features** (Settings → Connection), which is off 
 
 - **A bar on the message box shows what still runs**, such as helpers and commands. Click it for the list; **Stop** is only there. Each helper also has its own.
 - **Stop asks for a second click** within four seconds, as does removing a queued message. The second click counts only for what the first one showed. **Stop and remove need a second click** in T3 Code's settings turns that off here too.
-- **Escape twice** stops the agent when nothing is left to close, and leaves its helpers running. This, and a **Stop** that leaves them running, needs T3 Code fork 0.1.18-rev.1.
-- **Escape** also closes the list of files and commands, a picture or past message shown by hovering, and the options of a narrow box, wherever the focus is.
+- **Escape twice** stops the agent, and leaves its helpers running, while the cursor is in your message or answer and nothing else is open or waits for you. This, and a **Stop** that leaves them running, needs T3 Code fork 0.1.18-rev.1.
+- **Escape** also closes the list of files and commands, a picture or past message shown by hovering, the scheduled tasks and the options of a narrow box, wherever the focus is.
 
 ### Chat
 
