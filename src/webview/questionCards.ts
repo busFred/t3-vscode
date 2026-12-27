@@ -31,8 +31,8 @@ export function restoreUnsaved(all: UnsavedAnswers = []): void {
 }
 export function forgetUnsaved(machine: string, threadId: string, requestId: string): void { cards.delete(cardId(machine, threadId, requestId)); }
 
-/** The answer as the extension holds it, with what it does not have yet on top. `machine` is the one this card belongs to, `seeds` what a question starts with. */
-export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadId: string, requestId: string, seeds: Readonly<Record<string, HeldChoice>>) {
+/** The answer as the extension holds it, with what it does not have yet on top. `machine` is the one this card belongs to, `seeds` what a question starts with, `several` whether more than one of its options can be chosen. */
+export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadId: string, requestId: string, seeds: Readonly<Record<string, HeldChoice>>, several: (question: string) => boolean) {
   const id = cardId(machine, threadId, requestId), card = cardOf(id), last = useRef<HeldAnswer | undefined>(undefined), [, setDrawn] = useState({});
   if (state.answering?.machine === machine) last.current = state.answering.held[firstRequestId(requestId)];
   const held = last.current;
@@ -40,7 +40,7 @@ export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadI
   useEffect(() => { if (!held) card.newest = NOTHING; else if (held.revision > card.newest.revision) card.newest = held; }, [held, card]);
   const newest = (question: string): HeldChoice => (held && held.revision > card.newest.revision ? held : card.newest).answers[question] ?? seeds[question] ?? {};
   /** What a kept edit would be now. Only a refused one: while one is on its way, what the extension has is behind it. */
-  const current = ({ edit, from, refused }: Unsaved): HeldChoice => { const { question, answer } = edit as Extract<AnswerEdit, { type: "answer" }>; return refused ? mergeChoice(from ?? {}, answer, newest(question)) : answer; };
+  const current = ({ edit, from, refused }: Unsaved): HeldChoice => { const { question, answer } = edit as Extract<AnswerEdit, { type: "answer" }>; return refused ? mergeChoice(from ?? {}, answer, newest(question), several(question)) : answer; };
   const change = (patch: Partial<Card>) => { Object.assign(card, patch); draws.forEach((draw) => draw()); };
   // One after the other: each names the revision that the one before it made.
   const send = (edit: AnswerEdit | Promise<AnswerEdit>): Promise<void> => {
@@ -52,7 +52,7 @@ export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadI
       const sent = card.queue.then(() => {
         if (own && ready.type === "answer") {
           if (own.before?.refused && own.before.from) own.from = own.before.from;
-          own.before = undefined; sends = { type: "answer", question: ready.question, answer: mergeChoice(own.from ?? {}, ready.answer, newest(ready.question)) };
+          own.before = undefined; sends = { type: "answer", question: ready.question, answer: mergeChoice(own.from ?? {}, ready.answer, newest(ready.question), several(ready.question)) };
         }
         return bridge.request<number>("editAnswer", { machine, threadId, requestId, revision: card.newest.revision, edit: sends }, 60_000);
       }).then((revision) => {

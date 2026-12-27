@@ -9,12 +9,13 @@ export function noteFiles(files: ReadonlyArray<HeldFile>, question: string): { r
   for (const file of files) if (file.question === question && file.option !== undefined) all.set(file.option, [...all.get(file.option) ?? [], file.name]);
   return all.size ? { noteFiles: Object.fromEntries(all) } : {};
 }
-/** `mine` was made from `from` without knowing `theirs`: what it did not touch is as they have it. */
-export function mergeChoice(from: HeldChoice, mine: HeldChoice, theirs: HeldChoice): HeldChoice {
+/** `mine` was made from `from` without knowing `theirs`: what it did not touch is as they have it. `several`: each option is one of its own. */
+export function mergeChoice(from: HeldChoice, mine: HeldChoice, theirs: HeldChoice, several: boolean): HeldChoice {
   const pick = <Value>(was: Value, is: Value, there: Value): Value => JSON.stringify(was) === JSON.stringify(is) ? there : is;
-  const customAnswer = pick(from.customAnswer, mine.customAnswer, theirs.customAnswer), selectedOptionValues = pick(from.selectedOptionValues, mine.selectedOptionValues, theirs.selectedOptionValues);
+  const was = from.selectedOptionValues ?? [], is = mine.selectedOptionValues ?? [], there = theirs.selectedOptionValues ?? [];
+  const customAnswer = pick(from.customAnswer, mine.customAnswer, theirs.customAnswer), picked = several ? [...there.filter((option) => is.includes(option) || !was.includes(option)), ...is.filter((option) => !was.includes(option) && !there.includes(option))] : pick(was, is, there);
   const notes = [...new Set([from, theirs, mine].flatMap((choice) => Object.keys(choice.notes ?? {})))].flatMap((option) => { const note = pick(own(from.notes, option), own(mine.notes, option), own(theirs.notes, option)); return note === undefined ? [] : [[option, note] as const]; });
-  return { ...(customAnswer === undefined ? {} : { customAnswer }), ...(selectedOptionValues === undefined ? {} : { selectedOptionValues }), ...(notes.length ? { notes: Object.fromEntries(notes) } : {}) };
+  return { ...(customAnswer === undefined ? {} : { customAnswer }), ...(picked.length ? { selectedOptionValues: picked } : {}), ...(notes.length ? { notes: Object.fromEntries(notes) } : {}) };
 }
 /** A half-finished answer as the extension has it. A view shows it and sends edits; it keeps nothing of its own. */
 export interface HeldAnswer {

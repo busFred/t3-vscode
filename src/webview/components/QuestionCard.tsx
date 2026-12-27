@@ -86,7 +86,7 @@ function AnswerFile({ file, machine, threadId, requestId, disabled, onRemove }: 
  */
 export function QuestionCard({ state, machine, prompt, threadId, open, folded, stop, onToggle }: { /** The user put it away, instead of not having opened it yet. */ readonly folded: boolean; readonly stop: ReactNode; readonly state: HostStateSnapshot; readonly machine: string; readonly prompt: ThreadPendingUserInput; readonly threadId: string; readonly open: boolean; readonly onToggle: () => void }) {
   const run = useActions(), held = useReconnecting(), { requestId, questions } = prompt;
-  const [seeds] = useState(() => seedUserInputDraftAnswers(questions, {})), answer = useHeldAnswer(state, machine, threadId, requestId, seeds), { held: mine } = answer, [large, setLarge] = useQuestionPage(threadId, requestId);
+  const [seeds] = useState(() => seedUserInputDraftAnswers(questions, {})), answer = useHeldAnswer(state, machine, threadId, requestId, seeds, (id) => questions.some((entry) => entry.id === id && entry.multiSelect === true)), { held: mine } = answer, [large, setLarge] = useQuestionPage(threadId, requestId);
   const [shownIndex, setIndex] = useState(mine?.index ?? 0);
   // Typed while fork features were off, when nothing holds an answer; the page shown last is none.
   useEffect(() => {

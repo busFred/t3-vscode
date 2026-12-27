@@ -10,7 +10,7 @@ Everything here needs **Fork Features** (Settings → Connection), which is off 
 - **+ note** beside an option takes your words on that option, with formatting, pictures and files. Notes go out with the answer, also for options you did not pick.
 - **The large question is a window.** Drag its title to move it, an edge or corner to resize it, and the line between text and answers to share the space. A double click on the title or the line brings the standard back. Size and place are kept.
 - **Whatever waits for you is yellow** in the session list and the worktrees, also while the agent works on. Blue is left for work and for the open chat.
-- **Two views of one question** that change different parts of its answer keep both. **/side** in an answer leaves what you picked and noted there.
+- **Two views of one question** that change different parts of its answer keep both, also when each ticks another option. **/side** in an answer leaves what you picked and noted there.
 - With Fork Features turned off again, an answer that you had begun is still there, in the card as it was before.
 - **Dismiss** is red, as large as the button beside it, and reaches the edge.
 

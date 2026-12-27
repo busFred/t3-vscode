@@ -66,8 +66,10 @@ test("options may be named like what every object has", () => {
 
 test("A change made without knowing another one keeps what it did not touch", () => {
   const from = { customAnswer: "a", selectedOptionValues: ["left"], notes: { left: "one", right: "two" } };
-  assert.deepEqual(mergeChoice(from, { ...from, notes: { left: "mine", right: "two" } }, { ...from, customAnswer: "theirs", notes: { left: "one", right: "theirs", far: "new" } }), { customAnswer: "theirs", selectedOptionValues: ["left"], notes: { left: "mine", right: "theirs", far: "new" } });
-  assert.deepEqual(mergeChoice(from, { customAnswer: "mine", notes: { right: "two" } }, { ...from, customAnswer: "theirs" }), { customAnswer: "mine", notes: { right: "two" } }, "where both changed the same, the one that is sent now");
-  assert.deepEqual(mergeChoice(from, { ...from, customAnswer: "mine" }, { notes: { left: "one", right: "two" } }), { customAnswer: "mine", notes: { left: "one", right: "two" } });
-  assert.deepEqual(mergeChoice({}, { notes: { __proto__x: "1", constructor: "mine" } }, { notes: { toString: "theirs" } }), { notes: { toString: "theirs", __proto__x: "1", constructor: "mine" } });
+  assert.deepEqual(mergeChoice(from, { ...from, notes: { left: "mine", right: "two" } }, { ...from, customAnswer: "theirs", notes: { left: "one", right: "theirs", far: "new" } }, false), { customAnswer: "theirs", selectedOptionValues: ["left"], notes: { left: "mine", right: "theirs", far: "new" } });
+  assert.deepEqual(mergeChoice(from, { customAnswer: "mine", notes: { right: "two" } }, { ...from, customAnswer: "theirs" }, false), { customAnswer: "mine", notes: { right: "two" } }, "where both changed the same, the one that is sent now");
+  assert.deepEqual(mergeChoice(from, { ...from, customAnswer: "mine" }, { notes: { left: "one", right: "two" } }, false), { customAnswer: "mine", notes: { left: "one", right: "two" } });
+  assert.deepEqual(mergeChoice({}, { notes: { __proto__x: "1", constructor: "mine" } }, { notes: { toString: "theirs" } }, false), { notes: { toString: "theirs", __proto__x: "1", constructor: "mine" } });
+  const ticks = (from: string[], mine: string[], theirs: string[], several = true) => mergeChoice({ selectedOptionValues: from }, { selectedOptionValues: mine }, { selectedOptionValues: theirs }, several).selectedOptionValues;
+  assert.deepEqual(ticks([], ["b"], ["a"]), ["a", "b"], "both ticked one"); assert.deepEqual(ticks(["a", "b"], ["b"], ["a", "b", "c"]), ["b", "c"]); assert.deepEqual(ticks(["a", "b"], ["b"], ["a"]), undefined, "each took one back"); assert.deepEqual(ticks(["a"], ["b"], ["c"], false), ["b"], "only one can be chosen");
 });
