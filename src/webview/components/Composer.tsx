@@ -38,7 +38,7 @@ import { useRecall } from "../recallSent";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ComposerSuggestions, type MenuItem } from "./ComposerSuggestions";
 import { MentionFilterRow } from "./MentionFilterRow";
-import { filterSuggestions, mentionBlock, noMatches, parseMentionFilter, type MentionScope } from "../../shared/mentionFilter";
+import { filterSuggestions, mentionBlock, mentionTabBeside, noMatches, parseMentionFilter, type MentionScope } from "../../shared/mentionFilter";
 import { machineFilesForMessage } from "../../shared/machineFiles";
 import { useEscapeCloses } from "../secondClick";
 import { StopButton, useEscapeStop, type EndStop } from "../stops";
@@ -316,6 +316,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   useEscapeCloses(suggestionsOpen ? () => { if (document.activeElement?.closest(".composer-menu")) field.current?.focus(); setDismissedTrigger(triggerKey); } : null);
   // And the options of the narrow box.
   useEscapeCloses(compactControls ? () => { const options = overflow.current; if (!options?.open) return false; if (options.contains(document.activeElement)) options.querySelector("summary")?.focus(); options.open = false; } : null);
+  const showsFilters = !!state.fork && !!mention && !!scope && (scope.kinds.length > 1 || scope.machines.length > 0);
   const highlighted = Math.min(suggestionIndex, Math.max(0, items.length - 1));
   useEffect(() => setSuggestionIndex(0), [triggerKey]);
   useEffect(() => { if (suggestionsOpen) document.getElementById(`composer-suggestion-${highlighted}`)?.scrollIntoView({ block: "nearest" }); }, [highlighted, suggestionsOpen]);
@@ -892,6 +893,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       const intent = composerKeyIntent(event, { isMac, sendShortcut: state.sendShortcut, prompt: text, running, isNewChat: !thread, hasQueued: !!state.queue?.entries.length, composerEmpty: !text.trim() && !visibleContexts.length && !attachments.length, hasTab: hasTab() });
       if (suggestionsOpen) {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { setSuggestionIndex(items.length ? (highlighted + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length : 0); return true; }
+        if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && showsFilters && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { filterMentions(mentionTabBeside(mention, scope.kinds, event.key === "ArrowRight" ? 1 : -1)); return true; }
         // Enter picks a suggestion whether it would send or start a new line; the opposite shortcut still sends.
         // With nothing to pick, the key keeps its usual meaning, as in T3 Code's composer.
         if (items[highlighted] && ((event.key === "Enter" && !event.shiftKey && (intent === "send" || intent === "newline")) || (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey))) { chooseSuggestion(items[highlighted]); return true; }
@@ -924,7 +926,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         setDismissedSuggestionRun(promptSuggestion.runId);
       }}><WandSparklesIcon size={12} /><span>{promptSuggestion.text}</span></button>
         <button type="button" className="icon-button" aria-label="Dismiss suggested prompt" onClick={() => setDismissedSuggestionRun(promptSuggestion.runId)}><XIcon size={12} /></button></div> : null}
-      {suggestionsOpen ? <ComposerSuggestions row={state.fork && mention && scope && (scope.kinds.length > 1 || scope.machines.length) ? <MentionFilterRow filter={mention} scope={scope} onQuery={filterMentions} onRefocus={() => field.current?.focus()} /> : undefined} items={items} selected={highlighted} pending={scopePending || suggestions.pending} error={filterBlock ?? suggestions.error} empty={noMatches(mention)} onSelect={chooseSuggestion} onHighlight={setSuggestionIndex} /> : null}
+      {suggestionsOpen ? <ComposerSuggestions row={showsFilters ? <MentionFilterRow filter={mention} scope={scope} onQuery={filterMentions} onRefocus={() => field.current?.focus()} /> : undefined} items={items} selected={highlighted} pending={scopePending || suggestions.pending} error={filterBlock ?? suggestions.error} empty={noMatches(mention)} onSelect={chooseSuggestion} onHighlight={setSuggestionIndex} /> : null}
       {keys.length ? <PastedKeyChips keys={keys} savedNames={savedKeyNames} busy={securingKeys || busy} canSecure={state.pastedSecretFiles === true} onSecure={() => { void secureKeys(); }}
         onRemove={removeKey} onPlain={pastePlainKey} onRename={renameKey} onReplace={replaceKey} /> : null}
       {/* A draft from before the labels: its files have no place in the text. */}

@@ -8,6 +8,7 @@ import { getProviderSkillsForSlashMenu, getProviderSlashCommandsForSlashMenu, re
 import { normalizeSearchQuery, scoreQueryMatch } from "@t3tools/shared/searchRanking";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import type { ComposerSuggestion, ThreadSummary } from "./bridge.js";
+import { machineFileContextRecord, type MachineFileRecord } from "./machineFiles.js";
 
 /**
  * Since T3 Code 0.1.10 `/model` is an ordinary slash-command trigger (query "model"), matched against
@@ -50,10 +51,10 @@ export function modelSuggestions(providers: ReadonlyArray<ServerProvider>, query
   return rankComposerModelMentions(mentionableModels(providers), query, ({ provider, model }) => ({ name: model.name, slug: model.slug, ...(model.shortName ? { shortName: model.shortName } : {}), ...(model.subProvider ? { subProvider: model.subProvider } : {}), driverKind: provider.driver, providerDisplayName: providerName(provider) }), only)
     .map(({ provider, model }) => ({ id: `model:${provider.instanceId}:${model.slug}`, kind: "named-model", value: `${formatComposerModelMention(provider.instanceId, model.slug)} `, label: model.name, description: model.subProvider ?? providerName(provider) }));
 }
-/** The projects of the chat's machine, by their whole path, as every folder outside the chat's checkout. `uriOf` belongs to the extension host, which knows its paths. */
-export function projectSuggestions(projects: ReadonlyArray<{ readonly id: string; readonly environmentId: string; readonly title: string; readonly workspaceRoot: string; readonly archivedAt?: unknown; readonly isScratch?: boolean | undefined }>, environmentId: string, query: string, only: boolean, uriOf: (path: string) => string): ComposerSuggestion[] {
-  return matchComposerProjectItems({ projects: projects as never, environmentId: EnvironmentId.make(environmentId), query, isFiltered: only })
-    .map(({ id, path, label, description }) => ({ id, kind: "project", value: `${path.replaceAll("\\", "/").replace(/\/$/, "")}/`, uri: uriOf(path).replace(/\/?$/, "/"), label, description }));
+/** The projects of the chat's machine, by their whole path, as every folder outside the chat's checkout, then those of `machines`, by name, as folders of another machine. `uriOf` belongs to the extension host, which knows its paths. */
+export function projectSuggestions(projects: ReadonlyArray<{ readonly id: string; readonly environmentId: string; readonly title: string; readonly workspaceRoot: string; readonly archivedAt?: unknown; readonly isScratch?: boolean | undefined }>, environmentId: string, query: string, only: boolean, uriOf: (path: string) => string, machines: ReadonlyMap<string, string> = new Map()): ComposerSuggestion[] {
+  return matchComposerProjectItems({ projects: projects as never, environmentId: EnvironmentId.make(environmentId), query, isFiltered: only, machines: machines as ReadonlyMap<EnvironmentId, string> })
+    .map(({ id, path, label, description, onMachine }) => onMachine ? { id, kind: "project", value: path, label, description, machineFile: machineFileContextRecord(onMachine.environmentId, { cwd: onMachine.cwd, path: onMachine.name, kind: "directory", machine: onMachine.label }) as MachineFileRecord } : ({ id, kind: "project", value: `${path.replaceAll("\\", "/").replace(/\/$/, "")}/`, uri: uriOf(path).replace(/\/?$/, "/"), label, description }));
 }
 /** Like T3's sidebar: title/PR matches precede server-provided message matches. */
 export function searchThreads(threads: ReadonlyArray<ThreadSummary>, query: string, contentIds: ReadonlySet<string>): ThreadSummary[] {

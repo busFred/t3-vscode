@@ -2,7 +2,7 @@
  * The filters of the `@` menu, in T3 Code's words. They live only in the text: the row above the list rewrites
  * `@:file{Work server} rep`, and `parseMentionFilter` reads it. The menu has no other state for them.
  */
-import type { MentionFilter, MentionKind } from "@t3tools/shared/composerTrigger";
+import { formatMentionFilter, type MentionFilter, type MentionKind } from "@t3tools/shared/composerTrigger";
 import type { ComposerSuggestion } from "./bridge.js";
 
 export { formatMentionFilter, parseMentionFilter, type MentionFilter, type MentionKind } from "@t3tools/shared/composerTrigger";
@@ -46,6 +46,12 @@ export const machineNamed = <Machine extends { readonly name: string }>(machines
 
 /** What a machine says beside its name, in the list and in the row's menu. */
 export const machineNote = (machine: MentionMachine): string => machine.here ? "this chat's machine" : !machine.connected ? "not connected" : machine.hasProject ? "" : "project not there";
+
+/** What stands behind `@` with the filter beside the present one, round the end. The words searched for stay. */
+export function mentionTabBeside(filter: MentionFilter, kinds: ReadonlyArray<MentionKind>, step: 1 | -1): string {
+  const tabs = [null, ...kinds], kind = tabs[(tabs.indexOf(filter.kind) + step + tabs.length) % tabs.length] ?? null;
+  return formatMentionFilter({ kind, machine: null, query: filter.stage === "search" ? filter.query : "" });
+}
 
 /** The rows for `@:` and `@:file{`, which need no search; undefined once there is something to search. */
 export function filterSuggestions(filter: MentionFilter, scope: MentionScope): ReadonlyArray<ComposerSuggestion> | undefined {

@@ -815,15 +815,18 @@ test("The @ menu offers the chat's machine and the others, and searches the same
   assert.deepEqual([f.found.kind, f.found.label, f.found.description], ["file", "app.ts", "src"]);
   assert.deepEqual(f.record.file, { cwd: "/home/dev/widget", path: "src/app.ts", kind: "file", machine: "Studio Mac" });
   assert.deepEqual(await f.host.composerSuggestions("path", ":", false), []);
+  const elsewhere = async () => (await f.host.composerSuggestions("path", ":project ", false)).flatMap(({ machineFile }) => machineFile ? [machineFile] : []); assert.deepEqual((await elsewhere()).map(({ environmentId, file }) => [environmentId, file]), [["studio", { cwd: "/home/dev/", path: "widget", kind: "directory", machine: "Studio Mac" }]]);
+  assert.equal(await f.host.machineFileState((await elsewhere())[0]!), "folder");
   await assert.rejects(f.host.composerSuggestions("path", ":file{Nowhere} app", false), /No machine is called Nowhere/);
   f.client.readable = false; await assert.rejects(f.host.composerSuggestions("path", ":file{Studio Mac} app", false), /cannot read files on Studio Mac/); assert.equal(await f.host.machineFileState(f.record), "denied"); f.client.readable = true;
   f.client.statuses = [{ ...f.client.statuses[0]!, state: "error" }];
-  assert.equal(f.host.mentionScope().machines[1]!.connected, false); await assert.rejects(f.host.composerSuggestions("path", ":file{Studio Mac} app", false), /Studio Mac is not connected/);
+  assert.equal(f.host.mentionScope().machines[1]!.connected, false); assert.deepEqual(await elsewhere(), []); await assert.rejects(f.host.composerSuggestions("path", ":file{Studio Mac} app", false), /Studio Mac is not connected/);
 });
 test("An older T3 Code would lose the file, so its chats offer no other machine", async (t) => {
   const f = await fixture({ fork: true, localIdentity: true }); t.after(f.cleanup); await f.host.selectThread("local-thread");
   f.client.config = { ...f.client.config, environment: { ...f.client.config.environment, serverVersion: "0.1.18-rev.2", capabilities: {} } as never };
   assert.deepEqual(f.host.mentionScope().machines, []); assert.deepEqual(f.host.mentionScope().kinds.slice(0, 1), ["file"]);
+  assert.equal((await f.host.composerSuggestions("path", ":project ", false)).some(({ machineFile }) => machineFile), false);
 });
 test("With fork features off, or for an older T3 Code, a search on another machine is refused whatever the page asks", async (t) => {
   let fork = true;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterSuggestions, formatMentionFilter, machineNamed, mentionBlock, nameMachines, parseMentionFilter, type MentionScope } from "./mentionFilter.js";
+import { filterSuggestions, formatMentionFilter, machineNamed, mentionBlock, mentionTabBeside, nameMachines, parseMentionFilter, type MentionScope } from "./mentionFilter.js";
 
 const machine = (name: string, more: object = {}) => ({ environmentId: name, name, here: false, local: false, connected: true, hasProject: true, ...more });
 const scope: MentionScope = { kinds: ["file", "session"], machines: [machine("Laptop", { here: true, local: true }), machine("Work server"), machine("Lab", { connected: false }), machine("Spare", { hasProject: false })] };
@@ -18,6 +18,11 @@ test("@:file{ lists the machines, each choice being what the user could have typ
   assert.deepEqual(rows(":file{work")?.map(([label]) => label), ["Work server"]);
   const chosen = parseMentionFilter(rows(":file{work")![0]![1]!); assert.deepEqual([chosen.stage, chosen.kind, chosen.machine, chosen.query], ["search", "file", "Work server", ""]);
   assert.equal(formatMentionFilter({ kind: "file", machine: "Work server", query: "app" }), ":file{Work server} app");
+});
+test("Left and Right go from filter to filter, round the end, and keep the words", () => {
+  const beside = (query: string, step: 1 | -1) => mentionTabBeside(parseMentionFilter(query), scope.kinds, step);
+  assert.equal(beside("app", 1), ":file app"); assert.equal(beside(":file app", 1), ":session app"); assert.equal(beside(":session app", 1), "app"); assert.equal(beside("app", -1), ":session app");
+  assert.equal(beside(":file{Work server} app", -1), "app"); assert.equal(beside(":", 1), ":file "); assert.equal(beside(":project app", 1), "app");
 });
 test("A filter that can find nothing says why in one line", () => {
   assert.equal(block(":file{Work server} app"), undefined); assert.equal(block(":file{laptop} app"), undefined); assert.equal(block(":session x"), undefined); assert.equal(block("x"), undefined);

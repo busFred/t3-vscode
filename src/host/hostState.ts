@@ -4001,7 +4001,7 @@ export class HostState {
   }
   private projectsBeside(viewId: string, query: string, only: boolean): ComposerSuggestion[] {
     const here = this.attachmentEnvironment(this.requireView(viewId).activeThreadId, viewId);
-    return here ? projectSuggestions(this.projectsOnMachines(), here, query, only, fileUrlOf) : [];
+    return here ? projectSuggestions(this.projectsOnMachines(), here, query, only, fileUrlOf, new Map(this.fileMachines(viewId).flatMap((machine) => machine.connected && !machine.here ? [[machine.environmentId, machine.name]] : []))) : [];
   }
   private fileCalls(environmentId: string): FileCalls | undefined {
     return environmentId === this.server?.descriptor.environmentId ? this.client.localCalls?.() : this.client.environmentCalls?.(environmentId);

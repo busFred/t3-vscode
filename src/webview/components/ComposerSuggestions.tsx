@@ -21,6 +21,7 @@ export function ComposerSuggestions({ row, items, selected, pending, error, empt
       className={index === selected ? "selected" : ""} onPointerDown={(event) => event.preventDefault()} onClick={() => onSelect(item)} onPointerMove={() => onHighlight(index)}>
       <SuggestionIcon item={item} />
       <span className="suggestion-label">{item.label}</span><span className="suggestion-description">{item.description}</span>
+      {item.kind === "project" && item.machineFile ? <span className="suggestion-machine">{item.machineFile.file.machine}</span> : null}
     </button>)}
     {pending ? <p role="status">Searching…</p> : error ? <p role="status">{error}</p> : items.length === 0 ? <p role="status">{empty}</p> : null}
   </div></div>;

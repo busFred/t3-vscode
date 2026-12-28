@@ -498,6 +498,7 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .composer-suggestions > button[aria-selected="true"] { background: var(--muted); }
 .composer-suggestions > button > svg { flex-shrink: 0; }
 .composer-suggestions .suggestion-label { flex-shrink: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.composer-suggestions .suggestion-machine { flex-shrink: 0; max-width: 40%; margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); font-size: 0.6875rem; }
 .composer-suggestions .suggestion-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); font-size: 0.6875rem; }
 .composer-suggestions > p { padding: 4px 8px; margin: 0; font-size: 0.75rem; }
 

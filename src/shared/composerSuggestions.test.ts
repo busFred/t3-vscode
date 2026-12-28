@@ -48,4 +48,6 @@ test("@ names the projects of the chat's machine by their title or folder", () =
   const all = [project("a", "/work/website"), project("b", "/work/server", { environmentId: "other" }), project("c", "/work/web-old", { archivedAt: "2026-01-01" })];
   assert.deepEqual(projectSuggestions(all, "here", "web", false, (path) => `file://${path}`), [{ id: "project:here:a", kind: "project", value: "/work/website/", uri: "file:///work/website/", label: "Title a", description: "/work/website" }]);
   assert.deepEqual(projectSuggestions(all, "here", "", false, String), []); assert.equal(projectSuggestions(all, "here", "", true, String).length, 1);
+  const elsewhere = [...all, project("d", "C:\\work\\web", { environmentId: "win" }), project("e", "/x/web", { environmentId: "away" })], found = projectSuggestions(elsewhere, "here", "web", false, String, new Map([["other", "Work server"], ["win", "Desk"]]));
+  assert.deepEqual(found.map(({ label, machineFile }) => [label, machineFile?.environmentId, machineFile?.file]), [["Title d", "win", { cwd: "C:\\work\\", path: "web", kind: "directory", machine: "Desk" }], ["Title a", undefined, undefined]], "An exact name first, and nothing of a machine that is away");
 });
