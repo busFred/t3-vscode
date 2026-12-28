@@ -58,11 +58,18 @@ export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray
   forgetReplaced(draftKey);
   return cursor;
 }
-/** What a picture was before it got smaller, by its key, so that the same one is known when it is cited again. */
-const origins = new Map<string, string>(), originOf = (file: { readonly name: string; readonly size: number; readonly type: string }): string => [file.name, file.size, file.type].join("\n");
+/** What is in a picture, by its key, and before it got smaller, so that the same one is known when it is cited again. Two can share name and size. */
+const origins = new Map<string, string>(), contents = new WeakMap<File, string>();
+const digest = async (bytes: BufferSource): Promise<string> => new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).join();
+async function learnContent(file: File): Promise<string> { const content = contents.get(file) ?? await digest(await file.arrayBuffer()); contents.set(file, content); return content; }
+/** Before `citeHeldPicture`, which has no time to look into them. */
+export async function compareHeldPictures(draftKey: string, file: File): Promise<void> {
+  await learnContent(file);
+  for (const { key, sizeBytes, previewUrl } of (readDraft(draftKey).attachments ?? []).filter(isPicture)) if (previewUrl && sizeBytes === file.size && !origins.has(key)) origins.set(key, await digest(Uint8Array.from(atob(previewUrl.slice(previewUrl.indexOf(",") + 1)), (letter) => letter.charCodeAt(0))));
+}
 /** A picture that is cited again gets its label once more, with the words it has. `named`: the text had it already. */
 export function citeHeldPicture(draftKey: string, file: File, at: number): { readonly key: string; readonly cursor: number; readonly named: boolean } | null {
-  const { text, attachments = [], contexts } = readDraft(draftKey), held = attachments.find((entry) => isPicture(entry) && entry.number !== undefined && !entry.error && (origins.get(entry.key) ?? originOf({ name: entry.name, size: entry.sizeBytes, type: entry.mimeType })) === originOf(file));
+  const { text, attachments = [], contexts } = readDraft(draftKey), content = contents.get(file), held = content && attachments.find((entry) => isPicture(entry) && entry.number !== undefined && !entry.error && origins.get(entry.key) === content);
   if (!held) return null;
   const labels = pictureLabels(text, attachments), placed = insertAttachmentReferences(text, [held], { start: at, end: at }, { words: presentWords(held, labels) }, attachments, contexts);
   updateDraft(draftKey, (draft) => ({ ...draft, text: placed.text, attachments: (draft.attachments ?? []).map((entry) => entry.key === held.key ? placed.files[0]! : entry) }), "take-focus", true);
@@ -113,7 +120,10 @@ export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, t
     const error = getProviderAttachmentLimitError([...existingTypes(draftKey), ...inputs.map((input) => ({ ...input, type: input.type ?? "image" }))]);
     if (error) throw new Error(error);
     const added = inputs.map((input) => ({ key: crypto.randomUUID(), name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true, ...(options?.pastedText ? { pastedText: true } : {}) }));
-    added.forEach(({ key }, index) => origins.set(key, originOf(files[index]!)));
+    files.forEach((file, index) => {
+      const { key } = added[index]!, content = contents.get(file); if (inputs[index]!.type !== "image") return;
+      if (content) origins.set(key, content); else void learnContent(file).then((content) => origins.set(key, content), () => undefined);
+    });
     // Insert the entire batch before reading/uploading so later typing cannot move image positions.
     const insert = () => addDraftAttachments(draftKey, added, late && selection ? { start: selection.end, end: selection.end } : selection, options), cursor = late ? borrowFocus(insert) : insert();
     if (cursor !== undefined) onInsert?.(cursor, added.map(({ key }) => key));

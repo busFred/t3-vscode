@@ -48,7 +48,7 @@ import { isAhead } from "../../shared/draftTime";
 import type { ViewDraft } from "../../shared/viewDraft";
 import { idleStop, isStopDisabled, reconcileStop, STOP_PENDING_MAX_MS, stopClicked, stopKey, stopLabel, stopTimedOut } from "../../shared/stopPending";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
-import { addDraftAttachments, citeHeldPicture, cutPictures, noteCut, undescribed, hasPendingAttachmentWork, pasteAttachments, pickAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
+import { addDraftAttachments, citeHeldPicture, compareHeldPictures, cutPictures, noteCut, undescribed, hasPendingAttachmentWork, pasteAttachments, pickAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
 import { buildComposerClipboard, parseComposerClipboardHtml, type ComposerClipboardPayload } from "../../shared/composerClipboard";
 import { writeComposerClipboard } from "../composerClipboard";
 import { canInsertLocalFilePaths, type AttachmentInsertionOptions, type DraftAttachment, type TextSelection } from "../../shared/composerAttachments";
@@ -672,13 +672,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (disabled) return false;
     const { activeThreadId } = state, clicked = inputSelection();
     showMessage.current(); field.current?.focus(); markTouched(); setAttachmentError(null);
-    void trackAttachmentWork(draftKey, coming.then((file) => new Promise<void>((done) => afterComposing(() => {
+    void trackAttachmentWork(draftKey, coming.then(async (file) => { await compareHeldPictures(draftKey, file).catch(() => undefined); return new Promise<void>((done) => afterComposing(() => {
       const shown = mounted.current && liveDraftKey.current === draftKey, input = shown ? field.current : null, at = input ? { start: input.selectionStart, end: input.selectionEnd } : readDraftSelection(draftKey) ?? clicked;
       const added = (cursor: number, keys: ReadonlyArray<string>) => { if (shown && liveDraftKey.current === draftKey) { setCursor(cursor); placeCursor(cursor); describe(keys); } };
       const held = borrowFocus(() => citeHeldPicture(draftKey, file, at.end));
       if (held) { added(held.cursor, held.named ? [] : [held.key]); done(); return; }
       done(pasteAttachments(draftKey, [file], activeThreadId, at, added, DESCRIBED, true).catch((cause: unknown) => showError(cause instanceof Error ? cause.message : String(cause))));
-    })), () => undefined));
+    })); }).catch(() => undefined));
     return true;
   };
   useEffect(() => { const add = (event: Event) => { if (addPicture.current((event as CustomEvent<Promise<File>>).detail)) event.preventDefault(); }; window.addEventListener("t3-add-to-message", add); return () => window.removeEventListener("t3-add-to-message", add); }, []);

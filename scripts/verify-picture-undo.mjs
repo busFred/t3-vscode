@@ -18,8 +18,8 @@ export async function verifyPictureUndo(page) {
   /** A draft with a picture that no label names, as one that was taken back or written on another device. */
   const draft = async (text, name = 'plan.png') => {
     await page.evaluate(async ({ text, name }) => {
-      const canvas = document.createElement('canvas'); canvas.width = 20; canvas.height = 10; const blob = await new Promise((done) => canvas.toBlob(done)); window.__plan = new File([blob], name, { type: 'image/png' });
-      window.postMessage({ event: 'initializeDraft', data: { draftKey: window.__state.activeThreadId, draft: { text, contexts: [], attachments: [{ key: `loose-${name}`, name, mimeType: 'image/png', sizeBytes: blob.size, environmentId: 'fixture', attachment: { type: 'image', id: 'pending-plan', name, mimeType: 'image/png', sizeBytes: blob.size } }] } } }, '*');
+      const canvas = document.createElement('canvas'); canvas.width = 20; canvas.height = 10; const blob = await new Promise((done) => canvas.toBlob(done)); window.__plan = new File([blob], name, { type: 'image/png' }); const previewUrl = await new Promise((done) => { const reader = new FileReader(); reader.onload = () => done(reader.result); reader.readAsDataURL(blob); });
+      window.postMessage({ event: 'initializeDraft', data: { draftKey: window.__state.activeThreadId, draft: { text, contexts: [], attachments: [{ key: `loose-${name}`, name, mimeType: 'image/png', sizeBytes: blob.size, previewUrl, environmentId: 'fixture', attachment: { type: 'image', id: 'pending-plan', name, mimeType: 'image/png', sizeBytes: blob.size } }] } } }, '*');
     }, { text, name });
     await is(text, [name], []); await message.focus(); await press('Control+End');
   };
@@ -39,6 +39,12 @@ export async function verifyPictureUndo(page) {
   await press(all, 'Backspace'); await is('', [], [], 'Both leave'); await press(undo); await is('ok [Image: new.png]', ['plan.png'], ['new.png']); await press('Control+End', 'Backspace'); await is('ok ', ['plan.png'], [], 'Its label takes it'); await press(undo, undo); await is('ok ', ['plan.png'], []);
 
   const name = () => page.evaluate(() => { window.dispatchEvent(new CustomEvent('t3-add-to-message', { cancelable: true, detail: Promise.resolve(window.__plan) })); });
+  // Two pictures that share name and size are two, and one that is cited twice is one.
+  const uploads = () => page.evaluate(() => window.__requests.filter(({ method }) => method === 'uploadAttachment').length), chips = () => page.evaluate(() => [...new Set([...document.querySelectorAll('.message-text .message-chip')].map((chip) => /^\[Image \d+/.exec(chip.dataset.source)[0]))].length);
+  await draft('ok', 'other.png'); const from = await uploads(); for (const [index, [last, all, wanted]] of [[1, 1, 1], [2, 2, 2], [1, 3, 2]].entries()) {
+    await page.evaluate((last) => { window.dispatchEvent(new CustomEvent('t3-add-to-message', { cancelable: true, detail: Promise.resolve(new File([window.__plan, new Uint8Array([last])], 'image.png', { type: 'image/png' })) })); }, last);
+    await page.waitForFunction((all) => document.querySelectorAll('.message-text .picture-mark').length === all, all, { timeout: 4000 }); await page.keyboard.press('Escape'); await page.waitForTimeout(80); assert.deepEqual([await uploads() - from, await chips()], [wanted, wanted], `Cited ${index + 1}`);
+  }
   // Brought back by an undo, it leaves with that redo only: the undo after it takes nothing but the label, also when the caret moved in between.
   for (const moved of [[], ['ArrowLeft', 'Home', 'Shift+End']]) {
     await draft('ok'); await name(); await is('ok [Image: plan.png]', [], ['plan.png']); await page.waitForFunction(() => document.activeElement.closest('[aria-label="Picture description"]')); if (moved.length) await page.keyboard.press('Escape'); await message.focus(); await press(all, 'Delete'); await is('', [], []);
