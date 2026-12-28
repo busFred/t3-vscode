@@ -435,12 +435,12 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
         await expected(view, after); await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000); await workbench.keyboard.press('Control+z'); await expected(view, table); await workbench.keyboard.press('Control+y'); await expected(view, after); await workbench.keyboard.press('Control+z'); await expected(view, table);
       }
       pass(`${label}: right-click on a table`, "; each row of VS Code's menu is one undo step");
-    } catch (error) { failures.push(error); console.error(`${label}: right-click on a table: ${error.message}`); }
+    } catch (error) { failures.push(error); console.error(`${label}: right-click on a table: ${error.message}`); await workbench.keyboard.press('Escape'); }
   };
   /** Where a row of the menu that VS Code draws stands. */
   const menuRow = async (name) => {
     const find = () => workbench.evaluate((name) => { const look = (root) => { for (const node of root.querySelectorAll('*')) { if (node.classList?.contains('action-label') && node.closest('.monaco-menu') && node.textContent === name) { const box = node.getBoundingClientRect(); return { x: box.x + 12, y: box.y + box.height / 2 }; } const inside = node.shadowRoot && look(node.shadowRoot); if (inside) return inside; } return null; }; return look(document); }, name);
-    for (const until = Date.now() + 5_000; Date.now() < until;) { const at = await find(); if (at) return at; await new Promise((done) => setTimeout(done, 100)); }
+    for (const until = Date.now() + 5_000; Date.now() < until;) { const at = await find(); if (at) { /* VS Code takes no click right after the menu opens. */ await new Promise((done) => setTimeout(done, 500)); return at; } await new Promise((done) => setTimeout(done, 100)); }
     throw new Error(`no row ${name} in the menu`);
   };
   /** Everything cut or deleted takes the pictures along, those without a label too; the undo of exactly that step brings them back, and the undo of a paste takes its picture. */

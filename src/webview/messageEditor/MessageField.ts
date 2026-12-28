@@ -431,8 +431,8 @@ export class MessageField {
     this.labelRun = undefined;
     const move = () => (forward ? redo : undo)(this.editor.state, (tr) => { made = tr; view.dispatch(tr.scrollIntoView()); });
     while (this.value === value && !(made && (draftPictureMoves(made).length || besideAfter(made))) && move());
-    // The cursor stays in a label only while the steps are about its words.
-    if (used && said === this.wordsOf(label && this.shown.find(({ dom }) => dom === label.dom))) this.focus();
+    // The cursor stays in a label only while the steps are about its words, and goes back to the text when the label does.
+    const still = label && this.shown.find(({ dom }) => dom === label.dom); if (used && (!still || said === this.wordsOf(still))) this.focus();
     if (!forward || !made || this.value === value) return;
     // The cursor stands where it was when this was taken back, but never before what came back.
     const { head } = view.state.selection, changed: Array<{ from: number; to: number }> = [];

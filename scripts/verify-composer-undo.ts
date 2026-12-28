@@ -403,7 +403,8 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.getByRole("textbox", { name: "Comment on selected text" }).fill("see"); await page.getByRole("button", { name: "Save", exact: true }).click(); await page.locator(".message-table .context-chip").waitFor(); const inCell = await message.inputValue(); assert.match(inCell, /\| c \| d\[❝1 see\]\([^)|]+\) \|\n$/); await oneStep(sized, inCell);
   // The words of its label are typed as one step, and undo goes on across the label's border.
   const said = page.locator(".message-table [data-label-words]"); await said.click(); await page.keyboard.press("End"); await page.keyboard.type(" it"); await page.waitForFunction(() => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement).value.includes("see it]")); const reworded = await message.inputValue();
-  await page.keyboard.press("Control+z"); await expected(inCell); assert.equal(await said.textContent(), "see"); await page.keyboard.press("Control+y"); await expected(reworded); assert.equal(await said.textContent(), "see it"); await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z"); await expected(sized);
+  await page.keyboard.press("Control+z"); await expected(inCell); assert.equal(await said.textContent(), "see"); await page.keyboard.press("Control+y"); await expected(reworded); assert.equal(await said.textContent(), "see it"); await page.keyboard.press("Control+z"); await expected(inCell); await page.keyboard.press("Control+z"); await expected(sized);
+  await page.keyboard.press("Control+y"); await expected(inCell); await page.keyboard.press("Control+y"); await expected(reworded);
   console.log("PASS: a table by its button or pasted, its rows, a quote in a cell and the words of its label are one undo step each.");
   await reset("");
 
