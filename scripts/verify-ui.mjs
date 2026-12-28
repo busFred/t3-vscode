@@ -18,6 +18,7 @@ import { verifyForkQueue } from "./verify-fork-queue.mjs";
 import { verifyMessageLinks } from "./verify-message-links.mjs";
 import { verifyPictureUndo } from "./verify-picture-undo.mjs";
 import { verifyPictureMenu } from "./verify-picture-menu.mjs";
+import { verifyMessageLists } from "./verify-message-lists.mjs";
 import { verifyPseudocode } from "./verify-pseudocode.mjs";
 import { verifyUndoBelongings } from "./verify-undo-belongings.mjs";
 import { verifyQuestionWindow } from "./verify-question-window.mjs";
@@ -41,7 +42,7 @@ const evidence = process.env.T3_VSCODE_UI_EVIDENCE ?? "/tmp/t3-vscode-ui";
 /** The checks after the chat view, in this order; each group is a part of its own for verify-ui-parts.mjs and takes about as long as the others. */
 const groups = [
   [verifyForkComposer, verifyForkMentions, verifyPictureLabels, verifyMessageLinks, verifyQuestionWhileWriting], [verifyForkQuestion, verifyForkAnswerUndo],
-  [verifyForkFocus, verifyForkEscape, verifyForkLate, verifyPictureUndo, verifyUndoBelongings], [verifyForkHeld, verifyForkMedia, verifyReading, verifyPictureMenu, verifyPseudocode], [verifyForkColumns, verifyForkStopping, verifyForkAddToChat, verifyQuestionWindow],
+  [verifyForkFocus, verifyForkEscape, verifyForkLate, verifyPictureUndo, verifyUndoBelongings], [verifyForkHeld, verifyForkMedia, verifyReading, verifyPictureMenu, verifyMessageLists, verifyPseudocode], [verifyForkColumns, verifyForkStopping, verifyForkAddToChat, verifyQuestionWindow],
   [verifyForkMessage, verifyForkRecall, verifyForkLongPaste, verifyForkShrink, verifyForkDrafts, verifyForkUnsent, verifyForkQueue, verifyForkSessions],
 ];
 /** `3/7` runs only that part, the first being the chat view, and a check's name only that check. Without it all run. */

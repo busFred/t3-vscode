@@ -128,6 +128,21 @@
         "category": "T3 VSCode"
       },
       {
+        "command": "t3-vscode.continueList",
+        "title": "Continue the list above",
+        "category": "T3 VSCode"
+      },
+      {
+        "command": "t3-vscode.restartList",
+        "title": "Start again at 1",
+        "category": "T3 VSCode"
+      },
+      {
+        "command": "t3-vscode.numberList",
+        "title": "Start at another number…",
+        "category": "T3 VSCode"
+      },
+      {
         "command": "t3-vscode.pair",
         "title": "Pair with T3 Server",
         "category": "T3 VSCode",
@@ -276,6 +291,9 @@
         { "command": "t3-vscode.addToChat", "when": "config.t3-vscode.forkFeatures.enabled" },
         { "command": "t3-vscode.saveDraft", "when": "t3-vscode.keepsDrafts" },
         { "command": "t3-vscode.sendAtTime", "when": "t3-vscode.keepsDrafts" },
+        { "command": "t3-vscode.continueList", "when": "false" },
+        { "command": "t3-vscode.restartList", "when": "false" },
+        { "command": "t3-vscode.numberList", "when": "false" },
         { "command": "t3-vscode.openWorkspace", "when": "config.t3-vscode.forkFeatures.enabled && t3-vscode.keepsWorkspaces" },
         { "command": "t3-vscode.moveToSecondarySidebar", "when": "false" },
         { "command": "t3-vscode.showMachines", "when": "!t3-vscode.machinesInT3Code" },
@@ -308,6 +326,11 @@
           "when": "editorTextFocus && resourceScheme =~ /^(file|vscode-remote)$/ && config.t3-vscode.forkFeatures.enabled",
           "group": "t3"
         }
+      ],
+      "webview/context": [
+        { "command": "t3-vscode.continueList", "when": "t3ListContinue", "group": "t3@1" },
+        { "command": "t3-vscode.restartList", "when": "t3ListRestart", "group": "t3@2" },
+        { "command": "t3-vscode.numberList", "when": "t3List", "group": "t3@3" }
       ],
       "explorer/context": [
         {

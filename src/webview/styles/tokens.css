@@ -293,7 +293,9 @@ select, input { color: inherit; background: var(--card); }
 .message-text :is(h1, h2, h3, h4, h5, h6) { font-weight: 600; line-height: 1.4; } .message-text h1 { font-size: 1.35em; } .message-text h2 { font-size: 1.2em; } .message-text h3 { font-size: 1.1em; } .message-text :is(h4, h5, h6) { font-size: 1em; }
 .message-text strong { font-weight: 700; } .message-text a { color: inherit; }
 .message-text code { padding: 0 .3em; border: 1px solid var(--border); background: color-mix(in srgb, var(--foreground) 8%, transparent); font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: .92em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.message-text pre { margin: 3px 0; padding: 5px 8px; border: 1px solid var(--border); background: color-mix(in srgb, var(--foreground) 6%, transparent); white-space: pre-wrap; } .message-text pre code { padding: 0; border: 0; background: none; }
+/* The button has a place of its own beside the code, so it covers none. */
+.message-code { display: flex; align-items: flex-start; margin: 3px 0; border: 1px solid var(--border); background: color-mix(in srgb, var(--foreground) 6%, transparent); } .message-code > button { flex: none; margin: 3px; border-radius: 0; }
+.message-code > pre { flex: 1; min-width: 0; margin: 0; padding: 5px 0 5px 8px; overflow-x: auto; } .message-code > pre > code { display: block; padding: 0; border: 0; background: none; white-space: pre-wrap; } .message-code[data-wrap="false"] > pre > code { width: max-content; min-width: 100%; white-space: pre; }
 .message-text blockquote { padding-inline-start: 10px; border-inline-start: 3px solid var(--input); color: var(--muted-foreground); }
 .message-text hr { margin: 8px 0; border: 0; border-top: 1px solid var(--input); } .message-text hr.ProseMirror-selectednode { outline: 1px solid var(--ring); }
 .message-text :is(ul, ol) { margin: 0; padding-inline-start: 1.6em; } .message-text ul { list-style: disc; } .message-text ol { padding-inline-start: 2.2em; list-style: decimal; }
@@ -435,6 +437,7 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .send-time > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .send-time-head > input { width: 12.5rem; margin-left: auto; padding: 4px 6px; border: 1px solid var(--input); border-radius: 2px; background: var(--writing); color: var(--writing-foreground); font: inherit; font-variant-numeric: tabular-nums; } .send-time-head > input:focus { outline: 1px solid var(--ring); outline-offset: -1px; }
 .send-time > p { margin: 0; color: var(--destructive); } .send-time-actions { justify-content: flex-end; } .send-time-actions > .text-button { margin-right: auto; }
 .send-time .btn { padding: 4px 10px; border-radius: 3px; }
+.list-number input { width: 7rem; padding: 4px 6px; border: 1px solid var(--input); border-radius: 2px; background: var(--writing); color: var(--writing-foreground); font: inherit; font-variant-numeric: tabular-nums; } .list-number input:focus { outline: 1px solid var(--ring); outline-offset: -1px; }
 .queue-steer { display: flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--foreground); font-size: 0.6875rem; }.queue-keys { display: inline-flex; gap: 2px; }.queue-keys kbd { min-width: 1.5em; padding: 0 3px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted-foreground); font: inherit; font-size: 0.625rem; line-height: 1.4; text-align: center; }
 .queue-grip { width: 18px; cursor: grab; }
 .queue-head { display: flex; align-items: center; } .queue-head > .activity-summary { flex: 1; min-width: 0; }

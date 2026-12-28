@@ -2,10 +2,11 @@ import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { keepCursor } from "../keepCursor";
 import { isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import { ImageCaptionEditor } from "./ImageCaptionEditor";
+import { ListNumberWindow } from "./ListNumberWindow";
 import { MessageEditor } from "../messageEditor/MessageEditor";
 import { besideChange, withBeside, withoutLostTime, type Beside } from "../messageEditor/draftBeside";
 import { ChipLabel, LinkChip, type ChipDraft } from "../messageEditor/ChipLabel";
-import type { MessageField, MessageChange, MessageHandlers } from "../messageEditor/MessageField";
+import type { MessageField, MessageChange, MessageHandlers, NumberedPlace } from "../messageEditor/MessageField";
 import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
 import { cleanWords, inText, isGiven, isPicture, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, picturesMovedBy, matchPictures, presentWords, toSentMessage, toWireText, unnamedPictures, withMoves, withWords, type CutTakes } from "../../shared/pictureLabels";
 import { bridge } from "../bridge-client";
@@ -782,6 +783,17 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       ...(file.previewUrl && !file.pending ? [{ label: "Copy picture", run: () => { void copyImage(file.previewUrl!).catch((cause: unknown) => setAttachmentError(cause instanceof Error ? cause.message : String(cause))); } }] : []),
     ] });
   };
+  /** VS Code draws the menu of the text, with its Cut, Copy and Paste. The rows for a list's numbers are commands that this names for it. */
+  const listPlace = useRef<NumberedPlace | null>(null), [askedNumber, setAskedNumber] = useState<NumberedPlace | null>(null), closeNumber = useCallback(() => { setAskedNumber(null); if (!writesElsewhere(field.current?.dom ?? null)) field.current?.focus(); }, []);
+  const openTextMenu = (event: React.MouseEvent<HTMLElement>) => {
+    openPictureMenu(event); if (event.defaultPrevented) return;
+    const place = listPlace.current = disabled || picking ? null : field.current?.numberAt(event.target, event.clientY, event.button !== 2) ?? null;
+    if (place) event.currentTarget.dataset.vscodeContext = JSON.stringify({ t3List: true, t3ListContinue: place.nextNumber !== null && place.nextNumber !== place.number, t3ListRestart: place.number !== 1 }); else delete event.currentTarget.dataset.vscodeContext;
+  };
+  useEffect(() => bridge.on(Events.listNumber, (what) => {
+    const place = listPlace.current; if (!place) return;
+    if (what === "ask") setAskedNumber(place); else if (what === "restart") field.current?.setNumber(place, 1); else if (place.nextNumber !== null) field.current?.setNumber(place, place.nextNumber);
+  }), []);
   // Effort, speed and Ultracode belong to the chosen model, so they live in the model picker (a
   // Reasoning column and its footer) rather than as three more selects in the composer row.
   // Choosing Ultrathink still edits the prompt exactly as before; this only moves where it is offered.
@@ -921,7 +933,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         <button className="icon-button remove-attachment" aria-label={`Remove ${file.name}`} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => { void removeDraftAttachment(draftKey, file.key).catch((cause) => setAttachmentError(String(cause))); }}><XIcon size={12} /></button></div>)}</div> : null}
       {pasteNote ? <div className="composer-note" role="status">{pasteNote}</div> : null}
       {attachmentError ? <div className="composer-attachment-error" role="alert">{attachmentError}</div> : null}
-      <div className="composer-field" data-opening={opening || undefined} style={{ "--message-height": chosenHeight === null ? undefined : `${chosenHeight}px`, "--message-ceiling": `${AUTO_COMPOSER_CEILING}px` } as React.CSSProperties} onClick={openAt} onContextMenu={openPictureMenu}>
+      <div className="composer-field" data-opening={opening || undefined} style={{ "--message-height": chosenHeight === null ? undefined : `${chosenHeight}px`, "--message-ceiling": `${AUTO_COMPOSER_CEILING}px` } as React.CSSProperties} onClick={openAt} onContextMenu={openTextMenu}>
         <MessageEditor draftKey={draftKey} field={field} value={text} parts={parts} handlers={handlers} disabled={inputDisabled} readOnly={inFlight || restoring || picking} chip={(chip) => <ChipLabel chip={chip} draft={chipDraft} />} link={(link, edit) => <LinkChip link={link} isMac={isMac} edit={edit} open={(href) => { void run("openLink", { href }); }} />} attributes={{
           class: "message-text", role: "textbox", "aria-multiline": "true", "aria-label": "Message", title: shortcutHint, "aria-placeholder": running ? "Send a follow-up…" : "Ask anything, or describe a task…",
           "aria-readonly": inFlight || restoring || picking ? "true" : undefined, "aria-disabled": inputDisabled ? "true" : undefined,
@@ -951,6 +963,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       </div>
     </div>
     {state.fork ? <ComposerRow state={state} disabled={busy || state.sending} locked={thread?.providerNativeSubagent === true}><ColumnsControl /></ComposerRow> : null}
+    {askedNumber ? <ListNumberWindow number={askedNumber.number} anchor={askedNumber.box} onClose={closeNumber} onSet={(number) => { closeNumber(); field.current?.setNumber(askedNumber, number); }} /> : null}
     {pictureMenu ? <RowMenu {...pictureMenu} onClose={closePictureMenu} /> : null}
     {caption && captionFile ? <ImageCaptionEditor words={caption.words} name={captionFile.name} src={captionFile.previewUrl} anchor={caption.anchor} onClose={() => closeCaption(true)}
       onSave={(words) => { renamePicture(caption, words); closeCaption(); standBehind(caption.start); }} onReplace={(words) => replacePicture(caption, words)}

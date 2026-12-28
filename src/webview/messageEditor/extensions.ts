@@ -5,11 +5,13 @@ import type { Node as DocumentNode, NodeType, ResolvedPos } from "@tiptap/pm/mod
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { ComposerLinkExtension } from "@t3tools/client-runtime/composer-editor/links";
+import { ComposerListNumbersExtension, hasNewListNumbers } from "@t3tools/client-runtime/composer-editor/list-numbers";
 import { ComposerMarkdownSourceExtension } from "@t3tools/client-runtime/composer-editor/markdown-source";
-import { ComposerBlockExtensions, ComposerBoldExtension, ComposerCodeBlockExtension, ComposerCodeExtension, ComposerItalicExtension, ComposerListExtensions, ComposerStrikeExtension, ComposerTaskItemExtension, ComposerTaskListExtension, convertBulletItemToTask } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
+import { ComposerBlockExtensions, ComposerBoldExtension, ComposerCodeBlockExtension, ComposerCodeExtension, ComposerItalicExtension, ComposerListExtensions, ComposerStrikeExtension, ComposerTaskItemExtension, ComposerTaskListExtension, convertBulletItemToTask, joinCompatibleLists } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import { ComposerTextDirectionExtension } from "@t3tools/client-runtime/composer-editor/text-direction";
 import { groupUndoByChangeKind, markAsCompositionReplace, type ComposerChangeKind } from "@t3tools/client-runtime/composer-editor/undo-grouping";
 import { REFERENCE_NODE } from "../../shared/messageDocument";
+import { codeBlock } from "./codeBlock";
 
 /** Things that stand for something else and work only whole. */
 const CHIPS: Record<string, Record<string, unknown>> = {
@@ -31,7 +33,8 @@ const listRule = (find: RegExp, type: "bulletList" | "orderedList") => new Input
   // A list in a list would be written flat.
   if (!inside(state.doc.resolve(range.from))) return null;
   const command = chain().deleteRange(range).wrapInList(type, type === "orderedList" ? { start: Number.parseInt(marker, 10) || 1 } : {}).updateAttributes("listItem", { marker, space });
-  (carried ? command.insertContent(carried) : command).run(); return undefined;
+  // An item typed right below a list, or above one, is a part of it.
+  (carried ? command.insertContent(carried) : command).command(({ tr }) => { const list = tr.selection.$from.before(1); joinCompatibleLists(tr, list + tr.doc.nodeAt(list)!.nodeSize); joinCompatibleLists(tr, list); return true; }).run(); return undefined;
 } });
 const bulletToTask = new InputRule({ find: /^\[([ xX])\] $/, handler: ({ state, range, match, chain }) => {
   const $from = state.doc.resolve(range.from), item = $from.node(-1);
@@ -68,6 +71,8 @@ const RULES: Record<string, () => InputRule[]> = {
 
 /** Marks an edit whose document is right as it is. */
 export const EXACT = "message-exact";
+/** Marks an edit that says itself what goes with it. */
+export const SETTLED = "message-pictures-settled";
 /** Marks what an input method takes out only to write in its place. */
 export const WRITTEN_OVER = "message-written-over";
 /** The lists look after every edit for lines that could be list items. One that was left plain on purpose, or the text would change, stays so. */
@@ -77,6 +82,13 @@ const leaveExact = (plugin: Plugin): Plugin => {
     if (!transactions.some((tr) => tr.getMeta(EXACT))) return look.call(own, transactions, before, state);
     (own.getState(state) as Set<number>).clear(); return null;
   } });
+  return own;
+};
+
+/** Only what the user does to a list moves its numbers. A text that is put back, or comes from elsewhere, keeps those it has. */
+const forUserOnly = (plugin: Plugin): Plugin => {
+  const look = plugin.spec.appendTransaction!;
+  const own: Plugin = new Plugin({ ...plugin.spec, appendTransaction: (transactions, before, state) => transactions.some((tr) => tr.getMeta(SETTLED)) ? null : look.call(own, transactions, before, state) });
   return own;
 };
 
@@ -110,7 +122,7 @@ const History = Extension.create({ name: "message-history", addProseMirrorPlugin
 /** `join`: says what else goes into a step, before the history has it. */
 const grouping = (join: (transaction: Transaction) => void) => Extension.create<Record<string, never>, { previous: ComposerChangeKind | null }>({
   name: "message-undo-grouping", addStorage: () => ({ previous: null }),
-  dispatchTransaction({ transaction, next }) { join(transaction); this.storage.previous = groupUndoByChangeKind(transaction, this.storage.previous); next(transaction); },
+  dispatchTransaction({ transaction, next }) { join(transaction); this.storage.previous = groupUndoByChangeKind(transaction, this.storage.previous); next(transaction); if (hasNewListNumbers(this.editor.state)) this.storage.previous = "other"; },
 });
 
 export const messageExtensions = (view: NodeViewRenderer, join: (transaction: Transaction) => void): Extensions => [
@@ -119,7 +131,8 @@ export const messageExtensions = (view: NodeViewRenderer, join: (transaction: Tr
   History, grouping(join), ComposerTextDirectionExtension.extend({ addProseMirrorPlugins() { return (this.parent?.() ?? []).map(onlyWhereNeeded); } }), ...chips(view), MarkedChips,
   ComposerMarkdownSourceExtension, ComposerLinkExtension, ComposerItalicExtension, ComposerBoldExtension, ComposerStrikeExtension, ComposerCodeExtension,
   // A fence becomes a block with Enter; the rule of its own would nest one in a list, which cannot be written.
-  ComposerCodeBlockExtension.extend({ addInputRules: () => [] }),
+  ComposerCodeBlockExtension.extend({ addInputRules: () => [], addNodeView: () => codeBlock }),
   ...[...ComposerBlockExtensions, ...ComposerListExtensions].map((extension) => extension.extend({ addProseMirrorPlugins() { return (this.parent?.() ?? []).map(leaveExact); }, ...(extension.name in RULES ? { addInputRules: RULES[extension.name]! } : {}) })),
+  ComposerListNumbersExtension.extend({ addProseMirrorPlugins() { return (this.parent?.() ?? []).map(forUserOnly); } }),
   ComposerTaskListExtension, ComposerTaskItemExtension.extend({ addInputRules() { return [taskRule(this.type), bulletToTask]; } }),
 ];

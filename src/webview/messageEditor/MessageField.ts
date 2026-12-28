@@ -9,6 +9,7 @@ import { draftPictureMoves, moveDraftPictures, type DraftPictureMove } from "@t3
 import { composerLinkElements, composerLinkPosition, type ComposerLinkElements } from "@t3tools/client-runtime/composer-editor/links";
 import { inlineMarkdownLinks } from "@t3tools/shared/inlineLinks";
 import { collapseShownMarkdownSource } from "@t3tools/client-runtime/composer-editor/markdown-source";
+import { hasNewListNumbers, listNumberAt, markListsRebuilt, setListNumber, type ListNumberPlace } from "@t3tools/client-runtime/composer-editor/list-numbers";
 import { MARKDOWN_SOURCE_MARK } from "@t3tools/client-runtime/composer-editor/rich-text";
 import { flatToMarkdown, flatToPm, markdownToFlat, pmToFlat, serializedMarkdownOffset, serializeEditorDoc, skillChipReplacements, splitOrLiftListItem, stepCaretAcrossStyledEdge, surroundSelectionWithMark } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import { caretLineDirection } from "@t3tools/client-runtime/composer-editor/text-direction";
@@ -18,7 +19,7 @@ import { staleQuoteLabels } from "../../shared/composerContext";
 import "./fieldInPage";
 import { registerOwnUndo } from "../ownUndo";
 import { besideAfter, changeBeside, type Beside, type BesideChange } from "./draftBeside";
-import { EXACT, isChip, messageExtensions, WRITTEN_OVER } from "./extensions";
+import { EXACT, isChip, messageExtensions, SETTLED, WRITTEN_OVER } from "./extensions";
 
 export interface MessageChange extends TextRange {
   readonly value: string;
@@ -44,8 +45,8 @@ export interface MessageHandlers {
   readonly listAssist: () => boolean;
 }
 export interface MessageChip { readonly dom: HTMLElement; readonly node: DocumentNode; /** Where it stands in the Markdown. */ readonly range: () => TextRange | null }
-/** Marks an edit that says itself what goes with it. */
-const SETTLED = "message-pictures-settled";
+/** A numbered item of the text as it is now. */
+export interface NumberedPlace extends ListNumberPlace { readonly doc: DocumentNode; readonly box: DOMRect }
 const CLOSERS: Record<string, string> = { "(": ")", "[": "]", "{": "}", "'": "'", '"': '"', "“": "”", "`": "`", "<": ">", "«": "»", "*": "*", _: "_", $: "$" };
 
 /**
@@ -159,10 +160,12 @@ export class MessageField {
       }
       for (const move of moves) moveDraftPictures(tr, move);
       if (beside) changeBeside(tr, beside);
-      if (settled) tr.setMeta(SETTLED, true);
+      if (settled) tr.setMeta(SETTLED, true); else markListsRebuilt(tr);
       if (before !== next || tr.docChanged) this.dispatch(closeHistory(tr).scrollIntoView(), true);
     });
-    if (from !== null) { this.setSelectionRange(from, selection === "keep" ? from : selection?.end ?? from); this.revealCaret(); }
+    if (from === null) return;
+    const to = selection === "keep" ? from : selection?.end ?? from, placed = hasNewListNumbers(this.editor.state) ? (at: number) => sameInLine(next, this.value, at) : (at: number) => at;
+    this.setSelectionRange(placed(from), placed(to)); this.revealCaret();
   }
   /** Another text altogether, as of another draft. There is nothing to undo then. */
   load(text: string, tell = false): void {
@@ -222,6 +225,18 @@ export class MessageField {
   editLink(element: HTMLElement): void {
     const at = composerLinkPosition(this.editor.view, element); if (at === null) return;
     this.focus(); const { state } = this.editor; this.run(() => this.dispatch(state.tr.setSelection(TextSelection.create(state.doc, at)).scrollIntoView()));
+  }
+  /** The numbered item under a right-click, or at the cursor for the menu key. Its number stands outside it, in the margin of the list. */
+  numberAt(target: EventTarget | null, y: number, byKey: boolean): NumberedPlace | null {
+    const { view, state } = this.editor; if (this.disabled || this.readOnly || !(target instanceof Element)) return null;
+    const item = target.matches("ol, ul") ? [...target.children].find((item) => y < item.getBoundingClientRect().bottom) : target.closest("li");
+    const at = byKey ? state.selection.from : item && this.dom.contains(item) ? view.posAtDOM(item, 0) : null, place = at === null ? null : listNumberAt(state.doc.resolve(at)), dom = place && view.nodeDOM(place.itemPos);
+    return dom instanceof Element ? { ...place!, doc: state.doc, box: dom.getBoundingClientRect() } : null;
+  }
+  /** Gives the item another number, unless the text changed since it was asked. */
+  setNumber({ itemPos, doc }: NumberedPlace, number: number): void {
+    const { state } = this.editor; if (this.disabled || this.readOnly || state.doc !== doc) return;
+    this.focus(); this.dispatch(closeHistory(setListNumber(state, itemPos, number)), true);
   }
   /** The chips to draw. */
   chipsShown = (): ReadonlyArray<MessageChip> => this.shown;
@@ -370,5 +385,11 @@ export class MessageField {
     const tr = view.state.tr.insertText(closer, to).insertText(text, from);
     view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + text.length, to + text.length))); return true;
   }
+}
+/** The place in a text whose lists got other numbers: they stand first in their line, so it is as far from the line's end as it was. */
+function sameInLine(before: string, after: string, at: number): number {
+  const line = before.slice(0, at).split("\n").length - 1, was = before.split("\n"), is = after.split("\n"); if (was.length !== is.length) return at;
+  const begun = (lines: ReadonlyArray<string>) => lines.slice(0, line).reduce((sum, { length }) => sum + length + 1, 0), fromEnd = was[line]!.length - (at - begun(was));
+  return begun(is) + Math.max(0, is[line]!.length - fromEnd);
 }
 const plainText = (data: DataTransfer | null): string => (data?.getData("text/plain") ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");

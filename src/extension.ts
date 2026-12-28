@@ -282,6 +282,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // The same as in the arrow beside Send.
     vscode.commands.registerCommand("t3-vscode.saveDraft", () => registry.postWhenReady(registry.focusedViewId, Events.keepMessage, "save")),
     vscode.commands.registerCommand("t3-vscode.sendAtTime", () => registry.postWhenReady(registry.focusedViewId, Events.keepMessage, "time")),
+    // Rows of the right-click menu on a numbered list in the message box.
+    vscode.commands.registerCommand("t3-vscode.continueList", () => registry.postWhenReady(registry.focusedViewId, Events.listNumber, "continue")),
+    vscode.commands.registerCommand("t3-vscode.restartList", () => registry.postWhenReady(registry.focusedViewId, Events.listNumber, "restart")),
+    vscode.commands.registerCommand("t3-vscode.numberList", () => registry.postWhenReady(registry.focusedViewId, Events.listNumber, "ask")),
     vscode.commands.registerCommand("t3-vscode.toggleBroadcastMode", async () => {
       // Write where the effective value lives, or a workspace value would hide the change.
       const config = vscode.workspace.getConfiguration("t3-vscode"), inspected = config.inspect<boolean>("broadcastMode");
