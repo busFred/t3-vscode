@@ -1096,7 +1096,8 @@ Session resources retain the current History selection for restoration. Opening 
 - **A right-click on a numbered item** continues the numbers from the list above, starts again at 1, or asks for a number. The rows stand in VS Code's own menu beside Cut, Copy and Paste, because a page cannot add to that menu and a second one would take those away. The page says with `data-vscode-context` which rows make sense at this place; the others are left out. Each is one undo step. With the menu key it is the item the cursor is in.
 - **A code block can turn its line wrap off**, with a button in its corner. This is only how the box shows it: it is not in the text and not kept.
 - **A key press no longer draws every label anew.** With 30 pictures each one was drawn again on each key. They are drawn only when something they show changes (`drawChip` in `Composer.tsx`). Trap: anything new that goes into it must keep its identity between two keys. `verify-picture-menu.mjs` fails if it does not. The other fault T3 Code had, measuring a long text line by line on each key, was never here.
-- Validation: `verify-message-lists.mjs`, `verify-picture-menu.mjs`.
+- Found by a check on a busy machine, and older than this version: after the large question closed, what was typed could land at the start of the message. The browser's own `focus()` puts the cursor there before the editor writes its place. Give the message box the focus only with `MessageField.focus()`.
+- Validation: `verify-message-lists.mjs`, `verify-picture-menu.mjs`, `verify-fork-focus.mjs`.
 
 #### v0.3.26 — a link shows as its words
 

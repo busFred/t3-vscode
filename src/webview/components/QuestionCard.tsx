@@ -23,6 +23,7 @@ import { markdownField } from "../markdownField";
 import { useQuestionWindow } from "../questionWindow";
 import { useDateTimeFormat } from "../timeFormat";
 import { putAway, writesElsewhere } from "../borrowedFocus";
+import { messageField } from "../messageEditor/fieldInPage";
 import { notePictures, type FieldPictures } from "../ownUndo";
 import { questionPageShown, untilNextChoice } from "../questionPlaces";
 import { collapseOnEscape, CustomAnswer, QuestionContext, RequestHeading, useAnswerKeys, type Turn } from "./questionParts";
@@ -159,7 +160,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     // What comes from the editor reveals this tab for the message box, which is out of reach now, so the writing goes on here.
     const goOn = () => { requestAnimationFrame(() => { if (document.activeElement !== root.current && root.current?.contains(document.activeElement)) return; const used = usedAnswerField(); if (used && root.current?.contains(used)) used.focus({ preventScroll: true }); else focusAnswer(); }); };
     window.addEventListener("t3-focus-composer", goOn);
-    return () => { window.removeEventListener("t3-focus-composer", goOn); if (chat) putAway(chat, false); requestAnimationFrame(() => { if (!writesElsewhere(null)) (root.current?.querySelector<HTMLElement>("[data-question-large]") ?? document.querySelector<HTMLElement>(".composer-box:not([hidden]) [aria-label=\"Message\"]"))?.focus(); }); };
+    return () => { window.removeEventListener("t3-focus-composer", goOn); if (chat) putAway(chat, false); requestAnimationFrame(() => { if (writesElsewhere(null)) return; const button = root.current?.querySelector<HTMLElement>("[data-question-large]"), message = messageField(); if (button) button.focus(); else if (message && !message.dom.closest("[hidden]")) message.focus(); }); };
   }, [large]);
   // Each question starts at its top.
   useLayoutEffect(() => { for (const part of root.current?.querySelectorAll(".question-scroll, .question-page-content") ?? []) part.scrollTop = 0; }, [index, large]);

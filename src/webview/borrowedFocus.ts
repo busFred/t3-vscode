@@ -25,7 +25,7 @@ export function borrowFocus<T>(run: () => T): T {
   for (const type of types) window.addEventListener(type, quiet, true);
   try { return run(); }
   finally {
-    if (held instanceof HTMLElement && held !== document.body && held.isConnected) held.focus({ preventScroll: true });
+    if (held instanceof HTMLElement && held !== document.body && held.isConnected) { if (held.messageField) held.messageField.focus(); else held.focus({ preventScroll: true }); }
     else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     for (const type of types) window.removeEventListener(type, quiet, true);
   }
