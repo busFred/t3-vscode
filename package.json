@@ -496,6 +496,21 @@
             "default": false,
             "markdownDescription": "**Beta.** Broadcast mode for screen sharing: hide detected emails, IP addresses and API keys on screen. Some details may still be visible. Sent and copied text stays unchanged. **T3 VSCode: Toggle Broadcast Mode (Beta)** switches it from the Command Palette."
           },
+          "t3-vscode.cutTakesPictures": {
+            "type": "boolean",
+            "default": true,
+            "description": "Cut and delete take pictures along. Undo brings them back, and a cut picture comes along when you paste it into the same message. Files, videos and links always go with the text."
+          },
+          "t3-vscode.cutTakesNamedPictures": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Pictures named in the text: a picture goes when its label is cut or deleted. Needs `#t3-vscode.cutTakesPictures#`."
+          },
+          "t3-vscode.cutTakesUnnamedPictures": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Pictures without a label: they go when you select everything first, as with Ctrl+A. Needs `#t3-vscode.cutTakesPictures#`."
+          },
           "t3-vscode.describeNewPictures": {
             "type": "boolean",
             "default": false,

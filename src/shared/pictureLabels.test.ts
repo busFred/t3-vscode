@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { insertAttachmentReferences, type DraftAttachment } from "./composerAttachments.js";
-import { cleanWords, editableText, fitsLabel, forgottenPictures, inPictureOrder, isGiven, liveAttachments, namedWords, pictureLabels, readableText, renumberSent, sentPictures, toShortText, toSentMessage, toWireText, withoutPicture, withWords } from "./pictureLabels.js";
+import { cleanWords, editableText, fitsLabel, forgottenPictures, inPictureOrder, isGiven, liveAttachments, movesBetween, namedWords, pictureLabels, picturesMovedBy, readableText, renumberSent, sentPictures, toShortText, toSentMessage, toWireText, withoutPicture, withWords, withMoves } from "./pictureLabels.js";
 import { parseDraftTransfer } from "./viewDraft.js";
 import { formatComposerMessage, type FileReference } from "./composerContext.js";
 import { findSessionMatches, searchableFields } from "./sessionSearch.js";
@@ -147,4 +147,19 @@ test("Marked text with a reference of any kind in it, or right beside it, stays 
 test("Search finds every label of a picture", () => {
   const item = { type: "user_message", text: `${link(1, "axis")} and ${link(1, "legend")}`, attachments: [{ type: "image", id: "att", name: "shot.png", mimeType: "image/png", sizeBytes: 3 }], context: { version: 1, records: [{ contextId: "image_1_a", attachmentId: "att" }] } };
   for (const query of ["axis", "legend", "shot.png"]) assert.equal(findSessionMatches({ key: "r", item } as unknown as TranscriptItem, { query, caseSensitive: false, wholeWord: false, scope: "all" }).total, 1, query);
+});
+
+test("Cut and delete take pictures along: with their label, and without one only when everything goes", () => {
+  const file = (key: string, number: number, aside?: true) => ({ key, name: `${key}.png`, mimeType: "image/png", sizeBytes: 1, number, words: [key], ...(aside ? { aside } : {}) });
+  const files = [file("named", 1), file("loose", 2), { key: "notes", name: "notes.txt", mimeType: "text/plain", sizeBytes: 1 }], all = { named: true, unnamed: true };
+  const moved = (before: string, after: string, everything: boolean, takes = all, attachments: Parameters<typeof picturesMovedBy>[1] = files) => picturesMovedBy({ before, after, everything }, attachments, takes);
+  assert.deepEqual(moved("a [Image 1: named] b", "a  b", false), [{ pictureIds: ["named"], joins: false }]);
+  assert.deepEqual(moved("a [Image 1: named]", "", true), [{ pictureIds: ["named", "loose"], joins: false }], "a file without a label stays");
+  assert.deepEqual(moved("a", "", false), [], "the last letter is not everything"); assert.deepEqual(moved("a", "b", true), [], "written over"); assert.deepEqual(moved("", "", true), [{ pictureIds: ["named", "loose"], joins: false }]);
+  assert.deepEqual(moved("[Image 1: named] [Image 1: named]", "[Image 1: named]", false), [], "its other label is still there");
+  assert.deepEqual(moved("a [Image 1: named]", "", true, { named: false, unnamed: true }), [{ pictureIds: ["loose"], joins: false }]); assert.deepEqual(moved("a [Image 1: named]", "", true, { named: true, unnamed: false }), [{ pictureIds: ["named"], joins: false }]);
+  // One that was cut and pasted back is only there by its label: it leaves again without a word, or stays for good.
+  const back = [file("named", 1, true)]; assert.deepEqual(moved("[Image 1: named]!", "!", false, all, back), []); assert.deepEqual(moved("[Image 1: named]!", "!", false, { named: false, unnamed: false }, back), [{ pictureIds: ["named"], joins: true }]);
+  const gone = withMoves(files, [{ pictureIds: ["loose"], joins: false }]); assert.deepEqual(gone.map(({ aside }) => !!aside), [false, true, false]); assert.deepEqual(withMoves(gone, [{ pictureIds: ["loose", "unknown"], joins: true }]), files);
+  assert.deepEqual(movesBetween(files, [...gone, file("new", 3)]), [{ pictureIds: ["loose"], joins: false }, { pictureIds: ["new"], joins: true }]); assert.deepEqual(movesBetween(files, files.slice(1)), [], "one that was removed for good does not come back");
 });

@@ -1,17 +1,17 @@
-import { useOwnUndo } from "../ownUndo";
+import { useOwnUndo, type FieldPictures } from "../ownUndo";
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 /** The user's words and files on one option. Empty again and left, it is gone. */
-export function OptionNote({ undoId, label, text, focus, files, onEditingKey, onChange, onFiles, onFocus, onLeave, onDone }: {
+export function OptionNote({ undoId, pictures, label, text, focus, files, onEditingKey, onChange, onFiles, onFocus, onLeave, onDone }: {
   /** Whose undo it goes on with, when it comes back. */
-  readonly undoId: string; readonly label: string; readonly text: string;
+  readonly undoId: string; readonly pictures: FieldPictures; readonly label: string; readonly text: string;
   /** It was just opened. */
   readonly focus: boolean;
   readonly files: ReactNode;
   readonly onEditingKey: (event: KeyboardEvent) => boolean; readonly onChange: (text: string) => void; readonly onFiles: (files: ReadonlyArray<File>) => void;
   readonly onFocus: (field: HTMLTextAreaElement) => void; readonly onLeave: () => void; readonly onDone: () => void;
 }) {
-  const field = useRef<HTMLTextAreaElement>(null); useOwnUndo(undoId, field);
+  const field = useRef<HTMLTextAreaElement>(null); useOwnUndo(undoId, field, pictures);
   const latest = useRef(onLeave); latest.current = onLeave;
   // Left for nothing here, the keyboard may have gone to a file dialog or an editor, and the note stays: VS Code empties the focus just before
   // the window loses it. The loss itself is what counts. A look at the focus later on can come when it is back already.

@@ -3,8 +3,9 @@ import type { ChatPosition, HostStateSnapshot } from "../shared/bridge";
 import { mergeChoice, type AnswerEdit, type HeldAnswer, type HeldChoice } from "../shared/heldAnswers";
 import { firstRequestId } from "../shared/reopenedQuestions";
 import { bridge } from "./bridge-client";
+import type { PictureMove } from "../shared/fieldHistory";
 import { asOneEdit } from "./ownUndo";
-import { prepareFile } from "./pictures/preparePicture";
+import { plannedFile, prepareFile } from "./pictures/preparePicture";
 import { key, largePage, showPage, watchPage } from "./questionPlaces";
 
 const edits = new Set<Promise<unknown>>();
@@ -20,11 +21,14 @@ const whyOf = (cause: unknown) => cause instanceof Error ? cause.message : Strin
  */
 type Unsaved = { readonly edit: Exclude<AnswerEdit, { type: "show" }>; readonly revision?: number; from?: HeldChoice; before?: Unsaved | undefined; refused?: true };
 /** Outside the card, which goes with its chat: an edit stays, with why it was refused, until the extension has it or it is discarded. */
-interface Card { edits: Readonly<Record<string, Unsaved>>; error: string | null; /** The newest the extension is known to have. */ newest: Pick<HeldAnswer, "revision" | "answers">; queue: Promise<unknown> }
+interface Card { /** Pictures that an edit took from the answer, by key, for its undo. One without a file is still being read and does not come back by itself. */ readonly taken: Map<string, TakenFile>; /** Pictures on their way back: a redo can come before the answer shows them. */ readonly returning: Map<string, TakenFile>; /** Files that are being read. */ readonly reading: Map<string, ReadingFile>; edits: Readonly<Record<string, Unsaved>>; error: string | null; /** The newest the extension is known to have. */ newest: Pick<HeldAnswer, "revision" | "answers">; queue: Promise<unknown> }
+type FileOfAnswer = HeldAnswer["files"][number];
+interface TakenFile { readonly file?: FileOfAnswer; readonly base64?: Promise<string> }
+interface ReadingFile { readonly question: string; readonly option?: string | undefined; readonly picture: boolean }
 const NOTHING = { revision: 0, answers: {} };
 const cards = new Map<string, Card>(), draws = new Set<() => void>();
 const cardId = (machine: string, threadId: string, requestId: string) => JSON.stringify([machine, threadId, firstRequestId(requestId)]);
-function cardOf(id: string): Card { let card = cards.get(id); if (!card) cards.set(id, card = { edits: {}, error: null, newest: NOTHING, queue: Promise.resolve() }); return card; }
+function cardOf(id: string): Card { let card = cards.get(id); if (!card) cards.set(id, card = { taken: new Map(), returning: new Map(), reading: new Map(), edits: {}, error: null, newest: NOTHING, queue: Promise.resolve() }); return card; }
 const keyOf = (edit: Unsaved["edit"]) => edit.type === "answer" ? `answer:${edit.question}` : `file:${edit.type === "add" ? edit.file.key : edit.key}`;
 const open = (card: Card) => Object.values(card.edits).filter(({ revision }) => revision === undefined).map(({ edit, from }) => edit.type === "answer" && from ? { ...edit, from } : edit);
 type UnsavedAnswers = NonNullable<ChatPosition["unsaved"]>;
@@ -46,7 +50,7 @@ export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadI
   const current = ({ edit, from, refused }: Unsaved): HeldChoice => { const { question, answer } = edit as Extract<AnswerEdit, { type: "answer" }>; return refused ? mergeChoice(from ?? {}, answer, newest(question), several(question)) : answer; };
   const change = (patch: Partial<Card>) => { Object.assign(card, patch); draws.forEach((draw) => draw()); };
   // One after the other: each names the revision that the one before it made.
-  const send = (edit: AnswerEdit | Promise<AnswerEdit>): Promise<void> => {
+  const send = (edit: AnswerEdit | Promise<AnswerEdit | null>): Promise<void> => {
     const deliver = (ready: AnswerEdit) => {
       const own: Unsaved | undefined = ready.type === "show" ? undefined : { edit: ready }, last = own && card.edits[keyOf(own.edit)];
       if (own?.edit.type === "answer") { const coming = last && last.revision === undefined && !last.refused ? last : undefined; own.before = coming; own.from = coming?.edit.type === "answer" ? coming.edit.answer : newest(own.edit.question); }
@@ -66,7 +70,7 @@ export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadI
       }).catch((cause: unknown) => { if (own) own.refused = true; throw cause; });
       card.queue = sent.catch(() => undefined); return sent;
     };
-    const work = edit instanceof Promise ? edit.then(deliver) : deliver(edit);
+    const work = edit instanceof Promise ? edit.then((ready) => ready ? deliver(ready) : undefined) : deliver(edit);
     edits.add(work); void work.catch((cause: unknown) => change({ error: whyOf(cause) })).finally(() => edits.delete(work));
     return work;
   };
@@ -78,12 +82,46 @@ export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadI
   useEffect(() => { for (const own of refused()) if (own.edit.type === "add") void again(own).catch(() => undefined); }, []);
   const unseen = Object.values(card.edits).filter(({ revision }) => revision === undefined || (held?.revision ?? 0) < revision), newer = unseen.map(({ edit }) => edit);
   const files: ReadonlyArray<HeldAnswer["files"][number] & { readonly base64?: string }> = [...held?.files ?? [], ...newer.flatMap((edit) => edit.type === "add" && !held?.files.some(({ key }) => key === edit.file.key) ? [{ ...edit.file, base64: edit.base64 }] : [])];
+  const shown = files.filter(({ key }) => !card.taken.has(key) && !newer.some((edit) => edit.type === "remove" && edit.key === key));
+  const read = (file: File | Promise<File>): Promise<readonly [File, string]> => Promise.resolve(file).then(prepareFile).then(async (ready) => [ready, await base64(ready)] as const);
   return {
     held, error: card.error, settle,
-    files: files.filter(({ key }) => !newer.some((edit) => edit.type === "remove" && edit.key === key)),
+    files: shown,
     choice: (question: string): HeldChoice | undefined => unseen.flatMap((own) => own.edit.type === "answer" && own.edit.question === question ? [current(own)] : [])[0] ?? held?.answers[question],
     set: (question: string, answer: HeldChoice) => send({ type: "answer", question, answer }),
-    add: (question: string, all: ReadonlyArray<File | Promise<File>>, option?: string) => { for (const one of all) void send(Promise.resolve(one).then(prepareFile).then(async (file) => [file, await base64(file)] as const).then(([file, data]) => ({ type: "add", base64: data, file: { key: crypto.randomUUID(), question, name: file.name || "image.png", type: file.type, ...(option === undefined ? {} : { option }) } }))).catch(() => undefined); },
+    /** The pictures among them, by their keys, for the undo of the field they came into. */
+    add: (question: string, all: ReadonlyArray<File | Promise<File>>, option?: string): ReadonlyArray<string> => all.flatMap((one) => {
+      const key = crypto.randomUUID(), picture = one instanceof Promise || plannedFile(one).type.startsWith("image/"); card.reading.set(key, { question, option, picture });
+      void send(read(one).then(([ready, data]) => {
+        const file = { key, question, name: ready.name || "image.png", type: ready.type, ...(option === undefined ? {} : { option }) };
+        // Taken meanwhile: it waits for the undo, and does not come back by itself.
+        if (card.taken.has(key)) { card.taken.set(key, { file, base64: Promise.resolve(data) }); return null; }
+        return { type: "add" as const, base64: data, file };
+      }).finally(() => { card.reading.delete(key); })).catch(() => undefined);
+      return picture ? [key] : [];
+    }),
+    /** The pictures of one field: of an option's note, or of the whole answer. */
+    pictures: (question: string, option?: string): ReadonlyArray<string> => [...shown.filter((file) => file.question === question && file.option === option && !file.missing && file.type.startsWith("image/")).map(({ key }) => key),
+      ...[...card.reading].flatMap(([key, file]) => file.picture && file.question === question && file.option === option && !card.taken.has(key) ? [key] : [])],
+    /** With an edit of a field, its undo or its redo. Each picture goes back to the answer it was taken from. */
+    move: ({ keys, joins }: PictureMove): void => {
+      for (const key of keys) {
+        const taken = card.taken.get(key);
+        if (joins) {
+          card.taken.delete(key); if (!taken?.file || !taken.base64) continue;
+          const { file } = taken; card.returning.set(key, taken);
+          void send(taken.base64.then((data) => card.taken.has(key) ? null : { type: "add", base64: data, file })).catch(() => undefined).finally(() => { if (card.returning.get(key) === taken) card.returning.delete(key); }); continue;
+        }
+        const back = card.returning.get(key); if (back) { card.returning.delete(key); card.taken.set(key, back); void send({ type: "remove", key }).catch(() => undefined); continue; }
+        const known = shown.find((entry) => entry.key === key); if (taken || !known && !card.reading.has(key)) continue;
+        if (!known) { card.taken.set(key, {}); continue; }
+        const { base64: own, ...file } = known, base64 = own ? Promise.resolve(own) : bridge.request<string>("answerFile", { machine, threadId, requestId, key });
+        card.taken.set(key, { file, base64 });
+        // Without its bytes it could not come back, so then it stays.
+        void send(base64.then(() => ({ type: "remove", key }))).catch(() => { card.taken.delete(key); });
+      }
+      draws.forEach((draw) => draw());
+    },
     remove: (key: string) => { void send({ type: "remove", key }).catch(() => undefined); },
     show: (index: number) => { void send({ type: "show", index }).catch(() => undefined); },
     /** Goes back to what the extension has. Only while something was refused. */

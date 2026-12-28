@@ -202,9 +202,10 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.waitForFunction(() => !(document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement)?.disabled
     && (window as unknown as HeldFrames).__heldFrames.length > 0);
   await page.unroute("**/rpc*");
-  const oldInput = await message.elementHandle();
+  // The new composer takes the same text field over with its undo, so the box around it tells the two apart.
+  const oldBox = await page.locator(".composer-box").elementHandle();
   await host.reconnect();
-  await page.waitForFunction((previous) => { const input = document.querySelector('[aria-label="Message"]'); return !!input && input !== previous; }, oldInput);
+  await page.waitForFunction((previous) => { const box = document.querySelector('[aria-label="Message"]')?.closest(".composer-box"); return !!box && box !== previous; }, oldBox);
   await page.evaluate(() => {
     const held = window as unknown as HeldFrames; window.requestAnimationFrame = held.__frame;
     for (const callback of held.__heldFrames.splice(0)) held.__frame(callback);

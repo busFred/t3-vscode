@@ -8,6 +8,7 @@
  */
 import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import { collectComposerContextReferences, formatComposerContextReference, isInsideMarkdownCode, replaceComposerContextReferences, sanitizeComposerContextLabel } from "@t3tools/shared/composerContextReferences";
+import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
 import type { DraftAttachment } from "./composerAttachments.js";
 import { assistantCitationsToPlainText, collectAssistantCitations } from "./messageCitations.js";
 
@@ -63,10 +64,36 @@ export function inText(text: string, attachments: ReadonlyArray<DraftAttachment>
   const ids = new Set<string>(collectComposerContextReferences(text).map(({ contextId }) => contextId));
   return new Set([...pictureLabels(text, attachments).map(({ file }) => file.key), ...attachments.flatMap(({ key, contextId }) => contextId && ids.has(contextId) ? [key] : [])]);
 }
-/** A file is part of the message by its label. One whose label went out of the text waits aside, as an undo can bring it back. */
-export function asideWithLabel(attachments: ReadonlyArray<DraftAttachment>, before: string, after: string): ReadonlyArray<DraftAttachment> {
-  const had = inText(before, attachments), has = inText(after, attachments);
-  return attachments.some(({ key, aside }) => !aside && had.has(key) && !has.has(key)) ? attachments.map((file) => !file.aside && had.has(file.key) && !has.has(file.key) ? { ...file, aside: true } : file) : attachments;
+/** A file is part of the message by its label. One whose label went out of the text waits aside, as an undo can bring it back. `pictures`: false when the message box says itself which of those went. */
+export function asideWithLabel(attachments: ReadonlyArray<DraftAttachment>, before: string, after: string, pictures = true): ReadonlyArray<DraftAttachment> {
+  const had = inText(before, attachments), has = inText(after, attachments), goes = (file: DraftAttachment) => !file.aside && had.has(file.key) && !has.has(file.key) && (pictures || !isPicture(file));
+  return attachments.some(goes) ? attachments.map((file) => goes(file) ? { ...file, aside: true } : file) : attachments;
+}
+
+/** The user's choice: whether a picture goes with its label, and one without a label when everything is cut or deleted. */
+export interface CutTakes { readonly named: boolean; readonly unnamed: boolean }
+/** The pictures of the message that no label in the text names. */
+export const unnamedPictures = (text: string, attachments: ReadonlyArray<DraftAttachment> = []): ReadonlyArray<string> => { const named = inText(text, attachments); return attachments.filter((file) => isPicture(file) && !file.aside && !named.has(file.key)).map(({ key }) => key); };
+/**
+ * Which pictures leave with an edit of the user's, or stay for good though they were only there by their label. This goes into the undo step
+ * of that edit. An undo or redo moves just what its step says and never looks at labels: one put on a picture that was there before, and
+ * taken back, leaves the picture.
+ */
+export function picturesMovedBy({ before, after, everything }: { readonly before: string; readonly after: string; /** All was marked, as with Ctrl+A. */ readonly everything: boolean }, attachments: ReadonlyArray<DraftAttachment>, takes: CutTakes): ReadonlyArray<DraftPictureMove> {
+  const has = inText(after, attachments), lost = [...inText(before, attachments)].filter((key) => !has.has(key)).flatMap((key) => attachments.find((file) => file.key === key && isPicture(file)) ?? []);
+  const leaving = [...takes.named ? lost.filter(({ aside }) => !aside).map(({ key }) => key) : [], ...takes.unnamed && everything && after === "" ? unnamedPictures(before, attachments) : []], staying = takes.named ? [] : lost.filter(({ aside }) => aside).map(({ key }) => key);
+  return [...leaving.length ? [{ pictureIds: leaving, joins: false }] : [], ...staying.length ? [{ pictureIds: staying, joins: true }] : []];
+}
+export const withMoves = (attachments: ReadonlyArray<DraftAttachment>, moves: ReadonlyArray<DraftPictureMove>): ReadonlyArray<DraftAttachment> => moves.reduce((files, { pictureIds, joins }) => files.map((file) => {
+  if (!pictureIds.includes(file.key) || joins !== !!file.aside) return file;
+  const { aside: _, ...rest } = file; return joins ? rest : { ...rest, aside: true };
+}), attachments);
+/** The same for a change that did not come from the message box: what joined and left it, to be one step there with its text. */
+export function movesBetween(before: ReadonlyArray<DraftAttachment> = [], after: ReadonlyArray<DraftAttachment> = []): ReadonlyArray<DraftPictureMove> {
+  if (before === after) return [];
+  const was = new Map(before.map((file) => [file.key, !file.aside])), pictures = after.filter(isPicture), keys = (files: ReadonlyArray<DraftAttachment>) => files.map(({ key }) => key);
+  const joined = keys(pictures.filter((file) => !file.aside && !was.get(file.key))), left = keys(pictures.filter((file) => file.aside && was.get(file.key)));
+  return [...left.length ? [{ pictureIds: left, joins: false }] : [], ...joined.length ? [{ pictureIds: joined, joins: true }] : []];
 }
 
 /** The text with each label as the reference that is sent. */

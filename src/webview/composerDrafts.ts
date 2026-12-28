@@ -12,8 +12,9 @@ import type { ResponseContextRecord, ThreadContextRecord } from "@t3tools/contra
 import { aroundLabels, type TextSelection } from "../shared/composerAttachments";
 import { textReplacement } from "../shared/composerEditing";
 import { afterComposing, writesElsewhere } from "./borrowedFocus";
-import { messageField } from "./messageEditor/fieldInPage";
-import { asideWithLabel, draftFields, isPicture, nextPictureNumber, pictureId, toShortText } from "../shared/pictureLabels";
+import { dropKeptFields, messageField } from "./messageEditor/fieldInPage";
+import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
+import { asideWithLabel, draftFields, isPicture, movesBetween, nextPictureNumber, pictureId, toShortText } from "../shared/pictureLabels";
 
 export interface ComposerDraft extends ViewDraft { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext> }
 const EMPTY: ComposerDraft = { text: "", contexts: [] };
@@ -126,7 +127,7 @@ export function addResponseReply(key: string, record: ResponseContextRecord): nu
  * straight back. Without a mode React assigns the new value, which discards the input's undo and redo history.
  */
 export type DraftTextEdit = "keep-focus" | "take-focus" | "borrow-focus";
-export type DraftTextEditor = (previous: string, next: string, mode: DraftTextEdit) => void;
+export type DraftTextEditor = (previous: string, next: string, mode: DraftTextEdit, /** Pictures that joined or left with it. */ moves: ReadonlyArray<DraftPictureMove>) => void;
 const editors = new Map<string, DraftTextEditor>();
 export function registerDraftTextEditor(key: string, editor: DraftTextEditor): () => void {
   editors.set(key, editor); return () => { if (editors.get(key) === editor) editors.delete(key); };
@@ -135,17 +136,18 @@ export function registerDraftTextEditor(key: string, editor: DraftTextEditor): (
 export function draftTextEditor(key: string): DraftTextEditor | undefined { return editors.get(key); }
 /** Whether the draft is restored, so an edit applies now instead of being queued and replayed later. */
 export function draftReady(key: string): boolean { return recovery.get(key)?.ready === true; }
-/** `own` is for what belongs to a message that is being sent: its files, its text and its end. All else waits. */
-export function updateDraft(key: string, update: DraftChange, edit?: DraftTextEdit, own = false): void {
+/** `own` is for what belongs to a message that is being sent: its files, its text and its end. All else waits. `fromBox`: the message box made this change, and says itself which pictures left. */
+export function updateDraft(key: string, update: DraftChange, edit?: DraftTextEdit, own = false, fromBox = false): void {
   if (!own && beingSent.has(key)) { wait(key, update, edit); return; }
   if (!recovery.get(key)?.ready) { const queued = mutations.get(key) ?? []; queued.push(update); mutations.set(key, queued); seek(key, 10_000); }
   const previous = readDraft(key), changed = update(previous);
-  const placed = changed.attachments?.length && changed.text !== previous.text ? { ...changed, attachments: asideWithLabel(changed.attachments, previous.text, changed.text) } : changed;
+  const placed = changed.attachments?.length && changed.text !== previous.text ? { ...changed, attachments: asideWithLabel(changed.attachments, previous.text, changed.text, !fromBox) } : changed;
   // The time a saved message had goes with its text, however that left the box.
   const { sendAt: _time, ...untimed } = placed, next = placed.sendAt && !placed.text ? untimed : placed;
   // Store first: replaying the change into the input notifies React, which must already see the text it will read back.
   drafts.set(key, next);
-  if (edit && next.text !== previous.text) editors.get(key)?.(previous.text, next.text, edit);
+  const moves = edit && !fromBox ? movesBetween(previous.attachments, next.attachments) : [];
+  if (edit && (next.text !== previous.text || moves.length)) editors.get(key)?.(previous.text, next.text, edit, moves);
   notify(key); persist(key);
 }
 export function addDraftContext(key: string, context: ComposerContext): void {
@@ -161,7 +163,10 @@ export function discardRendererSideChatDraft(key: string): void {
 const asShown = (draft: ComposerDraft): ComposerDraft => { const { text, attachments } = toShortText(draft.text, draft.attachments); return { ...draft, text, ...(draft.attachments ? { attachments } : {}) }; };
 /** The draft of a chat that moved here, or a message that was taken back: that one goes `above` what is written by now. */
 export function initializeDraft(key: string, draft: ComposerDraft, above = false): void {
-  const shown = asShown(draft); updateDraft(key, (current) => above ? joinDrafts(shown, current) : shown, above ? "borrow-focus" : undefined);
+  const shown = asShown(draft);
+  if (above) updateDraft(key, (current) => joinDrafts(shown, current), "borrow-focus");
+  // Another draft altogether: the labels of the one before say nothing about its pictures.
+  else updateDraft(key, () => shown, undefined, false, true);
 }
 const savedIds = new Map<string, { readonly id: string; readonly text: string; readonly files: string }>();
 /** The id a message is kept under. A save whose answer got lost may be on the list: the same message again keeps its id. */
@@ -215,7 +220,7 @@ export function resetDraftCache(): void {
   generation++;
   drafts.clear(); recovery.clear(); selections.clear(); outsideCursor.clear(); pictureNumbers.clear();
   restores.clear(); mutations.clear(); failedSaves.clear(); saveVersions.clear();
-  waiting.clear(); for (const timer of seeking.values()) clearTimeout(timer);
+  dropKeptFields(); waiting.clear(); for (const timer of seeking.values()) clearTimeout(timer);
 }
 const saveVersions = new Map<string, number>();
 let saveRetry: ReturnType<typeof setTimeout> | undefined;

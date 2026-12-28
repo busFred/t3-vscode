@@ -1,4 +1,5 @@
 import type { DateFormat, TimeFormat } from "./timeFormat.js";
+import type { CutTakes } from "./pictureLabels.js";
 /** UI intents only. T3 credentials, RPCs, projections and subscriptions stay in the host. */
 import type { ThreadGuestShare } from "@t3tools/contracts/guestShare";
 import type { OrchestrationV2TurnItemJson, OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
@@ -367,6 +368,8 @@ export interface HostStateSnapshot {
   readonly resizePictures?: boolean;
   /** `t3-vscode.describeNewPictures`: a new picture opens the window for its description. */
   readonly describePictures?: boolean;
+  /** `t3-vscode.cutTakesPictures` and the two below it. Without it both. */
+  readonly cutTakes?: CutTakes;
   /** When Enter sends a message (`t3-vscode.sendShortcut`). */
   readonly sendShortcut?: SendShortcut;
   /** Speed new scheduled tasks start with (`t3-vscode.scheduledTasks.defaultSpeed`). */

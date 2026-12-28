@@ -30,7 +30,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together. | v0.0.6 | Unreleased |
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.22 |
-| [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description. | v0.0.1 | v0.3.25 |
+| [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description; cut and delete take pictures along. | v0.0.1 | Unreleased |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.24 |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.21 |
 | [Markdown and media](#markdown-and-media) | Formatted text, code in the theme's colors, underline, tables with a copy menu, images, video and audio. | v0.0.1 | Unreleased |
@@ -1490,6 +1490,22 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - Retain the current composer draft and queued attachments through the existing inline Save/Cancel workflow.
 
 ### Attachment presentation
+
+#### Unreleased — cut and delete take pictures along
+
+- A picture leaves the message with the text that is cut or deleted: one with a label when its label goes, one without when everything goes (Ctrl+A, or all of it
+  marked). Undo brings it back with exactly that step, and a cut label or whole text pasted into the same message brings it along. Before, a picture without a
+  label stayed behind an empty message, and undo judged by the labels alone. Three settings, as in T3 Code: `t3-vscode.cutTakesPictures`,
+  `t3-vscode.cutTakesNamedPictures`, `t3-vscode.cutTakesUnnamedPictures`, all on. They are flat names: VS Code cannot have a setting that is also a prefix.
+- The rule: each picture that joins or leaves is written into the undo step of its edit (`DraftPictureMove` of T3 Code; `pictures` in `fieldHistory.ts` for an
+  answer). Undo and redo do what their step says and never look at labels or settings. So a picture leaves only with the step that brought it, and undoing a label
+  that a picture was given later keeps the picture. Files that are not pictures still go by their label.
+- An answer keeps its own steps, and a picture remembers the answer it belongs to. One that is still being read when it is taken waits for the undo.
+- The undo of a message now outlives its box: closed and opened again, as after a look at another chat, it goes on (the last ten drafts, while the page lives).
+- Traps: in an answer the picture moves after React heard of the text, or the field is drawn with its old text again. A new way for a picture to come or go needs
+  its move in the same step: pass `edit` to `updateDraft`, or answer `pictures` of `MessageField`. A picture's description closes with its label, or the undo would
+  open it again and take the keyboard.
+- Validation: `scripts/verify-picture-undo.mjs`, and the part "pictures leave with the text" of the undo gate.
 
 #### v0.3.25 — sent pictures in one row (fork features)
 

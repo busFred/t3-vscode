@@ -5,7 +5,7 @@ import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import { aroundLabels, attachmentUploadInput, insertAttachmentReferences, insertLocalFilePaths, type TextSelection, type DraftAttachment, type AttachmentInsertionOptions, type PickedPicture } from "../shared/composerAttachments";
 import { planComposerPaste, type ComposerClipboardPayload } from "../shared/composerClipboard";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { draftFields, forgottenPictures, inText, withoutPicture, isGiven, isPicture, liveAttachments, namedWords, pictureId, pictureLabels, presentWords, withWords } from "../shared/pictureLabels";
+import { draftFields, forgottenPictures, inText, withoutPicture, isGiven, isPicture, liveAttachments, namedWords, pictureId, pictureLabels, presentWords, withMoves, withWords } from "../shared/pictureLabels";
 import { bridge } from "./bridge-client";
 import { plannedFile, prepareFile } from "./pictures/preparePicture";
 import { draftIsBeingSent, readDraft, takePictureNumber, updateDraft } from "./composerDrafts";
@@ -132,14 +132,22 @@ export async function pickAttachments(params: { readonly localPathFallback?: boo
   }
   return { attachments, errors, paths: picked.paths ?? [] };
 }
+/** The last text that was cut whole, with the pictures without a label that it took. */
+let lastCut: { readonly draftKey: string; readonly text: string; readonly pictures: ReadonlyArray<string> } | null = null;
+export function noteCut(draftKey: string, text: string, pictures: ReadonlyArray<string>): void { lastCut = pictures.length ? { draftKey, text, pictures } : null; }
+/** Those that come back with this pasted text. Another message does not have them. */
+export function cutPictures(draftKey: string, pasted: string): ReadonlyArray<string> {
+  if (lastCut?.draftKey !== draftKey || lastCut.text !== pasted.replace(/\r\n?/g, "\n")) return [];
+  const away = new Set(readDraft(draftKey).attachments?.filter(({ aside }) => aside).map(({ key }) => key)); return lastCut.pictures.filter((key) => away.has(key));
+}
 /** Pastes the quotes, replies and files that a copy in another composer (or this one) carried. */
-export function pasteComposerClipboard(draftKey: string, payload: ComposerClipboardPayload, selection: TextSelection, onInsert?: (cursor: number) => void): Promise<void> {
+export function pasteComposerClipboard(draftKey: string, payload: ComposerClipboardPayload, selection: TextSelection, onInsert?: (cursor: number) => void, /** They come back with it. */ pictures: ReadonlyArray<string> = []): Promise<void> {
   return trackAttachmentWork(draftKey, (async () => {
     // The same native paste transaction as for files.
     await new Promise<void>(resolve => setTimeout(() => afterComposing(resolve), 0));
     const plan = planComposerPaste(payload, readDraft(draftKey), selection, () => crypto.randomUUID());
     // Like a typed paste, the insertion takes the focus.
-    updateDraft(draftKey, (current) => ({ ...current, text: plan.text, contexts: plan.contexts }), "take-focus", true);
+    updateDraft(draftKey, (current) => ({ ...current, text: plan.text, contexts: plan.contexts, ...(pictures.length && current.attachments ? { attachments: withMoves(current.attachments, [{ pictureIds: pictures, joins: true }]) } : {}) }), "take-focus", true);
     onInsert?.(plan.cursor);
   })());
 }

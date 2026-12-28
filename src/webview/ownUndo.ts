@@ -1,11 +1,20 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { AWAY, liftAway } from "./borrowedFocus";
-import { noteEdit, stepHistory, type History, type Shot } from "../shared/fieldHistory";
+import { noteEdit, stepHistory, type History, type PictureMove, type Shot } from "../shared/fieldHistory";
 
 const MAX_FIELDS = 40, histories = new Map<string, History>(), fields = new Map<HTMLElement, { readonly step: (redo: boolean) => void; readonly asOne: (edit: () => void) => void; /** Takes back what the browser's undo did to the field. */ readonly takeBack: () => boolean }>();
 type Field = HTMLTextAreaElement | HTMLInputElement;
 const shotOf = (field: Field): Shot => ({ text: field.value, start: field.selectionStart ?? 0, end: field.selectionEnd ?? 0, ...(field.selectionDirection === "backward" ? { backward: true } : {}) });
 const select = (field: Field, { start, end, backward }: Omit<Shot, "text">): void => field.setSelectionRange(start, end, backward ? "backward" : "forward");
+const fieldOf = new Map<string, HTMLTextAreaElement>();
+const keep = (id: string, history: History): void => { histories.delete(id); histories.set(id, history); if (histories.size > MAX_FIELDS) histories.delete(histories.keys().next().value!); };
+/** Pictures came into an answer: a step of its field, also when the field is not there now. */
+export function notePictures(id: string, text: string, keys: ReadonlyArray<string>): void {
+  if (!keys.length) return;
+  const field = fieldOf.get(id), shot = field ? shotOf(field) : { text, start: text.length, end: text.length }; keep(id, noteEdit(histories.get(id), shot, shot, "", { keys, joins: true }));
+}
+/** The pictures under a field. `taken`: those that leave when all of it is cut or deleted. */
+export interface FieldPictures { readonly taken: () => ReadonlyArray<string>; readonly move: (move: PictureMove) => void }
 /** Past React, which then hears of it as of typing. */
 const setText = (field: HTMLTextAreaElement, text: string): void => Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, text);
 
@@ -73,18 +82,20 @@ export function installOwnUndo(page: Document): void {
  * An undo of its own for a text field that comes and goes. The browser has one undo order for the whole page: it forgets a field that is
  * taken out, and one that only hides takes the undo of the box in use. So such a field never uses it, and the message box keeps its own.
  */
-export function useOwnUndo(id: string | undefined, ref: RefObject<HTMLTextAreaElement | null>): void {
+export function useOwnUndo(id: string | undefined, ref: RefObject<HTMLTextAreaElement | null>, pictures?: FieldPictures): void {
+  const latest = useRef(pictures); latest.current = pictures;
   useLayoutEffect(() => {
     const field = ref.current; if (!field || id === undefined) return;
     // `last`: as it was before an edit. Those of `execCommand`, as VS Code pastes, send no `beforeinput`.
     // Not taken on focus: the browser's undo puts the focus in the field that it changed before it tells of it.
-    let last = shotOf(field), busy = false, composing: Shot | null = null;
-    const keep = (history: History) => { histories.delete(id); histories.set(id, history); if (histories.size > MAX_FIELDS) histories.delete(histories.keys().next().value!); };
-    const note = (before: Shot, inputType?: string) => { last = shotOf(field); if (before.text !== last.text) keep(noteEdit(histories.get(id), before, last, inputType)); };
+    let last = shotOf(field), busy = false, composing: Shot | null = null, everything = false;
+    /** All of the field is gone, and its pictures with it. They go once React has heard of the text: drawn before that, the field would get its old text back. */
+    const take = (): PictureMove | undefined => { const own = latest.current, keys = own?.taken() ?? []; if (!own || !keys.length) return undefined; const move = { keys, joins: false }; setTimeout(() => own.move(move)); return move; };
+    const note = (before: Shot, inputType?: string) => { last = shotOf(field); if (before.text !== last.text) keep(id, noteEdit(histories.get(id), before, last, inputType, last.text === "" && before.start === 0 && before.end === before.text.length ? take() : undefined)); };
     const step = (redo: boolean) => {
       if (busy || composing || field.disabled || field.readOnly) return;
       const next = stepHistory(histories.get(id), field.value, redo); if (!next) return;
-      keep(next.history); busy = true;
+      keep(id, next.history); busy = true; if (next.pictures) latest.current?.move(next.pictures);
       try { setText(field, next.shot.text); select(field, next.shot); field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: redo ? "historyRedo" : "historyUndo" })); }
       finally { busy = false; }
       select(field, next.shot); last = shotOf(field); showCaret(field);
@@ -93,13 +104,16 @@ export function useOwnUndo(id: string | undefined, ref: RefObject<HTMLTextAreaEl
     const seen = () => { if (!busy && !composing) last = shotOf(field); };
     const input = (event: Event) => { if (!busy && !composing) note(last, (event as InputEvent).inputType); };
     const key = (event: KeyboardEvent) => {
+      // An empty field has nothing marked to show for Ctrl+A, and nothing to delete but its pictures.
+      const all = everything, empty = field.value === ""; everything = empty && (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "a" || all && /^(?:Control|Meta)$/.test(event.key);
+      if (all && empty && (event.key === "Delete" || event.key === "Backspace") && !field.disabled) { const move = take(); if (move) keep(id, noteEdit(histories.get(id), last = shotOf(field), last, "", move)); }
       if (!isHistoryKey(event)) return;
       event.preventDefault(); event.stopPropagation(); step(event.shiftKey || event.keyCode === 89);
     };
     const begin = () => { composing = shotOf(field); }, finish = () => { const before = composing; composing = null; if (before) note(before); };
-    fields.set(field, { step, asOne, takeBack: () => { if (busy) return false; setText(field, last.text); select(field, last); return true; } });
+    fieldOf.set(id, field); fields.set(field, { step, asOne, takeBack: () => { if (busy) return false; setText(field, last.text); select(field, last); return true; } });
     const on = { beforeinput: seen, selectionchange: seen, paste: seen, cut: seen, input, keydown: key as EventListener, compositionstart: begin, compositionend: finish };
     for (const [type, listener] of Object.entries(on)) field.addEventListener(type, listener);
-    return () => { fields.delete(field); for (const [type, listener] of Object.entries(on)) field.removeEventListener(type, listener); };
+    return () => { fields.delete(field); if (fieldOf.get(id) === field) fieldOf.delete(id); for (const [type, listener] of Object.entries(on)) field.removeEventListener(type, listener); };
   }, [id]);
 }

@@ -2,7 +2,7 @@
 import { Extension, InputRule, Node, wrappingInputRule, type Extensions, type NodeViewRenderer } from "@tiptap/core";
 import { history } from "@tiptap/pm/history";
 import type { Node as DocumentNode, NodeType, ResolvedPos } from "@tiptap/pm/model";
-import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { ComposerLinkExtension } from "@t3tools/client-runtime/composer-editor/links";
 import { ComposerMarkdownSourceExtension } from "@t3tools/client-runtime/composer-editor/markdown-source";
@@ -68,6 +68,8 @@ const RULES: Record<string, () => InputRule[]> = {
 
 /** Marks an edit whose document is right as it is. */
 export const EXACT = "message-exact";
+/** Marks what an input method takes out only to write in its place. */
+export const WRITTEN_OVER = "message-written-over";
 /** The lists look after every edit for lines that could be list items. One that was left plain on purpose, or the text would change, stays so. */
 const leaveExact = (plugin: Plugin): Plugin => {
   const look = plugin.spec.appendTransaction; if (!look || !(plugin as unknown as { readonly key: string }).key.startsWith("composerListNormalization")) return plugin;
@@ -100,20 +102,21 @@ const MarkedChips = Extension.create({ name: "message-marked-chips", addProseMir
   key: marked, state: { init: (_, state) => markedChips(state), apply: (tr, old, _, state) => tr.docChanged || tr.selectionSet ? markedChips(state) : old },
   props: { decorations: (state) => marked.getState(state), handleDOMEvents: {
     // An input method leaves a marked range alone that ends at a chip.
-    compositionstart: (view) => { if (marked.getState(view.state)?.find().length) view.dispatch(markAsCompositionReplace(view.state.tr.deleteSelection())); return false; },
+    compositionstart: (view) => { if (marked.getState(view.state)?.find().length) view.dispatch(markAsCompositionReplace(view.state.tr.deleteSelection()).setMeta(WRITTEN_OVER, true)); return false; },
   } },
 })] });
 /** Every key is a step of its own, as in the text fields of the browser before; what an input method writes as one word is one. A delay of 0 would mean the default. */
 const History = Extension.create({ name: "message-history", addProseMirrorPlugins: () => [history({ depth: 1000, newGroupDelay: -1 })] });
-const Grouping = Extension.create<Record<string, never>, { previous: ComposerChangeKind | null }>({
+/** `join`: says what else goes into a step, before the history has it. */
+const grouping = (join: (transaction: Transaction) => void) => Extension.create<Record<string, never>, { previous: ComposerChangeKind | null }>({
   name: "message-undo-grouping", addStorage: () => ({ previous: null }),
-  dispatchTransaction({ transaction, next }) { this.storage.previous = groupUndoByChangeKind(transaction, this.storage.previous); next(transaction); },
+  dispatchTransaction({ transaction, next }) { join(transaction); this.storage.previous = groupUndoByChangeKind(transaction, this.storage.previous); next(transaction); },
 });
 
-export const messageExtensions = (view: NodeViewRenderer): Extensions => [
+export const messageExtensions = (view: NodeViewRenderer, join: (transaction: Transaction) => void): Extensions => [
   Node.create({ name: "doc", topNode: true, content: "block+" }), Node.create({ name: "text", group: "inline" }),
   Node.create({ name: "paragraph", group: "block", content: "inline*", selectable: false, priority: 1000, renderHTML: () => ["p", 0], parseHTML: () => [{ tag: "p" }] }),
-  History, Grouping, ComposerTextDirectionExtension.extend({ addProseMirrorPlugins() { return (this.parent?.() ?? []).map(onlyWhereNeeded); } }), ...chips(view), MarkedChips,
+  History, grouping(join), ComposerTextDirectionExtension.extend({ addProseMirrorPlugins() { return (this.parent?.() ?? []).map(onlyWhereNeeded); } }), ...chips(view), MarkedChips,
   ComposerMarkdownSourceExtension, ComposerLinkExtension, ComposerItalicExtension, ComposerBoldExtension, ComposerStrikeExtension, ComposerCodeExtension,
   // A fence becomes a block with Enter; the rule of its own would nest one in a list, which cannot be written.
   ComposerCodeBlockExtension.extend({ addInputRules: () => [] }),

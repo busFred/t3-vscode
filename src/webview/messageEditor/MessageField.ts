@@ -1,10 +1,11 @@
 import { Editor, type NodeViewRendererProps } from "@tiptap/core";
 import { newlineInCode, splitBlockKeepMarks } from "@tiptap/pm/commands";
-import { closeHistory, isHistoryTransaction, redo, undo } from "@tiptap/pm/history";
+import { closeHistory, isHistoryTransaction, redo, redoDepth, undo, undoDepth } from "@tiptap/pm/history";
 import type { Node as DocumentNode } from "@tiptap/pm/model";
 import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
 import { convertCodeFenceOnEnter, exitCodeBlockOnClosingFence, exitCodeBlockOnTrailingBlankLines, indentedNewlineInCodeBlock, selectionInOneCodeBlock } from "@t3tools/client-runtime/composer-editor/code-block";
+import { draftPictureMoves, moveDraftPictures, type DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
 import { composerLinkElements, composerLinkPosition, type ComposerLinkElements } from "@t3tools/client-runtime/composer-editor/links";
 import { inlineMarkdownLinks } from "@t3tools/shared/inlineLinks";
 import { collapseShownMarkdownSource } from "@t3tools/client-runtime/composer-editor/markdown-source";
@@ -15,23 +16,30 @@ import { buildMessage, ownReferences, REFERENCE_NODE, type MessageParts } from "
 import type { TextSelection as TextRange } from "../../shared/composerAttachments";
 import "./fieldInPage";
 import { registerOwnUndo } from "../ownUndo";
-import { EXACT, isChip, messageExtensions } from "./extensions";
+import { EXACT, isChip, messageExtensions, WRITTEN_OVER } from "./extensions";
 
 export interface MessageChange extends TextRange {
   readonly value: string;
   readonly textChanged: boolean;
   /** `user`: typed, pasted by the browser or dropped. The others are ours, or a step back or forward. */
   readonly by: "user" | "program" | "history";
+  /** Pictures that joined or left the message with this step. None are named when another text was put in its place. */
+  readonly moves?: ReadonlyArray<DraftPictureMove>;
 }
 export interface MessageHandlers {
   readonly change: (change: MessageChange) => void;
   /** True when the key is dealt with. */
   readonly key: (event: KeyboardEvent) => boolean;
-  readonly paste: (event: ClipboardEvent) => boolean;
+  /** True when it is dealt with, else the pictures that come back with the text. */
+  readonly paste: (event: ClipboardEvent) => boolean | ReadonlyArray<string>;
+  /** Which pictures an edit takes along. */
+  readonly pictures: (edit: { readonly before: string; readonly after: string; readonly everything: boolean }) => ReadonlyArray<DraftPictureMove>;
   readonly copy: (event: ClipboardEvent, cut: boolean) => boolean;
   readonly listAssist: () => boolean;
 }
 export interface MessageChip { readonly dom: HTMLElement; readonly node: DocumentNode; /** Where it stands in the Markdown. */ readonly range: () => TextRange | null }
+/** Marks an edit that says itself which pictures go with it. */
+const SETTLED = "message-pictures-settled";
 const CLOSERS: Record<string, string> = { "(": ")", "[": "]", "{": "}", "'": "'", '"': '"', "“": "”", "`": "`", "<": ">", "«": "»", "*": "*", _: "_", $: "$" };
 
 /**
@@ -46,18 +54,19 @@ export class MessageField {
   private readonly chips = new Map<HTMLElement, MessageChip>();
   private shown: ReadonlyArray<MessageChip> = [];
   private readonly listeners = new Set<() => void>();
-  private readonly end: () => void;
+  private end: () => void = () => undefined;
+  /** The state after Ctrl+A in an empty box, which has nothing else to show for it. */
+  private everything: EditorState | undefined;
   private program = false;
   private written: { readonly doc: DocumentNode; readonly map: ReturnType<typeof serializeEditorDoc> } | undefined;
   /** Locked for the user only, as while the message is being sent. The cursor stays, and so does undo. */
   readOnly = false;
 
-  private readonly handlers: { readonly current: MessageHandlers };
+  private handlers!: { readonly current: MessageHandlers };
 
-  constructor(handlers: { readonly current: MessageHandlers }) {
-    this.handlers = handlers;
+  constructor() {
     this.editor = new Editor({
-      element: document.createElement("div"), extensions: messageExtensions((props) => this.chip(props)), enablePasteRules: false,
+      element: document.createElement("div"), extensions: messageExtensions((props) => this.chip(props), (transaction) => this.takePictures(transaction)), enablePasteRules: false,
       // Works out every deletion again from its steps, for a listener nobody has: seconds in a long message.
       enableCoreExtensions: { delete: false },
       editorProps: {
@@ -77,9 +86,17 @@ export class MessageField {
     this.dom = this.editor.view.dom; this.dom.messageField = this;
     this.editor.registerPlugin(new Plugin({ key: new PluginKey("message-lock"), filterTransaction: (tr) => !tr.docChanged || !this.readOnly || this.program }));
     this.editor.on("transaction", ({ transaction }) => this.tell(transaction));
+  }
+  show(handlers: { readonly current: MessageHandlers }, place: HTMLElement): void {
+    this.handlers = handlers; place.append(this.dom);
     this.end = registerOwnUndo(this.dom, { step: (back) => this.step(back), isComposing: () => this.editor.view.composing });
   }
-  destroy(): void { this.end(); this.editor.destroy(); }
+  /** Out of the page, with its undo. The browser does not tell a field that goes that it lost the keyboard. */
+  hide(): void {
+    const { focused } = this; this.end(); this.dom.remove(); if (focused) this.dom.dispatchEvent(new FocusEvent("blur"));
+  }
+  destroy(): void { this.editor.destroy(); }
+  get hasSteps(): boolean { const { state } = this.editor; return undoDepth(state) > 0 || redoDepth(state) > 0; }
 
   get value(): string { return this.map().value; }
   get selectionStart(): number { return this.toMarkdown(this.editor.state.selection.from); }
@@ -112,8 +129,11 @@ export class MessageField {
 
   /** The browser tells of a moved cursor a moment later, and a key can come before that. The observer is the editor's own, only its type is missing. */
   private catchUp(): void { const { view } = this.editor; if (!view.composing) (view as unknown as { readonly domObserver: { flush(): void } }).domObserver.flush(); }
-  /** One undo step. Only what differs is replaced, so all around it keeps its state, and the cursor stays where it was unless told. */
-  replace(start: number, end: number, text: string, selection?: TextRange | "keep"): void {
+  /**
+   * One undo step. Only what differs is replaced, so all around it keeps its state, and the cursor stays where it was unless told. `moves`:
+   * pictures that go with it; `settled` when those are all.
+   */
+  replace(start: number, end: number, text: string, selection?: TextRange | "keep", moves: ReadonlyArray<DraftPictureMove> = [], settled = false): void {
     const before = this.value, next = before.slice(0, start) + text + before.slice(end), old = this.editor.state, from = selection === "keep" ? null : selection?.start ?? start + text.length;
     this.run(() => {
       let tr = old.tr; const doc = buildMessage(old.schema, next, this.parts), first = old.doc.content.findDiffStart(doc.content);
@@ -126,6 +146,8 @@ export class MessageField {
         // Placed with the text: a selection around all of it would lay open every bold word, only to fold them again a moment later.
         if (from !== null) tr.setSelection(TextSelection.near(tr.doc.resolve(this.toDocument(next, from, tr.doc)), -1));
       }
+      for (const move of moves) moveDraftPictures(tr, move);
+      if (settled) tr.setMeta(SETTLED, true);
       if (before !== next || tr.docChanged) this.dispatch(closeHistory(tr).scrollIntoView(), true);
     });
     if (from !== null) this.setSelectionRange(from, selection === "keep" ? from : selection?.end ?? from);
@@ -211,18 +233,24 @@ export class MessageField {
   }
   private run(edit: () => void): void { const outer = this.program; this.program = true; try { edit(); } finally { this.program = outer; } }
   private dispatch(tr: Transaction, ours = false): void { if (ours) tr.setMeta(EXACT, true); this.editor.view.dispatch(tr); }
-  private tell(transaction: Transaction): void {
-    const { value } = this, start = this.selectionStart, end = this.selectionEnd, before = this.last;
-    if (value === before.value && start === before.start && end === before.end) return;
-    this.last = { value, start, end };
-    this.handlers.current.change({ ...this.last, textChanged: value !== before.value, by: isHistoryTransaction(transaction) ? "history" : this.program ? "program" : "user" });
+  /** An edit of the user's takes the pictures with it, in the same step. Undo and redo have them in theirs already. */
+  private takePictures(tr: Transaction): void {
+    if (!tr.docChanged || isHistoryTransaction(tr) || tr.getMeta("addToHistory") === false || tr.getMeta(SETTLED)) return;
+    const { from, to } = this.editor.state.selection;
+    for (const move of this.handlers.current.pictures({ before: this.value, after: this.map(tr.doc).value, everything: !tr.getMeta(WRITTEN_OVER) && this.coversAll(from, to) })) moveDraftPictures(tr, move);
   }
-  /** Showing and hiding the characters of a style are steps of the document that change nothing in the text, so one press goes over them. */
+  private tell(transaction: Transaction): void {
+    const { value } = this, start = this.selectionStart, end = this.selectionEnd, before = this.last, moves = draftPictureMoves(transaction);
+    if (value === before.value && start === before.start && end === before.end && !moves.length) return;
+    this.last = { value, start, end };
+    this.handlers.current.change({ ...this.last, textChanged: value !== before.value, by: isHistoryTransaction(transaction) ? "history" : this.program ? "program" : "user", moves });
+  }
+  /** Showing and hiding the characters of a style are steps of the document that change nothing in the text, so one press goes over them. One that moves a picture counts. */
   private step(forward: boolean): void {
     if (this.disabled || this.readOnly) return;
     const { value } = this, { view } = this.editor; let made: Transaction | undefined;
     const move = () => (forward ? redo : undo)(this.editor.state, (tr) => { made = tr; view.dispatch(tr.scrollIntoView()); });
-    while (this.value === value && move());
+    while (this.value === value && !(made && draftPictureMoves(made).length) && move());
     if (!forward || !made || this.value === value) return;
     // The cursor stands where it was when this was taken back, but never before what came back.
     const { head } = view.state.selection, changed: Array<{ from: number; to: number }> = [];
@@ -238,8 +266,8 @@ export class MessageField {
     }).scrollIntoView().run();
   }
   private paste(event: ClipboardEvent): boolean {
-    if (this.readOnly || this.handlers.current.paste(event)) return true;
-    const text = plainText(event.clipboardData), { start, end } = this.marked(); if (text) this.replace(start, end, this.roomed(text));
+    const along = this.readOnly || this.handlers.current.paste(event); if (along === true) return true;
+    const text = plainText(event.clipboardData), { start, end } = this.marked(); if (text) this.replace(start, end, this.roomed(text), undefined, along && along.length ? [{ pictureIds: along, joins: true }] : []);
     return true;
   }
   /** As in T3 Code, a link at the end of what is pasted gets a space after it: it is drawn as its words at once, and typing goes on behind it. */
@@ -263,7 +291,7 @@ export class MessageField {
     if (event.keyCode === 229) return false;
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "a") {
       const { doc, tr } = this.editor.state; event.preventDefault();
-      this.editor.view.dispatch(tr.setSelection(TextSelection.create(doc, TextSelection.atStart(doc).from, TextSelection.atEnd(doc).to))); return true;
+      this.editor.view.dispatch(tr.setSelection(TextSelection.create(doc, TextSelection.atStart(doc).from, TextSelection.atEnd(doc).to))); this.everything = this.value === "" ? this.editor.state : undefined; return true;
     }
     const chord = (event.ctrlKey || event.metaKey) && event.key.length === 1;
     if (!chord && event.key !== "Escape") return false;
@@ -273,7 +301,10 @@ export class MessageField {
   private key(view: EditorView, event: KeyboardEvent): boolean {
     if (event.isComposing || event.keyCode === 229) return false;
     if (this.handlers.current.key(event)) return true;
-    if ((event.key === "Backspace" || event.key === "Delete") && !this.readOnly) { const { from, to } = view.state.selection; if (this.coversAll(from, to)) { this.replace(0, this.value.length, ""); return true; } }
+    if ((event.key === "Backspace" || event.key === "Delete") && !this.readOnly) {
+      const { from, to } = view.state.selection, empty = this.value === "" && (this.coversAll(from, to) || this.everything === view.state);
+      const moves = empty ? this.handlers.current.pictures({ before: "", after: "", everything: true }) : []; if (moves.length) { this.replace(0, 0, "", "keep", moves, true); return true; }
+      if (this.coversAll(from, to)) { this.replace(0, this.value.length, ""); return true; } }
     if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) return this.newLine();
     if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !view.state.selection.empty || !event.key.startsWith("Arrow")) return false;
     const { $from } = view.state.selection, back = event.key === "ArrowUp" || event.key === (caretLineDirection(view.state) === "rtl" ? "ArrowRight" : "ArrowLeft"), beside = event.key === "ArrowLeft" || event.key === "ArrowRight";

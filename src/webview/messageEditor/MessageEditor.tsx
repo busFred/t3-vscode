@@ -2,20 +2,22 @@ import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type 
 import { createPortal } from "react-dom";
 import type { ComposerLink } from "@t3tools/client-runtime/composer-editor/links";
 import type { MessageParts } from "../../shared/messageDocument";
+import { keepField, keptField } from "./fieldInPage";
 import { MessageField, type MessageChip, type MessageHandlers } from "./MessageField";
 
 /** Draws the message box's text. What stands in it is the field's; the draft only says what it should be. */
-export function MessageEditor({ field, value, parts, handlers, disabled, readOnly, attributes, chip, link }: {
-  readonly field: RefObject<MessageField | null>; readonly value: string; readonly parts: MessageParts; readonly handlers: MessageHandlers;
+export function MessageEditor({ draftKey, field, value, parts, handlers, disabled, readOnly, attributes, chip, link }: {
+  /** Whose text it is. It stays the same while this box is there. */
+  readonly draftKey: string; readonly field: RefObject<MessageField | null>; readonly value: string; readonly parts: MessageParts; readonly handlers: MessageHandlers;
   readonly disabled: boolean; readonly readOnly: boolean; readonly attributes: Readonly<Record<string, string | undefined>>; readonly chip: (chip: MessageChip) => ReactNode;
   readonly link: (link: ComposerLink, edit: () => void) => ReactNode;
 }) {
   const place = useRef<HTMLDivElement>(null), latest = useRef(handlers); latest.current = handlers;
   const [own, setOwn] = useState<MessageField | null>(null);
   useLayoutEffect(() => {
-    const made = new MessageField(latest); place.current!.append(made.dom); field.current = made; setOwn(made);
-    return () => { field.current = null; made.dom.remove(); made.destroy(); };
-  }, [field]);
+    const made = keptField(draftKey) ?? new MessageField(); made.show(latest, place.current!); field.current = made; setOwn(made);
+    return () => { field.current = null; made.hide(); if (made.hasSteps) keepField(draftKey, made); else made.destroy(); };
+  }, [field, draftKey]);
   // Before the text, which is read with them, and all before the browser draws.
   useLayoutEffect(() => { own?.setParts(parts); }, [own, parts]);
   useLayoutEffect(() => { if (!own) return; if (own.value !== value) own.load(value); else own.settle(); }, [own, value]);

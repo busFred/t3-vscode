@@ -7,7 +7,7 @@ import { buildMessage, REFERENCE_NODE, type MessageParts } from "./messageDocume
 import { asideWithLabel, liveAttachments } from "./pictureLabels.js";
 import type { DraftAttachment } from "./composerAttachments.js";
 
-const schema = getSchema(messageExtensions(() => { throw new Error("Nothing is drawn here."); }));
+const schema = getSchema(messageExtensions(() => { throw new Error("Nothing is drawn here."); }, () => undefined));
 const picture: DraftAttachment = { key: "a", contextId: "image_1_a", number: 1, name: "a.png", words: ["close button"], mimeType: "image/png", sizeBytes: 3 };
 const parts: MessageParts = { attachments: [picture], contexts: [{ type: "file", uri: "file:///w/src/a b.ts", path: "src/a b.ts", label: "src/a b.ts", inlineText: "@src/a b.ts:4-9", range: { start: { line: 4, column: 1 }, end: { line: 9, column: 1 } }, text: "code" }],
   skill: (name) => name === "review" ? { label: "Review", description: null } : null };

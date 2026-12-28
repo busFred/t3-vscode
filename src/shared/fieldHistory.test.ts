@@ -36,3 +36,12 @@ test("A history is bounded in steps and characters, and keeps its last step", ()
   const large = "x".repeat(600_000); history = noteEdit(history, shot, at(large), "insertFromPaste"); history = noteEdit(history, at(large), at("y".repeat(600_000)), "insertFromPaste");
   assert.deepEqual([history.steps.length, undone(history)[0]], [1, large]);
 });
+
+test("A step takes the pictures of its answer along, and undo and redo move them back and forth", () => {
+  const both = { named: ["a"], text: at("oak") }, pasted = noteEdit(typed("oak"), both.text, both.text, "", { keys: both.named, joins: true });
+  const back = stepHistory(pasted, "oak", false)!; assert.deepEqual([back.shot.text, back.pictures], ["oak", { keys: ["a"], joins: false }], "a pasted picture leaves without a change of the text");
+  assert.deepEqual(stepHistory(back.history, "oak", true)!.pictures, { keys: ["a"], joins: true }); assert.equal(stepHistory(back.history, "oak", false)!.shot.text, "");
+  const emptied = noteEdit(pasted, at("oak", 0, 3), at(""), "deleteContentBackward", { keys: ["a"], joins: false }), more = typed("x", at(""), emptied);
+  const first = stepHistory(more, "x", false)!; assert.deepEqual([first.shot.text, first.pictures], ["", undefined], "what was typed since is a step of its own");
+  assert.deepEqual(stepHistory(first.history, "", false)!.pictures, { keys: ["a"], joins: true });
+});

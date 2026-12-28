@@ -5,7 +5,8 @@ import { ImageCaptionEditor } from "./ImageCaptionEditor";
 import { MessageEditor } from "../messageEditor/MessageEditor";
 import { ChipLabel, LinkChip, type ChipDraft } from "../messageEditor/ChipLabel";
 import type { MessageField, MessageChange, MessageHandlers } from "../messageEditor/MessageField";
-import { cleanWords, inText, isGiven, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, toSentMessage, toWireText, withWords } from "../../shared/pictureLabels";
+import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
+import { cleanWords, inText, isGiven, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, picturesMovedBy, toSentMessage, toWireText, unnamedPictures, withMoves, withWords, type CutTakes } from "../../shared/pictureLabels";
 import { bridge } from "../bridge-client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon, FolderIcon, XIcon, FileIcon, WandSparklesIcon, ZapIcon } from "lucide-react";
@@ -46,7 +47,7 @@ import { isAhead } from "../../shared/draftTime";
 import type { ViewDraft } from "../../shared/viewDraft";
 import { idleStop, isStopDisabled, reconcileStop, STOP_PENDING_MAX_MS, stopClicked, stopKey, stopLabel, stopTimedOut } from "../../shared/stopPending";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
-import { addDraftAttachments, citeHeldPicture, undescribed, hasPendingAttachmentWork, pasteAttachments, pickAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
+import { addDraftAttachments, citeHeldPicture, cutPictures, noteCut, undescribed, hasPendingAttachmentWork, pasteAttachments, pickAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
 import { buildComposerClipboard, parseComposerClipboardHtml, type ComposerClipboardPayload } from "../../shared/composerClipboard";
 import { writeComposerClipboard } from "../composerClipboard";
 import { canInsertLocalFilePaths, type AttachmentInsertionOptions, type DraftAttachment, type TextSelection } from "../../shared/composerAttachments";
@@ -84,6 +85,7 @@ const openModifier = isMac ? "Cmd" : "Ctrl";
 const SKILL_NAME = /(?:^|\s)\$[a-z][\w:.-]*\s/i;
 /** After this without a key the user is not writing, as in T3 Code. */
 const JUST_TYPED_MS = 1500;
+const TAKES_ALL: CutTakes = { named: true, unnamed: true };
 const DESCRIBED = { useSelectedTextAsImageDescription: true };
 const modelNamed = (providers: HostStateSnapshot["providers"], instanceId: string, slug: string) => providers.find((provider) => provider.instanceId === instanceId)?.models.find((model) => model.slug === slug)?.name;
 export function Composer({ state, onEditCitation, onUsage, onSelectionChange: notifySelection }: { readonly state: HostStateSnapshot; readonly onEditCitation: (quote: AssistantQuoteContext) => void; readonly onUsage: () => void; readonly onSelectionChange: (selection: TextSelection) => void }) {
@@ -118,7 +120,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (touched.current || !state.activeThreadId) return;
     touched.current = true; void bridge.request("composerState", { threadId: state.activeThreadId, touched: true }).catch(() => undefined);
   };
-  const setText = (value: string, edit: DraftTextEdit = "keep-focus") => { if (value.length) markTouched(); updateDraft(draftKey, (draft) => ({ ...draft, text: value }), edit, true); };
+  const setText = (value: string, edit: DraftTextEdit = "keep-focus", moves?: ReadonlyArray<DraftPictureMove>) => { if (value.length) markTouched(); updateDraft(draftKey, (draft) => ({ ...draft, text: value, ...(moves?.length && draft.attachments ? { attachments: withMoves(draft.attachments, moves) } : {}) }), edit, true, moves !== undefined); };
+  const cutTakes = () => latestHostState()?.cutTakes ?? TAKES_ALL;
   useEffect(() => {
     const threadId = state.activeThreadId; if (!threadId) return;
     const chatId = bridge.chatId;
@@ -260,14 +263,14 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     input.replace(edit.start, edit.end, edit.text, edit.selection); setDismissedTrigger(null);
   };
   // Every change of ours goes into the field as an edit, a step of its undo. It needs no focus, so nobody's cursor moves for it.
-  const editText: DraftTextEditor = useCallback((previous: string, next: string, mode: DraftTextEdit) => {
+  const editText: DraftTextEditor = useCallback((previous, next, mode, moves) => {
     const input = field.current;
     if (!input || input.disabled || !input.isConnected || input.value !== previous) return;
     if (mode === "take-focus" && !isAway(input.dom)) input.focus();
     const draft = readDraft(draftKey), edit = textReplacement(previous, next);
     input.setParts({ ...known.current, contexts: draft.contexts, attachments: draft.attachments ?? [] });
     // Text that comes in by itself while the user is writing leaves the cursor where they write.
-    input.replace(edit.start, edit.end, edit.text, mode === "borrow-focus" ? "keep" : undefined);
+    input.replace(edit.start, edit.end, edit.text, mode === "borrow-focus" || previous === next ? "keep" : undefined, moves, true);
   }, [draftKey]);
   // Draft recovery can finish before React commits the restored value and clears readOnly.
   // Advertise an editor only after that commit, while the field can record native edits.
@@ -625,15 +628,17 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     setPasteNote(`Large paste attached as ${file.name} (${formatAttachmentSize(file.size, undefined, "en")}). Use ${isMac ? "Cmd" : "Ctrl"}+Shift+V to keep a large paste as text.`);
     return true;
   };
-  const pasteClipboard = (payload: ComposerClipboardPayload) => {
+  const pasteClipboard = (payload: ComposerClipboardPayload, pictures: ReadonlyArray<string>) => {
     if (disabled) return;
     markTouched(); setAttachmentError(null);
     void pasteComposerClipboard(draftKey, payload, inputSelection(), (cursor) => {
       setCursor(cursor); placeCursor(cursor);
-    }).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause)));
+    }, pictures).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause)));
   };
   // What is marked is copied with what backs its references.
-  const copySelection = (event: ClipboardEvent): boolean => {
+  const copySelection = (event: ClipboardEvent, cut: boolean): boolean => {
+    // A cut text that is pasted back brings the pictures along that it took.
+    const { start, end } = inputSelection(); if (cut && start === 0 && end === text.length) noteCut(draftKey, text, cutTakes().unnamed ? unnamedPictures(text, draft.attachments) : []);
     const clip = buildComposerClipboard({ text: field.current?.value ?? text, contexts }, inputSelection(), state.clipboardNonce);
     return !!clip && writeComposerClipboard(event, clip);
   };
@@ -697,6 +702,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     setCaption({ key: label.file.key, start, words: label.words, anchor: node.getBoundingClientRect() }); return true;
   };
   const closeCaption = (skipOthers = false) => { setCaption(null); setToDescribe((keys) => skipOthers ? [] : keys.slice(1)); field.current?.focus(); };
+  // A label that is deleted ends its description, or the undo that brings it back would open it again and take the keyboard.
+  useEffect(() => { if (caption && !captionFile) { setCaption(null); setToDescribe((keys) => keys.filter((key) => key !== caption.key)); } }, [caption, captionFile]);
   useEffect(() => {
     const [next] = toDescribe; if (!next || captionFile) return;
     // Its label is drawn with this commit. One that went away meanwhile needs no words.
@@ -792,11 +799,12 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const chipDraft: ChipDraft = { contexts, attachments: draft.attachments ?? [], quoteNumbers, place: `${draftKey}:${machinesKey}`, locked: busy, modelName: (instanceId, model) => modelNamed(models, instanceId, model), onComment: state.fork ? onEditCitation : undefined };
   const handlers: MessageHandlers = {
     listAssist: () => editingPreferences.listAssist,
-    change: ({ value, start, end, textChanged, by }: MessageChange) => {
-      setCursor(start); onSelectionChange({ start, end }); if (!textChanged) return;
+    pictures: (edit) => picturesMovedBy(edit, readDraft(draftKey).attachments ?? [], cutTakes()),
+    change: ({ value, start, end, textChanged, by, moves }: MessageChange) => {
+      setCursor(start); onSelectionChange({ start, end }); if (!textChanged && !moves?.length) return;
       if (by !== "program") typedAt.current = Date.now();
       if (by === "history") historyText.current = value;
-      setText(value); setDismissedTrigger(null);
+      setText(value, "keep-focus", moves); setDismissedTrigger(null);
     },
     copy: copySelection,
     paste: (event) => {
@@ -804,14 +812,14 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       // Our own HTML carries quotes, replies and files.
       const html = data.types.includes("text/html") ? data.getData("text/html") : "";
       const payload = html.includes("data-t3-composer=") ? parseComposerClipboardHtml(html, state.clipboardNonce) : undefined;
-      if (payload) { pasteClipboard(payload); return true; }
+      if (payload) { pasteClipboard(payload, cutPictures(draftKey, data.getData("text/plain"))); return true; }
       const files = data.files.length ? [...data.files] : [...data.items].map((item) => item.kind === "file" ? item.getAsFile() : null).filter((file): file is File => file !== null);
       if (files.length) { addFiles(files); return true; }
       const asText = Date.now() < pasteAsTextUntil.current; pasteAsTextUntil.current = 0;
       const pasted = !asText && !disabled && !picking ? pastedKeyEdit(data.getData("text/plain"), inputSelection()) : null;
       // T3 0.1.17: one key alone fills an open secret request's empty field; the draft is untouched.
       if (pasted && thread && pasted.keys.length === 1 && !pasted.rest && fillPendingSecretRequest(thread.id, pasted.keys[0]!.value)) return true;
-      if (!pasted || !state.pastedSecretFiles) return !asText && foldPaste(data.getData("text/plain").replace(/\r\n?/g, "\n"));
+      if (!pasted || !state.pastedSecretFiles) return !asText && foldPaste(data.getData("text/plain").replace(/\r\n?/g, "\n")) || cutPictures(draftKey, data.getData("text/plain"));
       // Otherwise detected keys become chips and only the rest is pasted, as one step.
       markTouched(); setAttachmentError(null); addPendingKeys(draftKey, pasted.keys); if (pasted.edit) applyEdit(pasted.edit);
       return true;
@@ -865,7 +873,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       {pasteNote ? <div className="composer-note" role="status">{pasteNote}</div> : null}
       {attachmentError ? <div className="composer-attachment-error" role="alert">{attachmentError}</div> : null}
       <div className="composer-field" data-opening={opening || undefined} style={{ "--message-height": chosenHeight === null ? undefined : `${chosenHeight}px`, "--message-ceiling": `${AUTO_COMPOSER_CEILING}px` } as React.CSSProperties} onClick={openAt}>
-        <MessageEditor field={field} value={text} parts={parts} handlers={handlers} disabled={inputDisabled} readOnly={inFlight || restoring || picking} chip={(chip) => <ChipLabel chip={chip} draft={chipDraft} />} link={(link, edit) => <LinkChip link={link} isMac={isMac} edit={edit} open={(href) => { void run("openLink", { href }); }} />} attributes={{
+        <MessageEditor draftKey={draftKey} field={field} value={text} parts={parts} handlers={handlers} disabled={inputDisabled} readOnly={inFlight || restoring || picking} chip={(chip) => <ChipLabel chip={chip} draft={chipDraft} />} link={(link, edit) => <LinkChip link={link} isMac={isMac} edit={edit} open={(href) => { void run("openLink", { href }); }} />} attributes={{
           class: "message-text", role: "textbox", "aria-multiline": "true", "aria-label": "Message", title: shortcutHint, "aria-placeholder": running ? "Send a follow-up…" : "Ask anything, or describe a task…",
           "aria-readonly": inFlight || restoring || picking ? "true" : undefined, "aria-disabled": inputDisabled ? "true" : undefined,
           "aria-description": `${openModifier}+click a file reference to open its source, an image reference to describe it or a quote reference to edit its comment; Alt+Enter opens the reference at the cursor.`,

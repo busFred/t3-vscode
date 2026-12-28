@@ -1,4 +1,4 @@
-import { draftFields, inPictureOrder, renumberSent } from "../shared/pictureLabels.js";
+import { draftFields, inPictureOrder, renumberSent, type CutTakes } from "../shared/pictureLabels.js";
 import "../shared/sourceText.js";
 import { repositoryProjectLabels } from "../shared/projectNames.js";
 import { connectionFailure, type ConnectionLog } from "./connectionLog.js";
@@ -182,6 +182,7 @@ export interface HostStateOptions {
   readonly broadcastMode?: () => unknown;
   readonly resizePictures?: () => unknown;
   readonly describePictures?: () => unknown;
+  readonly cutTakes?: () => CutTakes;
   readonly taskDefaultSpeed?: () => unknown;
   readonly usagePanelAccounts?: () => unknown;
   readonly saveUsagePanelAccounts?: (value: AccountsDisplay) => PromiseLike<void>;
@@ -4331,7 +4332,7 @@ export class HostState {
     return {
       searchPreferences: this.searchPreferences,
       messageNavigation: resolveMessageNavigation(this.options.messageNavigation?.()), sendShortcut: resolveSendShortcut(this.options.sendShortcut?.()),
-      broadcastMode: this.options.broadcastMode?.() === true, resizePictures: this.options.resizePictures?.() !== false, describePictures: this.options.describePictures?.() === true, taskDefaultSpeed: resolveTaskDefaultSpeed(this.options.taskDefaultSpeed?.()),
+      broadcastMode: this.options.broadcastMode?.() === true, resizePictures: this.options.resizePictures?.() !== false, describePictures: this.options.describePictures?.() === true, cutTakes: this.options.cutTakes?.() ?? { named: true, unnamed: true }, taskDefaultSpeed: resolveTaskDefaultSpeed(this.options.taskDefaultSpeed?.()),
       usagePanelAccounts: resolveAccountsDisplay(this.options.usagePanelAccounts?.() ?? this.usagePanelAccounts),
       dateFormat: resolveDateFormat(this.options.dateFormat?.()), timeFormat: resolveTimeFormat(this.options.timeFormat?.()),
       appearance: resolveAppearance(this.options.appearance?.() ?? DEFAULT_APPEARANCE),

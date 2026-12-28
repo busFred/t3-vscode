@@ -44,7 +44,7 @@ export async function verifyNativeUndo(options) {
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
 const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the window', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
-  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: draft taken back into the box`, `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
+  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
   try { await verifyParts(options, failures, pass); } catch (error) { failures.push(error); console.error(error.message); }
@@ -338,6 +338,28 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       pass(`${label}: cut label`, ' and paste it: one undo step each and the same picture');
     } catch (error) { failures.push(error); console.error(`${label}: cut and paste of a label: ${error.message}`); }
   };
+  /** Everything cut or deleted takes the pictures along, those without a label too; the undo of exactly that step brings them back, and the undo of a paste takes its picture. */
+  const picturesLeave = async (view, label) => {
+    try {
+      const png = (await readFile(join(home, 'clipboard-fixture.png'))).toString('base64'); await reset(view);
+      const holds = async (text, loose, named) => { await expected(view, text); await view.wait(`document.querySelectorAll('.composer-box .composer-chips .composer-attachment').length === ${loose} && document.querySelectorAll('.picture-mark').length === ${named}`, 5_000); };
+      await view.evaluate(`(() => { window.postMessage({ event: 'initializeDraft', data: { draftKey: document.querySelector('.chat-main').dataset.threadId, draft: { text: 'Look', contexts: [], attachments: [{ key: 'undo-loose', name: 'undo-loose.png', mimeType: 'image/png', sizeBytes: 9, contextId: 'image_90_loose' }] } } }, '*'); })()`);
+      await holds('Look', 1, 0); await click(view, message); await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000); await workbench.keyboard.press('Control+End');
+      await view.evaluate(`(() => { const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}),c=>c.charCodeAt(0))],'undo-leave.png',{type:'image/png'})); document.querySelector('${message}').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
+      await view.wait(`document.querySelector(".picture-mark") && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
+      const both = await value(view); await holds(both, 1, 1);
+      await workbench.keyboard.press('Control+z'); await holds('Look', 1, 0);
+      for (const redo of ['Control+y', 'Control+Shift+z']) { await workbench.keyboard.press(redo); await holds(both, 1, 1); await workbench.keyboard.press('Control+z'); await holds('Look', 1, 0); }
+      await workbench.keyboard.press('Control+y'); await holds(both, 1, 1);
+      for (const key of ['Control+x', 'Delete']) {
+        await workbench.keyboard.press('Control+a'); await workbench.keyboard.press(key); await holds('', 0, 0);
+        await workbench.keyboard.press('Control+z'); await holds(both, 1, 1); await workbench.keyboard.press('Control+y'); await holds('', 0, 0);
+        await workbench.keyboard.press('Control+z'); await holds(both, 1, 1);
+      }
+      await workbench.keyboard.press('Control+a'); await workbench.keyboard.press('Delete'); await holds('', 0, 0);
+      pass(`${label}: pictures leave with the text`, ': cut and delete take both, one undo step brings them back, and the undo of a paste takes its picture');
+    } catch (error) { failures.push(error); console.error(`${label}: pictures leave with the text: ${error.message}`); await view.evaluate(`document.querySelectorAll('.composer-attachment button[aria-label^="Remove"]').forEach(button=>button.click())`).catch(() => undefined); }
+  };
   // A reveal that hands the focus over only after the box took the cursor, as on a busy computer: VS Code's own call is held back, nothing
   // else. It takes the focus without a focus event after it, so the box has to ask again.
   const lateReveal = async (view, act, inserted) => {
@@ -511,7 +533,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
   await typeAndUndo(existing, 'existing session (preview tab)');
   await insertions(existing, EXISTING);
   await broughtBack(existing, EXISTING);
-  await cutLabel(existing, EXISTING);
+  await cutLabel(existing, EXISTING); await picturesLeave(existing, EXISTING);
   await draftBack(existing, EXISTING); await citedPicture(existing, EXISTING);
   // Its decoder is a file of the extension that VS Code has to let the page load.
   await scenario(existing, `${EXISTING}: HEIC photo`, async () => {

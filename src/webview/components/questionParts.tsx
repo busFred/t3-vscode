@@ -6,12 +6,12 @@ import { answerKeySubmits, type SendShortcut } from "../../shared/sendShortcut";
 import { keyBesideAnswer } from "../../shared/questionShortcuts";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { HtmlVisual } from "./HtmlVisual";
-import { useOwnUndo } from "../ownUndo";
+import { useOwnUndo, type FieldPictures } from "../ownUndo";
 
 const isMac = navigator.userAgent.includes("Mac");
 /** Grows with the answer like the composer, then scrolls; the send shortcut submits and the other Enter inserts a newline. */
-export function CustomAnswer({ sendShortcut, onEditingKey, undoId, ...props }: ComponentProps<"textarea"> & { /** Whose undo it goes on with, when it comes back. Without one it has the browser's. */ readonly undoId?: string; readonly sendShortcut: SendShortcut | undefined; /** Gets every key that does not submit, and says whether it was its own. */ readonly onEditingKey?: (event: KeyboardEvent) => boolean }) {
-  const field = useRef<HTMLTextAreaElement>(null); useOwnUndo(undoId, field);
+export function CustomAnswer({ sendShortcut, onEditingKey, undoId, pictures, ...props }: ComponentProps<"textarea"> & { /** Whose undo it goes on with, when it comes back. Without one it has the browser's. */ readonly undoId?: string; readonly pictures?: FieldPictures; readonly sendShortcut: SendShortcut | undefined; /** Gets every key that does not submit, and says whether it was its own. */ readonly onEditingKey?: (event: KeyboardEvent) => boolean }) {
+  const field = useRef<HTMLTextAreaElement>(null); useOwnUndo(undoId, field, pictures);
   useLayoutEffect(() => {
     if (!field.current) return;
     field.current.style.height = "auto";
