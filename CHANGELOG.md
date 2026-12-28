@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased
+
+Works best with the T3 Code fork version after 0.1.18-rev.2. Older fork versions and official T3 Code work as they did with 0.3.25; what they lack stays hidden.
+
+Drafts, Send all, the filters of the **@** menu, files of other machines and the question window need **Fork Features** (Settings → Connection), which is off unless you turned it on. Everything else is for everyone.
+
+### Message box
+
+- **The message box is T3 Code's own.** Files, sessions, models, skills, quotes and pictures stand as labels inside the text, and Markdown is formatted while you type. What is stored and sent is the same text as before, so old drafts open.
+- **A link shows as its words.** A click opens it, a web address in the browser and a file in the editor. Ctrl+click (Cmd on macOS) puts the cursor into it and shows the Markdown.
+- **Cut and delete take pictures along**, and undo brings them back. Three settings say for which pictures.
+- **Up arrow** in an empty message box brings back what you sent before, **Down** goes forward again.
+- **A long paste becomes a file** from 32 KB on. Ctrl+Shift+V keeps it as text.
+- **Large pictures are made smaller** before they are uploaded, and HEIC photos work. **Resize Image Attachments** turns the first off.
+- **Cite** also puts a picture of the conversation into your message and asks what it shows. **Describe New Pictures** asks for every picture you add.
+- The permission mode always stands beside the model.
+
+### Sending
+
+- **Save a message for later, or send it at a set time**, from the arrow beside Send or as a VS Code command.
+- **A waiting message you edit stays back** until you are done.
+- **Send all** sends all waiting messages together. The arrow beside it sends only yours or only those of agents. Each row shows who wrote it.
+
+### The @ menu
+
+- **Projects and models** can be named.
+- **A row of filters** narrows the list. Typing `@:file` or `@:session` does the same.
+- **Files of another connected machine:** choose the machine in that row. The agent gets a copy, with the machine and the path.
+
+### Messages
+
+- **Code has the colors of your VS Code theme.**
+- **Copy a table** as Markdown, CSV, HTML, for chat apps or as a picture.
+- **A diagram can show its source.**
+- **Reply** also stands on your own messages.
+
+### Questions
+
+- **How a question opens** is a setting: one line, card or window. It never opens by itself while you write.
+- The question window has only two buttons at its upper right: back to the card, and down to one line. **Dismiss** stands apart from them.
+- One yellow line goes round what you are answering, and the question stands clear above it.
+
+### Fixed
+
+- Prompt suggestions start on every connected machine.
+- Undo no longer opens the description of a picture again.
+
 ## 0.3.25 — Prerelease
 
 Works best with T3 Code fork 0.1.18-rev.2. Older fork versions and official T3 Code work as they did with 0.3.24; what they lack stays hidden.
