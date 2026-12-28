@@ -723,6 +723,8 @@ Session resources retain the current History selection for restoration. Opening 
 - At the upper right of the window stand only **Back to the card** and **Fold to one line**, as on any window. **Dismiss** has a row of its own over the message
   box. A question without a text beside it gives the whole window to the answers.
 - Trap: only a check in the page tells who has the keyboard, and `focus` comes before or after the press that brings it. So the view waits a moment and looks for one.
+- What is written in the card itself counts as well: a note that is open, or words of the user's own, keep the card when the setting changes to a window meanwhile. The words that a
+  question comes with do not count.
 - Validation: `scripts/verify-question-window.mjs`, `questionPlaces.test.ts`.
 
 #### Unreleased — the question and the answer stand apart
