@@ -1939,7 +1939,7 @@ export class HostState {
       if (opened.draft.sendAt !== null) throw new Error("The draft was given a new time meanwhile. Open it again to edit it.");
       const unreachable = new Set((opened.context?.records ?? []).flatMap((record) => record.kind === "environment" && "file" in record && record.file?.copy && (this.machineAway(record.environmentId) || !this.filesReadable(record.environmentId)) ? [record.contextId as string] : []));
       const reopened = reopenMessage(draftId, opened, unreachable);
-      if (!reopened) throw new Error("This draft holds something that only T3 Code's own message box can edit. Open the session there.");
+      if (!reopened || !reopened.text.trim() && !reopened.files.length) throw new Error("This draft holds something that only T3 Code's own message box can edit. Open the session there.");
       const files = await Promise.all(reopened.files.map(async ({ attachment, contextId }) => {
         const { url } = await this.client.createAssetUrl({ _tag: "attachment", attachmentId: attachment.id, fileName: attachment.name, mimeType: attachment.mimeType, disposition: "inline" }, id);
         const { bytes } = await download(url, PROVIDER_SEND_TURN_MAX_FILE_BYTES).catch(() => { throw new Error(`Could not read '${attachment.name}' of the draft. Try again.`); });

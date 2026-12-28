@@ -50,11 +50,11 @@ function withoutLegacyContext(text: string): string {
   return result;
 }
 
-/** The inverse of `formatComposerMessage`: sending the result again gives the same text. As in T3 Code, files, pictures and replies do not come back, but for those whose id is `kept`. */
-export function recallMessage(id: string, sent: string, records: ReadonlyArray<unknown> = [], kept: ReadonlySet<string> = new Set()): RecalledMessage {
-  const text = trimMessageText(sent), files = sentFileReferences(text), found: Array<{ readonly start: number; readonly context: ComposerContext }> = [];
-  let body = trimMessageText(stripRenderedAssistantQuotes(splitMessageReferences(text).text)); if (body.startsWith(ULTRATHINK)) body = body.slice(ULTRATHINK.length);
-  body = withoutLegacyContext(body);
+/** The inverse of `formatComposerMessage`: sending the result again gives the same text. As in T3 Code, files, pictures and replies do not come back, but for those whose id is `kept`. With those it was never sent: the user's own text, which stays as it is. */
+export function recallMessage(id: string, sent: string, records: ReadonlyArray<unknown> = [], kept?: ReadonlySet<string>): RecalledMessage {
+  const text = kept ? sent : trimMessageText(sent), files = sentFileReferences(text), found: Array<{ readonly start: number; readonly context: ComposerContext }> = [];
+  let body = stripRenderedAssistantQuotes(splitMessageReferences(text).text);
+  if (!kept) { body = trimMessageText(body); if (body.startsWith(ULTRATHINK)) body = body.slice(ULTRATHINK.length); body = withoutLegacyContext(body); }
   const edits: Array<{ start: number; end: number; text: string }> = [];
   collectAssistantCitations(body).forEach(({ start, end, citation }, index) => {
     const contextId = toKindScopedComposerContextId("assistant-quote", `${id}_${index}`); found.push({ start, context: { type: "assistant", contextId, citation } });
@@ -70,7 +70,7 @@ export function recallMessage(id: string, sent: string, records: ReadonlyArray<u
   }
   for (const reference of collectComposerContextReferences(body)) {
     const record = (records as ReadonlyArray<{ readonly kind: string; readonly contextId: string }>).find(({ kind, contextId }) => kind === reference.kind && contextId === reference.contextId);
-    if (kept.has(reference.contextId)) {
+    if (kept?.has(reference.contextId)) {
       if (record?.kind === "response" && !found.some(({ context }) => context.type === "response")) found.push({ start: reference.start, context: { type: "response", record: record as ResponseContextRecord } });
       continue;
     }
@@ -83,11 +83,11 @@ export function recallMessage(id: string, sent: string, records: ReadonlyArray<u
     edits.push({ start: !after && body[start - 1] === " " ? start - 1 : start, end: after ? end + 1 : end, text: "" });
   }
   for (const edit of edits.sort((a, b) => b.start - a.start)) body = body.slice(0, edit.start) + edit.text + body.slice(edit.end);
-  body = trimMessageText(body); if (body === ATTACHMENT_ONLY_BOOTSTRAP_PROMPT || body.startsWith(PLAN)) return { text: "", contexts: [] };
+  if (!kept) body = trimMessageText(body); if (!kept && (body === ATTACHMENT_ONLY_BOOTSTRAP_PROMPT || body.startsWith(PLAN))) return { text: "", contexts: [] };
   // In this order the formatter writes what it puts below the text.
   const contexts = found.sort((a, b) => a.start - b.start).map(({ context }) => context);
-  body = restoreTrailingTokenSpace(syncAssistantQuoteLabels(body, contexts)?.text ?? body, collectComposerInlineTokens);
-  return { text: body, contexts };
+  body = syncAssistantQuoteLabels(body, contexts)?.text ?? body;
+  return { text: kept ? body : restoreTrailingTokenSpace(body, collectComposerInlineTokens), contexts };
 }
 /** A file of a saved message, and the id its label in the text has. */
 export interface KeptFile { readonly attachment: ChatAttachment; readonly contextId: string }
