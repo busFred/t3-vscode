@@ -219,6 +219,8 @@ select, input { color: inherit; background: var(--card); }
 .machine-menu button.unavailable { opacity: .55; cursor: default; }
 .thread-actions-popup .menu-chevron, .thread-actions-popup .menu-detail { margin-left: auto; color: var(--muted-foreground); }
 .thread-actions-popup .menu-detail { padding-left: 12px; font-size: .6875rem; white-space: nowrap; }
+/* Opened at the right edge, its first width is what is left there; a key beside a label would break the line. */
+.thread-actions-popup:has(.menu-detail) { width: max-content; }
 .thread-actions-popup .menu-check { display: inline-flex; width: 14px; flex: none; }
 /* Unread and waiting threads: a dot in the status colour beside the title; every title keeps the theme's own colour. */
 .thread-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
