@@ -28,6 +28,7 @@ export class FakeTransport implements HostTransport {
   configForThread?: NonNullable<HostTransport["configForThread"]>;
   threadEnvironment?: NonNullable<HostTransport["threadEnvironment"]>;
   ownsThread?: NonNullable<HostTransport["ownsThread"]>;
+  sessionDrafts?: NonNullable<HostTransport["sessionDrafts"]>;
   guestShareRequests: string[] = [];
   createGuestShare: HostTransport["createGuestShare"] = async (id) => {
     this.guestShareRequests.push(id);

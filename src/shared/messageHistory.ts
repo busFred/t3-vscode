@@ -1,7 +1,8 @@
-import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { ComposerContextId, type OrchestrationMessageContext, type ResponseContextRecord, type ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { answeredCardOfMessage } from "@t3tools/shared/agentText";
 import { indexOfStandaloneTerminalLabel, legacyReviewCommentSpans } from "@t3tools/shared/composerContextLegacy";
-import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT, collectComposerContextReferences, formatComposerContextReference, toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
+import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT, collectComposerContextReferences, formatComposerContextReference, machineFileCopyIds, replaceComposerContextReferences, toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
 import { collectComposerInlineTokens, restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
 import { trimMessageText } from "@t3tools/shared/model";
 import { stripRenderedAssistantQuotes } from "./assistantQuoteText.js";
@@ -49,8 +50,8 @@ function withoutLegacyContext(text: string): string {
   return result;
 }
 
-/** The inverse of `formatComposerMessage`: sending the result again gives the same text. As in T3 Code, files, pictures and replies do not come back. */
-export function recallMessage(id: string, sent: string, records: ReadonlyArray<unknown> = []): RecalledMessage {
+/** The inverse of `formatComposerMessage`: sending the result again gives the same text. As in T3 Code, files, pictures and replies do not come back, but for those whose id is `kept`. */
+export function recallMessage(id: string, sent: string, records: ReadonlyArray<unknown> = [], kept: ReadonlySet<string> = new Set()): RecalledMessage {
   const text = trimMessageText(sent), files = sentFileReferences(text), found: Array<{ readonly start: number; readonly context: ComposerContext }> = [];
   let body = trimMessageText(stripRenderedAssistantQuotes(splitMessageReferences(text).text)); if (body.startsWith(ULTRATHINK)) body = body.slice(ULTRATHINK.length);
   body = withoutLegacyContext(body);
@@ -69,6 +70,10 @@ export function recallMessage(id: string, sent: string, records: ReadonlyArray<u
   }
   for (const reference of collectComposerContextReferences(body)) {
     const record = (records as ReadonlyArray<{ readonly kind: string; readonly contextId: string }>).find(({ kind, contextId }) => kind === reference.kind && contextId === reference.contextId);
+    if (kept.has(reference.contextId)) {
+      if (record?.kind === "response" && !found.some(({ context }) => context.type === "response")) found.push({ start: reference.start, context: { type: "response", record: record as ResponseContextRecord } });
+      continue;
+    }
     if (record?.kind === "thread" || record?.kind === "environment" && "file" in record) {
       if (!found.some(({ context }) => "record" in context && context.record.contextId === record.contextId)) found.push({ start: reference.start, context: record.kind === "thread" ? { type: "thread", record: record as ThreadContextRecord } : { type: "environment", record: record as MachineFileRecord } });
       continue;
@@ -83,6 +88,28 @@ export function recallMessage(id: string, sent: string, records: ReadonlyArray<u
   const contexts = found.sort((a, b) => a.start - b.start).map(({ context }) => context);
   body = restoreTrailingTokenSpace(syncAssistantQuoteLabels(body, contexts)?.text ?? body, collectComposerInlineTokens);
   return { text: body, contexts };
+}
+/** A file of a saved message, and the id its label in the text has. */
+export interface KeptFile { readonly attachment: ChatAttachment; readonly contextId: string }
+/**
+ * A message that was saved for later, whole: its files and its reply come back too. Null when it holds what only T3 Code's own message box can, such as
+ * terminal text or a comment on a page. `unreachable` are the files of other machines that cannot be copied again now: the copy the message has stands for them.
+ */
+export function reopenMessage(id: string, sent: { readonly text: string; readonly context?: OrchestrationMessageContext | undefined; readonly attachments: ReadonlyArray<ChatAttachment> }, unreachable: ReadonlySet<string> = new Set()): (RecalledMessage & { readonly files: ReadonlyArray<KeptFile> }) | null {
+  const records = sent.context?.records ?? [], byId = new Map<string, typeof records[number]>(records.map((record) => [record.contextId, record]));
+  const holds = (record: typeof records[number]) => record.kind === "image" || record.kind === "file" || record.kind === "thread" || record.kind === "response" || record.kind === "environment" && "file" in record;
+  if (collectComposerContextReferences(sent.text).some(({ contextId }) => { const record = byId.get(contextId); return record && !holds(record); })) return null;
+  const copies = machineFileCopyIds(records.filter(({ contextId }) => !unreachable.has(contextId)));
+  const files = sent.attachments.filter((attachment) => !copies.has(attachment.id)).map((attachment): KeptFile => ({ attachment,
+    contextId: records.find((record) => "attachmentId" in record && record.attachmentId === attachment.id)?.contextId ?? `${attachment.type === "image" ? "image" : "file"}_${attachment.id}` }));
+  const label = ({ attachment, contextId }: KeptFile) => formatComposerContextReference({ kind: attachment.type === "image" ? "image" : "file", contextId: ComposerContextId.make(contextId), label: attachment.name });
+  const text = !unreachable.size ? sent.text : replaceComposerContextReferences(sent.text, (reference) => {
+    const record = unreachable.has(reference.contextId) ? byId.get(reference.contextId) : undefined, copy = record?.kind === "environment" && "file" in record ? files.find(({ contextId }) => contextId === record.file?.copy?.contextId) : undefined;
+    return copy ? label(copy) : reference.source;
+  });
+  const recalled = recallMessage(id, text, records, new Set([...files.map(({ contextId }) => contextId), ...records.flatMap(({ kind, contextId }) => kind === "response" ? [contextId as string] : [])]));
+  const named = new Set<string>(collectComposerContextReferences(recalled.text).map(({ contextId }) => contextId)), loose = files.filter(({ contextId }) => !named.has(contextId)).map(label).join(" ");
+  return { text: [recalled.text, loose].filter(Boolean).join(/\s$/.test(recalled.text) ? "" : " "), contexts: recalled.contexts, files };
 }
 /** What the user wrote in this chat, oldest first. Messages of agents, tasks and guests are not theirs; of an answered question only their words are. */
 export function sentMessages(rows: ReadonlyArray<TranscriptItem>): ReadonlyArray<SentMessage> {

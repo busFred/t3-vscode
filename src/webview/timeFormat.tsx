@@ -15,5 +15,6 @@ function timeText(value: Date, options: Intl.DateTimeFormatOptions): string {
 export function useDateTimeFormat() {
   const format = useContext(DateFormatContext), options = useTimeFormat();
   const date = (value: Date) => formatDate(value, format);
-  return { date, dateTime: (value: Date, withZone = false) => `${date(value)} · ${timeText(value, { hour: "numeric", minute: "2-digit", second: "2-digit", ...(withZone ? { timeZoneName: "short" as const } : {}), ...options })}` };
+  const minutes = (value: Date) => timeText(value, { hour: "numeric", minute: "2-digit", ...options });
+  return { date, timeOfDay: minutes, shortDateTime: (value: Date) => `${date(value)} ${minutes(value)}`, is24Hour: options.hourCycle === "h23", dateTime: (value: Date, withZone = false) => `${date(value)} · ${timeText(value, { hour: "numeric", minute: "2-digit", second: "2-digit", ...(withZone ? { timeZoneName: "short" as const } : {}), ...options })}` };
 }

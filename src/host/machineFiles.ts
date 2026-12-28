@@ -26,7 +26,7 @@ export async function readMachineFile(calls: FileCalls, record: MachineFileRecor
   return { bytes: read.bytes, mimeType: mimeType ?? (read.type || "application/octet-stream") };
 }
 /** Stops at `limit`, as the file may have grown since it was measured. */
-async function download(url: string, limit: number): Promise<{ readonly bytes: Uint8Array; readonly type: string }> {
+export async function download(url: string, limit: number): Promise<{ readonly bytes: Uint8Array; readonly type: string }> {
   const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
   if (!response.ok || !response.body) throw new Error(`Download failed (${response.status}).`);
   const parts: Uint8Array[] = []; let size = 0;

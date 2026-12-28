@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-export interface RowMenuItem { readonly label: string; readonly icon?: ReactNode; readonly run: () => void; readonly disabled?: boolean; readonly title?: string | undefined; readonly danger?: boolean; /** One of several, of which one is set. */ readonly checked?: boolean; /** Its meaning, below it. */ readonly about?: string }
+export interface RowMenuItem { readonly label: string; readonly icon?: ReactNode; readonly run: () => void; readonly disabled?: boolean; readonly title?: string | undefined; readonly danger?: boolean; /** One of several, of which one is set. */ readonly checked?: boolean; /** Its meaning, below it. */ readonly about?: string; /** At its right edge. */ readonly detail?: string }
 export interface RowMenuRequest { readonly label: string; readonly x: number; readonly y: number; readonly items: ReadonlyArray<RowMenuItem | "separator">; /** `y` is its lower edge. */ readonly above?: boolean }
 
 /** Opens a row's menu for the right button, the menu key and Shift+F10. */
@@ -35,5 +35,5 @@ export function RowMenu({ label, x, y, above, items, onClose }: RowMenuRequest &
     const next = event.key === "ArrowDown" ? (at + 1) % buttons.length : event.key === "ArrowUp" ? (at - 1 + buttons.length) % buttons.length : event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : -1;
     if (next >= 0) { event.preventDefault(); buttons[next]?.focus(); }
   }}>{items.map((item, index) => item === "separator" ? <hr key={index} />
-    : <button type="button" key={item.label} role={item.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={item.checked} className={item.danger ? "danger" : undefined} disabled={item.disabled} title={item.title} onClick={() => { onClose(); item.run(); }}>{item.icon}{item.about ? <span className="menu-about">{item.label}<small>{item.about}</small></span> : item.label}</button>)}</div>, document.body);
+    : <button type="button" key={item.label} role={item.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={item.checked} className={item.danger ? "danger" : undefined} disabled={item.disabled} title={item.title} onClick={() => { onClose(); item.run(); }}>{item.icon}{item.about ? <span className="menu-about">{item.label}<small>{item.about}</small></span> : item.label}{item.detail ? <span className="menu-detail">{item.detail}</span> : null}</button>)}</div>, document.body);
 }

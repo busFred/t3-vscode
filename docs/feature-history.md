@@ -27,7 +27,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels and formatted Markdown inside the text. | v0.0.1 | Unreleased |
 | [Context window meter](#context-window-meter) | Ring + percent after the model and mode showing live provider usage against the model's context window. | v0.2.2 | v0.3.24 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
-| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle. | v0.0.6 | v0.3.17 |
+| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; a message can wait as a draft or go out at a set time. | v0.0.6 | Unreleased |
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.22 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description. | v0.0.1 | v0.3.25 |
@@ -1362,6 +1362,17 @@ Typed composer text uses the editor foreground for stronger contrast, while plac
 The archived [read-only file-reference investigation](archive/file-reference-investigation.md) explains directory-search limits as they stood in v0.1.16 and a proposed Tab/Enter split; those proposals are not implemented, and the cited line numbers may have drifted since.
 
 ### Queue and steer
+
+#### Unreleased — keep a message as a draft, or send it at a set time (fork features)
+
+- As in T3 Code: the arrow beside Send has "Save as draft" and "Send at a time…", and the drafts of a session stand in a list above the message box, each with Send now, Edit, Set a time
+  and Remove. They live on the server (capability `sessionDrafts`), so the app and other computers show the same ones, and a time is kept with VS Code closed. Two commands do the same
+  from VS Code's Command Palette; a key can be bound to them. In a new chat, and with a server that keeps no drafts, none of it is there.
+- Edit puts the draft below what is written, as one undo step, and takes its time first, so it cannot go out while it is edited. It leaves the list only once the box holds it. When it
+  cannot be opened, it gets its time back. The box remembers the time until the message is sent, saved or emptied: "Save as draft" shows it and gives it back.
+- Trap: the server hands a draft's files out as new uploads and writes the records to them, so the ids of the saved message are not the ones to look for. The uploads go back when the
+  opening fails. A draft with what only T3 Code's own box can hold (terminal text, comments on a page or a diff) is not opened here; it says so and stays.
+- Validation: `sessionDrafts.test.ts`, `draftTime.test.ts`, `messageHistory.test.ts`, `verify-fork-drafts.mjs`, and a draft taken back into the box in `verify-native-undo.mjs`.
 
 #### v0.3.17 — send and open the next session
 

@@ -18,6 +18,7 @@ import { VcsCreateWorktreeInput, VcsListRefsInput, GitPreparePullRequestThreadIn
 import { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { type WorktreeSetupStreamEvent } from "@t3tools/contracts/worktreeSetup";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { SessionDraftId, SessionDraftSaveInput, type SessionDraft } from "@t3tools/contracts/sessionDrafts";
 import { McpAppCallToolInput, McpAppToolInfoInput, McpAppReadResourceInput, McpAppUpdateModelContextInput } from "@t3tools/contracts/mcpApps";
 import { PeerLinkCreateInput, PeerLinkRemoveInput, PeerLinkRequestAnswerInput } from "@t3tools/contracts/peerLink";
 import { SecretRequestAnswerInput, SecretStorePastedInput, SecretRequestError } from "@t3tools/contracts/secretRequest";
@@ -405,6 +406,18 @@ export class T3Client {
     return this.run(this.requireSession().client[V2.getTurnItem]({
       threadId: threadId(id), itemId: Schema.decodeUnknownSync(TurnItemId)(itemId),
     }));
+  }
+  /** The messages kept on a session for later. Only servers with the `sessionDrafts` capability know these calls. */
+  sessionDrafts(id: string) {
+    const thread = { threadId: threadId(id) }, client = () => this.requireSession().client, seen = (draftId: string, revision: number) => ({ ...thread, id: SessionDraftId.make(draftId), revision });
+    return {
+      subscribe: (handler: (drafts: ReadonlyArray<SessionDraft>) => void): Promise<Subscription> => this.subscribe(client()[WS_METHODS.sessionDraftsSubscribe](thread), ({ drafts }) => handler(drafts)),
+      save: (input: Omit<SessionDraftSaveInput, "threadId" | "id"> & { readonly id: string }): Promise<SessionDraft> => this.run(client()[WS_METHODS.sessionDraftsSave](Schema.decodeUnknownSync(SessionDraftSaveInput)({ ...input, ...thread }))),
+      open: (draftId: string) => this.run(client()[WS_METHODS.sessionDraftsOpen]({ ...thread, id: SessionDraftId.make(draftId) })),
+      setTime: (draftId: string, revision: number, sendAt: string | null): Promise<SessionDraft> => this.run(client()[WS_METHODS.sessionDraftsSetTime]({ ...seen(draftId, revision), sendAt })),
+      sendNow: async (draftId: string, revision: number): Promise<void> => { await this.run(client()[WS_METHODS.sessionDraftsSendNow](seen(draftId, revision))); },
+      remove: async (draftId: string, revision: number): Promise<void> => { await this.run(client()[WS_METHODS.sessionDraftsRemove](seen(draftId, revision))); },
+    };
   }
   /** Callers must not log `input`: the save answer carries the secret. */
   async answerSecretRequest(input: unknown): Promise<void> {

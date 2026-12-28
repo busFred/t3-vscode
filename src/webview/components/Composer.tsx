@@ -12,7 +12,7 @@ import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon
 import { Events, type ComposerSuggestion, type HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests, type QuestionTurns } from "./PendingRequests";
-import { flushWaiting, holdDraft, useDraftIsBeingSent, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
+import { draftIdFor, flushWaiting, forgetDraftId, holdDraft, reopenDraft, useDraftIsBeingSent, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
 import { assistantQuoteNumbers, contextIsReferenced, sameContext, formatComposerMessage, insertFileReference, insertRecordReference, insertSideChatReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
@@ -41,6 +41,9 @@ import { useEscapeCloses } from "../secondClick";
 import { StopButton, useEscapeStop, type EndStop } from "../stops";
 import { AnswerTabs } from "./AnswerTabs";
 import { ConversationActivity } from "./ConversationActivity";
+import { DraftsSection, SendOptions } from "./SessionDrafts";
+import { isAhead } from "../../shared/draftTime";
+import type { ViewDraft } from "../../shared/viewDraft";
 import { idleStop, isStopDisabled, reconcileStop, STOP_PENDING_MAX_MS, stopClicked, stopKey, stopLabel, stopTimedOut } from "../../shared/stopPending";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import { addDraftAttachments, hasPendingAttachmentWork, pasteAttachments, pickAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
@@ -472,14 +475,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (mounted.current) setAttachmentError(message || null);
     else if (message) window.dispatchEvent(new CustomEvent("t3-composer-error", { detail: message }));
   };
-  const send = async (intent: "send" | "alternate" | "next" = "send") => {
-    if (keys.length && !disabled) { setAttachmentError(pendingKeysBlock(keys, savedKeyNames)); field.current?.focus(); return; }
-    if ((!message() && !attachments.length) || disabled || setupBlocked || !selection || picking || placingPicked) return;
-    const settle = holdDraft(draftKey); let to: string | undefined;
-    try { to = await deliver(intent); } finally { settle(to); }
-  };
-  /** Says in which chat this view goes on after a first message. */
-  const deliver = async (intent: "send" | "alternate" | "next"): Promise<string | undefined> => {
+  /** The message with its files on the server; null when it cannot go, which it then says. */
+  const outgoingMessage = async () => {
     // T3 0.1.9 sends while attachments upload. The server still needs every attachment id, so the
     // send waits out the in-flight uploads instead of the button refusing the click. The draft and
     // its text stay put meanwhile, so a failure below leaves the message recoverable.
@@ -489,35 +486,86 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       // hold it indefinitely. The uploads continue regardless, so sending again later still works.
       if (!await settleDraftAttachmentsWithin(draftKey, UPLOAD_WAIT_MS)) {
         showError("Still uploading. Send again once the attachments finish, or remove them.");
-        focusBack(); return;
+        focusBack(); return null;
       }
     }
     // Read after settling: files that were on their way have their place and their id only now.
-    const draft = readDraft(draftKey);
+    const draft = readDraft(draftKey), references = draft.contexts ?? contexts;
     const settled = liveAttachments(draft.text, draft.attachments);
-    const outgoing = toSentMessage(draft.text, settled), value = formatComposerMessage(outgoing.text, draft.contexts ?? contexts);
-    // T3 0.1.17 `/fork`: a new chat from the last completed reply, through the Response forks path. With a picture it is a message.
-    if (thread && !settled.length && isForkComposerCommand(value)) {
-      if (await run("forkLatest", { threadId: thread.id })) clearDraft(draftKey);
-      focusBack(); return;
-    }
+    const outgoing = toSentMessage(draft.text, settled), value = formatComposerMessage(outgoing.text, references);
     const unusable = settled.filter((file) => file.pending || !file.attachment);
     if (unusable.length) {
       // Never send a message that silently drops the files it refers to.
       const failed = unusable.find((file) => file.error);
       showError(failed?.error ?? `Could not upload ${unusable.map((file) => file.name).join(", ")}.`);
+      focusBack(); return null;
+    }
+    const machineFiles = machineFilesForMessage(value, references.flatMap((context) => context.type === "environment" ? [context.record] : []));
+    return { draft, value, hasFiles: settled.length > 0, parts: { text: value, attachmentIds: outgoing.attachments.map((file) => file.attachment!.id), attachmentReferences: outgoing.attachments.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: file.attachment!.id }] : []),
+      responseRecords: responseRecordsForMessage(value, references), threadRecords: sideChatRecordsForMessage(value, references), ...(machineFiles.length ? { machineFiles } : {}) } };
+  };
+  const send = async (intent: "send" | "alternate" | "next" = "send") => {
+    if (keys.length && !disabled) { setAttachmentError(pendingKeysBlock(keys, savedKeyNames)); field.current?.focus(); return; }
+    if ((!message() && !attachments.length) || disabled || setupBlocked || !selection || picking || placingPicked) return;
+    const settle = holdDraft(draftKey); let to: string | undefined;
+    try { to = await deliver(intent); } finally { settle(to); }
+  };
+  /** Says in which chat this view goes on after a first message. */
+  const deliver = async (intent: "send" | "alternate" | "next"): Promise<string | undefined> => {
+    const message = await outgoingMessage(); if (!message) return;
+    // T3 0.1.17 `/fork`: a new chat from the last completed reply, through the Response forks path. With a picture it is a message.
+    if (thread && !message.hasFiles && isForkComposerCommand(message.value)) {
+      if (await run("forkLatest", { threadId: thread.id })) clearDraft(draftKey);
       focusBack(); return;
     }
     // Read before sending: the send makes this session the most recent, which can move it in the list.
     const advance = intent === "next" && thread ? nextActiveSession(state.threads, thread.id, sessionSort, groupsSessions(state.fork) ? state.fork!.groups : undefined) : undefined;
     const mode = resolveComposerDispatchMode({ running, activeTurnDefault: "queue", alternateModifier: intent === "alternate" && state.queue?.canSteer === true });
-    const machineFiles = machineFilesForMessage(value, (draft.contexts ?? contexts).flatMap((context) => context.type === "environment" ? [context.record] : []));
-    const sent = await run("sendMessage", { text: value, mode, attachmentIds: outgoing.attachments.map((file) => file.attachment!.id), attachmentReferences: outgoing.attachments.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: file.attachment!.id }] : []), responseRecords: responseRecordsForMessage(value, draft.contexts ?? contexts), threadRecords: sideChatRecordsForMessage(value, draft.contexts ?? contexts), ...(machineFiles.length ? { machineFiles } : {}), ...(state.activeThreadId ? { threadId: state.activeThreadId } : {}) });
+    const sent = await run("sendMessage", { ...message.parts, mode, ...(state.activeThreadId ? { threadId: state.activeThreadId } : {}) });
     if (sent) { clearDraft(draftKey); typedAt.current = -Infinity; }
     // Past the last session T3 Code opens a new conversation rather than wrapping to the top.
     if (sent && advance !== undefined && mounted.current) { void run(advance ? "selectThread" : "newChatTab", advance ? { threadId: advance } : undefined); return undefined; }
     focusBack(); return sent && !state.activeThreadId ? latestHostState()?.startedThreadId : undefined;
   };
+  // ---- Messages kept for later, as T3 Code's drafts ----
+  const keepsDrafts = !!state.drafts && !!thread, [pickingTime, setPickingTime] = useState(false), [draftsOpen, setDraftsOpen] = useState(false), [draftBusy, setDraftBusy] = useState(false);
+  useEffect(() => setPickingTime(false), [draftKey]);
+  const hasMessage = !!text.trim() || visibleContexts.length > 0 || attachments.length > 0;
+  /** Without a time, the one it had before counts while it is still ahead. */
+  const keepMessage = async (wanted?: string): Promise<boolean> => {
+    if (!keepsDrafts || !hasMessage || disabled || picking || placingPicked) return false;
+    if (keys.length) { setAttachmentError("Secure or remove pending keys before you save a draft."); return false; }
+    const settle = holdDraft(draftKey);
+    try {
+      const message = await outgoingMessage(); if (!message) return false;
+      const sendAt = wanted ?? (isAhead(message.draft.sendAt, new Date()) ? message.draft.sendAt : null);
+      const saved = await run("saveSessionDraft", { ...message.parts, threadId: thread.id, draftId: draftIdFor(draftKey, message.draft), sendAt });
+      if (saved) { forgetDraftId(draftKey); clearDraft(draftKey); typedAt.current = -Infinity; }
+      focusBack(); return saved;
+    } finally { settle(); }
+  };
+  const draftAction = async (id: string, action: string, sendAt?: string | null) => { setDraftBusy(true); await run("draftAction", { threadId: thread?.id, draftId: id, action, ...(sendAt === undefined ? {} : { sendAt }) }); setDraftBusy(false); };
+  const editSavedDraft = async (id: string) => {
+    if (disabled || hasPendingAttachmentWork(draftKey) || attachments.some((file) => file.pending)) { setAttachmentError("Wait for attachments to finish preparing, then try again."); return; }
+    setDraftBusy(true); setAttachmentError(null);
+    try {
+      const threadId = thread!.id, { draft: saved, revision } = await bridge.request<{ draft: ViewDraft; revision: number }>("openSessionDraft", { threadId, draftId: id }, 6 * 60_000);
+      markTouched(); const kept = await reopenDraft(draftKey, saved); focusCursor(readDraft(draftKey).text.length);
+      // It leaves the list only once this computer keeps all of it.
+      if (!kept) showError("The draft is in the message box and still on the list, as this computer could not store all of it yet.");
+      else await bridge.request("removeOpenedDraft", { threadId, draftId: id, revision }).catch((cause) => showError(`The draft is in the message box and may still be on the list. ${cause instanceof Error ? cause.message : String(cause)}`));
+    } catch (cause) { showError(`Could not open the draft. ${cause instanceof Error ? cause.message : String(cause)}`); }
+    finally { setDraftBusy(false); }
+  };
+  const keepByCommand = useRef<(what: unknown) => void>(() => undefined);
+  keepByCommand.current = (what) => {
+    if (!keepsDrafts || asking || disabled) { showError("This message can't be a draft right now."); return; }
+    if (hasMessage) { if (what === "time") setPickingTime(true); else void keepMessage(); }
+    else if (what !== "time" && state.drafts?.length) setDraftsOpen(true);
+    else showError(what === "time" ? "Write the message first, then pick its time." : "Write the message first, then save it.");
+  };
+  useEffect(() => bridge.on(Events.keepMessage, (what) => keepByCommand.current(what)), []);
+  const cannotSend = disabled || setupBlocked || picking || placingPicked || !selection || attachments.some((file) => !file.pending && !file.attachment) || !hasMessage;
   const removeKey = (id: number) => updatePendingKeys(draftKey, (current) => current.filter((key) => key.id !== id));
   const renameKey = (id: number, name: string) => updatePendingKeys(draftKey, (current) => current.map((key) => key.id === id ? { ...key, name } : key));
   const pastePlainKey = (id: number) => {
@@ -719,7 +767,9 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const stopButton = canStop && thread ? <span className="stop-place"><StopButton className={stopping ? "stop-button stopping" : "stop-button"} stop={{ threadId: thread.id, ...(running ? {} : { everything: true as const }) }} hint={running ? "Still running. Click again to stop the agent." : "Still running. Click again to stop it."} aria-label={stopLabel(stop)} title={stopping ? "Stopping…" : "Stop generation"} disabled={stopping} onStop={stopAgent}><SquareIcon size={12} fill="currentColor" />{stopping ? <span>Stopping…</span> : null}</StopButton>
     {escapeStops ? <span className="harm-hint" role="status">Press Escape again to stop</span> : null}</span> : null;
   const requests = <PendingRequests key="requests" state={state} writing={recovery.ready ? !!(text.trim() || attachments.length || visibleContexts.length || keys.length) || Date.now() - typedAt.current < JUST_TYPED_MS : undefined} focusMessage={() => { if (asking) focusWhenBack.current = true; else field.current?.focus(); }} turns={questions} onAsking={setAsking} stop={stopButton} />;
-  const activity = <ConversationActivity key={`activity:${draftKey}`} state={state} sendHeadNow={sendHeadNow} />;
+  const drafts = keepsDrafts && state.drafts?.length ? <DraftsSection drafts={state.drafts} open={draftsOpen} onOpen={setDraftsOpen} busy={draftBusy || !!disabled} editBlocked={asking ? "Answer the question to edit a draft" : null}
+    onAction={(draft, action, sendAt) => { void draftAction(draft.id, action, sendAt); }} onEdit={(draft) => { void editSavedDraft(draft.id); }} /> : null;
+  const activity = <ConversationActivity key={`activity:${draftKey}`} state={state} sendHeadNow={sendHeadNow} drafts={drafts} />;
   /** A click on a label opens what it stands for, and Ctrl/Cmd+click on a quote its comment; elsewhere a click only places the cursor. */
   const openAt = (event: React.MouseEvent) => {
     const input = field.current, dom = event.target instanceof Element ? event.target.closest(".message-chip") : null; if (!input || !dom || event.shiftKey || event.altKey) return;
@@ -827,7 +877,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
             : <span className="composer-shortcuts" aria-hidden="true"><span>{hints.primary}</span><span>{hints.secondary}</span></span>}
           {thread?.forceStopRunId ? <button className="stop-button" title="Agent not responding to Stop" onClick={() => { void run("forceStop", { threadId: thread.id, runId: thread.forceStopRunId }); }}>Force stop</button> : null}
           {stopButton}
-          <button className="send-button" aria-label="Send message" title={policyBlock ?? shortcutHint} disabled={disabled || setupBlocked || picking || placingPicked || !selection || attachments.some((file) => !file.pending && !file.attachment) || (!text.trim() && !visibleContexts.length && !attachments.length)} onClick={(event) => { void send(event.ctrlKey || event.metaKey ? "alternate" : "send"); }}><ArrowUpIcon size={17} /></button>
+          <span className="send-group"><button className="send-button" aria-label="Send message" title={policyBlock ?? shortcutHint} disabled={cannotSend} onClick={(event) => { void send(event.ctrlKey || event.metaKey ? "alternate" : "send"); }}><ArrowUpIcon size={17} /></button>
+            {keepsDrafts ? <SendOptions key={draftKey} disabled={disabled || picking || placingPicked || !hasMessage} canSend={!cannotSend} queues={running} keptSendAt={hasMessage ? draft.sendAt : undefined} picking={pickingTime && hasMessage} onPicking={setPickingTime} onSend={() => { void send(); }} onSave={keepMessage} /> : null}</span>
         </div>
       </div>
     </div>

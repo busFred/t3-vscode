@@ -26,7 +26,11 @@ import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { machineFileContextRecord, machineFileCopyName, machineFileName, machineFileNote, machineFilesForMessage, messageContextWithMachineFiles, withoutRemovedMachineFiles, type MachineFileRecord, type MachineFileState, type SentMachineFile } from "../shared/machineFiles.js";
 import { FILTERED_RESULT_LIMIT, machineNamed, mentionBlock, nameMachines, parseMentionFilter, searchesKind, type MentionScope } from "../shared/mentionFilter.js";
-import { machineFileState, readMachineFile, type FileCalls } from "./machineFiles.js";
+import type { SessionDraft } from "@t3tools/contracts/sessionDrafts";
+import { isAhead } from "../shared/draftTime.js";
+import { isForkComposerCommand } from "@t3tools/shared/composerTrigger";
+import { reopenMessage } from "../shared/messageHistory.js";
+import { download, machineFileState, readMachineFile, type FileCalls } from "./machineFiles.js";
 import type { OrchestrationMessageContext, ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { resolveDateFormat, resolveTimeFormat, type DateFormat, type TimeFormat } from "../shared/timeFormat.js";
 import { ComposerDraftStore, type StoredComposerDraft } from "./composerDraftStore.js";
@@ -135,7 +139,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { defaultProviderModelPreference, getProviderModelPreference, orderedProviderModels, type ModelPickerPreferences } from "../shared/modelPreferences.js";
 
-export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduledTasks" | "subscribeScheduledTasks" | "upsertScheduledTask" | "setScheduledTaskEnabled" | "runScheduledTask" | "rotateWebhookToken" | "listWebhookDeliveries" | "getWebhookDelivery" | "connected" | "onClose" | "onConfig" | "connect" | "disconnect" | "snapshotShell" | "subscribeShell" | "subscribeThread" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "createProject" | "ensureScratchProject" | "getHistory" | "getTurnItem" | "snapshotArchive" | "searchThreads" | "searchPaths" | "refreshProviders" | "captureTurnBaseline" | "findTurnBaseline" | "getSavedTurnDiff" | "getDiffFileContents" | "forceStopThread" | "answerLinkRequest" | "createGuestShare" | "searchThreadStream" | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext"> & Partial<Pick<T3Client, "subscribePromptSuggestion" | "updateSettings">> & Partial<Pick<T3Client, "linkPeer" | "unlinkPeer" | "threadHandoffOptions" | "threadHandoffStart">> & Partial<Pick<MultiEnvironmentClient, "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & { adoptThreadHandoff?: (environmentId: string, threadId: string) => Promise<void> } & { storePastedSecret?: (threadId: string, value: string, environmentId?: string) => Promise<string> } & Partial<Pick<T3Client, "launchThread">> & { mintPeerPairingCodeOn?: (environmentId: string, access: import("@t3tools/contracts/auth").AuthMcpClientAccess) => Promise<string> } & { listPeerLinks?: (threadId?: string) => ReturnType<T3Client["listPeerLinks"]> } & Partial<WorktreeTransport> & { readonly config: Pick<ServerConfig, "providers" | "scratchWorkspaceRoot" | "usageLimitSources"> & Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy" | "directEndpoints" | "pastedSecretFiles">> | null }
+export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduledTasks" | "subscribeScheduledTasks" | "upsertScheduledTask" | "setScheduledTaskEnabled" | "runScheduledTask" | "rotateWebhookToken" | "listWebhookDeliveries" | "getWebhookDelivery" | "connected" | "onClose" | "onConfig" | "connect" | "disconnect" | "snapshotShell" | "subscribeShell" | "subscribeThread" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "createProject" | "ensureScratchProject" | "getHistory" | "getTurnItem" | "snapshotArchive" | "searchThreads" | "searchPaths" | "refreshProviders" | "captureTurnBaseline" | "findTurnBaseline" | "getSavedTurnDiff" | "getDiffFileContents" | "forceStopThread" | "answerLinkRequest" | "createGuestShare" | "searchThreadStream" | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext"> & Partial<Pick<T3Client, "subscribePromptSuggestion" | "sessionDrafts" | "updateSettings">> & Partial<Pick<T3Client, "linkPeer" | "unlinkPeer" | "threadHandoffOptions" | "threadHandoffStart">> & Partial<Pick<MultiEnvironmentClient, "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & { adoptThreadHandoff?: (environmentId: string, threadId: string) => Promise<void> } & { storePastedSecret?: (threadId: string, value: string, environmentId?: string) => Promise<string> } & Partial<Pick<T3Client, "launchThread">> & { mintPeerPairingCodeOn?: (environmentId: string, access: import("@t3tools/contracts/auth").AuthMcpClientAccess) => Promise<string> } & { listPeerLinks?: (threadId?: string) => ReturnType<T3Client["listPeerLinks"]> } & Partial<WorktreeTransport> & { readonly config: Pick<ServerConfig, "providers" | "scratchWorkspaceRoot" | "usageLimitSources"> & Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy" | "directEndpoints" | "pastedSecretFiles">> | null }
   // Remote environments: assets and attachments live on the server that owns the conversation.
   & { createAssetUrl(resource: AssetResource, threadId?: string): ReturnType<T3Client["createAssetUrl"]>;
     uploadAttachment(input: AttachmentCreateUploadUrlInput, bytes: Uint8Array, environmentId?: string): ReturnType<T3Client["uploadAttachment"]>;
@@ -230,6 +234,9 @@ interface ThreadState {
   /** Predicted next prompt (T3 0.1.8); null where the server offers none or does not serve it. */
   promptSuggestion: { readonly runId: string; readonly text: string } | null;
   promptSuggestionSubscription: Subscription | null;
+  /** Messages kept on the session for later; null until they are known. */
+  drafts: ReadonlyArray<SessionDraft> | null;
+  draftsSubscription: Subscription | null;
   /** Bumped to drop a stream's late items once it is replaced by a fresh snapshot. */
   streamGeneration: number;
   /** Text deltas that did not apply; at the limit the thread streams full events instead (as T3's web client does). */
@@ -250,7 +257,7 @@ function conversationDetails(projection: OrchestrationV2ThreadProjection | null)
   };
 }
 const emptyConversation = conversationDetails(null);
-const blankThread = (machine?: string): ThreadState => ({ machine, projection: null, sequence: -1, history: EMPTY_THREAD_HISTORY_META, loading: true, subscription: null, promptSuggestion: null, promptSuggestionSubscription: null, streamGeneration: 0, textDeltaResyncs: 0, streamFailed: false });
+const blankThread = (machine?: string): ThreadState => ({ machine, projection: null, sequence: -1, history: EMPTY_THREAD_HISTORY_META, loading: true, subscription: null, promptSuggestion: null, promptSuggestionSubscription: null, drafts: null, draftsSubscription: null, streamGeneration: 0, textDeltaResyncs: 0, streamFailed: false });
 export const SIDEBAR_VIEW_ID = "sidebar";
 interface ViewState {
   workspaceChoice?: WorktreeChoice;
@@ -396,7 +403,7 @@ export class HostState {
       if (environmentId && peerLinksDenial(config)) {
         this.peerLists.delete(environmentId); this.peerListErrors.delete(environmentId); this.peerListCheckedAt.delete(environmentId);
       }
-      this.scheduleEmit();
+      this.reconcileAllDrafts(); this.scheduleEmit();
     };
     this.refreshIntervalsChanged();
   }
@@ -1278,7 +1285,7 @@ export class HostState {
     } finally { this.starting = false; this.emit(); }
   }
   pairNow(): Promise<void> { return this.enqueue(() => this.connect(true)); }
-  refreshAppearance(): void { this.emit(); }
+  refreshAppearance(): void { this.reconcileAllDrafts(); this.emit(); }
   /** Remote connection states changed; their sessions arrive through the merged shell stream. */
   remoteEnvironmentsChanged(): void {
     if (this.disposed) return;
@@ -1289,6 +1296,7 @@ export class HostState {
       if (!this.workspaceRemoteKeys.size && this.client.remoteStatuses?.().length) await this.refreshRepositoryIdentities().catch(() => undefined);
       for (const [id, state] of this.threads) if (state.subscription && this.remoteThread(id) && !this.remoteConnected(id)) {
         const subscription = state.subscription; state.subscription = null; await subscription().catch(() => undefined);
+        await state.draftsSubscription?.().catch(() => undefined); state.draftsSubscription = null;
       }
       if (this.client.connected) await this.syncThreadSubscriptions().catch(() => undefined);
       await this.syncCloneStreams();
@@ -1343,7 +1351,7 @@ export class HostState {
     for (const state of threads) this.retainHistory(state);
     this.shellSubscription = null;
     await shell?.();
-    for (const state of threads) { await state.subscription?.(); await state.promptSuggestionSubscription?.(); }
+    for (const state of threads) { await state.subscription?.(); await state.promptSuggestionSubscription?.(); await state.draftsSubscription?.(); }
   }
   private async connect(forcePair: boolean): Promise<void> {
     // A session-wide MCP app approval belongs to one connected session, not to the next one.
@@ -1761,7 +1769,7 @@ export class HostState {
       // Delete first so callbacks and history responses in flight cannot revive this projection.
       this.threads.delete(id); this.projectionRevision++;
       if (parkedThreads.has(id)) this.retainHistory(state); else this.retainedHistory.delete(id);
-      await state.subscription?.(); await state.promptSuggestionSubscription?.();
+      await state.subscription?.(); await state.promptSuggestionSubscription?.(); await state.draftsSubscription?.();
     }
     for (const id of selected) {
       const open = live.some(([, view]) => view.activeThreadId === id);
@@ -1772,14 +1780,14 @@ export class HostState {
       if (previous && !this.isBound(id, previous)) {
         // Another machine supplies this chat now. Nothing of the old one may show, or decide about answers.
         this.threads.delete(id); this.retainedHistory.delete(id); this.projectionRevision++;
-        await previous.subscription?.().catch(() => undefined); await previous.promptSuggestionSubscription?.().catch(() => undefined);
+        await previous.subscription?.().catch(() => undefined); await previous.promptSuggestionSubscription?.().catch(() => undefined); await previous.draftsSubscription?.().catch(() => undefined);
         previous = undefined;
       }
       // Only a remote stream that ended with its connection is resumed; local subscriptions are never duplicated.
       if (previous && (previous.subscription || (!this.remoteThread(id) && !previous.streamFailed))) {
         // A thread first subscribed as watched (an expanded subagent row) and only later opened
         // reaches here, so its suggestion subscription is reconciled rather than never started.
-        if (previous.subscription) this.reconcilePromptSuggestion(id, previous, composed);
+        if (previous.subscription) { this.reconcilePromptSuggestion(id, previous, composed); this.reconcileDrafts(id, previous, composed); }
         continue;
       }
       if (!this.remoteConnected(id)) continue;
@@ -1788,13 +1796,15 @@ export class HostState {
         // The replacement starts its own suggestion subscription; the old one would otherwise never be stopped.
         const stopSuggestion = previous.promptSuggestionSubscription; previous.promptSuggestionSubscription = null;
         await stopSuggestion?.().catch(() => undefined);
+        const stopDrafts = previous.draftsSubscription; previous.draftsSubscription = null;
+        await stopDrafts?.().catch(() => undefined);
       }
       const state = blankThread(this.remoteThread(id)?.environmentId ?? this.server?.descriptor.environmentId), retained = previous ?? this.recovery?.threads.get(id);
       if (retained?.machine === state.machine) state.projection = retained!.projection;
       this.threads.set(id, state);
       try {
         await this.openThreadStream(id, state);
-        if (state.subscription) this.reconcilePromptSuggestion(id, state, composed);
+        if (state.subscription) { this.reconcilePromptSuggestion(id, state, composed); this.reconcileDrafts(id, state, composed); }
       } catch (cause) {
         this.threads.delete(id); this.projectionRevision++;
         // An expanded row only refines subagent status; it must not fail the conversation being opened.
@@ -1831,6 +1841,113 @@ export class HostState {
       else state.promptSuggestionSubscription = stop;
     }, () => { if (this.threads.get(id) === state) state.promptSuggestionSubscription = null; });
   }
+  // ---- Messages kept on a session for later (T3 Code's drafts) ----
+  /** Whether the chat's own server keeps drafts. With Fork Features off, or an older server, nothing of them shows. */
+  private keepsDrafts(id: string): boolean {
+    const thread = this.findThread(id);
+    return !!thread && !thread.archivedAt && this.forkOn && !!this.client.sessionDrafts && this.configForThread(id)?.environment?.capabilities?.sessionDrafts === true
+      && !(thread.lineage.relationshipToParent === "subagent" && thread.creationSource === "provider");
+  }
+  /** Some open chat keeps drafts, so the commands for them make sense. */
+  get offersDrafts(): boolean { return [...this.threads.keys()].some((id) => this.keepsDrafts(id)); }
+  private reconcileDrafts(id: string, state: ThreadState, open: boolean): void {
+    if (!open || !this.keepsDrafts(id)) {
+      const stop = state.draftsSubscription; if (!stop) return;
+      state.draftsSubscription = null; state.drafts = null; this.scheduleEmit();
+      void stop().catch(() => undefined); return;
+    }
+    if (state.draftsSubscription) return;
+    // Claimed up front, as for the suggestion above.
+    state.draftsSubscription = async () => undefined;
+    const claimed = state.draftsSubscription;
+    void (async () => this.client.sessionDrafts!(id).subscribe((drafts) => {
+      if (this.disposed || this.threads.get(id) !== state || !state.draftsSubscription) return;
+      state.drafts = drafts; this.scheduleEmit();
+    }))().then((stop) => {
+      if (this.disposed || this.threads.get(id) !== state || state.draftsSubscription !== claimed) void stop();
+      else state.draftsSubscription = stop;
+    }, () => { if (state.draftsSubscription === claimed) state.draftsSubscription = null; });
+  }
+  /** Fork Features was turned on or off, or a machine's server is another version now. */
+  private reconcileAllDrafts(): void {
+    for (const [id, state] of this.threads) if (state.subscription) this.reconcileDrafts(id, state, [...this.views].some(([key, view]) => !this.parked.has(key) && view.activeThreadId === id && this.options.rendersTranscript?.(key) !== false));
+  }
+  private draftCalls(id: string, viewId: string) {
+    this.requireView(viewId); this.requireThread(id);
+    if (!this.keepsDrafts(id)) throw new Error("This T3 Code cannot keep drafts. Update it, then try again.");
+    return this.client.sessionDrafts!(id);
+  }
+  private knownDraft(id: string, draftId: string): SessionDraft {
+    const draft = this.threads.get(id)?.drafts?.find((entry) => entry.id === draftId);
+    if (!draft) throw new Error("This draft is no longer on the list.");
+    return draft;
+  }
+  /** Keeps what is in the message box of a view on its session, and takes it out of there. `draftId` comes from the page: a save repeated after a lost answer adds no second one. */
+  saveSessionDraft(id: string, draftId: string, sendAt: string | null, text: string, viewId = SIDEBAR_VIEW_ID, attachmentIds: ReadonlyArray<string> = [], attachmentReferences: ReadonlyArray<AttachmentReference> = [], responseRecords: ReadonlyArray<ResponseContextRecord> = [], threadRecords: ReadonlyArray<ThreadContextRecord> = [], machineFiles: ReadonlyArray<MachineFileRecord> = []): Promise<void> {
+    // The server may send it without this window, so the files of other machines are copied now.
+    return this.takingDraft(text, id, viewId, machineFiles, (files, copies) => this.enqueue(async () => {
+      const calls = this.draftCalls(id, viewId); this.assertWritable(id);
+      const command = parseSideChatMessage(text) || isForkComposerCommand(text) ? text.trim().split(/\s/, 1)[0] : undefined;
+      if (command) throw new Error(`${command} cannot be saved as a draft. It works only when you send it from the message box.`);
+      const ids = [...attachmentIds, ...copies], attachments = this.uploadedAttachments(ids, id, viewId);
+      const context = this.outgoingContext(text, this.findThread(id), attachments, attachmentReferences, responseRecords, threadRecords, files);
+      if (context?.records.some((record) => record.kind === "response")) this.assertReplies(id, context, responseRecords);
+      if (!text.trim() && !attachments.length) throw new Error("Write the message first, then save it.");
+      const saved = await calls.save({ id: draftId, text, attachments: [...attachments], sendAt, ...(context ? { context } : {}) });
+      await this.completeSentDraft(ids, id, viewId);
+      // An earlier try with this id got through with another time.
+      if ((saved.sendAt && Date.parse(saved.sendAt)) !== (sendAt && Date.parse(sendAt))) await calls.setTime(draftId, saved.revision, sendAt).catch((cause) => { throw new Error(`Draft saved without its new time. ${cause instanceof Error ? cause.message : String(cause)}`); });
+    }));
+  }
+  draftAction(id: string, draftId: string, action: string, sendAt: string | null | undefined, viewId = SIDEBAR_VIEW_ID): Promise<void> {
+    return this.enqueue(async () => {
+      const calls = this.draftCalls(id, viewId), { revision } = this.knownDraft(id, draftId);
+      if (action === "send") await calls.sendNow(draftId, revision);
+      else if (action === "remove") await calls.remove(draftId, revision);
+      else if (action === "time" && sendAt !== undefined) await calls.setTime(draftId, revision, sendAt);
+      else throw new Error("Unknown draft action.");
+    });
+  }
+  /**
+   * What a saved draft holds, for the message box of a view. It stays on the list until `removeOpenedDraft`, so nothing is lost on the way, but
+   * without its time: the server could send it while it is being edited.
+   */
+  async openSessionDraft(id: string, draftId: string, viewId = SIDEBAR_VIEW_ID): Promise<{ draft: ViewDraft; revision: number }> {
+    const calls = this.draftCalls(id, viewId), known = this.knownDraft(id, draftId), { sendAt } = known;
+    const untimed = sendAt === null ? null : await calls.setTime(draftId, known.revision, null), environmentId = this.attachmentEnvironment(id, viewId)!, target = this.remoteTarget(environmentId);
+    let copies: ReadonlyArray<ChatAttachment> = [];
+    try {
+      const opened = await calls.open(draftId); copies = opened.attachments;
+      // Another computer gave it a time meanwhile, and the server may send it any moment.
+      if (opened.draft.sendAt !== null) throw new Error("The draft was given a new time meanwhile. Open it again to edit it.");
+      const unreachable = new Set((opened.context?.records ?? []).flatMap((record) => record.kind === "environment" && "file" in record && record.file?.copy && (this.machineAway(record.environmentId) || !this.filesReadable(record.environmentId)) ? [record.contextId as string] : []));
+      const reopened = reopenMessage(draftId, opened, unreachable);
+      if (!reopened) throw new Error("This draft holds something that only T3 Code's own message box can edit. Open the session there.");
+      const files = await Promise.all(reopened.files.map(async ({ attachment, contextId }) => {
+        const { url } = await this.client.createAssetUrl({ _tag: "attachment", attachmentId: attachment.id, fileName: attachment.name, mimeType: attachment.mimeType, disposition: "inline" }, id);
+        const { bytes } = await download(url, PROVIDER_SEND_TURN_MAX_FILE_BYTES).catch(() => { throw new Error(`Could not read '${attachment.name}' of the draft. Try again.`); });
+        return { attachment, bytes, contextId };
+      }));
+      this.requireView(viewId); this.requireThread(id);
+      const record = this.composerDrafts.owned(this.draftScope(), id, viewId), attachments = files.map(({ attachment, bytes, contextId }): DraftAttachment => {
+        const key = randomUUID(), pastedText = (attachment as { source?: { _tag?: string } }).source?._tag === "pasted-text";
+        this.uploads.set(attachment.id, { attachment, environmentId, owners: new Set([viewId]), sent: false });
+        if (record) this.composerDrafts.keepFile(record, key, bytes);
+        return { key, contextId, name: attachment.name, mimeType: attachment.mimeType, sizeBytes: attachment.sizeBytes, attachment, environmentId, ...(pastedText ? { pastedText } : {}),
+          ...(attachment.type === "image" ? { previewUrl: `data:${attachment.mimeType};base64,${Buffer.from(bytes).toString("base64")}` } : {}) };
+      });
+      const kept = new Set(attachments.map((file) => file.attachment!.id));
+      for (const copy of copies) if (!kept.has(copy.id)) void this.client.deleteAttachment(copy.id, target).catch(() => undefined);
+      return { draft: { text: reopened.text, contexts: reopened.contexts, attachments, ...(sendAt === null ? {} : { sendAt }) }, revision: opened.draft.revision };
+    } catch (cause) {
+      for (const copy of copies) void this.client.deleteAttachment(copy.id, target).catch(() => undefined);
+      // Once its time is over it stays without one: it would go out at once.
+      if (untimed && isAhead(sendAt, new Date())) await calls.setTime(draftId, untimed.revision, sendAt).catch(() => undefined);
+      throw cause;
+    }
+  }
+  /** The message box holds it now, and that is saved. */
+  removeOpenedDraft(id: string, draftId: string, revision: number, viewId = SIDEBAR_VIEW_ID): Promise<void> { return this.draftCalls(id, viewId).remove(draftId, revision); }
   private async openThreadStream(id: string, state: ThreadState): Promise<void> {
     const generation = state.streamGeneration;
     const current = () => !this.disposed && this.threads.get(id) === state && state.streamGeneration === generation;
@@ -1860,7 +1977,7 @@ export class HostState {
       try { await this.openThreadStream(id, state); }
       catch {
         // Start over like a newly opened conversation, which reports its own failure.
-        if (this.threads.get(id) === state) { this.retainHistory(state); this.threads.delete(id); this.projectionRevision++; await state.promptSuggestionSubscription?.().catch(() => undefined); }
+        if (this.threads.get(id) === state) { this.retainHistory(state); this.threads.delete(id); this.projectionRevision++; await state.promptSuggestionSubscription?.().catch(() => undefined); await state.draftsSubscription?.().catch(() => undefined); }
         await this.syncThreadSubscriptions().catch(() => undefined);
         this.emit();
       }
@@ -2101,16 +2218,58 @@ export class HostState {
   }
   /** Sends what is in the message box of a view, and takes it out of there. Any other message leaves the draft alone. */
   async sendDraft(text: string, id?: string, viewId = SIDEBAR_VIEW_ID, mode?: string, attachmentIds: ReadonlyArray<string> = [], attachmentReferences?: ReadonlyArray<AttachmentReference>, responseRecords?: ReadonlyArray<ResponseContextRecord>, threadRecords?: ReadonlyArray<ThreadContextRecord>, fromQuestion?: boolean, machineFiles: ReadonlyArray<MachineFileRecord> = []): Promise<string | void> {
-    const draft = this.composerDrafts.owned(this.draftScope(), id ?? "new", viewId), done = draft && this.composerDrafts.send(draft), view = this.views.get(viewId);
+    const view = this.views.get(viewId);
     if (view) delete view.startedThreadId;
+    return this.takingDraft(text, id, viewId, machineFiles, (files, copies) => this.sendMessage(text, id, viewId, mode, [...attachmentIds, ...copies], attachmentReferences, responseRecords, threadRecords, fromQuestion, files));
+  }
+  /** The draft of a view stays as it is while `deliver` takes it away, with the files of other machines copied for it. */
+  private async takingDraft<T>(text: string, id: string | undefined, viewId: string, machineFiles: ReadonlyArray<MachineFileRecord>, deliver: (files: ReadonlyArray<SentMachineFile>, copies: ReadonlyArray<string>) => Promise<T>): Promise<T> {
+    const draft = this.composerDrafts.owned(this.draftScope(), id ?? "new", viewId), done = draft && this.composerDrafts.send(draft);
     const copies: string[] = [];
     try {
       // Before it takes its turn: a slow machine must not hold up what else this window does.
       const files = await this.copyMachineFiles(machineFilesForMessage(text, machineFiles), id, viewId, copies);
-      return await this.sendMessage(text, id, viewId, mode, [...attachmentIds, ...copies], attachmentReferences, responseRecords, threadRecords, fromQuestion, files);
+      return await deliver(files, copies);
     } finally {
       done?.();
       for (const copy of copies) await this.releaseAttachment(copy, viewId).catch(() => undefined);
+    }
+  }
+  /** The uploads a message names, which this view must hold for this chat. */
+  private uploadedAttachments(ids: ReadonlyArray<string>, threadId: string | undefined, viewId: string): ReadonlyArray<ChatAttachment> {
+    const attachments = ids.map((id) => {
+      const upload = this.uploads.get(id);
+      if (!upload?.owners.has(viewId) || upload.environmentId !== this.attachmentEnvironment(threadId, viewId)) throw new Error("This attachment is not available in the current chat. Remove it and attach it again.");
+      return upload.attachment;
+    });
+    const limitError = getProviderAttachmentLimitError(attachments); if (limitError) throw new Error(limitError);
+    return attachments;
+  }
+  private outgoingContext(text: string, thread: OrchestrationV2ThreadShell | undefined, attachments: ReadonlyArray<ChatAttachment>, attachmentReferences: ReadonlyArray<AttachmentReference>, responseRecords: ReadonlyArray<ResponseContextRecord>, threadRecords: ReadonlyArray<ThreadContextRecord>, machineFiles: ReadonlyArray<SentMachineFile>) {
+    const context = messageContextWithMachineFiles(messageContextWithSideChats(messageContextWithReplies(attachmentMessageContext(text, attachments, attachmentReferences), text, responseRecords), text, threadRecords), machineFiles);
+    if (context?.records.some(record => record.kind === "thread" && "threadId" in record
+      && (!thread || !this.sideChatsOf(thread.id).some(child => child.id === record.threadId && !child.archivedAt && this.hasUserMessage(child))
+        || record.environmentId !== this.attachmentEnvironment(thread.id)))) throw new Error("Only this conversation's side chats can be attached.");
+    return context;
+  }
+  private assertReplies(id: string, context: OrchestrationMessageContext, responseRecords: ReadonlyArray<ResponseContextRecord>): void {
+    const config = this.configForThread(id);
+    // An older server drops the reply's record without an error, so the message would lose what it replies to.
+    if (!responseRepliesSupported(config?.environment?.serverVersion)) throw new Error(`Replying to a response needs T3 Code ${RESPONSE_REPLY_MINIMUM_SERVER_VERSION} or later on this machine. Remove the reply, or update T3 Code.`);
+    // A reply names a response in this conversation only, with no more of it than the composer captures: the record
+    // tells the agent to read that response, so it must not point elsewhere or smuggle in extra hidden text.
+    const ownEnvironments = new Set([this.server?.descriptor?.environmentId, config?.environment?.environmentId].filter(Boolean));
+    const sentReplies = new Set(context.records.flatMap((record) => record.kind === "response" ? [record.contextId as string] : []));
+    // A fork or copy shows its source's earlier responses under the source's thread id, so a response counts as this
+    // conversation's when its own transcript holds it, not only when the ids match.
+    const rows = this.boundThread(id)?.projection?.visibleTurnItems ?? [];
+    const inConversation = (record: ResponseContextRecord) => record.citation.threadId === id
+      || rows.some((row) => row.sourceThreadId === record.citation.threadId && row.item.type === "assistant_message" && row.item.messageId === record.citation.messageId);
+    const refused = responseRecords.find((record) => sentReplies.has(record.contextId) && (!inConversation(record) || !ownEnvironments.has(record.citation.environmentId) || record.citation.text.length > RESPONSE_OPENING_MAX_CHARS));
+    if (refused) {
+      // A saved draft can reply to a carried-over response on a history page that is not loaded since a reload.
+      const unloaded = ownEnvironments.has(refused.citation.environmentId) && refused.citation.text.length <= RESPONSE_OPENING_MAX_CHARS && this.threads.get(id)?.history.hasMoreHistory === true;
+      throw new Error(unloaded ? "A reply can only be sent in the conversation it replies to. If its response is further up, load earlier messages, then send again." : "A reply can only be sent in the conversation it replies to.");
     }
   }
   sendMessage(text: string, targetThreadId?: string, viewId = SIDEBAR_VIEW_ID, mode = "auto", attachmentIds: ReadonlyArray<string> = [], attachmentReferences: ReadonlyArray<AttachmentReference> = [], responseRecords: ReadonlyArray<ResponseContextRecord> = [], threadRecords: ReadonlyArray<ThreadContextRecord> = [], fromQuestion: boolean | (() => void) = false, machineFiles: ReadonlyArray<SentMachineFile> = []): Promise<string | void> {
@@ -2118,12 +2277,7 @@ export class HostState {
       this.requireView(viewId);
       if (!["auto", "queue", "steer"].includes(mode)) throw new Error("Unknown message delivery mode.");
       if (new Set(attachmentIds).size !== attachmentIds.length) throw new Error("Duplicate attachments are not allowed.");
-      const attachments = attachmentIds.map((id) => {
-        const upload = this.uploads.get(id);
-        if (!upload?.owners.has(viewId) || upload.environmentId !== this.attachmentEnvironment(targetThreadId, viewId)) throw new Error("This attachment is not available in the current chat. Remove it and attach it again.");
-        return upload.attachment;
-      });
-      const limitError = getProviderAttachmentLimitError(attachments); if (limitError) throw new Error(limitError);
+      const attachments = this.uploadedAttachments(attachmentIds, targetThreadId, viewId);
       const side = parseSideChatMessage(text);
       const parent = this.findThread(targetThreadId);
       if (typeof fromQuestion === "function") fromQuestion();
@@ -2137,10 +2291,7 @@ export class HostState {
         if (reason || !parent) throw new Error(reason ?? "Side chats start after the first message.");
         text = side.prompt;
       }
-      const context = messageContextWithMachineFiles(messageContextWithSideChats(messageContextWithReplies(attachmentMessageContext(text, attachments, attachmentReferences), text, responseRecords), text, threadRecords), machineFiles);
-      if (context?.records.some(record => record.kind === "thread" && "threadId" in record
-        && (!parent || !this.sideChatsOf(parent.id).some(child => child.id === record.threadId && !child.archivedAt && this.hasUserMessage(child))
-          || record.environmentId !== this.attachmentEnvironment(parent.id)))) throw new Error("Only this conversation's side chats can be attached.");
+      const context = this.outgoingContext(text, parent, attachments, attachmentReferences, responseRecords, threadRecords, machineFiles);
       const replying = !!context?.records.some((record) => record.kind === "response");
       if (replying && !targetThreadId) throw new Error("A reply can only be sent in the conversation it replies to.");
       if (!side && !text.trim() && !attachments.length) throw new Error("Enter a message or attach a file.");
@@ -2152,23 +2303,7 @@ export class HostState {
       let thread = this.requireThread(id);
       this.assertWritable(id);
       const config = this.configForThread(id);
-      // An older server drops the reply's record without an error, so the message would lose what it replies to.
-      if (replying && !responseRepliesSupported(config?.environment?.serverVersion)) throw new Error(`Replying to a response needs T3 Code ${RESPONSE_REPLY_MINIMUM_SERVER_VERSION} or later on this machine. Remove the reply, or update T3 Code.`);
-      // A reply names a response in this conversation only, with no more of it than the composer captures: the record
-      // tells the agent to read that response, so it must not point elsewhere or smuggle in extra hidden text.
-      const ownEnvironments = new Set([this.server?.descriptor?.environmentId, config?.environment?.environmentId].filter(Boolean));
-      const sentReplies = new Set(context?.records.flatMap((record) => record.kind === "response" ? [record.contextId as string] : []));
-      // A fork or copy shows its source's earlier responses under the source's thread id, so a response counts as this
-      // conversation's when its own transcript holds it, not only when the ids match.
-      const rows = this.boundThread(id)?.projection?.visibleTurnItems ?? [];
-      const inConversation = (record: ResponseContextRecord) => record.citation.threadId === id
-        || rows.some((row) => row.sourceThreadId === record.citation.threadId && row.item.type === "assistant_message" && row.item.messageId === record.citation.messageId);
-      const refused = responseRecords.find((record) => sentReplies.has(record.contextId) && (!inConversation(record) || !ownEnvironments.has(record.citation.environmentId) || record.citation.text.length > RESPONSE_OPENING_MAX_CHARS));
-      if (refused) {
-        // A saved draft can reply to a carried-over response on a history page that is not loaded since a reload.
-        const unloaded = ownEnvironments.has(refused.citation.environmentId) && refused.citation.text.length <= RESPONSE_OPENING_MAX_CHARS && this.threads.get(id)?.history.hasMoreHistory === true;
-        throw new Error(unloaded ? "A reply can only be sent in the conversation it replies to. If its response is further up, load earlier messages, then send again." : "A reply can only be sent in the conversation it replies to.");
-      }
+      if (replying) this.assertReplies(id, context!, responseRecords);
       const modeDenial = managedRuntimeModeDenial(config?.managedPolicy, thread.runtimeMode);
       if (modeDenial) throw new Error(modeDenial);
       const currentProvider = config?.providers.find((provider) => provider.instanceId === thread.modelSelection.instanceId);
@@ -4472,6 +4607,7 @@ export class HostState {
       threadLoading: state?.loading ?? false, sending: view.sending,
       // Offered only while the composer is empty of its own text; a draft is the user's own intent.
       ...(state?.promptSuggestion ? { promptSuggestion: state.promptSuggestion } : {}),
+      ...(activeThreadId && this.keepsDrafts(activeThreadId) ? { drafts: state?.drafts ?? [] } : {}),
     };
   }
   private async loadScheduledTasks(): Promise<void> {

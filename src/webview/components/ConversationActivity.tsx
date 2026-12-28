@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { CheckIcon, ChevronDownIcon, CircleDotIcon, CircleIcon, CornerUpRightIcon, GripVerticalIcon, HourglassIcon, ListOrderedIcon, ListTodoIcon, PencilIcon, PlayIcon, TerminalIcon, UsersIcon, XIcon } from "lucide-react";
 import { waitingSummary } from "../../shared/sessionTree";
 import type { HostStateSnapshot } from "../../shared/bridge";
@@ -14,7 +14,7 @@ const isMac = navigator.userAgent.includes("Mac");
 const sendNowKeys = sendQueuedNowKeys(isMac);
 
 /** `sendHeadNow` receives Send now for the first queued message, so the composer's shortcut shares this list's guard. */
-export function ConversationActivity({ state, sendHeadNow: composerSendHead }: { readonly state: HostStateSnapshot; readonly sendHeadNow?: MutableRefObject<((repeat: boolean) => void) | null> }) {
+export function ConversationActivity({ state, sendHeadNow: composerSendHead, drafts }: { /** The list of saved messages, behind the queue. */ readonly drafts?: ReactNode; readonly state: HostStateSnapshot; readonly sendHeadNow?: MutableRefObject<((repeat: boolean) => void) | null> }) {
   const run = useActions(); const { dateTime } = useDateTimeFormat();
   const [editing, setEditing] = useState<{ id: string; text: string; restore: (edited: string) => string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -60,7 +60,7 @@ export function ConversationActivity({ state, sendHeadNow: composerSendHead }: {
     document.addEventListener("keydown", keys);
     return () => document.removeEventListener("keydown", keys);
   }, [hasHead]);
-  if (!queue?.entries.length && !tasks && !backgroundItems.length) return null;
+  if (!drafts && !queue?.entries.length && !tasks && !backgroundItems.length) return null;
   return <div className="conversation-activity">
     {state.fork && thread && backgroundItems.length ? <BackgroundWorkBar thread={thread} threads={state.threads} running={!!(thread.activeRunId || state.queue?.activeRunId || state.acknowledgedWorking)} /> : null}
     {queue?.entries.length ? <section className="queue-section">
@@ -81,6 +81,7 @@ export function ConversationActivity({ state, sendHeadNow: composerSendHead }: {
         </div>)}
       </div> : null}
     </section> : null}
+    {drafts}
     {tasks && current ? <section className="tasks-section"><button className="activity-summary" aria-label={`${tasksOpen ? "Collapse" : "Expand"} to-do list: ${completed} of ${tasks.steps.length} complete`} aria-expanded={tasksOpen} onClick={() => setTasksOpen(!tasksOpen)}><ListTodoIcon size={14} /><span>To-do</span><strong title={current.text}>{current.text}</strong><span className="activity-count">{completed}/{tasks.steps.length}</span>{tasks.steps.length <= 10 ? <span className="task-segments" aria-hidden="true">{tasks.steps.map((step, index) => <i className={step.status} key={index} />)}</span> : null}<ChevronDownIcon size={13} className={tasksOpen ? "expanded" : ""} /></button>
       {tasksOpen ? <ol className="task-list">{tasks.steps.map((step, index) => <li key={index} className={step.status}>{step.status === "completed" ? <CheckIcon size={13} /> : step.status === "running" ? <CircleDotIcon size={13} /> : <CircleIcon size={13} />}<span>{step.text}</span><small>{step.status === "running" ? "Running" : step.status === "completed" ? "Completed" : "Pending"}</small></li>)}</ol> : null}
     </section> : null}

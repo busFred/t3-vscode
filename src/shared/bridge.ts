@@ -46,7 +46,7 @@ export const Methods = {
   loadHistory: "loadHistory", loadItemDetail: "loadItemDetail",
   createGuestShare: "createGuestShare", threadAction: "threadAction", forkFromResponse: "forkFromResponse", forkLatest: "forkLatest", openLink: "openLink", startServer: "startServer", copyText: "copyText", saveImage: "saveImage", openImage: "openImage", openInTab: "openInTab", openSessionTab: "openSessionTab", keepTab: "keepTab", openTaskManager: "openTaskManager", closeTaskTab: "closeTaskTab",
   searchThreads: "searchThreads", composerSuggestions: "composerSuggestions", mentionScope: "mentionScope", machineFileState: "machineFileState", openTurnDiff: "openTurnDiff", turnDiffSummary: "turnDiffSummary", openMergeDiff: "openMergeDiff", refreshUsage: "refreshUsage",
-  queueAction: "queueAction", reorderPins: "reorderPins", stopSubagent: "stopSubagent", nameStop: "nameStop",
+  queueAction: "queueAction", saveSessionDraft: "saveSessionDraft", draftAction: "draftAction", openSessionDraft: "openSessionDraft", removeOpenedDraft: "removeOpenedDraft", reorderPins: "reorderPins", stopSubagent: "stopSubagent", nameStop: "nameStop",
   revertConversation: "revertConversation", dismissRewindMarker: "dismissRewindMarker", restorePreview: "restorePreview", restoreFiles: "restoreFiles", openRestoreDiff: "openRestoreDiff", compareRestoredFile: "compareRestoredFile",
   openWebUi: "openWebUi", threadLink: "threadLink", storePastedSecret: "storePastedSecret", childRequestDetail: "childRequestDetail", configureUsage: "configureUsage", setUsagePanelAccounts: "setUsagePanelAccounts", showUsage: "showUsage",
   watchSessions: "watchSessions",
@@ -55,7 +55,7 @@ export const Methods = {
 export type RpcMethod = (typeof Methods)[keyof typeof Methods];
 export interface RpcMessage { readonly id: string; readonly method: RpcMethod; readonly params?: unknown }
 export interface RpcResult { readonly id: string; readonly result?: unknown; readonly error?: string }
-export const Events = { prepareChat: "prepareChat", resumeChat: "resumeChat", chatTabs: "chatTabs", showTaskManager: "showTaskManager", editScheduledTask: "editScheduledTask", stateChanged: "stateChanged", showNavigation: "showNavigation", collapseSessions: "collapseSessions", showUsage: "showUsage", insertReference: "insertReference", insertSideChatContext: "insertSideChatContext", discardSideChatDrafts: "discardSideChatDrafts", openInTab: "openInTab", initializeDraft: "initializeDraft", stepEffort: "stepEffort", openQuestion: "openQuestion" } as const;
+export const Events = { prepareChat: "prepareChat", resumeChat: "resumeChat", chatTabs: "chatTabs", showTaskManager: "showTaskManager", editScheduledTask: "editScheduledTask", stateChanged: "stateChanged", showNavigation: "showNavigation", collapseSessions: "collapseSessions", showUsage: "showUsage", insertReference: "insertReference", insertSideChatContext: "insertSideChatContext", discardSideChatDrafts: "discardSideChatDrafts", openInTab: "openInTab", initializeDraft: "initializeDraft", stepEffort: "stepEffort", keepMessage: "keepMessage", openQuestion: "openQuestion" } as const;
 export type BridgeEvent = (typeof Events)[keyof typeof Events];
 
 export interface ModelSelection {
@@ -260,6 +260,8 @@ export interface ConversationQueue {
   readonly heldUntil?: string;
   readonly entries: ReadonlyArray<{ readonly runId: string; readonly text: string; readonly attachmentNames: ReadonlyArray<string> }>;
 }
+/** A message that is kept on the session for later. */
+export type SavedDraft = import("@t3tools/contracts/sessionDrafts").SessionDraft;
 export interface ConversationTasks {
   readonly runId: string;
   readonly steps: ReadonlyArray<{ readonly text: string; readonly status: "pending" | "running" | "completed"; readonly durationMs?: number }>;
@@ -409,6 +411,8 @@ export interface HostStateSnapshot {
   readonly sending: boolean;
   /** A predicted next prompt for the finished run (T3 0.1.8); absent where the server offers none. */
   readonly promptSuggestion?: { readonly runId: string; readonly text: string };
+  /** The chat's messages kept for later; missing where its server keeps none. */
+  readonly drafts?: ReadonlyArray<SavedDraft>;
 }
 /** A `request_secret` the agent is waiting on. Never carries the secret value. */
 export interface PendingSecretRequest { turnItemId: string; label: string; reason: string; placeholder?: string; delivery?: "file"; createdAt: string | null }

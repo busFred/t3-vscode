@@ -24,6 +24,26 @@ import { searchPreferencePatch } from "../shared/sessionSearchPresentation.js";
 import { parseCustomSnooze } from "../shared/threadAttention.js";
 import { TranscriptEncoder, type WireState } from "../shared/transcriptWire.js";
 
+/** What a message box gives with its text. Decoded here, so all of it reaches the server only in the shape its contract accepts. */
+function messageParts(params: Record<string, unknown>) {
+  if (params.attachmentIds !== undefined && (!Array.isArray(params.attachmentIds) || params.attachmentIds.length > 100 || !params.attachmentIds.every((id) => typeof id === "string"))) throw new Error("Invalid message attachments.");
+  const references = params.attachmentReferences;
+  if (references !== undefined && (!Array.isArray(references) || references.length > 100 || !references.every((entry) => isObject(entry) && typeof entry.contextId === "string" && typeof entry.attachmentId === "string"))) throw new Error("Invalid inline attachments.");
+  // Decoded here, so a reply reaches the server only in the shape its contract accepts. One per message in T3; a few allow pasted copies.
+  if (params.responseRecords !== undefined && (!Array.isArray(params.responseRecords) || params.responseRecords.length > 20)) throw new Error("Invalid reply.");
+  const replies = (params.responseRecords as unknown[] | undefined)?.map((record) => Schema.decodeUnknownSync(ResponseContextRecord)(record));
+  if (params.threadRecords !== undefined && (!Array.isArray(params.threadRecords) || params.threadRecords.length > 20)) throw new Error("Invalid side chat reference.");
+  const threadRecords = (params.threadRecords as unknown[] | undefined)?.map(record => Schema.decodeUnknownSync(ThreadContextRecord)(record));
+  if (params.machineFiles !== undefined && (!Array.isArray(params.machineFiles) || params.machineFiles.length > 100)) throw new Error("Invalid files of other machines.");
+  const machineFiles = (params.machineFiles as unknown[] | undefined)?.map(parseMachineFileRecord);
+  return { attachmentIds: params.attachmentIds as string[] | undefined, references: references as Array<{ contextId: string; attachmentId: string }> | undefined, replies, threadRecords, machineFiles };
+}
+/** A time in UTC, null for none; undefined when nothing is said about it. */
+function sendAtParam(params: Record<string, unknown>): string | null | undefined {
+  const { sendAt } = params; if (sendAt === undefined || sendAt === null) return sendAt;
+  if (typeof sendAt !== "string" || Number.isNaN(Date.parse(sendAt))) throw new Error("Invalid time.");
+  return new Date(sendAt).toISOString();
+}
 export class WebviewRegistry {
   private readonly presentations = new WeakMap<vscode.Webview, { current: ChatPresentation; pending: boolean }>();
   private readonly preparing = new Map<string, { token: string; finish: (position: ChatPosition, error?: string) => void }>();
@@ -526,22 +546,23 @@ export class BridgeHandler {
         }
         case "cloneAction": await this.hostState.cloneAction(stringParam(params, "action"), viewId); break;
         case "sendMessage": {
-          if (params.attachmentIds !== undefined && (!Array.isArray(params.attachmentIds) || params.attachmentIds.length > 100 || !params.attachmentIds.every((id) => typeof id === "string"))) throw new Error("Invalid message attachments.");
-          const references = params.attachmentReferences;
-          if (references !== undefined && (!Array.isArray(references) || references.length > 100 || !references.every((entry) => isObject(entry) && typeof entry.contextId === "string" && typeof entry.attachmentId === "string"))) throw new Error("Invalid inline attachments.");
-          // Decoded here, so a reply reaches the server only in the shape its contract accepts. One per message in T3; a few allow pasted copies.
-          if (params.responseRecords !== undefined && (!Array.isArray(params.responseRecords) || params.responseRecords.length > 20)) throw new Error("Invalid reply.");
-          const replies = (params.responseRecords as unknown[] | undefined)?.map((record) => Schema.decodeUnknownSync(ResponseContextRecord)(record));
-          if (params.threadRecords !== undefined && (!Array.isArray(params.threadRecords) || params.threadRecords.length > 20)) throw new Error("Invalid side chat reference.");
-          const threadRecords = (params.threadRecords as unknown[] | undefined)?.map(record => Schema.decodeUnknownSync(ThreadContextRecord)(record));
-          if (params.machineFiles !== undefined && (!Array.isArray(params.machineFiles) || params.machineFiles.length > 100)) throw new Error("Invalid files of other machines.");
-          const machineFiles = (params.machineFiles as unknown[] | undefined)?.map(parseMachineFileRecord);
-          const sideChat = await this.hostState.sendDraft(stringParam(params, "text"), params.threadId === undefined ? undefined : id(), viewId, params.mode === undefined ? "auto" : stringParam(params, "mode"), params.attachmentIds as string[] | undefined, references as Array<{ contextId: string; attachmentId: string }> | undefined, replies, threadRecords, params.fromQuestion === true, machineFiles);
+          const { attachmentIds, references, replies, threadRecords, machineFiles } = messageParts(params);
+          const sideChat = await this.hostState.sendDraft(stringParam(params, "text"), params.threadId === undefined ? undefined : id(), viewId, params.mode === undefined ? "auto" : stringParam(params, "mode"), attachmentIds, references, replies, threadRecords, params.fromQuestion === true, machineFiles);
           if (sideChat && this.viewActions.openSessionTab) {
             try { await this.viewActions.openSessionTab(sideChat, false, viewId); }
             catch (cause) { void (await import("./nativeUi.js")).showErrorMessage(cause instanceof Error ? cause.message : "Could not open the side chat."); }
           }
           break;
+        }
+        case "saveSessionDraft": {
+          const { attachmentIds, references, replies, threadRecords, machineFiles } = messageParts(params);
+          await this.hostState.saveSessionDraft(id(), stringParam(params, "draftId"), sendAtParam(params) ?? null, stringParam(params, "text"), viewId, attachmentIds, references, replies, threadRecords, machineFiles); break;
+        }
+        case "draftAction": await this.hostState.draftAction(id(), stringParam(params, "draftId"), stringParam(params, "action"), sendAtParam(params), viewId); break;
+        case "openSessionDraft": return { id: message.id, result: await this.hostState.openSessionDraft(id(), stringParam(params, "draftId"), viewId) };
+        case "removeOpenedDraft": {
+          if (!Number.isSafeInteger(params.revision)) throw new Error("Invalid draft.");
+          await this.hostState.removeOpenedDraft(id(), stringParam(params, "draftId"), params.revision as number, viewId); break;
         }
         case "stopSubagent": await this.hostState.stopSubagent(id(), stringParam(params, "subagentId"), params.name === undefined ? null : stringParam(params, "name")); break;
         case "reorderPins": {

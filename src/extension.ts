@@ -151,7 +151,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   provider = new T3WebviewProvider(context.extensionUri, registry, bridge, hostState, context.workspaceState);
   const notifications = new InputNotificationTracker();
   let machinesStatus: string | undefined, sessionsTab: string | undefined;
-  let keepsWorkspaces = false;
+  let keepsWorkspaces = false, keepsDrafts = false;
   let machinePeerScope: string | undefined;
   let initialViewReady = false;
   let startupComplete = false;
@@ -178,6 +178,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (keepsWorkspaces !== !!state.fork?.workspaces) {
       keepsWorkspaces = !!state.fork?.workspaces;
       void vscode.commands.executeCommand("setContext", "t3-vscode.keepsWorkspaces", keepsWorkspaces);
+    }
+    if (keepsDrafts !== hostState!.offersDrafts) {
+      keepsDrafts = hostState!.offersDrafts;
+      void vscode.commands.executeCommand("setContext", "t3-vscode.keepsDrafts", keepsDrafts);
     }
     const status = state.environments?.indicator;
     if (machinesStatus !== status) {
@@ -268,6 +272,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     { dispose: registry.onDidChangeKeyboardFocus((focused) => { void vscode.commands.executeCommand("setContext", "t3-vscode.chatFocused", focused); }) },
     vscode.commands.registerCommand("t3-vscode.increaseEffort", () => registry.postWhenReady(registry.focusedViewId, Events.stepEffort, 1)),
     vscode.commands.registerCommand("t3-vscode.decreaseEffort", () => registry.postWhenReady(registry.focusedViewId, Events.stepEffort, -1)),
+    // The same as in the arrow beside Send.
+    vscode.commands.registerCommand("t3-vscode.saveDraft", () => registry.postWhenReady(registry.focusedViewId, Events.keepMessage, "save")),
+    vscode.commands.registerCommand("t3-vscode.sendAtTime", () => registry.postWhenReady(registry.focusedViewId, Events.keepMessage, "time")),
     vscode.commands.registerCommand("t3-vscode.toggleBroadcastMode", async () => {
       // Write where the effective value lives, or a workspace value would hide the change.
       const config = vscode.workspace.getConfiguration("t3-vscode"), inspected = config.inspect<boolean>("broadcastMode");

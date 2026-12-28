@@ -1,4 +1,6 @@
 import { retryDelay } from "./renderScheduling";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
+import { formatComposerContextReference, replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 /** Renderer-local drafts are independent in each webview, including contexts for inactive conversations. */
 import { useEffect, useSyncExternalStore } from "react";
 import { bridge } from "./bridge-client";
@@ -11,7 +13,7 @@ import { aroundLabels, type TextSelection } from "../shared/composerAttachments"
 import { textReplacement } from "../shared/composerEditing";
 import { afterComposing, writesElsewhere } from "./borrowedFocus";
 import { messageField } from "./messageEditor/fieldInPage";
-import { asideWithLabel, draftFields, nextPictureNumber, toShortText } from "../shared/pictureLabels";
+import { asideWithLabel, draftFields, isPicture, nextPictureNumber, pictureId, toShortText } from "../shared/pictureLabels";
 
 export interface ComposerDraft extends ViewDraft { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext> }
 const EMPTY: ComposerDraft = { text: "", contexts: [] };
@@ -138,7 +140,9 @@ export function updateDraft(key: string, update: DraftChange, edit?: DraftTextEd
   if (!own && beingSent.has(key)) { wait(key, update, edit); return; }
   if (!recovery.get(key)?.ready) { const queued = mutations.get(key) ?? []; queued.push(update); mutations.set(key, queued); seek(key, 10_000); }
   const previous = readDraft(key), changed = update(previous);
-  const next = changed.attachments?.length && changed.text !== previous.text ? { ...changed, attachments: asideWithLabel(changed.attachments, previous.text, changed.text) } : changed;
+  const placed = changed.attachments?.length && changed.text !== previous.text ? { ...changed, attachments: asideWithLabel(changed.attachments, previous.text, changed.text) } : changed;
+  // The time a saved message had goes with its text, however that left the box.
+  const { sendAt: _time, ...untimed } = placed, next = placed.sendAt && !placed.text ? untimed : placed;
   // Store first: replaying the change into the input notifies React, which must already see the text it will read back.
   drafts.set(key, next);
   if (edit && next.text !== previous.text) editors.get(key)?.(previous.text, next.text, edit);
@@ -158,6 +162,31 @@ const asShown = (draft: ComposerDraft): ComposerDraft => { const { text, attachm
 /** The draft of a chat that moved here, or a message that was taken back: that one goes `above` what is written by now. */
 export function initializeDraft(key: string, draft: ComposerDraft, above = false): void {
   const shown = asShown(draft); updateDraft(key, (current) => above ? joinDrafts(shown, current) : shown, above ? "borrow-focus" : undefined);
+}
+const savedIds = new Map<string, { readonly id: string; readonly text: string; readonly files: string }>();
+/** The id a message is kept under. A save whose answer got lost may be on the list: the same message again keeps its id. */
+export function draftIdFor(key: string, { text, attachments = [] }: ComposerDraft): string {
+  const files = JSON.stringify(attachments.map((file) => file.key)), last = savedIds.get(key);
+  const id = last?.text === text && last.files === files ? last.id : crypto.randomUUID();
+  savedIds.set(key, { id, text, files }); return id;
+}
+export const forgetDraftId = (key: string): void => { savedIds.delete(key); };
+/** A saved message comes back to be edited, below what is written by now. Its pictures get numbers of this draft. Resolves once the host keeps it, false when that failed. */
+export async function reopenDraft(key: string, saved: ViewDraft): Promise<boolean> {
+  const ids = new Map<string, string>(), attachments = (saved.attachments ?? []).map((file) => {
+    if (!isPicture(file)) return file;
+    const number = takePictureNumber(key), contextId = pictureId(number); ids.set(file.contextId!, contextId); return { ...file, number, contextId };
+  });
+  const text = replaceComposerContextReferences(saved.text, (reference) => ids.has(reference.contextId) ? formatComposerContextReference({ ...reference, contextId: ComposerContextId.make(ids.get(reference.contextId)!) }) : reference.source);
+  const shown = asShown({ ...saved, text, attachments });
+  updateDraft(key, (current) => {
+    // One reply for each message: the one in the box was chosen later.
+    const contexts = current.contexts.some(({ type }) => type === "response") ? shown.contexts.filter(({ type }) => type !== "response") : shown.contexts, joined = joinDrafts(current, { ...shown, contexts });
+    selections.set(key, { start: joined.text.length, end: joined.text.length });
+    return { ...joined, attachments: [...(current.attachments ?? []), ...(shown.attachments ?? [])] };
+  }, "take-focus");
+  await Promise.all([...saving]);
+  return !failedSaves.has(key);
 }
 export function clearDraft(key: string): void { selections.delete(key); outsideCursor.delete(key); pictureNumbers.delete(key); updateDraft(key, () => EMPTY, undefined, true); }
 interface DraftRecovery { readonly ready: boolean; readonly recovered: boolean; readonly error?: string }

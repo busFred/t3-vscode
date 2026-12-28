@@ -12,6 +12,8 @@ export interface ViewDraft {
   readonly text: string; readonly contexts: ReadonlyArray<ComposerContext>; readonly attachments?: ReadonlyArray<DraftAttachment>;
   /** A new conversation's chosen paired machine, kept by the host so a reopened draft returns to it. */
   readonly environmentId?: string;
+  /** When it was to go out as a saved draft, before it came back here to be edited. */
+  readonly sendAt?: string;
 }
 export interface DraftTransfer { readonly draftKey: string; readonly draft: ViewDraft; /** It goes above what is written there, instead of replacing it. */ readonly above?: boolean }
 /** One message out of two, with its files. */
@@ -50,5 +52,5 @@ export function parseDraftTransfer(raw: unknown, expectedKey: string, allowPendi
       ...(Array.isArray(value.given) && value.given.every((words) => typeof words === "string") ? { given: value.given.slice(-20) as string[] } : {}),
       ...(value.aside === true ? { aside: true } : {}), ...(value.pastedText === true ? { pastedText: true } : {}) };
   });
-  return { draftKey: expectedKey, draft: { text: raw.draft.text, contexts, ...(parsed ? { attachments: parsed } : {}), ...(typeof raw.draft.environmentId === "string" ? { environmentId: raw.draft.environmentId } : {}) } };
+  return { draftKey: expectedKey, draft: { text: raw.draft.text, contexts, ...(parsed ? { attachments: parsed } : {}), ...(typeof raw.draft.environmentId === "string" ? { environmentId: raw.draft.environmentId } : {}), ...(typeof raw.draft.sendAt === "string" && !Number.isNaN(Date.parse(raw.draft.sendAt)) ? { sendAt: raw.draft.sendAt } : {}) } };
 }

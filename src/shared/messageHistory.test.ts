@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { TranscriptItem } from "./bridge.js";
 import { formatComposerMessage, insertAssistantQuote, insertFileReference, insertSideChatReference, type ComposerContext, type FileReference } from "./composerContext.js";
-import { recallMessage, sentMessages, stepHistory } from "./messageHistory.js";
+import { recallMessage, reopenMessage, sentMessages, stepHistory } from "./messageHistory.js";
 
 const file = (path: string, line?: number, text?: string): FileReference => ({ type: "file", uri: encodeURI(`file:///work/${path}`), path, label: path, ...(line ? { range: { start: { line, column: 2 }, end: { line: line + 3, column: 1 } } } : {}), ...(text === undefined ? {} : { text }) });
 const citation = (text: string, comment?: string) => ({ version: 1 as const, environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread"), messageId: MessageId.make("reply"), text, start: 4, end: 4 + text.length, prefix: "", suffix: "", ...(comment ? { comment } : {}) });
@@ -41,4 +41,17 @@ test("Up goes back through the user's own messages, Down returns to the empty bo
   assert.equal(go("t:e", "third", "third", false), "empty"); assert.equal(go("t:e", "third", "third!", true), null); assert.equal(go("t:e", "third", "third!", false), null);
   // Its row can have another name once more of the chat is loaded.
   assert.equal(go("gone", "second", "second", true), "first");
+});
+test("A saved message comes back whole, unless it holds what this message box cannot", () => {
+  const picture = { type: "image", id: "up-1", name: "shot.png", mimeType: "image/png", sizeBytes: 3 } as never, notes = { type: "file", id: "up-2", name: "notes.pdf", mimeType: "application/pdf", sizeBytes: 3 } as never, copy = { type: "file", id: "up-3", name: "Laptop - a.ts", mimeType: "text/plain", sizeBytes: 3 } as never;
+  const reply = { version: 1, kind: "response", contextId: "response_1", label: "Reply", itemId: "i", citation: citation("answer") }, record = (kind: string, contextId: string, attachmentId: string) => ({ version: 1, kind, contextId, label: "x", attachmentId, name: "x", mimeType: "x", sizeBytes: 3 });
+  const remote = { version: 1, kind: "environment", contextId: "environment_1", label: "a.ts", environmentId: "laptop", file: { kind: "file", machine: "Laptop", cwd: "/work", path: "a.ts", copy: { contextId: "file_3", name: "Laptop - a.ts" } } };
+  const text = "[Reply](t3-context://v1/response/response_1) See [Close button](t3-context://v1/image/image_1_a) in [a.ts](t3-context://v1/environment/environment_1)";
+  const sent = { text, context: { version: 1, records: [record("image", "image_1_a", "up-1"), reply, remote, record("file", "file_3", "up-3")] } as never, attachments: [picture, notes, copy] };
+  const back = reopenMessage("d", sent)!;
+  // A file that the text does not name gets its label at the end.
+  assert.equal(back.text, `${text} [notes.pdf](t3-context://v1/file/file_up-2)`); assert.deepEqual(back.files.map(({ attachment }) => attachment.id), ["up-1", "up-2"]); assert.deepEqual(back.contexts.map(({ type }) => type), ["response", "environment"]);
+  const away = reopenMessage("d", sent, new Set(["environment_1"]))!;
+  assert.match(away.text, /in \[Laptop - a\.ts\]\(t3-context:\/\/v1\/file\/file_3\)/); assert.deepEqual(away.files.map(({ attachment }) => attachment.id), ["up-1", "up-2", "up-3"]); assert.deepEqual(away.contexts.map(({ type }) => type), ["response"]);
+  assert.equal(reopenMessage("d", { text: "[zsh](t3-context://v1/terminal/terminal_1)", context: { version: 1, records: [{ version: 1, kind: "terminal", contextId: "terminal_1", label: "zsh" }] } as never, attachments: [] }), null);
 });
