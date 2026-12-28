@@ -772,6 +772,20 @@ export const ClientSettingsFields = Schema.Struct({
   composerListAssist: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** A picture that joins the message opens the window for its description at once. */
   composerDescribePictures: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** How a new question shows itself: a row above the message, the card, or its own window. */
+  questionOpensAs: Schema.Literals(["row", "card", "window"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("card")),
+  ),
+  /** Cutting or deleting text takes along the pictures that belong to it. */
+  composerCutTakesPictures: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Of those: the ones whose label was in the text. */
+  composerCutTakesNamedPictures: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
+  /** Of those: the ones without a label, when all of the text goes. */
+  composerCutTakesUnnamedPictures: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
   /** How the tray icon says that sessions wait: all of it in the color, or a dot at its corner. */
   trayIconMark: Schema.Literals(["icon", "dot"]).pipe(
     Schema.withDecodingDefault(Effect.succeed("icon")),

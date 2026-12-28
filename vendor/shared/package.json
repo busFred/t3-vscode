@@ -193,6 +193,7 @@
     "./markdownNativeAutolinks": "./src/markdownNativeAutolinks.ts",
     "./markdownScriptPunctuationAutolinks": "./src/markdownScriptPunctuationAutolinks.ts",
     "./fileLinks": "./src/fileLinks.ts",
+    "./inlineLinks": "./src/inlineLinks.ts",
     "./inlineSkills": "./src/inlineSkills.ts",
     "./mcpApp": "./src/mcpApp.ts",
     "./atomicWrite": "./src/atomicWrite.ts",

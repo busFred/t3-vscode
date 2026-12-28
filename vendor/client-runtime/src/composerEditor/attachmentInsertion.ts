@@ -15,6 +15,7 @@ import {
   inlineContextReferenceReplacement,
 } from "./inlineContextReferences.ts";
 import { MARKDOWN_SOURCE_MARK } from "./richText.ts";
+import { moveDraftPictures } from "./draftPictures.ts";
 import { markAsClipboardEdit } from "./undoGrouping.ts";
 
 const INSERTION_ORDER_META = "composerAttachmentInsertionOrder";
@@ -94,7 +95,11 @@ export function captureComposerAttachmentInsertion(editor: Editor, readDraftKey:
   return {
     /** Context ids of the pictures whose place the inserted ones took. */
     replacedPictures: (): ReadonlyArray<string> => replaced,
-    insert: (added: ReadonlyArray<ComposerContextReference>): boolean => {
+    insert: (
+      added: ReadonlyArray<ComposerContextReference>,
+      /** The pictures are new in the draft, so undo takes them away with their labels. */
+      arrive: boolean,
+    ): boolean => {
       let references = added;
       dispose();
       if (editor.isDestroyed || !followDraft(editor.state.doc)) return false;
@@ -150,6 +155,10 @@ export function captureComposerAttachmentInsertion(editor: Editor, readDraftKey:
       if (editor.state.selection.from === from && editor.state.selection.to === to) {
         tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
       }
+      const pictureIds = arrive
+        ? added.filter(({ kind }) => kind === "image").map(({ contextId }) => contextId)
+        : [];
+      moveDraftPictures(tr, { pictureIds, joins: true });
       editor.view.dispatch(
         markAsClipboardEdit(tr, "paste").setMeta(INSERTION_ORDER_META, {
           order,

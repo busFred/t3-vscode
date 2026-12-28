@@ -1,11 +1,23 @@
-import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
-import type { Transaction } from "@tiptap/pm/state";
+import { closeHistory, isHistoryTransaction, redoDepth } from "@tiptap/pm/history";
+import type { EditorState, Transaction } from "@tiptap/pm/state";
 import { ReplaceStep } from "@tiptap/pm/transform";
 
 // Whole-draft rewrites make all edits adjacent; explicit boundaries keep change kinds separate.
 export const COMPOSER_UNDO_GROUP_DELAY = 1000;
 
 export type ComposerChangeKind = "insert" | "delete" | "other";
+
+/** Which way a change went through the undo history. */
+export type ComposerHistoryStep = "undo" | "redo";
+
+export function composerHistoryStep(
+  tr: Transaction,
+  before: EditorState,
+  after: EditorState,
+): ComposerHistoryStep | undefined {
+  if (!isHistoryTransaction(tr)) return undefined;
+  return redoDepth(after) > redoDepth(before) ? "undo" : "redo";
+}
 
 const CLIPBOARD_EDIT_META = "composerClipboardEdit";
 const COMPOSITION_REPLACE_META = "composerCompositionReplace";

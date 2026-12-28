@@ -2,6 +2,7 @@ import { closeHistory, history, redo, redoDepth, undo, undoDepth } from "@tiptap
 import type { Schema } from "@tiptap/pm/model";
 import { EditorState, type Plugin, Selection } from "@tiptap/pm/state";
 
+import { type DraftPictureMove, draftPictureMoves, moveDraftPictures } from "./draftPictures.ts";
 import { collapseDetachedMarkdownSource } from "./markdownSource.ts";
 import { COMPOSER_UNDO_GROUP_DELAY } from "./undoGrouping.ts";
 import {
@@ -16,6 +17,8 @@ import {
 interface HistorySnapshot {
   readonly doc: Record<string, unknown>;
   readonly selection: Record<string, unknown>;
+  /** Pictures without a place in the text that joined or left with the change that led here. */
+  moves: ReadonlyArray<DraftPictureMove>;
 }
 
 function hasComposerHistory(state: EditorState): boolean {
@@ -26,6 +29,7 @@ function snapshotOf(state: EditorState): HistorySnapshot {
   return {
     doc: state.doc.toJSON() as Record<string, unknown>,
     selection: state.selection.toJSON() as Record<string, unknown>,
+    moves: [],
   };
 }
 
@@ -52,6 +56,7 @@ function rehydrateEditorState(
   const cleanState = collapsed.reconfigure({
     plugins: collapsed.plugins.filter((plugin) => !plugin.spec.appendTransaction),
   });
+  const present = snapshotOf(cleanState);
   const past: HistorySnapshot[] = [];
   const future: HistorySnapshot[] = [];
 
@@ -61,6 +66,9 @@ function rehydrateEditorState(
     let next: EditorState | null = null;
     const applied = undo(cursor, (tr) => {
       next = cursor.apply(tr);
+      (past.at(-1) ?? present).moves = draftPictureMoves(tr)
+        .map(({ pictureIds, joins }) => ({ pictureIds, joins: !joins }))
+        .reverse();
     });
     if (!applied || !next) break;
     cursor = next;
@@ -71,15 +79,17 @@ function rehydrateEditorState(
   const maxRedo = redoDepth(cursor);
   for (let step = 0; step < maxRedo && redoDepth(cursor) > 0; step += 1) {
     let next: EditorState | null = null;
+    let moves: ReadonlyArray<DraftPictureMove> = [];
     const applied = redo(cursor, (tr) => {
       next = cursor.apply(tr);
+      moves = draftPictureMoves(tr);
     });
     if (!applied || !next) break;
     cursor = next;
-    future.push(snapshotOf(cursor));
+    future.push({ ...snapshotOf(cursor), moves });
   }
 
-  const timeline = [...past.reverse(), snapshotOf(cleanState), ...future];
+  const timeline = [...past.reverse(), present, ...future];
   const [first, ...rest] = timeline;
   if (!first || rest.length === 0) return null;
 
@@ -95,11 +105,13 @@ function rehydrateEditorState(
     for (let index = 0; index < rest.length; index += 1) {
       const entry = rest[index]!;
       const nextDoc = targetSchema.nodeFromJSON(entry.doc);
+      const { tr } = replayed;
       if (!replayed.doc.eq(nextDoc)) {
-        const tr = closeHistory(
-          replayed.tr.replaceWith(0, replayed.doc.content.size, nextDoc.content),
-        );
-        replayed = replayed.apply(tr);
+        tr.replaceWith(0, replayed.doc.content.size, nextDoc.content);
+      }
+      for (const move of entry.moves) moveDraftPictures(tr, move);
+      if (tr.docChanged) {
+        replayed = replayed.apply(closeHistory(tr));
         if (index >= futureStartIndex) replayedFutureSteps += 1;
       }
       replayed = applySnapshotSelection(replayed, entry);
