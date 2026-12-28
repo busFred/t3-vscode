@@ -17,7 +17,8 @@ try {
   const box = client.sessionDrafts(thread);
   for (let turn = 0; ; turn += 1) {
     const { unsent, text } = await box.openUnsent();
-    if (text === before) { assert.notEqual(await box.saveUnsent({ writer: "another-computer", revision: unsent.revision, text: after, attachments: [] }), "changed"); break; }
+    // The gate types from here on, so that both computers have written something when this one saves.
+    if (text === before) { console.log("holds it"); await new Promise((done) => setTimeout(done, 400)); assert.notEqual(await box.saveUnsent({ writer: "another-computer", revision: unsent.revision, text: after, attachments: [] }), "changed"); break; }
     assert.ok(turn < 40, `The session holds ${JSON.stringify(text)}, not ${JSON.stringify(before)}`); await new Promise((done) => setTimeout(done, 250));
   }
 } finally { await host.dispose(); }
