@@ -4,7 +4,7 @@
 
 Works best with T3 Code fork 0.1.18-rev.3. Older fork versions and official T3 Code work as they did with 0.3.25; what they lack stays hidden.
 
-Drafts, Send all, the filters of the **@** menu, files of other machines and the question window need **Fork Features** (Settings → Connection), which is off unless you turned it on. Everything else is for everyone.
+Drafts, Send all, a waiting message that stays back while you edit it, the filters of the **@** menu, files of other machines, **Cite** for pictures, **Reply** on your own messages and the question window need **Fork Features** (Settings → Connection), which is off unless you turned it on. Everything else is for everyone.
 
 ### Message box
 
@@ -27,7 +27,7 @@ Drafts, Send all, the filters of the **@** menu, files of other machines and the
 
 - **Projects and models** can be named.
 - **A row of filters** narrows the list. Typing `@:file` or `@:session` does the same.
-- **Files of another connected machine:** choose the machine in that row. The agent gets a copy, with the machine and the path.
+- **Files of another connected machine:** choose the machine in that row. The agent gets a copy, with the machine and the path; of a folder, an empty file or one that is too large, only the machine and the path.
 
 ### Messages
 
