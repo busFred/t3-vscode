@@ -67,7 +67,7 @@ export async function verifyReading(page, evidence) {
   await page.evaluate(() => window.__replace({ fork: { window: 'one', groups: [] } }));
   const message = page.getByRole('textbox', { name: 'Message', exact: true }), mark = () => page.evaluate(() => [...CSS.highlights.get('t3-assistant-citation')].map(range => String(range)).join(''));
   await message.fill(''); opened = await cite('.code-block code', 'function page', 'const text', piece('function')); await opened.menu.getByRole('menuitem', { name: 'Cite', exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value.includes('❝1')); assert.ok(JSON.stringify(await page.evaluate(() => window.__drafts)).includes('function page(size = 42)'), 'The quote holds the code');
+  await page.waitForFunction(() => document.querySelector('[aria-label="Message"]').value.includes('❝1')); assert.ok(JSON.stringify(await page.evaluate(() => window.__drafts)).includes('function page(size = 42)'), 'The quote holds the code');
   await page.evaluate(() => getSelection().removeAllRanges()); await page.locator('.context-chip .context-label').click(); await page.waitForFunction(() => CSS.highlights.has('t3-assistant-citation')); assert.equal(await mark(), quoted, 'The quote finds its place in the colored code');
   await theme('dark'); await colored('rgb(106, 153, 85)'); assert.equal(await mark(), quoted); await theme('light'); await colored('rgb(0, 128, 0)'); assert.equal(await mark(), quoted); if (evidence) await page.screenshot({ path: `${evidence}/reading-cite.png` });
   await message.fill(''); await page.evaluate(() => { CSS.highlights.delete('t3-assistant-citation'); window.__replace({ fork: undefined }); });

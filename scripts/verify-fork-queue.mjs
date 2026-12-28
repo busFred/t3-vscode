@@ -38,7 +38,7 @@ export async function verifyForkQueue(page, evidence) {
   // Together: all, or one author's behind the arrow, which is there only when both have some.
   await show(mine, { holdsEdits: true, together: both }); assert.equal(await all.getAttribute('title'), 'Send these messages into the current turn'); await all.click(); assert.deepEqual(await last(4), { action: 'together', choice: 'all' });
   await arrow.click(); assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Send all', 'Send mine', "Send agents'"]); await page.getByRole('menuitem', { name: "Send agents'" }).click(); assert.deepEqual(await last(5), { action: 'together', choice: 'agents' });
-  await show([mine[0], mine[2]], { holdsEdits: true, together: { choices: ['all'], now: null } }); assert.equal(await arrow.count(), 0); assert.equal(await all.isDisabled(), true); assert.equal(await all.getAttribute('title'), "Can't be sent right now");
+  await show([mine[0], mine[2]], { holdsEdits: true, together: { choices: ['all'], now: null } }); await arrow.waitFor({ state: 'detached', timeout: 4000 }); assert.equal(await all.isDisabled(), true); assert.equal(await all.getAttribute('title'), "Can't be sent right now");
   // Leaving the chat in the middle lets the message go too.
   await show(mine, { holdsEdits: true, together: both }); await pencil(2).click(); await edit.waitFor(); await last(6); const other = await page.evaluate(() => window.__state.threads.find(thread => thread.id !== window.__state.activeThreadId).id), here = original.activeThreadId;
   await page.evaluate(other => window.__replace({ activeThreadId: other }), other); assert.deepEqual(await last(7), { action: 'release', runId: 'c' }); await page.evaluate(here => window.__replace({ activeThreadId: here }), here);

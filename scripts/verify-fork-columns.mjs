@@ -49,6 +49,8 @@ export async function verifyForkColumns(page, evidence) {
     }
     own.forEach(restore => restore()); list.scrollTop = 1e7; await new Promise(done => setTimeout(done, 300)); return { ...calls, marked: list.hasAttribute('data-several-columns') };
   });
+  // It scrolls up from the end; a check before this one can have left the chat at its start.
+  await page.waitForFunction(() => { document.querySelector('.transcript-list').scrollTop = 1e7; return document.querySelector('.transcript-list [data-message-key="c59"]'); });
   const alone = await sorted(); assert.deepEqual([alone.moveBefore, alone.marked], [0, false]); assert.ok(alone.insertBefore > 0, 'It did sort');
   await control.click(); await page.getByRole('button', { name: 'More columns' }).click(); await page.keyboard.press('Escape');
   await page.locator('[data-column="0"] [data-message-key]').first().waitFor(); await page.waitForTimeout(400);

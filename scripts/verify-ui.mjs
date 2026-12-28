@@ -31,6 +31,16 @@ import { launchBrowser } from "./isolatedDisplay.mjs";
 import { verifyOnboarding } from "./verify-onboarding.mjs";
 
 const evidence = process.env.T3_VSCODE_UI_EVIDENCE ?? "/tmp/t3-vscode-ui";
+/** The checks after the chat view, in this order; each group is a part of its own for verify-ui-parts.mjs and takes about as long as the others. */
+const groups = [
+  [verifyForkComposer, verifyForkMentions, verifyPictureLabels, verifyQuestionWhileWriting], [verifyForkQuestion, verifyForkAnswerUndo],
+  [verifyForkFocus, verifyForkEscape, verifyForkLate], [verifyForkHeld, verifyForkMedia, verifyReading], [verifyForkColumns, verifyForkStopping, verifyForkAddToChat],
+  [verifyForkMessage, verifyForkRecall, verifyForkLongPaste, verifyForkShrink, verifyForkDrafts, verifyForkQueue, verifyForkSessions],
+];
+/** `3/7` runs only that part, the first being the chat view, and a check's name only that check. Without it all run. */
+const wanted = process.env.T3_VSCODE_UI_PART, part = wanted?.endsWith(`/${groups.length + 1}`) ? Number.parseInt(wanted, 10) : 0;
+const chosen = !wanted ? groups.flat() : part ? groups[part - 2] ?? [] : groups.flat().filter(({ name }) => name === wanted);
+if (wanted && part !== 1 && !chosen.length) throw new Error(`T3_VSCODE_UI_PART must be 1/${groups.length + 1} to ${groups.length + 1}/${groups.length + 1} or the name of a check.`);
 await mkdir(evidence, { recursive: true });
 const now = "2026-10-06T12:00:00.000Z";
 const appearance = { fontSizeInterface: 16, fontSizePrompt: 14, fontSizeCode: 13 };
@@ -193,6 +203,7 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const browser = await launchBrowser({ args: ["--js-flags=--expose-gc"] });
 const errors = [];
 try {
+  if (!wanted || part === 1) {
   const chat = await browser.newPage({ viewport: { width: 360, height: 800 } });
   const input = chat.getByRole("textbox", { name: "Message", exact: true });
   const checkHistory = async (shortcut, expected) => {
@@ -1218,6 +1229,8 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   assert.equal(restoreSeen.disabled, false, "Restoring a draft key (a new chat's first send) must hold the field read-only, never toggle `disabled`, which clears a live textarea's undo stack");
   assert.equal(restoreSeen.readOnly, true, 'The restoring state must actually occur, or this check proves nothing');
   console.log('PASS: restoring a never-seen draft key holds the composer read-only and never disables it (protected native undo)');
+  }
+  if (chosen.length) {
   const previewUrl = `http://127.0.0.1:${server.address().port}`;
   const main = await browser.newPage({ viewport: { width: 920, height: 820 } });
   const side = await browser.newPage({ viewport: { width: 680, height: 820 } });
@@ -1303,29 +1316,11 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await main.screenshot({ path: `${evidence}/side-chat-sessions.png` });
   console.log("PASS: side-chat tab and inherited fold, side-chat slash menu, Add to main chat and @ mention undo/redo, sent reference, and Sessions grouping and approval badge.");
   const surface = await main.evaluate(() => { const { surface } = document.body.dataset; document.body.dataset.surface = "panel"; window.__replace({}); return surface; });
-  await verifyForkComposer(main, evidence);
-  await verifyForkMentions(main, evidence);
-  await verifyPictureLabels(main, evidence);
-  await verifyQuestionWhileWriting(main, evidence);
-  await verifyForkQuestion(main, evidence);
-  await verifyForkAnswerUndo(main, evidence);
-  await verifyForkFocus(main, evidence);
-  await verifyForkEscape(main);
-  await verifyForkLate(main);
-  await verifyForkHeld(main);
-  await verifyForkMedia(main, evidence);
-  await verifyReading(main, evidence);
-  await verifyForkColumns(main, evidence);
-  await verifyForkStopping(main, evidence);
-  await verifyForkAddToChat(main, evidence);
-  await verifyForkMessage(main, evidence);
-  await verifyForkRecall(main);
-  await verifyForkLongPaste(main, evidence);
-  await verifyForkShrink(main);
-  await verifyForkDrafts(main, evidence);
-  await verifyForkQueue(main, evidence);
-  await main.evaluate((surface) => { if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; window.__replace({}); }, surface);
-  await verifyForkSessions(main, evidence);
+  for (const check of chosen) {
+    if (check === verifyForkSessions) await main.evaluate((surface) => { if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; window.__replace({}); }, surface);
+    await check(main, evidence);
+  }
+  }
   assert.deepEqual(errors, []);
   console.log("PASS: configurable instant message rail, pagination, virtualized jumps, streaming read position, nested subagents/live hover cards/parent return, native frame bridge, interactive HTML, images, Mermaid, KaTeX and equation copying; markdown, collapsed work groups, tool details, diff, model catalog, modes, send, approvals, questions, narrow navigation, themes, virtualization, projectless first message, draft controls, folder selection, empty model catalog");
   console.log(`Screenshots: ${evidence}`);
