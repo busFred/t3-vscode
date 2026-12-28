@@ -2621,6 +2621,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 #### Unreleased — reply to an own message (fork features)
 
 - **Reply** also stands below the user's own messages, from T3 Code fork 0.1.18-rev.3 on, whose server tells the agent whose message it is. The label keeps the words of pictures, which a citation leaves out.
+- In a fork it also goes to an own message that the fork took over. The host accepts it only as what it is: the user's as the user's, the agent's as the agent's.
 
 #### v0.3.25 — Cite at once, and back to the source (fork features)
 

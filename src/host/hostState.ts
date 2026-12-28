@@ -2281,7 +2281,7 @@ export class HostState {
     // conversation's when its own transcript holds it, not only when the ids match.
     const rows = this.boundThread(id)?.projection?.visibleTurnItems ?? [];
     const inConversation = (record: ResponseContextRecord) => record.citation.threadId === id
-      || rows.some((row) => row.sourceThreadId === record.citation.threadId && row.item.type === "assistant_message" && row.item.messageId === record.citation.messageId);
+      || rows.some((row) => row.sourceThreadId === record.citation.threadId && row.item.type === (record.from === "user" ? "user_message" : "assistant_message") && row.item.messageId === record.citation.messageId);
     const refused = responseRecords.find((record) => sentReplies.has(record.contextId) && (!inConversation(record) || !ownEnvironments.has(record.citation.environmentId) || record.citation.text.length > RESPONSE_OPENING_MAX_CHARS));
     if (refused) {
       // A saved draft can reply to a carried-over response on a history page that is not loaded since a reload.
