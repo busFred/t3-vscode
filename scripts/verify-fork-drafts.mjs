@@ -68,8 +68,12 @@ export async function verifyForkDrafts(page, evidence) {
   await start(); await page.evaluate(() => window.postMessage({ event: 'prepareChat', data: 'waits' }, '*')); await page.waitForTimeout(200); assert.ok(!(await since()).includes('chatPrepared'), 'It waits');
   await page.evaluate(() => { window.__open(); delete window.__open; }); await page.waitForFunction(() => window.__requests.some(({ method, params }) => method === 'chatPrepared' && params.token === 'waits'), undefined, { timeout: 4000 }); assert.deepEqual([...new Set(await since())], ['kept: On its way', 'removeOpenedDraft', 'chatPrepared']); await page.evaluate(() => window.postMessage({ event: 'resumeChat' }, '*')); await message.fill('');
   // Whatever took the chat away meanwhile: then the draft stays on the list, with its time.
-  const shown = (id, threadId) => page.evaluate(([id, threadId]) => window.__replace({ activeThreadId: threadId, presentation: { id, tabs: [{ id, threadId }] } }), [id, threadId]);
-  await shown('tab-a', original.activeThreadId); await message.waitFor(); if (await summary.count()) await summary.click(); await start(); await shown('tab-b', 'thread-two'); await page.locator('.chat-main[data-thread-id="thread-two"]').waitFor(); await page.evaluate(() => { window.__open(); delete window.__open; });
+  const shown = async (id, threadId) => {
+    // Another tab builds the chat anew; what is clicked before that is gone.
+    await page.evaluate(([id, threadId]) => { window.__before = document.querySelector('.chat-main'); window.__replace({ activeThreadId: threadId, presentation: { id, tabs: [{ id, threadId }] } }); }, [id, threadId]);
+    await page.waitForFunction(() => { const now = document.querySelector('.chat-main'); return now && now !== window.__before; });
+  };
+  await shown('tab-a', original.activeThreadId); await summary.click(); await start(); await shown('tab-b', 'thread-two'); await page.locator('.chat-main[data-thread-id="thread-two"]').waitFor(); await page.evaluate(() => { window.__open(); delete window.__open; });
   assert.deepEqual(await last('draftAction', 4), { threadId: 'thread-one', draftId: 'two', action: 'time', sendAt: time }); assert.ok(!(await since()).includes('removeOpenedDraft')); await shown('tab-a', original.activeThreadId); await page.locator('.chat-main[data-thread-id="thread-one"]').waitFor(); await text('');
   await page.evaluate(([original, [name, css]]) => { delete window.__mentionAnswers; document.body.className = name; document.documentElement.style.cssText = css; window.__replace({ ...original, fork: original.fork, queue: original.queue, tasks: original.tasks, drafts: original.drafts, timeFormat: original.timeFormat }); }, [original, body]); await page.setViewportSize(viewport);
   console.log('PASS: a message is kept on its session or given a time beside Send and by command, waits in a list with its actions, and comes back whole as one undo step.');
