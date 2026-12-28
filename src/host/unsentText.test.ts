@@ -19,9 +19,9 @@ const until = async (done: () => boolean, what: string) => { for (let turn = 0; 
 const directories: string[] = [];
 after(() => { for (const directory of directories) rmSync(directory, { recursive: true, force: true }); });
 /** A session's server that keeps unsent text, and this extension on one computer. */
-async function computer(t: TestContext, server = { unsent: undefined as SessionUnsent | undefined, content: { text: "", attachments: [] } as Omit<Input, "writer" | "revision">, saves: [] as Input[], away: false, copies: 0, reads: 0 }, directory = mkdtempSync(join(tmpdir(), "t3-unsent-")), { able = true, opens = true } = {}) {
+async function computer(t: TestContext, server = { unsent: undefined as SessionUnsent | undefined, content: { text: "", attachments: [] } as Omit<Input, "writer" | "revision">, saves: [] as Input[], away: false, copies: 0, reads: 0 }, directory = mkdtempSync(join(tmpdir(), "t3-unsent-")), { able = true, opens = true, forkOn = (): boolean => true } = {}) {
   directories.push(directory);
-  const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => true, draftStore: new ComposerDraftStore(directory) });
+  const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => forkOn(), draftStore: new ComposerDraftStore(directory) });
   t.after(async () => { await host.dispose(); });
   const files = createServer((request, response) => { server.reads += 1; response.writeHead(200); response.end(`bytes of ${request.url}`); });
   await new Promise<void>((resolve) => files.listen(0, "127.0.0.1", resolve)); t.after(() => files.close());
@@ -54,6 +54,23 @@ test("A key in the text and one that waits beside it stay here, and so does the 
   const { host, server } = await computer(t);
   type(host, `Use ghp\\_9${"aBCd5".repeat(7)} here`); await pause(1_200); type(host, "Beside a key", {}, { hasKeys: true }); await pause(1_200); assert.equal(server.saves.length, 0);
   await host.selectThread("second"); await host.restoreComposerDraft("second"); host.saveComposerDraft("second", { text: "Not begun", contexts: [] }, undefined); await pause(1_200); assert.equal(server.saves.length, 0);
+});
+
+test("A key behind a label stays here too: in a comment, in what was selected in a file, and in a file's name", async (t) => {
+  const { host, server } = await computer(t), key = `ghp_9${"aBCd5".repeat(7)}`, position = (line: number) => ({ line, column: 1 });
+  const quote = (comment: string): Partial<ViewDraft> => ({ contexts: [{ type: "assistant", contextId: "assistant-quote_1", citation: { version: 1, environmentId: "audit", threadId: "first", messageId: "answer", start: 0, end: 5, text: "Hello", prefix: "", suffix: "", comment } } as never] }), quoted = "Look [❝1 A long comment…](t3-context://v1/assistant-quote/assistant-quote_1)";
+  const selected = (text: string): Partial<ViewDraft> => ({ contexts: [{ type: "file", uri: "file:///work/index.ts", path: "work/index.ts", label: "index.ts", range: { start: position(1), end: position(2) }, text, inlineText: "@index.ts:1" }] });
+  type(host, quoted, quote(`A long comment that its label shortens, and then: ${key}.`)); await pause(1_200); assert.equal(server.saves.length, 0, "In a comment");
+  type(host, "See @index.ts:1 please", selected(`const token = "${key}";\n`)); await pause(1_200); assert.equal(server.saves.length, 0, "In unsaved text of an editor");
+  type(host, "A file", { attachments: [await host.uploadAttachment(`${key}.txt`, "text/plain", Buffer.from("text"), undefined, "first")] }); await pause(1_200); assert.equal(server.saves.length, 0, "In a file's name");
+  type(host, "See @index.ts:1 please", selected("const token = read();\n")); await until(() => server.saves.length === 1, "Without a key it goes"); assert.ok(server.content.text.includes("const token = read();"));
+  type(host, quoted, quote("Harmless")); await until(() => server.saves.length === 2, "And so does the comment");
+});
+
+test("Fork Features turned off right after typing: nothing goes to the server, and the text stays in its box", async (t) => {
+  let on = true; const { host, server } = await computer(t, undefined, undefined, { forkOn: () => on });
+  type(host, "Just typed"); on = false; host.refreshAppearance(); await pause(1_300); assert.equal(server.saves.length, 0); assert.equal((await host.restoreComposerDraft("first")).draft.text, "Just typed");
+  on = true; host.refreshAppearance(); await until(() => server.content.text === "Just typed", "Back on, it is saved");
 });
 
 test("A message with a file comes from another computer, and the file goes back and forth only when it changes", async (t) => {

@@ -46,7 +46,7 @@ import type { ViewDraft } from "../shared/viewDraft.js";
 import type { TextSelection } from "../shared/composerAttachments.js";
 /** Shared T3 connection and projections, with navigation and drafts owned by each webview. */
 import { createHash, randomUUID } from "node:crypto";
-import { detectPastedSecrets } from "@t3tools/client-runtime/secret-request";
+import { holdsKey } from "../shared/pastedKeys.js";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -2019,6 +2019,8 @@ export class HostState {
     }, {
       save: async (revision, uploadsAgain) => {
         const message = this.unsentMessage(record, id, uploadsAgain); if (message === null) return "held";
+        // Fork Features may be off by now, or the session archived. The text stays in its box.
+        if (!this.keepsUnsent(id)) return "held";
         const saved = await calls().saveUnsent({ writer, revision, ...message.input }); return saved === "changed" ? saved : { saved, files: message.files };
       },
       open: async () => {
@@ -2032,8 +2034,6 @@ export class HostState {
   private unsentMessage(record: StoredComposerDraft, id: string, uploadsAgain: boolean) {
     const { draft } = record, files = liveAttachments(draft.text, draft.attachments);
     if (!holdsUnsent(draft)) return { input: { text: "", attachments: [] } };
-    // It leaves by itself here, so a key anywhere in it stays, also one the message box escaped.
-    const plain = draft.text.replace(/\\([_*~=-])/g, "$1"); if ([plain, plain.replace(/\s+/g, "\n")].some((text) => detectPastedSecrets(text) !== null)) return null;
     const outgoing = toSentMessage(draft.text, files, draft.contexts), text = formatComposerMessage(outgoing.text, outgoing.contexts), known: Record<string, { id: string; print: string }> = {};
     const attachments = outgoing.attachments.map((file): ChatAttachment => {
       if (!file.attachment) throw new Error("A file is not ready.");
@@ -2042,7 +2042,8 @@ export class HostState {
     });
     const machineFiles = machineFilesForMessage(text, draft.contexts.flatMap((context) => context.type === "environment" ? [context.record] : []));
     const context = this.outgoingContext(text, this.findThread(id), attachments, outgoing.attachments.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: known[file.key]!.id }] : []), responseRecordsForMessage(text, draft.contexts), sideChatRecordsForMessage(text, draft.contexts), machineFiles.map((record) => ({ record })));
-    return { input: { text, attachments, ...(context ? { context } : {}) }, files: known };
+    // It leaves by itself here, so a key anywhere in it stays. The text in the box shows only a part: labels stand for comments and for what was selected.
+    const input = { text, attachments, ...(context ? { context } : {}) }; return holdsKey(input) ? null : { input, files: known };
   }
   /** Texts that were sent or deleted in a tab that closed before the server heard of it. */
   private sendOwedDeletions(): void {

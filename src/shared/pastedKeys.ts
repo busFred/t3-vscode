@@ -21,6 +21,20 @@ export function pastedKeyEdit(plain: string, selection: TextSelection): { keys: 
   return { keys: paste.secrets.map(({ name, value, text: line }) => ({ name, value, text: line })), rest: paste.text, edit };
 }
 
+/**
+ * Whether anything in a message has a key: its text, a comment, what was selected in a file, a file's name. For what leaves this computer without a click, so a key counts wherever it stands:
+ * in quotes or in code, escaped by the message box, or in the address of a quote.
+ */
+export function holdsKey(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(holdsKey);
+  if (value && typeof value === "object") return Object.values(value).some(holdsKey);
+  if (typeof value !== "string") return false;
+  const readable = value.replace(/(?:%[0-9a-f]{2})+/gi, (run) => { try { return decodeURIComponent(run); } catch { return " "; } }).replace(/\\([_*~=-])/g, "$1");
+  // A key can have dots and dashes in it, and a sentence can end right behind it.
+  const words = [/[^\w.-]+/, /[^\w-]+/].flatMap((between) => readable.split(between)).flatMap((word) => [word, word.replace(/^[._]+|[._]+$/g, "")]).filter((word) => word.length >= 20);
+  return detectPastedSecrets([readable, ...new Set(words)].join("\n")) !== null;
+}
+
 /** Pending keys whose name a saved reference or an earlier pending key already uses. */
 export function duplicateKeyIds(keys: ReadonlyArray<PastedKey>, savedNames: ReadonlyArray<string>): ReadonlySet<number> {
   const seen = new Set(savedNames), duplicates = new Set<number>();
