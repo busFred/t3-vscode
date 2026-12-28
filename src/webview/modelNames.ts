@@ -7,7 +7,11 @@ import { createContext, useContext } from "react";
  */
 export const ModelNamesContext = createContext<ReadonlyMap<string, string>>(new Map());
 
-export function useModelName(): (slug: string) => string | undefined {
+/** One name can be a model of several providers, so each stands there alone and with its provider. */
+export const modelNameKey = (slug: string, instanceId?: string): string => instanceId === undefined ? slug : `${instanceId}\0${slug}`;
+
+/** With a provider only that one's model is meant. */
+export function useModelName(): (slug: string, instanceId?: string) => string | undefined {
   const names = useContext(ModelNamesContext);
-  return (slug: string) => names.get(slug);
+  return (slug, instanceId) => names.get(modelNameKey(slug, instanceId));
 }

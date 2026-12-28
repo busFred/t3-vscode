@@ -1158,6 +1158,7 @@ Session resources retain the current History selection for restoration. Opening 
   link to a file of a machine with other paths still opens the local copy (`localPathForThread`).
 - A model goes into the text as `model:<provider>/<model>` and shows its name on the label; a name the machine no longer has stays plain text. A project goes in as a link to its
   folder with the whole path, as every folder outside the chat's checkout does; with a shorter path the label would be written again, which made a second undo step.
+- Trap: one model name can belong to several providers, so a sent message looks for the name together with its provider. A pair the machine does not have stays as typed.
 - Validation: `verify-fork-mentions.mjs`, `composerSuggestions.test.ts`.
 
 #### Unreleased — Cite and describe pictures
