@@ -271,6 +271,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Interrupt", "Interrupting", "Requested an interrupt of", "a T3 thread"],
     "thread-interrupt",
   ),
+  t3_thread_send_once: tool(["Send", "Sending", "Sent", "a message to a T3 thread"], "thread-send"),
   t3_worktree_handoff: tool(
     ["Hand off", "Handing off", "Handed off", "thread to a git worktree"],
     "worktree-handoff",

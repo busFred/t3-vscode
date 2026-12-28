@@ -44,10 +44,20 @@ function readPictureWords(editor: Editor, from: number, to: number): PictureWord
     : { words, pictures };
 }
 
-export function captureComposerAttachmentInsertion(editor: Editor, readDraftKey: () => string) {
+export function captureComposerAttachmentInsertion(
+  editor: Editor,
+  readDraftKey: () => string,
+  /** A named picture whose place the new one takes, wherever the text names it. */
+  replacedId?: string,
+) {
   const order = nextInsertionOrder++;
   const draftKey = readDraftKey();
   let { from, to } = editor.state.selection;
+  if (replacedId !== undefined) {
+    editor.state.doc.descendants((node, pos) => {
+      if (node.attrs.contextId === replacedId) [from, to] = [pos, pos + node.nodeSize];
+    });
+  }
   let lost = false;
   let replaced: string[] = [];
   let doc = editor.state.doc;
@@ -95,6 +105,9 @@ export function captureComposerAttachmentInsertion(editor: Editor, readDraftKey:
   return {
     /** Context ids of the pictures whose place the inserted ones took. */
     replacedPictures: (): ReadonlyArray<string> => replaced,
+    /** Whether a picture is marked, whose place the inserted one takes. */
+    marksPicture: (): boolean =>
+      from < to && (readPictureWords(editor, from, to)?.pictures.length ?? 0) > 0,
     insert: (
       added: ReadonlyArray<ComposerContextReference>,
       /** The pictures are new in the draft, so undo takes them away with their labels. */
@@ -154,6 +167,16 @@ export function captureComposerAttachmentInsertion(editor: Editor, readDraftKey:
       const end = tr.mapping.map(replaceEnd, 1);
       if (editor.state.selection.from === from && editor.state.selection.to === to) {
         tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
+      }
+      if (first && replaced.includes(replacedId ?? "")) {
+        tr.doc.descendants(({ attrs }, pos) => {
+          if (attrs.contextId !== replacedId) return;
+          const other = { ...first, label: String(attrs.label) };
+          tr.setNodeMarkup(pos, undefined, {
+            ...other,
+            source: formatInlineContextReference(other),
+          });
+        });
       }
       const pictureIds = arrive
         ? added.filter(({ kind }) => kind === "image").map(({ contextId }) => contextId)

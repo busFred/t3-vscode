@@ -125,6 +125,8 @@
     "./relayClient": "./src/relayClient.ts",
     "./relayTracing": "./src/relayTracing.ts",
     "./preview": "./src/preview.ts",
+    "./pseudocode": "./src/pseudocode.ts",
+    "./latexAlgorithms": "./src/latexAlgorithms.ts",
     "./previewViewport": "./src/previewViewport.ts",
     "./mediaPreview": "./src/mediaPreview.ts",
     "./filePreview": "./src/filePreview.ts",

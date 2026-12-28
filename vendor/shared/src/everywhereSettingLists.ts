@@ -45,6 +45,7 @@ export const SERVER_SETTING_TRAVEL = {
   sidebarAutoSettleKeepPullRequests: "power",
   continueThreadsAfterServerUpdate: "power",
   responseStreamingMode: "shared",
+  pseudocodeEnabled: "shared",
   speechProjectCustomWords: "shared",
 
   fallbackModelSelection: "shared",
@@ -220,6 +221,8 @@ export const CLIENT_SETTING_TRAVEL = {
   fontSizeFiles: "shared",
   fontFamilyChat: "shared",
   fontFamilyFiles: "shared",
+  fontFamilyPseudocode: "shared",
+  fontSizePseudocode: "shared",
   fontFamilyCode: "shared",
   fontFamilyComposer: "shared",
   fontFamilySans: "shared",

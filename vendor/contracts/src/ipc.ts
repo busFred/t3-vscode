@@ -1228,6 +1228,19 @@ export const DesktopRemoteFileManagerSchema = Schema.Literals([
 ]);
 export type DesktopRemoteFileManager = typeof DesktopRemoteFileManagerSchema.Type;
 
+/** A web browser of this computer. Pages name it by `id`; what starts it stays in the desktop app. */
+export const DesktopInstalledBrowserSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+});
+export type DesktopInstalledBrowser = typeof DesktopInstalledBrowserSchema.Type;
+
+export const DesktopOpenInBrowserInputSchema = Schema.Struct({
+  browserId: Schema.String,
+  url: Schema.String,
+});
+export type DesktopOpenInBrowserInput = typeof DesktopOpenInBrowserInputSchema.Type;
+
 /** The colors of a theme installed in VS Code on this computer, with those of the files it builds on. */
 export const DesktopVsCodeThemeSchema = Schema.Struct({
   uiTheme: Schema.String,
@@ -1483,6 +1496,10 @@ export interface DesktopBridge {
   probeRemoteEditors: () => Promise<readonly EditorId[]>;
   /** Whether `openRemoteFolder` has a program here; both are absent in desktop versions without them. */
   probeRemoteFileManager?: () => Promise<DesktopRemoteFileManager>;
+  /** The web browsers of this computer; both are absent in desktop versions without them. */
+  listInstalledBrowsers?: () => Promise<readonly DesktopInstalledBrowser[]>;
+  /** False for an unknown browser, an address that is not `http(s)`, or a browser that did not start. */
+  openInInstalledBrowser?: (input: DesktopOpenInBrowserInput) => Promise<boolean>;
   /** Finds an installed VS Code theme by its name; absent in desktop versions without it. */
   readVsCodeTheme?: (name: string) => Promise<DesktopVsCodeTheme | null>;
   /** Opens a folder of another machine in a file window on this computer. */

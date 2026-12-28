@@ -10,6 +10,7 @@ import {
 } from "./baseSchemas.ts";
 import {
   ChatAttachment,
+  ChatAttachmentId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
 } from "./chatAttachment.ts";
@@ -44,7 +45,22 @@ export type SessionDraft = typeof SessionDraft.Type;
 export const SessionDraftListInput = Schema.Struct({ threadId: ThreadId });
 export type SessionDraftListInput = typeof SessionDraftListInput.Type;
 
-export const SessionDraftListResult = Schema.Struct({ drafts: Schema.Array(SessionDraft) });
+/** What a person typed in a session's box and has not sent. The text itself comes with `openUnsent`. */
+export const SessionUnsent = Schema.Struct({
+  /** Grows with every change, also when the box is emptied. */
+  revision: PositiveInt,
+  /** The open app that wrote it, so that it skips its own changes. */
+  writer: Schema.String,
+  isEmpty: Schema.Boolean,
+  updatedAt: IsoDateTime,
+});
+export type SessionUnsent = typeof SessionUnsent.Type;
+
+export const SessionDraftListResult = Schema.Struct({
+  drafts: Schema.Array(SessionDraft),
+  /** Absent until something was typed. */
+  unsent: Schema.optionalKey(SessionUnsent),
+});
 export type SessionDraftListResult = typeof SessionDraftListResult.Type;
 
 export const SessionDraftSaveInput = Schema.Struct({
@@ -92,6 +108,34 @@ export type SessionDraftRemoveInput = typeof SessionDraftRemoveInput.Type;
 
 export const SessionDraftRemoveResult = Schema.Struct({ id: SessionDraftId });
 export type SessionDraftRemoveResult = typeof SessionDraftRemoveResult.Type;
+
+export const SessionUnsentSaveInput = Schema.Struct({
+  threadId: ThreadId,
+  writer: Schema.String.check(Schema.isMaxLength(64)),
+  /** The revision the box is based on; 0 before the first. A newer one refuses the save. */
+  revision: NonNegativeInt,
+  text: Schema.String.check(Schema.isMaxLength(PROVIDER_SEND_TURN_MAX_INPUT_CHARS)),
+  context: Schema.optionalKey(OrchestrationMessageContext),
+  /** Finished uploads. The box keeps them, so they are copied. */
+  attachments: Schema.Array(ChatAttachment).check(
+    Schema.isMaxLength(PROVIDER_SEND_TURN_MAX_ATTACHMENTS),
+  ),
+});
+export type SessionUnsentSaveInput = typeof SessionUnsentSaveInput.Type;
+
+export const SessionUnsentOpenInput = Schema.Struct({ threadId: ThreadId });
+export type SessionUnsentOpenInput = typeof SessionUnsentOpenInput.Type;
+
+/** The files are fresh uploads. */
+export const SessionUnsentOpenResult = Schema.Struct({
+  unsent: SessionUnsent,
+  /** What the server calls each attachment it keeps. A box can save an unchanged file under it. */
+  storedIds: Schema.Array(ChatAttachmentId),
+  text: Schema.String,
+  context: Schema.optionalKey(OrchestrationMessageContext),
+  attachments: Schema.Array(ChatAttachment),
+});
+export type SessionUnsentOpenResult = typeof SessionUnsentOpenResult.Type;
 
 export class SessionDraftError extends Schema.TaggedError<SessionDraftError>()(
   "SessionDraftError",

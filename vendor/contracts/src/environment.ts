@@ -239,6 +239,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   hostFileWrites: Schema.optionalKey(Schema.Boolean),
   /** Keeps drafts on a session (`sessionDrafts.*`) and sends them at their time. */
   sessionDrafts: Schema.optionalKey(Schema.Boolean),
+  /** Keeps a session's unsent text for the person's other computers (`sessionDrafts.*Unsent`). */
+  unsentText: Schema.optionalKey(Schema.Boolean),
   /** Takes `queued-run.hold-for-edit`, so a queued message waits while it is edited.
       A fork capability: upstream never sets it. */
   queuedRunEditHold: Schema.optionalKey(Schema.Boolean),

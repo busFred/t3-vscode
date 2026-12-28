@@ -35,5 +35,13 @@ export function createSessionDraftEnvironmentAtoms<R, E>(
       label: "environment-command:session-drafts:remove",
       tag: WS_METHODS.sessionDraftsRemove,
     }),
+    saveUnsent: createEnvironmentRpcCommand(runtime, {
+      label: "environment-command:session-drafts:save-unsent",
+      tag: WS_METHODS.sessionDraftsSaveUnsent,
+    }),
+    openUnsent: createEnvironmentRpcCommand(runtime, {
+      label: "environment-command:session-drafts:open-unsent",
+      tag: WS_METHODS.sessionDraftsOpenUnsent,
+    }),
   };
 }

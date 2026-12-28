@@ -41,6 +41,7 @@ import {
   ThreadGroup,
   OrchestrationV2Actor,
   OrchestrationV2CreationSource,
+  OrchestrationV2ProgramName,
   OrchestrationV2DelegatedFrom,
   OrchestrationV2FileOperation,
   OrchestrationV2RunStatus,
@@ -823,6 +824,23 @@ export const OrchestratorMcpThreadInterruptResult = Schema.Struct({
   ]),
 });
 export type OrchestratorMcpThreadInterruptResult = typeof OrchestratorMcpThreadInterruptResult.Type;
+
+/** For the CLI: a message that is never taken for the user's answer, and sent once per key. */
+export const OrchestratorMcpThreadSendOnceInput = Schema.Struct({
+  threadId: ThreadId,
+  message: Schema.String.check(Schema.isMinLength(1)),
+  programName: Schema.optional(OrchestrationV2ProgramName),
+  key: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
+});
+export type OrchestratorMcpThreadSendOnceInput = typeof OrchestratorMcpThreadSendOnceInput.Type;
+
+export const OrchestratorMcpThreadSendOnceResult = Schema.Struct({
+  threadId: ThreadId,
+  /** `waiting`: the thread waits for the user, so nothing was sent. */
+  outcome: Schema.Literals(["sent", "already_sent", "waiting"]),
+  runId: Schema.NullOr(RunId),
+});
+export type OrchestratorMcpThreadSendOnceResult = typeof OrchestratorMcpThreadSendOnceResult.Type;
 
 export const OrchestratorMcpThreadForceStopInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,

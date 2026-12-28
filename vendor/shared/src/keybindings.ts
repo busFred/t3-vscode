@@ -131,6 +131,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
     command: "composer.sendAndNextThread",
     when: "composerFocus && !draftThreadRoute && !turnRunning && (!vscodeLayout || composerRequiresModifier)",
   },
+  { key: "alt+enter", command: "composer.sendAndCloseTab", when: "composerFocus && vscodeLayout" },
   {
     key: "ctrl+enter",
     command: "thread.steerQueuedMessage",

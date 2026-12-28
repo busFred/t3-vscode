@@ -116,6 +116,12 @@ export type OrchestrationV2CreationSource = typeof OrchestrationV2CreationSource
 export const OrchestrationV2ThreadHistoryOrigin = Schema.Literals(["native", "v1_import"]);
 export type OrchestrationV2ThreadHistoryOrigin = typeof OrchestrationV2ThreadHistoryOrigin.Type;
 
+/** A program that sends messages with `t3 thread send --from-program`. Shown as text only. */
+export const OrchestrationV2ProgramName = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(60),
+  Schema.isPattern(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u),
+);
+
 const OrchestrationV2CreationFields = {
   createdBy: OrchestrationV2Actor,
   creationSource: OrchestrationV2CreationSource,
@@ -789,6 +795,7 @@ export function withMessageSenderNote(
     readonly scheduledTaskId?: ScheduledTaskId | undefined;
     readonly senderThreadId?: ThreadId | undefined;
     readonly linkedSender?: OrchestrationV2LinkedSender | undefined;
+    readonly programName?: string | undefined;
     readonly batchedMessageCount?: number | undefined;
   },
   text: string,
@@ -796,6 +803,10 @@ export function withMessageSenderNote(
   // A batch names every sender in its own header.
   if (message.batchedMessageCount !== undefined) return text;
   const agent = message.createdBy === "agent";
+  // A program's text never starts with a command, so it always gets this.
+  if (message.programName !== undefined) {
+    return `[T3 Code: the program ${JSON.stringify(message.programName)} sent this message, not the user.]\n\n${text}`;
+  }
   const note =
     agent && message.linkedSender !== undefined
       ? `[T3 Code: the agent in T3 thread ${JSON.stringify(message.linkedSender.threadId)} on linked environment ${JSON.stringify(message.linkedSender.environmentId)} sent this message, not the user.]`
@@ -1854,6 +1865,7 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
   followsThreadSelection: Schema.optional(Schema.Literal(true)),
   senderThreadId: Schema.optional(ThreadId),
   linkedSender: Schema.optional(OrchestrationV2LinkedSender),
+  programName: Schema.optional(OrchestrationV2ProgramName),
   idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
   /**
    * The message is the script a provider-native workflow run executes, not prose. Clients show
@@ -2360,6 +2372,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       scheduledTaskId: Schema.optional(ScheduledTaskId),
       senderThreadId: Schema.optional(ThreadId),
       linkedSender: Schema.optional(OrchestrationV2LinkedSender),
+      programName: Schema.optional(OrchestrationV2ProgramName),
       idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
       workflowScript: OrchestrationV2ConversationMessage.fields.workflowScript,
       batchedMessageCount: OrchestrationV2ConversationMessage.fields.batchedMessageCount,
@@ -4085,6 +4098,9 @@ export const OrchestrationV2Command = Schema.Union([
     scheduledTaskId: Schema.optional(ScheduledTaskId),
     senderThreadId: Schema.optional(ThreadId),
     linkedSender: Schema.optional(OrchestrationV2LinkedSender),
+    programName: Schema.optional(OrchestrationV2ProgramName),
+    /** Sends nothing while the thread waits for the user, whose answer this must not pass for. */
+    refuseWhileWaiting: Schema.optional(Schema.Literal(true)),
     idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
     /** Start a new provider session without the thread's earlier context. Never steers. */
     freshContext: Schema.optional(Schema.Boolean),
