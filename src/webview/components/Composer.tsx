@@ -14,7 +14,7 @@ import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon
 import { Events, type ComposerSuggestion, type HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests, type QuestionTurns } from "./PendingRequests";
-import { draftIdFor, flushWaiting, forgetDraftId, holdDraft, reopenDraft, trackDraftOpening, useDraftIsBeingSent, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, noteKeys, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
+import { draftIdFor, finishDraftSaves, flushWaiting, forgetDraftId, holdDraft, reopenDraft, trackDraftOpening, useDraftIsBeingSent, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, noteKeys, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
 import { assistantQuoteNumbers, contextIsReferenced, sameContext, formatComposerMessage, insertFileReference, insertRecordReference, insertSideChatReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
@@ -84,6 +84,8 @@ function localPathTarget(state: HostStateSnapshot) {
   return { destination: `${state.activeThreadId ?? ""}\0${machine}`,
     allowed: canInsertLocalFilePaths({ runtimeMode: thread?.runtimeMode ?? state.draft.runtimeMode, fullAccessDenied: !!managedRuntimeModeDenial(state.managedPolicy, "full-access"), local }) };
 }
+/** Only an editor tab can close behind a sent message. The side bar chat has none. */
+const hasTab = () => document.body.dataset.surface === "panel";
 const DROPPED_PATHS = "Files over the upload limit were not added: the chat moved to another machine or left Full access.";
 const openModifier = isMac ? "Cmd" : "Ctrl";
 /** `$review` and a space behind it. */
@@ -92,6 +94,7 @@ const SKILL_NAME = /(?:^|\s)\$[a-z][\w:.-]*\s/i;
 const JUST_TYPED_MS = 1500;
 const TAKES_ALL: CutTakes = { named: true, unnamed: true };
 const DESCRIBED = { useSelectedTextAsImageDescription: true };
+const holdsMessage = (draft: ViewDraft) => !!draft.text.trim() || draft.contexts.length > 0 || !!draft.attachments?.length;
 const modelNamed = (providers: HostStateSnapshot["providers"], instanceId: string, slug: string) => providers.find((provider) => provider.instanceId === instanceId)?.models.find((model) => model.slug === slug)?.name;
 export function Composer({ state, onEditCitation, onUsage, onSelectionChange: notifySelection }: { readonly state: HostStateSnapshot; readonly onEditCitation: (quote: AssistantQuoteContext) => void; readonly onUsage: () => void; readonly onSelectionChange: (selection: TextSelection) => void }) {
   const draftKey = state.activeThreadId ?? "new";
@@ -523,14 +526,16 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     return { draft, value, hasFiles: settled.length > 0, parts: { text: value, attachmentIds: outgoing.attachments.map((file) => file.attachment!.id), attachmentReferences: outgoing.attachments.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: file.attachment!.id }] : []),
       responseRecords: responseRecordsForMessage(value, references), threadRecords: sideChatRecordsForMessage(value, references), ...(machineFiles.length ? { machineFiles } : {}) } };
   };
-  const send = async (intent: "send" | "alternate" | "next" = "send") => {
+  const send = async (intent: "send" | "alternate" | "next" | "close" = "send") => {
     if (keys.length && !disabled) { setAttachmentError(pendingKeysBlock(keys, savedKeyNames)); field.current?.focus(); return; }
     if ((!message() && !attachments.length) || disabled || setupBlocked || !selection || picking || placingPicked) return;
-    const settle = holdDraft(draftKey); let to: string | undefined;
-    try { to = await deliver(intent); } finally { settle(to); }
+    const settle = holdDraft(draftKey); let to: string | undefined, sent = false;
+    try { to = await deliver(intent, () => { sent = true; }); } finally { settle(to); }
+    // A chat opened here meanwhile keeps its tab, and so does what came into the box during the send.
+    if (intent === "close" && sent && latestHostState()?.activeThreadId === (to ?? state.activeThreadId) && !holdsMessage(readDraft(to ?? draftKey))) await finishDraftSaves().then(() => run("closeChatTab"), () => undefined);
   };
   /** Says in which chat this view goes on after a first message. */
-  const deliver = async (intent: "send" | "alternate" | "next"): Promise<string | undefined> => {
+  const deliver = async (intent: "send" | "alternate" | "next" | "close", onSent: () => void): Promise<string | undefined> => {
     const message = await outgoingMessage(); if (!message) return;
     // T3 0.1.17 `/fork`: a new chat from the last completed reply, through the Response forks path. With a picture it is a message.
     if (thread && !message.hasFiles && isForkComposerCommand(message.value)) {
@@ -541,7 +546,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     const advance = intent === "next" && thread ? nextActiveSession(state.threads, thread.id, sessionSort, groupsSessions(state.fork) ? state.fork!.groups : undefined) : undefined;
     const mode = resolveComposerDispatchMode({ running, activeTurnDefault: "queue", alternateModifier: intent === "alternate" && state.queue?.canSteer === true });
     const sent = await run("sendMessage", { ...message.parts, mode, ...(state.activeThreadId ? { threadId: state.activeThreadId } : {}) });
-    if (sent) { clearDraft(draftKey); typedAt.current = -Infinity; }
+    if (sent) { clearDraft(draftKey); typedAt.current = -Infinity; onSent(); }
     // Past the last session T3 Code opens a new conversation rather than wrapping to the top.
     if (sent && advance !== undefined && mounted.current) { void run(advance ? "selectThread" : "newChatTab", advance ? { threadId: advance } : undefined); return undefined; }
     focusBack(); return sent && !state.activeThreadId ? latestHostState()?.startedThreadId : undefined;
@@ -867,7 +872,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       if (isPasteAsTextShortcut(event, isMac)) pasteAsTextUntil.current = Date.now() + 1000;
       const at = inputSelection();
       if (event.key === "Enter" && event.altKey && activateInlineReference(at.start)) return true;
-      const intent = composerKeyIntent(event, { isMac, sendShortcut: state.sendShortcut, prompt: text, running, isNewChat: !thread, hasQueued: !!state.queue?.entries.length, composerEmpty: !text.trim() && !visibleContexts.length && !attachments.length });
+      const intent = composerKeyIntent(event, { isMac, sendShortcut: state.sendShortcut, prompt: text, running, isNewChat: !thread, hasQueued: !!state.queue?.entries.length, composerEmpty: !text.trim() && !visibleContexts.length && !attachments.length, hasTab: hasTab() });
       if (suggestionsOpen) {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { setSuggestionIndex(items.length ? (highlighted + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length : 0); return true; }
         // Enter picks a suggestion whether it would send or start a new line; the opposite shortcut still sends.
@@ -878,7 +883,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       if (event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) { const edit = indentMarkdown(text, at, event.shiftKey); if (edit) applyEdit(edit); return !!edit; }
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && ["b", "i"].includes(event.key.toLowerCase())) { applyFormat(event.key.toLowerCase() === "b" ? "bold" : "italic"); return true; }
       if (intent === "sendQueuedNow") { sendHeadNow.current?.(event.repeat); return true; }
-      if (intent === "send" || intent === "alternate" || intent === "next") { void send(intent); return true; }
+      if (intent === "send" || intent === "alternate" || intent === "next" || intent === "close") { void send(intent); return true; }
       return intent === "newline" && !!field.current?.newLine();
     },
   };
@@ -915,7 +920,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         <MessageEditor draftKey={draftKey} field={field} value={text} parts={parts} handlers={handlers} disabled={inputDisabled} readOnly={inFlight || restoring || picking} chip={(chip) => <ChipLabel chip={chip} draft={chipDraft} />} link={(link, edit) => <LinkChip link={link} isMac={isMac} edit={edit} open={(href) => { void run("openLink", { href }); }} />} attributes={{
           class: "message-text", role: "textbox", "aria-multiline": "true", "aria-label": "Message", title: shortcutHint, "aria-placeholder": running ? "Send a follow-up…" : "Ask anything, or describe a task…",
           "aria-readonly": inFlight || restoring || picking ? "true" : undefined, "aria-disabled": inputDisabled ? "true" : undefined,
-          "aria-description": `${openModifier}+click a file reference to open its source, an image reference to describe it or a quote reference to edit its comment; Alt+Enter opens the reference at the cursor.`,
+          "aria-description": `${openModifier}+click a file reference to open its source, an image reference to describe it or a quote reference to edit its comment; Alt+Enter opens the reference at the cursor${hasTab() ? ", and elsewhere sends and closes the tab" : ""}.`,
           "aria-controls": suggestionsOpen ? "composer-suggestions" : undefined, "aria-expanded": String(suggestionsOpen), "aria-autocomplete": "list", "aria-activedescendant": suggestionsOpen && items.length ? `composer-suggestion-${highlighted}` : undefined }} /></div>
       {!selection && !draftMachineAway(state) ? <div className="composer-hint">No models available. Configure a provider in T3 Code.</div> : null}
       {/* The project is fixed by the window's folder or the chosen machine; the chip appears only with several folders, or none. */}
@@ -936,7 +941,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
           {thread?.forceStopRunId ? <button className="stop-button" title="Agent not responding to Stop" onClick={() => { void run("forceStop", { threadId: thread.id, runId: thread.forceStopRunId }); }}>Force stop</button> : null}
           {stopButton}
           <span className="send-group"><button className="send-button" aria-label="Send message" title={policyBlock ?? shortcutHint} disabled={cannotSend} onClick={(event) => { void send(event.ctrlKey || event.metaKey ? "alternate" : "send"); }}><ArrowUpIcon size={17} /></button>
-            {keepsDrafts ? <SendOptions key={draftKey} disabled={disabled || picking || placingPicked || !hasMessage} canSend={!cannotSend} queues={running} keptSendAt={hasMessage ? draft.sendAt : undefined} picking={pickingTime && hasMessage} onPicking={setPickingTime} onSend={() => { void send(); }} onSave={keepMessage} /> : null}</span>
+            {keepsDrafts ? <SendOptions key={draftKey} disabled={disabled || picking || placingPicked || !hasMessage} canSend={!cannotSend} queues={running} keptSendAt={hasMessage ? draft.sendAt : undefined} picking={pickingTime && hasMessage} onPicking={setPickingTime} onSend={() => { void send(); }} onSendAndClose={hasTab() ? () => { void send("close"); } : undefined} onSave={keepMessage} /> : null}</span>
         </div>
       </div>
     </div>

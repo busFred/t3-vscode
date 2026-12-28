@@ -41,9 +41,9 @@ function SendTimePopup({ anchor, sendAt, busy, onSave, onRemoveTime, onClose }: 
 }
 
 /** The arrow right of Send: keep the message on the session, or give it a time. */
-export function SendOptions({ disabled, canSend, queues, keptSendAt, picking, onPicking, onSend, onSave }: {
+export function SendOptions({ disabled, canSend, queues, keptSendAt, picking, onPicking, onSend, onSendAndClose, onSave }: {
   readonly disabled: boolean; readonly canSend: boolean; /** What Send does now: wait for the current turn. */ readonly queues: boolean; readonly keptSendAt: string | undefined;
-  readonly picking: boolean; readonly onPicking: (open: boolean) => void; readonly onSend: () => void; readonly onSave: (sendAt?: string) => Promise<boolean>;
+  readonly picking: boolean; readonly onPicking: (open: boolean) => void; readonly onSend: () => void; /** Missing where the chat has no tab. */ readonly onSendAndClose: (() => void) | undefined; readonly onSave: (sendAt?: string) => Promise<boolean>;
 }) {
   const arrow = useRef<HTMLButtonElement>(null), [menu, setMenu] = useState<{ x: number; y: number } | null>(null), closeMenu = useCallback(() => setMenu(null), []), closeTime = useCallback(() => onPicking(false), [onPicking]);
   const { shortDateTime } = useDateTimeFormat();
@@ -52,6 +52,7 @@ export function SendOptions({ disabled, canSend, queues, keptSendAt, picking, on
       onClick={() => { const box = arrow.current!.getBoundingClientRect(); setMenu({ x: box.right, y: box.top - 4 }); }}><ChevronDownIcon size={13} aria-hidden="true" /></button>
     {menu ? <RowMenu label="More ways to send" x={menu.x} y={menu.y} above onClose={closeMenu} items={[
       { label: queues ? "Send after this turn" : "Send", disabled: !canSend, run: onSend },
+      ...(onSendAndClose ? [{ label: "Send and close the tab", detail: "Alt+Enter", disabled: !canSend, run: onSendAndClose }] : []),
       { label: "Save as draft", ...(isAhead(keptSendAt, new Date()) ? { detail: shortDateTime(new Date(keptSendAt)) } : {}), run: () => { void onSave(); } },
       { label: "Send at a time…", run: () => onPicking(true) },
     ]} /> : null}

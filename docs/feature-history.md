@@ -27,7 +27,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels and formatted Markdown inside the text. | v0.0.1 | v0.3.26 |
 | [Context window meter](#context-window-meter) | Ring + percent after the model and mode showing live provider usage against the model's context window. | v0.2.2 | v0.3.24 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
-| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together; what is typed and not sent follows to the person's other computers. | v0.0.6 | v0.3.27 |
+| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; Alt+Enter sends and closes the tab; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together; what is typed and not sent follows to the person's other computers. | v0.0.6 | v0.3.27 |
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.22 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description and a menu; cut, delete and × take pictures along, and undo brings them back. | v0.0.1 | v0.3.27 |
@@ -1428,6 +1428,13 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - Trap: the host remembers which page holds which message, because a closed tab cannot say it itself any more.
 - Validation: `conversationActivity.test.ts`, `verify-fork-queue.mjs`.
 
+#### v0.3.27 — send and close the tab
+
+- **Alt+Enter** in an editor tab sends the message, or queues it while an agent works, and closes that tab once the server has it. With fork features on it is also in the menu right of Send. The session goes on and stays in Sessions. T3 Code's `composer.sendAndCloseTab` is the same key and the same words.
+- Only the tab it was pressed in closes. A message that was not sent keeps its tab, and so does a box that got something new during the send. The empty box is saved before the tab goes, so the sent text does not come back when the session is opened again.
+- The side bar chat has no tab: no row there, and the key does nothing, as before. At a reference Alt+Enter still opens the reference, as before; right behind one, a space or the menu sends. T3 Code has no such key for references, so there it always sends.
+- Validation: `sendShortcut.test.ts`, `verify-fork-drafts.mjs`, and `verify-edh.mjs --answers-only` closes a real tab.
+
 #### v0.3.27 — unsent text on the person's other computers (fork features)
 
 - What is typed and not sent goes to the session's server about a second after the last key, with files and references, and into the message box of the person's other computers. T3 Code's app does the same with the same text. Only a server that says `unsentText` gets it; with an older one, in a chat without a first message and for a queued message that is being edited nothing changes.
@@ -1480,7 +1487,7 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 #### v0.3.17
 
 - Add `t3-vscode.sendShortcut` ([issue #1](https://github.com/busFred/t3-vscode/issues/1)) with T3 Code's values: `enter` (default), `mod-enter-multiline` (Enter sends a one-line message, Ctrl/Cmd+Enter a multi-line one) and `mod-enter` (Enter inserts a new line, Ctrl/Cmd+Enter sends). It applies to every chat composer and to typed question answers, and changes apply immediately.
-- Enter that inserts a new line continues Markdown lists like Shift+Enter, as one undo step. IME composition, Enter/Tab suggestion picking and Alt+Enter reference opening are unchanged. Alt+Enter away from a reference no longer sends, as in T3 Code.
+- Enter that inserts a new line continues Markdown lists like Shift+Enter, as one undo step. IME composition, Enter/Tab suggestion picking and Alt+Enter reference opening are unchanged. Alt+Enter away from a reference no longer sends, as in T3 Code (since v0.3.27 it sends and closes the tab).
 
 ### Queue controls and task progress
 

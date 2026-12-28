@@ -18,10 +18,11 @@ export function composerRequiresModifier(sendShortcut: SendShortcut | undefined,
  * - `send`: send now, or queue while an agent works.
  * - `alternate`: the opposite shortcut; steers while an agent works (queuing when the run cannot steer) and sends otherwise.
  * - `next`: the opposite shortcut in an idle session: send, then open the next session in the list (T3 Code #49032).
+ * - `close`: Alt+Enter in an editor tab: send or queue, then close the tab (`composer.sendAndCloseTab` of T3 Code).
  * - `sendQueuedNow`: Send now on the first queued message (T3 Code #49707).
  * - `newline`: insert a new line (Markdown list continuation applies).
  */
-export type ComposerKeyIntent = "send" | "alternate" | "next" | "sendQueuedNow" | "newline";
+export type ComposerKeyIntent = "send" | "alternate" | "next" | "close" | "sendQueuedNow" | "newline";
 export interface ComposerKeyEvent { readonly key: string; readonly shiftKey: boolean; readonly altKey: boolean; readonly ctrlKey: boolean; readonly metaKey: boolean }
 export interface ComposerKeyContext {
   readonly isMac: boolean;
@@ -31,13 +32,16 @@ export interface ComposerKeyContext {
   /** A chat whose conversation starts with this message has no list position to advance from. */
   readonly isNewChat: boolean;
   readonly hasQueued: boolean;
+  /** The chat is in an editor tab, which can close. */
+  readonly hasTab?: boolean;
   /** No text, reference or attachment to send. */
   readonly composerEmpty: boolean;
 }
 
 /** What Enter with these modifiers does in the composer; null leaves the key to the textarea. */
 export function composerKeyIntent(event: ComposerKeyEvent, context: ComposerKeyContext): ComposerKeyIntent | null {
-  if (event.key !== "Enter" || event.altKey) return null;
+  if (event.key !== "Enter") return null;
+  if (event.altKey) return context.hasTab && !event.ctrlKey && !event.metaKey && !event.shiftKey ? "close" : null;
   const requiresModifier = composerRequiresModifier(context.sendShortcut, context.prompt);
   // Ctrl+Enter is Send now for the first queued message: on macOS always, since Cmd sends there;
   // elsewhere only with nothing to send, so a typed message keeps Ctrl+Enter.

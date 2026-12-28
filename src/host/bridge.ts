@@ -198,6 +198,7 @@ export class BridgeHandler {
       openSessionTab?: (threadId: string, preview: boolean, sourceViewId?: string) => PromiseLike<string | void>;
       keepTab?: (viewId: string) => PromiseLike<unknown>;
       closeTaskTab?: (viewId: string) => void;
+      closeChatTab?: (viewId: string) => void;
       editScheduledTask?: (request: ScheduledTaskEditorRequest, preview?: boolean) => PromiseLike<unknown> | unknown;
       openInTab?: (viewId: string, transfer?: DraftTransfer) => PromiseLike<unknown> | unknown;
       newChatTab?: (viewId: string, project?: string | null) => PromiseLike<unknown> | unknown;
@@ -398,6 +399,7 @@ export class BridgeHandler {
         }
         case "openTaskManager": await (await import("vscode")).commands.executeCommand("t3.webview.focus"); this.registry.postWhenReady(SIDEBAR_VIEW_ID, Events.showTaskManager, undefined); break;
         case "keepTab": await this.viewActions.keepTab?.(viewId); break;
+        case "closeChatTab": this.viewActions.closeChatTab?.(viewId); break;
         case "closeTaskTab": this.viewActions.closeTaskTab?.(viewId); break;
         case "chatPrepared": this.registry.prepared(viewId, params); return { id: message.id };
         case "chatTab": {

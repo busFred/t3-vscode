@@ -360,6 +360,8 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     const uri = this.editorUris.get(id), panel = this.panels.get(id);
     if (uri && panel && vscode.window.tabGroups.all.some(group => group.tabs.some(tab => tab.isPreview && tab.input instanceof vscode.TabInputCustom && tab.input.uri.toString() === uri.toString()))) await vscode.commands.executeCommand("vscode.openWith", uri, "t3.session", { preview: false, preserveFocus: true, viewColumn: panel.viewColumn });
   }
+  /** Only the tab that asked: the side bar is none, and another tab of the same session stays. */
+  closeChatTab(id: string): void { if (!this.taskRequests.has(id)) this.panels.get(id)?.dispose(); }
   closeTaskTab(id: string): void { if (this.taskRequests.has(id)) this.panels.get(id)?.dispose(); }
   private async openResource(request: { threadId?: string; task?: ScheduledTaskEditorRequest }, preview: boolean, column = vscode.ViewColumn.Active): Promise<string> {
     if (request.task) for (const [id, task] of this.taskRequests) {

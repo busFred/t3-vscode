@@ -246,6 +246,10 @@ With fork features on, text you have not sent yet is also in the message box of 
 
 The first queued message's **Send now** shows its shortcut, **Ctrl ↵** (**⌃ ↵** on macOS), as in T3 Code. **Ctrl+Enter** sends that message now when the message box is empty or focus is outside a text field; on macOS it does so even while you type, since Cmd+Enter is the send modifier there. **Ctrl+Shift+Enter** (Cmd+Shift+Enter) does so while you type too, unless your send shortcut needs Ctrl/Cmd: then that chord steers your message (in an idle session, sends it and opens the next one), and sends the queued one only when the message box is empty.
 
+### Send and close the tab
+
+**Alt+Enter** in an editor tab sends the message, or queues it while an agent works, and then closes that tab. The session goes on and stays in Sessions. With **Fork Features: Enabled** on it is also behind the arrow right of Send. With the cursor at a reference, Alt+Enter opens the reference instead.
+
 ### Send and open the next session
 
 In a session where no agent is working, **Ctrl+Enter** (Cmd+Enter on macOS) sends and then opens the next active session in this tab's **History** order, in the same tab, as T3 Code's send-and-next does. After the last one it opens a new chat tab instead of wrapping to the top. Settled, snoozed and archived sessions are skipped; from a subagent or a session outside the active list it only sends. When your send shortcut needs Ctrl/Cmd, use **Ctrl+Shift+Enter** (Cmd+Shift+Enter). In a new chat it simply sends.

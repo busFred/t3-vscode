@@ -48,6 +48,15 @@ test("Alt+Enter and other keys are left to the reference opener and the textarea
   }
 });
 
+test("Alt+Enter sends and closes only where the chat has a tab, whatever the send key is", () => {
+  for (const sendShortcut of ["enter", "mod-enter-multiline", "mod-enter"] as const) for (const running of [false, true]) for (const isNewChat of [false, true]) {
+    const on = context({ sendShortcut, prompt: "two\nlines", running, isNewChat, hasTab: true });
+    assert.equal(composerKeyIntent(key({ altKey: true }), on), "close");
+    for (const modifiers of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) assert.equal(composerKeyIntent(key({ altKey: true, ...modifiers }), on), null);
+    assert.equal(composerKeyIntent(key(), on), composerKeyIntent(key(), { ...on, hasTab: false }));
+  }
+});
+
 test("Hints follow the mode, the prompt and whether the running turn can steer", () => {
   const hints = (sendShortcut: SendShortcut, prompt: string, running: boolean, canSteer = true, isMac = false) => composerShortcutHints({ isMac, sendShortcut, prompt, running, canSteer, isNewChat: true });
   assert.deepEqual(hints("enter", "", false), { primary: "Enter to send", secondary: "Shift+Enter for a new line", title: "Enter to send · Shift+Enter for a new line" });
