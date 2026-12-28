@@ -8,6 +8,7 @@ import { isPicture, liveAttachments } from "../shared/pictureLabels";
 import { afterComposing } from "./borrowedFocus";
 import { hasPendingAttachmentWork, forgetReplaced } from "./composerAttachments";
 import { clearDraft, draftIsBeingSent, draftTextEditor, fillFromElsewhere, readDraft, updateDraft, withOwnNumbers } from "./composerDrafts";
+import { fieldIsOpen, fieldsClosed } from "./openFields";
 import { hasPendingKeys } from "./pendingKeys";
 
 const TRIES = 5, NEXT_TRY_MS = 2_000;
@@ -35,13 +36,14 @@ function add(draftKey: string, taken: TakenUnsent): boolean | string {
   if (liveAttachments(both.text, both.attachments).length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) { giveBack(before, taken); return `Both together have more files than the ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} one message can take.`; }
   fillFromElsewhere(revision, () => updateDraft(draftKey, () => both, "borrow-focus"), true); return true;
 }
-/** False when the box, or what is beside it, changed on the way. A problem is for the person to read. */
-async function take(draftKey: string, threadId: string, both = false): Promise<boolean | string> {
+/** False when the box, or what is beside it, changed on the way, or `wanted` says so. A problem is for the person to read. */
+async function take(draftKey: string, threadId: string, both = false, wanted = () => true): Promise<boolean | string> {
   const chat = bridge.chatId, before = readDraft(draftKey), taken = await bridge.request<TakenUnsent | null>("takeUnsent", { threadId, ...(both ? { both } : {}) }, 6 * 60_000);
   if (!taken) return true;
   if (taken.problem) return taken.problem;
-  await new Promise<void>(afterComposing);
-  if (bridge.chatId === chat && readDraft(draftKey) === before && !draftIsBeingSent(draftKey) && !hasPendingKeys(draftKey) && !hasPendingAttachmentWork(draftKey) && draftTextEditor(draftKey)) { if (both) return add(draftKey, taken); fill(draftKey, taken); return true; }
+  // Asked for both, it goes in as soon as nothing else is being written. By itself it comes again.
+  do { if (both) await fieldsClosed(); await new Promise<void>(afterComposing); } while (both && fieldIsOpen());
+  if (wanted() && !fieldIsOpen() && bridge.chatId === chat && readDraft(draftKey) === before && !draftIsBeingSent(draftKey) && !hasPendingKeys(draftKey) && !hasPendingAttachmentWork(draftKey) && draftTextEditor(draftKey)) { if (both) return add(draftKey, taken); fill(draftKey, taken); return true; }
   giveBack(before, taken); return false;
 }
 /** `ready`: the box can take a text now, which nothing else holds. Tells of another text when the box has one of its own. */
@@ -53,7 +55,7 @@ export function useUnsentText({ unsent, draftKey, threadId, ready, hasKeys, onPr
     if (!threadId || !ready || step !== "take" && step !== "empty" || tries >= TRIES) return;
     let gone = false, timer: ReturnType<typeof setTimeout> | undefined;
     const again = () => { if (!gone) timer = setTimeout(() => setTries((tries) => tries + 1), NEXT_TRY_MS); };
-    void take(draftKey, threadId).then((done) => { if (typeof done === "string") { if (wanted.current && !gone) onProblem(done); wanted.current = false; } else if (done) wanted.current = false; else again(); }, again);
+    void take(draftKey, threadId, false, () => !gone).then((done) => { if (typeof done === "string") { if (wanted.current && !gone) onProblem(done); wanted.current = false; } else if (done) wanted.current = false; else again(); }, again);
     return () => { gone = true; clearTimeout(timer); };
   }, [draftKey, threadId, ready, step, revision, tries]);
   return { other: step === "offer" ? unsent! : null,

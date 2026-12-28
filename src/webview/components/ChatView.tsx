@@ -75,7 +75,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   const [conversation, setConversation] = useState<HTMLElement | null>(null), columns = useChatColumns(conversation, state.fork?.columns, !!state.fork);
   const composerSelection = useRef<TextSelection | undefined>(undefined);
   const rememberSelection = useCallback((selection: TextSelection) => { composerSelection.current = selection; }, []);
-  const [commentTarget, setCommentTarget] = useState<{ citation: AssistantCitation; draftKey: string; quote?: AssistantQuoteContext; /** For a quote that keeps its comment in its own link. */ save?: (comment: string) => void; selection?: TextSelection; anchor?: AssistantCitationSourceAnchor } | null>(null);
+  const [commentTarget, setCommentTarget] = useState<{ citation: AssistantCitation; draftKey: string; quote?: AssistantQuoteContext; /** For a quote that keeps its comment in its own link. */ save?: (comment: string) => boolean; selection?: TextSelection; anchor?: AssistantCitationSourceAnchor } | null>(null);
   const [citationTarget, setCitationTarget] = useState<AssistantCitation | null>(null);
   /** From a label the keyboard goes back to the text at once: the next keys belong there. */
   const closeComment = () => { setCommentTarget(null); const message = commentTarget?.quote && messageField(); if (message && !isAway(message.dom)) message.focus(); };
@@ -150,7 +150,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
       {commentTarget ? <CitationCommentEditor key={`${commentTarget.citation.messageId}:${commentTarget.citation.start}:${commentTarget.quote ? commentTarget.quote.contextId : "new"}`} citation={commentTarget.citation} attachments={readDraft(commentTarget.draftKey).attachments} anchor={commentTarget.anchor} onClose={closeComment} onSave={(comment) => {
         const citation = withAssistantCitationComment(commentTarget.citation, comment), { quote } = commentTarget;
         let cursor: number | undefined;
-        if (commentTarget.save) commentTarget.save(comment);
+        if (commentTarget.save) { if (!commentTarget.save(comment)) return false; }
         else if (!quote) cursor = insertQuote(citation, commentTarget.draftKey, commentTarget.selection);
         else updateDraft(commentTarget.draftKey, (draft) => {
           // The edited comment is part of its token's label, so this rewrites it here rather than leaving it to the composer,
@@ -163,7 +163,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
           if (synced) cursor = synced.map(composerSelection.current?.start ?? draft.text.length);
           return { ...draft, contexts, ...(synced ? { text: synced.text } : {}) };
         }, "take-focus");
-        closeComment(); window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: commentTarget.draftKey, cursor } }));
+        closeComment(); window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: commentTarget.draftKey, cursor } })); return true;
       }} /> : null}
       </div></ChatColumnsContext.Provider></div>
     </main>

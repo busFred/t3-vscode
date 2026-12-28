@@ -1,8 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useHoldsIncoming } from "../openFields";
 
 /** Asks for the number a list goes on from, below its item. */
 export function ListNumberWindow({ number, anchor, onSet, onClose }: { readonly number: number; readonly anchor: DOMRect; readonly onSet: (number: number) => void; readonly onClose: () => void }) {
+  useHoldsIncoming();
   const id = useId(), panel = useRef<HTMLFormElement>(null), input = useRef<HTMLInputElement>(null);
   useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
   useLayoutEffect(() => {

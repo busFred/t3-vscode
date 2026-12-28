@@ -353,7 +353,7 @@ export class MessageField {
     };
     return {
       editable: () => !this.disabled && !this.readOnly, leave,
-      write: (words, isPaste) => { const chip = here(); if (chip && !this.disabled && !this.readOnly) this.nameLabel(dom, chip.at, chip.node, words, isPaste); },
+      write: (words, isPaste) => { const chip = here(); return !!chip && !this.disabled && !this.readOnly && this.nameLabel(dom, chip.at, chip.node, words, isPaste); },
       enter: () => {
         const chip = here(); if (!chip) return; const { tr } = this.editor.state, behind = TextSelection.create(tr.doc, chip.at + chip.node.nodeSize);
         if (!tr.selection.eq(behind)) this.dispatch(tr.setSelection(behind));
@@ -370,22 +370,22 @@ export class MessageField {
     };
   }
   /** The label's words are the user's from the first key on, so nothing in the draft is ever older than what is seen. */
-  private nameLabel(dom: HTMLElement, at: number, node: DocumentNode, words: string, isPaste: boolean): void {
+  private nameLabel(dom: HTMLElement, at: number, node: DocumentNode, words: string, isPaste: boolean): boolean {
     const { tr } = this.editor.state, { attrs } = node, before = this.labelRun, now = Date.now(), goesOn = !isPaste && before?.dom === dom && now - before.at < COMPOSER_UNDO_GROUP_DELAY;
     if (attrs.kind === "picture") {
-      const label = cleanWords(words), number = this.parts.attachments.find(({ key }) => key === attrs.contextId)?.number; if (label === attrs.label || number === undefined) return;
+      const label = cleanWords(words), number = this.parts.attachments.find(({ key }) => key === attrs.contextId)?.number; if (label === attrs.label || number === undefined) return number !== undefined;
       const name: LabelName = { key: String(attrs.contextId), words: label, ...(goesOn ? { over: String(attrs.label) } : {}) };
       tr.setNodeMarkup(at, undefined, { ...attrs, label, source: pictureLabel(number, label) }, node.marks).setMeta(NAMED, [name]);
     } else if (attrs.citation) {
-      const citation = withAssistantCitationComment(attrs.citation as AssistantCitation, words), source = serializeAssistantCitation(citation); if (source === attrs.source) return;
+      const citation = withAssistantCitationComment(attrs.citation as AssistantCitation, words), source = serializeAssistantCitation(citation); if (source === attrs.source) return true;
       tr.setNodeMarkup(at, undefined, { ...attrs, citation, source }, node.marks);
     } else {
-      const change = this.handlers.current.comment(String(attrs.contextId), words); if (!change) return;
+      const change = this.handlers.current.comment(String(attrs.contextId), words); if (!change) return false;
       // Before the step is made: it brings the quote's label along, which begins with the comment.
       this.parts = { ...this.parts, contexts: change.after.contexts }; changeBeside(tr, change);
     }
     this.labelRun = isPaste ? undefined : { dom, id: goesOn ? before.id : labelRuns += 1, at: now };
-    this.dispatch(markChangeKind(tr, "label").setMeta("composition", this.labelRun?.id ?? (labelRuns += 1)).setMeta(SETTLED, true), true);
+    this.dispatch(markChangeKind(tr, "label").setMeta("composition", this.labelRun?.id ?? (labelRuns += 1)).setMeta(SETTLED, true), true); return true;
   }
   /** What a label says now, to see whether a step changed it. */
   private wordsOf(chip: MessageChip | undefined): string | undefined {

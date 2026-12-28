@@ -14,6 +14,7 @@ import type { ResponseContextRecord, ThreadContextRecord } from "@t3tools/contra
 import { aroundLabels, type TextSelection } from "../shared/composerAttachments";
 import { textReplacement } from "../shared/composerEditing";
 import { afterComposing, writesElsewhere } from "./borrowedFocus";
+import { fieldIsOpen, onOpenFields } from "./openFields";
 import { dropKeptFields, messageField } from "./messageEditor/fieldInPage";
 import { besideChange, withoutLostTime, type BesideChange } from "./messageEditor/draftBeside";
 import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
@@ -56,7 +57,7 @@ function wait(key: string, update: DraftChange, edit: DraftTextEdit | undefined,
 /** Lets in what waits. Only the message box can make it an edit that undo knows, so it goes without one only where none shows this draft. */
 export function flushWaiting(key: string, boxless = false): void {
   const queue = waiting.get(key);
-  if (!queue || beingSent.has(key) || !draftReady(key) || !(boxless || draftTextEditor(key))) return;
+  if (!queue || beingSent.has(key) || !draftReady(key) || !(boxless || draftTextEditor(key) && !fieldIsOpen())) return;
   waiting.delete(key);
   // The user may write in an answer or in Find by now.
   const elsewhere = writesElsewhere(messageField()?.dom ?? null);
@@ -67,6 +68,7 @@ export function flushWaiting(key: string, boxless = false): void {
   }
   if (queue.some(({ outside }) => outside)) window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: key } }));
 }
+onOpenFields(() => { if (!fieldIsOpen()) queueMicrotask(() => afterComposing(() => { for (const key of [...waiting.keys()]) flushWaiting(key); })); });
 /** From the click on Send the draft stays as it is sent, but for what the send itself does. The result ends that; `to` is the chat in which this view goes on after a first message. */
 export function holdDraft(key: string): (to?: string) => void {
   beingSent.add(key); notify(key);
@@ -173,7 +175,8 @@ const asShown = (draft: ComposerDraft): ComposerDraft => { const { text, attachm
 /** The draft of a chat that moved here, or a message that was taken back: that one goes `above` what is written by now. */
 export function initializeDraft(key: string, draft: ComposerDraft, above = false): void {
   const shown = asShown(draft);
-  if (above) updateDraft(key, (current) => joinDrafts(besideDraft(current, shown), current), "borrow-focus");
+  const join: DraftChange = (current) => joinDrafts(besideDraft(current, shown), current);
+  if (above) { if (fieldIsOpen()) { wait(key, join, "borrow-focus"); seek(key, 10_000); } else updateDraft(key, join, "borrow-focus"); }
   // Another draft altogether: the labels of the one before say nothing about its pictures.
   else updateDraft(key, () => shown, undefined, false, true);
 }

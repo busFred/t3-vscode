@@ -12,6 +12,7 @@ import { REFERENCE_NODE } from "../../shared/messageDocument";
 import { cleanWords, isGiven } from "../../shared/pictureLabels";
 import { formattedCommentWords, shortQuote } from "../../shared/quoteWords";
 import { MachineFileLabel } from "../components/MachineFileChip";
+import { useHoldsIncoming } from "../openFields";
 import { LabelWords, NO_BREAK, WordsCount } from "./LabelWords";
 import type { MessageChip } from "./MessageField";
 
@@ -52,6 +53,7 @@ function Pencil({ hint, always, chip, draft }: { readonly hint: string; readonly
 /** A picture's name in the text. Words of the user's own are a part of the sentence, so they wrap with it and are edited where they stand. */
 function PictureLabel({ chip, file, label, draft }: { readonly chip: MessageChip; readonly file: DraftAttachment; readonly label: string; readonly draft: ChipDraft }) {
   const [editing, setEditing] = useState(false), name = `text-chip picture-mark composer-attachment${file.error ? " attachment-failed" : ""}`, spoken = `Picture ${file.number}${label ? `: ${label}` : ""}`;
+  useHoldsIncoming(editing);
   const front = (join: string) => <><span className="picture-number">{file.number}</span>{join}{file.previewUrl ? <><img className="attachment-thumb" src={file.previewUrl} alt="" draggable={false} />{join}</> : null}</>;
   if (!editing && !isGiven(file, label)) return <button type="button" className={name} data-key={file.key} aria-haspopup="dialog" aria-label={spoken} title={fileTitle(file)} onMouseDown={keepCursor}>
     {front("")}<span className="attachment-name">{label || "Picture"}</span>{uploadState(file)}<PencilIcon className="label-pencil" size={12} aria-hidden="true" /></button>;
@@ -63,6 +65,7 @@ const trimmed = (comment: string) => comment.trim();
 /** The quoted words in short, then what the user says about them. `named`: the quote with its number, as the sent message shows it. */
 function QuoteLabel({ chip, citation, named, draft }: { readonly chip: MessageChip; readonly citation: AssistantCitation; readonly named?: { readonly number: number; readonly spoken: string }; readonly draft: ChipDraft }) {
   const [editing, setEditing] = useState(false), comment = citation.comment ?? "", formatted = useMemo(() => comment ? formattedCommentWords(comment) : null, [comment]);
+  useHoldsIncoming(editing);
   return <span className="text-chip context-chip words-label" role="group" title={editing ? undefined : `${citation.text}${comment ? `\nComment: ${comment}` : ""}`}>
     <button type="button" className="context-label" aria-label={named?.spoken ?? citation.text} data-quoted onMouseDown={keepCursor}><QuoteIcon size={12} aria-hidden="true" /><span className="context-label-text">{named ? `${named.number} ` : ""}“{shortQuote(citation.text)}”</span></button>
     {editing || comment && formatted === null ? <LabelWords words={comment} asStored={trimmed} maxLength={ASSISTANT_CITATION_MAX_COMMENT_LENGTH} label="Comment on the quote" edits={chip.edits} onEditing={setEditing} /> : comment ? <span className="label-said" dir="auto">{formatted}</span> : null}

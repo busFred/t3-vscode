@@ -73,6 +73,7 @@ import { CloneBanner, MachineChip, draftMachineAway, draftSendBlock } from "./Ma
 import { activeWorktreePreparations, WorktreePreparation } from "./WorktreePreparation";
 import { composerKeyIntent, composerShortcutHints } from "../../shared/sendShortcut";
 import { afterComposing, borrowFocus, isAway, isComposing, writesElsewhere } from "../borrowedFocus";
+import { useFieldIsOpen } from "../openFields";
 import { nextActiveSession } from "../../shared/sessionTree";
 import { groupsSessions } from "../../shared/projectGroups";
 import { useSessionSort } from "../sessionSortPreference";
@@ -100,7 +101,7 @@ const TAKES_ALL: CutTakes = { named: true, unnamed: true };
 const DESCRIBED = { useSelectedTextAsImageDescription: true };
 const holdsMessage = (draft: ViewDraft) => !!draft.text.trim() || draft.contexts.length > 0 || !!draft.attachments?.length;
 const modelNamed = (providers: HostStateSnapshot["providers"], instanceId: string, slug: string) => providers.find((provider) => provider.instanceId === instanceId)?.models.find((model) => model.slug === slug)?.name;
-export function Composer({ state, onEditCitation, onUsage, onSelectionChange: notifySelection }: { readonly state: HostStateSnapshot; readonly onEditCitation: (quote: AssistantQuoteContext, save?: (comment: string) => void) => void; readonly onUsage: () => void; readonly onSelectionChange: (selection: TextSelection) => void }) {
+export function Composer({ state, onEditCitation, onUsage, onSelectionChange: notifySelection }: { readonly state: HostStateSnapshot; readonly onEditCitation: (quote: AssistantQuoteContext, save?: (comment: string) => boolean) => void; readonly onUsage: () => void; readonly onSelectionChange: (selection: TextSelection) => void }) {
   const draftKey = state.activeThreadId ?? "new";
   const [editingPreferences, setEditingPreferences] = useComposerPreferences();
   const onSelectionChange = useCallback((selection: TextSelection) => { rememberDraftSelection(draftKey, selection); notifySelection(selection); }, [draftKey, notifySelection]);
@@ -121,7 +122,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const visibleContexts = contexts.map((context, index) => ({ context, index })).filter(({ context }) => contextIsReferenced(text, context));
   const quoteOrder = assistantQuoteNumbers(text, contexts).join(), quoteNumbers = useMemo(() => assistantQuoteNumbers(text, contexts), [contexts, quoteOrder]);
   const typedAt = useRef(-Infinity);
-  const [caption, setCaption] = useState<{ readonly key: string; readonly start: number; readonly words: string; readonly anchor: DOMRect } | null>(null);
+  /** `chip` is the label itself: text that comes in above it moves its place. */
+  const [caption, setCaption] = useState<{ readonly key: string; readonly start: number; readonly chip: HTMLElement | undefined; readonly words: string; readonly anchor: DOMRect } | null>(null);
   /** Pictures whose description opens by itself, one after the other, because they were just added. */
   const [toDescribe, setToDescribe] = useState<ReadonlyArray<string>>([]);
   const describe = (keys: ReadonlyArray<string>) => { if (!writesElsewhere(field.current?.dom ?? null)) setToDescribe(keys); };
@@ -579,7 +581,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const heldKeys = useRef(false), hasKeys = keys.length > 0;
   // Only this page knows of a pasted key, and the text beside it must not leave this computer meanwhile.
   useEffect(() => { if (hasKeys || heldKeys.current) noteKeys(draftKey); heldKeys.current = hasKeys; }, [draftKey, hasKeys]);
-  const unsent = useUnsentText({ unsent: state.unsent, draftKey, threadId: state.activeThreadId, ready: editable && !inFlight && !asking, hasKeys, onProblem: setAttachmentError });
+  const fieldOpen = useFieldIsOpen(), unsent = useUnsentText({ unsent: state.unsent, draftKey, threadId: state.activeThreadId, ready: editable && !inFlight && !asking && !fieldOpen, hasKeys, onProblem: setAttachmentError });
   const useBoth = async () => { setAttachmentError(hasKeys ? pendingKeysBlock(keys, savedKeyNames) : null); if (hasKeys) return; await unsent.useBoth(); focusBack(); };
   const useOther = async () => { if ((hasMessage || hasKeys) && !(hasMessage ? await keepMessage(null) : (setAttachmentError(pendingKeysBlock(keys, savedKeyNames)), false))) return; unsent.want(); };
   const draftAction = async (id: string, action: string, sendAt?: string | null) => { setDraftBusy(true); await run("draftAction", { threadId: thread?.id, draftId: id, action, ...(sendAt === undefined ? {} : { sendAt }) }); setDraftBusy(false); };
@@ -742,7 +744,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const openCaption = (start: number): boolean => {
     const label = labels.find((label) => label.start === start), node = field.current?.chipsShown().find((chip) => chip.range()?.start === start)?.dom;
     if (!label || !node || disabled || picking) return false;
-    setCaption({ key: label.file.key, start, words: label.words, anchor: node.getBoundingClientRect() }); return true;
+    setCaption({ key: label.file.key, start, chip: node, words: label.words, anchor: node.getBoundingClientRect() }); return true;
   };
   const closeCaption = (skipOthers = false) => { setCaption(null); setToDescribe((keys) => skipOthers ? [] : keys.slice(1)); field.current?.focus(); };
   // A label that is deleted ends its description, or the undo that brings it back would open it again and take the keyboard.
@@ -753,13 +755,16 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     const label = labels.find(({ file }) => file.key === next);
     if (!label || !openCaption(label.start)) setToDescribe((keys) => keys.slice(1));
   }, [toDescribe, captionFile, labels]);
-  /** New words for one label, as one step of the field's own undo. The picture learns them first, so the label is its own at once. */
-  const renamePicture = (at: { readonly key: string; readonly start: number }, value: string, given = true): void => {
-    const words = cleanWords(value), current = readDraft(draftKey), label = pictureLabels(current.text, current.attachments).find((label) => label.start === at.start && label.file.key === at.key);
-    if (!label || label.words === words) return;
+  /** New words for one label, as one step of the field's own undo. The result is where it stands, or null when nothing was written. The picture learns them first, so the label is its own at once. */
+  const renamePicture = (at: Omit<NonNullable<typeof caption>, "anchor">, value: string, given = true): number | null => {
+    const words = cleanWords(value), current = readDraft(draftKey), start = field.current?.chipsShown().find(({ dom }) => dom === at.chip)?.range()?.start, own = pictureLabels(current.text, current.attachments).filter(({ file }) => file.key === at.key);
+    // A label that was drawn anew is known by its words, the nearest one first.
+    const label = own.find((label) => label.start === start) ?? own.filter((label) => label.words === at.words).sort((a, b) => Math.abs(a.start - at.start) - Math.abs(b.start - at.start))[0] ?? (own.length === 1 ? own[0] : undefined);
+    if (!label || !field.current || field.current.value !== current.text || disabled || picking || inFlight) return null;
+    if (label.words === words) return label.start;
     updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((file) => file.key === at.key ? withWords(file, words, given) : file) }));
     const next = pictureLabel(label.file.number!, words), end = label.start + next.length;
-    applyEdit({ start: label.start, end: label.end, text: next, selection: { start: end, end } });
+    applyEdit({ start: label.start, end: label.end, text: next, selection: { start: end, end } }); return label.start;
   };
   /** To write on behind the picture. A space that ends its line is there for that; before a word, the cursor stays in front of the space. */
   const standBehind = (start: number): void => {
@@ -780,7 +785,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((file) => file.key === at.key ? { ...next, key: next.key, ...(file.number === undefined ? {} : { number: file.number, contextId: file.contextId ?? pictureId(file.number) }), ...(file.words ? { words: file.words } : {}), ...(file.given ? { given: file.given } : {}) } : file) }), undefined, true);
       if (old.attachment) void bridge.request("releaseAttachment", { attachmentId: old.attachment.id }).catch(() => undefined);
       setCaption((open) => open?.key === at.key ? { ...open, key: next.key, words } : open);
-      if (named) renamePicture({ key: next.key, start: at.start }, words, false);
+      if (named) renamePicture({ ...at, key: next.key }, words, false);
     } catch (cause) { setAttachmentError(cause instanceof Error ? cause.message : String(cause)); }
   };
   const [pictureMenu, setPictureMenu] = useState<RowMenuRequest | null>(null), closePictureMenu = useCallback(() => setPictureMenu(null), []);
@@ -799,7 +804,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         // One that only the comment on a quote names is described there: a label in the text would name it twice.
         const quote = !label && file.contextId ? field.current?.chipsShown().find((entry) => commentOf(entry)?.includes(file.contextId!)) : undefined; if (quote) openBox(quote); else { name(); setToDescribe([key]); }
       } },
-      ...(label ? [{ label: "Replace picture…", run: () => { void replacePicture({ key, start: label.start, words: label.words, anchor: box }, label.words); } }] : []),
+      ...(label ? [{ label: "Replace picture…", run: () => { void replacePicture({ key, start: label.start, chip: field.current?.chipsShown().find((entry) => entry.range()?.start === label.start)?.dom, words: label.words, anchor: box }, label.words); } }] : []),
       ...(file.previewUrl && !file.pending ? [{ label: "Copy picture", run: () => { void copyImage(file.previewUrl!).catch((cause: unknown) => setAttachmentError(cause instanceof Error ? cause.message : String(cause))); } }] : []),
     ] });
   };
@@ -1009,7 +1014,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     {askedNumber ? <ListNumberWindow number={askedNumber.number} anchor={askedNumber.box} onClose={closeNumber} onSet={(number) => { closeNumber(); field.current?.setNumber(askedNumber, number); }} /> : null}
     {pictureMenu ? <RowMenu {...pictureMenu} onClose={closePictureMenu} /> : null}
     {caption && captionFile ? <ImageCaptionEditor words={caption.words} name={captionFile.name} src={captionFile.previewUrl} anchor={caption.anchor} onClose={() => closeCaption(true)}
-      onSave={(words) => { renamePicture(caption, words); closeCaption(); standBehind(caption.start); }} onReplace={(words) => replacePicture(caption, words)}
+      onSave={(words) => { const start = renamePicture(caption, words); if (start === null) return false; closeCaption(); standBehind(start); return true; }} onReplace={(words) => replacePicture(caption, words)}
       onRemove={() => { closeCaption(); void removeDraftAttachment(draftKey, caption.key).catch((cause) => setAttachmentError(String(cause))); }} /> : null}
   </div></div>;
 }

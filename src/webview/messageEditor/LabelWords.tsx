@@ -6,8 +6,8 @@ import { assistantCitationsToPlainText } from "../../shared/messageCitations";
 
 export interface LabelEdits {
   readonly editable: () => boolean;
-  /** The words change with each key, so the draft always holds them. */
-  readonly write: (words: string, isPaste: boolean) => void;
+  /** The words change with each key, so the draft always holds them. False when the label is not there any more, or cannot change now. */
+  readonly write: (words: string, isPaste: boolean) => boolean;
   /** Tells the message box that its cursor is here now. */
   readonly enter: () => void;
   /** `skipsSpace` also passes the space that a new label brings along, to go on writing. */
