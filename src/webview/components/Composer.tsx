@@ -521,7 +521,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     // Read after settling: files that were on their way have their place and their id only now.
     const draft = readDraft(draftKey), references = draft.contexts ?? contexts;
     const settled = liveAttachments(draft.text, draft.attachments);
-    const outgoing = toSentMessage(draft.text, settled), value = formatComposerMessage(outgoing.text, references);
+    const outgoing = toSentMessage(draft.text, settled, references), value = formatComposerMessage(outgoing.text, outgoing.contexts);
     const unusable = settled.filter((file) => file.pending || !file.attachment);
     if (unusable.length) {
       // Never send a message that silently drops the files it refers to.
@@ -777,7 +777,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       const old = readDraft(draftKey).attachments?.find((file) => file.key === at.key);
       if (!old) { await bridge.request("releaseAttachment", { attachmentId: next.attachment.id }); return; }
       const named = !isGiven(old, at.words) && value === at.words, words = named ? namedWords(next.name) : value;
-      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((file) => file.key === at.key ? { ...next, key: next.key, ...(file.number === undefined ? {} : { number: file.number, contextId: pictureId(file.number) }), ...(file.words ? { words: file.words } : {}), ...(file.given ? { given: file.given } : {}) } : file) }), undefined, true);
+      updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).map((file) => file.key === at.key ? { ...next, key: next.key, ...(file.number === undefined ? {} : { number: file.number, contextId: file.contextId ?? pictureId(file.number) }), ...(file.words ? { words: file.words } : {}), ...(file.given ? { given: file.given } : {}) } : file) }), undefined, true);
       if (old.attachment) void bridge.request("releaseAttachment", { attachmentId: old.attachment.id }).catch(() => undefined);
       setCaption((open) => open?.key === at.key ? { ...open, key: next.key, words } : open);
       if (named) renamePicture({ key: next.key, start: at.start }, words, false);
@@ -785,6 +785,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   };
   const [pictureMenu, setPictureMenu] = useState<RowMenuRequest | null>(null), closePictureMenu = useCallback(() => setPictureMenu(null), []);
   /** What a small picture can do, above the text or in it. An action it cannot do now is left out, as in T3 Code. */
+  const commentOf = ({ node: { attrs } }: MessageChip): string | undefined => (attrs.citation as AssistantCitation | null | undefined)?.comment ?? contexts.flatMap((context) => context.type === "assistant" && context.contextId === attrs.contextId ? [context.citation.comment] : [])[0];
   const openPictureMenu = (event: React.MouseEvent) => {
     const chip = event.target instanceof Element ? event.target.closest<HTMLElement>(".composer-attachment[data-key]") : null, file = attachments.find(({ key }) => key === chip?.dataset.key);
     if (!chip || !file || !isPicture(file) || file.number === undefined || disabled || inFlight || picking) return;
@@ -793,7 +794,11 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     const name = () => { markTouched(); const after = nameDraftPicture(draftKey, key, inputSelection()); if (after !== null) { setCursor(after); focusCursor(after); } };
     setPictureMenu({ label: `Picture ${file.number}`, x: byKey ? box.left : event.clientX, y: byKey ? box.bottom : event.clientY, items: [
       { label: "Name it here in the text", run: name },
-      { label: "Edit description…", run: () => { if (!label || !openCaption(label.start)) { name(); setToDescribe([key]); } } },
+      { label: "Edit description…", run: () => {
+        if (label && openCaption(label.start)) return;
+        // One that only the comment on a quote names is described there: a label in the text would name it twice.
+        const quote = !label && file.contextId ? field.current?.chipsShown().find((entry) => commentOf(entry)?.includes(file.contextId!)) : undefined; if (quote) openBox(quote); else { name(); setToDescribe([key]); }
+      } },
       ...(label ? [{ label: "Replace picture…", run: () => { void replacePicture({ key, start: label.start, words: label.words, anchor: box }, label.words); } }] : []),
       ...(file.previewUrl && !file.pending ? [{ label: "Copy picture", run: () => { void copyImage(file.previewUrl!).catch((cause: unknown) => setAttachmentError(cause instanceof Error ? cause.message : String(cause))); } }] : []),
     ] });

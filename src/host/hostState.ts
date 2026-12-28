@@ -2034,7 +2034,7 @@ export class HostState {
     if (!holdsUnsent(draft)) return { input: { text: "", attachments: [] } };
     // It leaves by itself here, so a key anywhere in it stays, also one the message box escaped.
     const plain = draft.text.replace(/\\([_*~=-])/g, "$1"); if ([plain, plain.replace(/\s+/g, "\n")].some((text) => detectPastedSecrets(text) !== null)) return null;
-    const outgoing = toSentMessage(draft.text, files), text = formatComposerMessage(outgoing.text, draft.contexts), known: Record<string, { id: string; print: string }> = {};
+    const outgoing = toSentMessage(draft.text, files, draft.contexts), text = formatComposerMessage(outgoing.text, outgoing.contexts), known: Record<string, { id: string; print: string }> = {};
     const attachments = outgoing.attachments.map((file): ChatAttachment => {
       if (!file.attachment) throw new Error("A file is not ready.");
       const print = this.composerDrafts.print(record, file.key), stored = record.unsent?.files?.[file.key], name = !uploadsAgain && stored?.print === print ? stored.id : file.attachment.id;

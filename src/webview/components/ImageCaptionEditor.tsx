@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PICTURE_WORDS_MAX_CHARS } from "@t3tools/shared/composerContextReferences";
 import { fitsLabel } from "../../shared/pictureLabels";
+import { pasteShownWords } from "../messageEditor/LabelWords";
 import { openVisual } from "./ChatMedia";
 
 /** A small window at a picture's label: its words, another picture for it, or neither. A click beside it keeps the words, Escape does not. */
@@ -36,7 +37,7 @@ export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace
     }}>
       {src ? <button className="image-caption-preview" aria-label="Preview image" title={name} onClick={() => openVisual({ title: caption || name, src, draft: true })}><img src={src} alt="" /></button> : null}
       <div className="image-caption-fields">
-        <label>Description<textarea ref={input} rows={2} value={caption} maxLength={PICTURE_WORDS_MAX_CHARS} onChange={event => setCaption(event.target.value.replace(/\s*\n\s*/g, " "))} aria-invalid={!fits || undefined} aria-describedby={fits ? undefined : "image-caption-error"} /></label>
+        <label>Description<textarea ref={input} rows={2} value={caption} maxLength={PICTURE_WORDS_MAX_CHARS} onPaste={pasteShownWords} onChange={event => setCaption(event.target.value.replace(/\s*\n\s*/g, " "))} aria-invalid={!fits || undefined} aria-describedby={fits ? undefined : "image-caption-error"} /></label>
         {used >= 0.8 ? <span className="image-caption-count" data-level={used >= 1 ? "full" : used >= 0.9 ? "near" : undefined}>{caption.length.toLocaleString("en-US")} / {PICTURE_WORDS_MAX_CHARS.toLocaleString("en-US")}</span> : null}
         {fits ? null : <p id="image-caption-error" className="image-caption-error" role="alert">A description can't have brackets, backslashes or double spaces.</p>}
         <div className="image-caption-actions">

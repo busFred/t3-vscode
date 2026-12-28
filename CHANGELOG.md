@@ -33,7 +33,7 @@ Works best with the T3 Code fork version after 0.1.18-rev.3. Older fork versions
 ### Fixed
 
 - A letter typed over the whole message is no longer lost.
-- What you type after the large question closes stays at the cursor.
+- What you type after the large question or the window for a quote's comment closes stays at the cursor.
 - Typing in a message with many pictures is faster.
 - A click on the second of two quotes that touch opens the second one.
 

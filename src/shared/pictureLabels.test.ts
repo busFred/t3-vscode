@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { attachmentMessageContext, insertAttachmentReferences, type DraftAttachment } from "./composerAttachments.js";
-import { cleanWords, editableText, fitsLabel, forgottenPictures, inPictureOrder, isGiven, liveAttachments, matchPictures, movesBetween, namedWords, pictureLabels, picturesMovedBy, readableText, renumberSent, sentPictures, toSentMessage, toShortText, toWireText, withMoves, withNames, withoutPicture, withWords } from "./pictureLabels.js";
+import { cleanWords, editableComment, editableText, fitsLabel, forgottenPictures, inPictureOrder, isGiven, liveAttachments, matchPictures, movesBetween, namedWords, pictureLabels, picturesMovedBy, readableText, renumberSent, sentPictures, toSentMessage, toShortText, toWireText, withMoves, withNames, withoutPicture, withWords } from "./pictureLabels.js";
+import type { ComposerContext } from "./composerContext.js";
+import { escapeBars, unescapeBars } from "./tableText.js";
 import { parseDraftTransfer } from "./viewDraft.js";
 import { formatComposerMessage, type FileReference } from "./composerContext.js";
 import { findSessionMatches, searchableFields } from "./sessionSearch.js";
@@ -182,4 +184,14 @@ test("Words typed in a label are the picture's at once, what was typed over is n
 test("A description at the limit comes back whole", () => {
   const words = `${"a word ".repeat(600).slice(0, 3999)}z`, text = `See [Image 1: ${words}] now`, files = [{ key: "a", contextId: "image_1_a", number: 1, words: [words], given: [words], name: "a.png", mimeType: "image/png", sizeBytes: 1 }];
   assert.equal(words.length, 4000); assert.equal(toShortText(toWireText(text, files), files).text, text);
+});
+test("A picture that the comment on a quote names keeps its number, its link and the words it gets there", () => {
+  const quote = (comment: string) => ({ type: "assistant" as const, contextId: "quote_1", citation: { version: 1 as const, environmentId: "e", threadId: "t", messageId: "m", text: "said", start: 0, end: 4, prefix: "", suffix: "", comment } }) as unknown as ComposerContext;
+  const files = [picture(1, "a.png", { contextId: "image_1_plan", words: ["a.png"] }), picture(2, "b.png", { contextId: "image_2_b", words: ["b"] }), picture(3, "c.png", { contextId: "image_3_c", words: ["c"] })];
+  const comment = "like ![the plan](t3-context://v1/image/image_1_plan), not ![old](t3-context://v1/image/image_gone)", sent = toSentMessage("[Image 2: b] [❝1](t3-context://v1/assistant-quote/quote_1) [Image 3: c]", files, [quote(comment)]);
+  assert.deepEqual(sent.attachments.map(({ key, contextId }) => [key, contextId]), [["key2", "image_1_b"], ["key1", "image_2_plan"], ["key3", "image_3_c"]]); assert.deepEqual(sent.contexts, [quote("like ![the plan](t3-context://v1/image/image_2_plan), not old")]);
+  const field = editableComment(comment, files); assert.equal(field.text, "like [Image 1: the plan], not old"); assert.equal(field.restore("[Image 1: my plan] [Image 2: b]"), "![my plan](t3-context://v1/image/image_1_plan) [Image 2: b]");
+});
+test("A bar and the backslashes before it come back from a cell", () => {
+  for (const text of ["\\|", "\\\\|", "a|b\\\\\\|"]) assert.equal(unescapeBars(escapeBars(text)), text);
 });

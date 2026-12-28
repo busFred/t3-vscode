@@ -16,7 +16,7 @@ import { afterComposing, writesElsewhere } from "./borrowedFocus";
 import { dropKeptFields, messageField } from "./messageEditor/fieldInPage";
 import { besideChange, withoutLostTime, type BesideChange } from "./messageEditor/draftBeside";
 import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
-import { asideWithLabel, draftFields, isPicture, movesBetween, nextPictureNumber, pictureId, toShortText } from "../shared/pictureLabels";
+import { asideWithLabel, draftFields, isPicture, movesBetween, nextPictureNumber, pictureId, renamePictures, toShortText } from "../shared/pictureLabels";
 
 export interface ComposerDraft extends ViewDraft { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext> }
 const EMPTY: ComposerDraft = { text: "", contexts: [] };
@@ -183,7 +183,7 @@ export function withOwnNumbers(key: string, saved: ViewDraft): ComposerDraft {
     const number = file.number ?? takePictureNumber(key), contextId = pictureId(number); ids.set(file.contextId!, contextId); return { ...file, number, contextId };
   });
   const text = replaceComposerContextReferences(saved.text, (reference) => ids.has(reference.contextId) ? formatComposerContextReference({ ...reference, contextId: ComposerContextId.make(ids.get(reference.contextId)!) }) : reference.source);
-  return asShown({ ...saved, text, attachments });
+  return asShown({ ...saved, text, attachments, contexts: renamePictures(saved.contexts, (id) => ids.get(id) ?? null) });
 }
 const savedIds = new Map<string, { readonly id: string; readonly text: string; readonly files: string }>();
 /** The id a message is kept under. A save whose answer got lost may be on the list: the same message again keeps its id. */

@@ -11,6 +11,8 @@ import { TurnAnnouncer } from "./TurnAnnouncer";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { withAssistantCitationComment } from "../../shared/messageCitations.js";
 import { readDraft, updateDraft, type ComposerDraft } from "../composerDrafts";
+import { isAway } from "../borrowedFocus";
+import { messageField } from "../messageEditor/fieldInPage";
 import { aroundLabels } from "../../shared/composerAttachments";
 import { insertAssistantQuote, syncAssistantQuoteLabels, type AssistantQuoteContext, type ComposerContext } from "../../shared/composerContext";
 import type { TextSelection } from "../../shared/composerAttachments";
@@ -75,6 +77,8 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   const rememberSelection = useCallback((selection: TextSelection) => { composerSelection.current = selection; }, []);
   const [commentTarget, setCommentTarget] = useState<{ citation: AssistantCitation; draftKey: string; quote?: AssistantQuoteContext; /** For a quote that keeps its comment in its own link. */ save?: (comment: string) => void; selection?: TextSelection; anchor?: AssistantCitationSourceAnchor } | null>(null);
   const [citationTarget, setCitationTarget] = useState<AssistantCitation | null>(null);
+  /** From a label the keyboard goes back to the text at once: the next keys belong there. */
+  const closeComment = () => { setCommentTarget(null); const message = commentTarget?.quote && messageField(); if (message && !isAway(message.dom)) message.focus(); };
   useEffect(() => { setCommentTarget(null); setThreadMenu(null); composerSelection.current = undefined; }, [state.activeThreadId]);
   const run = useActions();
   /** Where a new quote lands: the caret the composer last reported, or the end of that conversation's draft. */
@@ -143,7 +147,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
       <AssistantSelectionMenu key={`${state.environment?.environmentId}:${state.activeThreadId}`} viewport={viewport} onQuote={openComment} />
       <div className="composer-dock">{thread ? <GuestPendingMessages key={thread.id} thread={thread} /> : null}
       <Composer key={state.activeThreadId ?? "draft"} state={state} onSelectionChange={rememberSelection} onUsage={() => { void run("showUsage"); }} onEditCitation={(quote, save) => setCommentTarget({ citation: quote.citation, quote, draftKey: state.activeThreadId ?? "new", ...(save ? { save } : {}) })} /></div>
-      {commentTarget ? <CitationCommentEditor key={`${commentTarget.citation.messageId}:${commentTarget.citation.start}:${commentTarget.quote ? commentTarget.quote.contextId : "new"}`} citation={commentTarget.citation} anchor={commentTarget.anchor} onClose={() => setCommentTarget(null)} onSave={(comment) => {
+      {commentTarget ? <CitationCommentEditor key={`${commentTarget.citation.messageId}:${commentTarget.citation.start}:${commentTarget.quote ? commentTarget.quote.contextId : "new"}`} citation={commentTarget.citation} attachments={readDraft(commentTarget.draftKey).attachments} anchor={commentTarget.anchor} onClose={closeComment} onSave={(comment) => {
         const citation = withAssistantCitationComment(commentTarget.citation, comment), { quote } = commentTarget;
         let cursor: number | undefined;
         if (commentTarget.save) commentTarget.save(comment);
@@ -159,7 +163,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
           if (synced) cursor = synced.map(composerSelection.current?.start ?? draft.text.length);
           return { ...draft, contexts, ...(synced ? { text: synced.text } : {}) };
         }, "take-focus");
-        setCommentTarget(null); window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: commentTarget.draftKey, cursor } }));
+        closeComment(); window.dispatchEvent(new CustomEvent("t3-focus-composer", { detail: { draftKey: commentTarget.draftKey, cursor } }));
       }} /> : null}
       </div></ChatColumnsContext.Provider></div>
     </main>

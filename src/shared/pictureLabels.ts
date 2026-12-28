@@ -7,10 +7,13 @@
  * A label whose words the picture never had was edited by hand: it is ordinary text then.
  */
 import { ComposerContextId } from "@t3tools/contracts/composerContext";
-import { collectComposerContextReferences, formatComposerContextReference, isInsideMarkdownCode, replaceComposerContextReferences, sanitizeComposerContextLabel, sanitizeInlineContextLabel } from "@t3tools/shared/composerContextReferences";
+import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH } from "@t3tools/contracts/assistantCitations";
+import { collectComposerContextReferences, collectNamedContextReferences, formatComposerContextReference, isInsideMarkdownCode, replaceComposerContextReferences, sanitizeComposerContextLabel, sanitizeInlineContextLabel } from "@t3tools/shared/composerContextReferences";
+import { assistantCitationCommentText } from "@t3tools/shared/assistantCitations";
 import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
 import type { DraftAttachment } from "./composerAttachments.js";
-import { assistantCitationsToPlainText, collectAssistantCitations } from "./messageCitations.js";
+import type { ComposerContext } from "./composerContext.js";
+import { assistantCitationsToPlainText, collectAssistantCitations, withAssistantCitationComment } from "./messageCitations.js";
 import { escapeBars, inTableRow, unescapeBars } from "./tableText.js";
 
 const LABEL = /\[Image (\d{1,3})(?:: ([^[\]\n]+))?\]/g, KEPT_WORDS = 20, KEPT_ASIDE = 10;
@@ -38,7 +41,7 @@ export interface PictureLabel { readonly start: number; readonly end: number; re
 export function pictureLabels(text: string, attachments: ReadonlyArray<DraftAttachment> = []): PictureLabel[] {
   if (!text.includes("[Image ")) return [];
   return [...text.matchAll(LABEL)].flatMap((match) => {
-    const written = match[2] ?? "", words = written.includes("\\|") && inTableRow(text, match.index) ? unescapeBars(written) : written, file = attachments.find((entry) => entry.number === Number(match[1]) && entry.words?.includes(words));
+    const written = match[2] ?? "", words = unescapeBars(written), file = attachments.find((entry) => entry.number === Number(match[1]) && entry.words?.includes(words));
     return file && !isInsideMarkdownCode(text, match.index + 1) ? [{ start: match.index, end: match.index + match[0].length, file, words }] : [];
   });
 }
@@ -121,11 +124,35 @@ export function toWireText(text: string, attachments: ReadonlyArray<DraftAttachm
   }
   return result + text.slice(at);
 }
+const pictureLink = (contextId: string, label: string): string => formatComposerContextReference({ kind: "image", contextId: ComposerContextId.make(contextId), label });
+/** The comment on a quote keeps the links of the pictures it names. `next` is the new id of one, or null for a picture that is gone: its words stay. */
+export const renamePictures = <Context extends ComposerContext>(contexts: ReadonlyArray<Context>, next: (contextId: string) => string | null): ReadonlyArray<Context> => contexts.map((context) => {
+  if (context.type !== "assistant" || !context.citation.comment?.includes("](t3-context:")) return context;
+  const comment = replaceComposerContextReferences(context.citation.comment, (reference) => { if (reference.kind !== "image") return reference.source; const id = next(reference.contextId); return id === null ? reference.label : pictureLink(id, reference.label); });
+  return comment === context.citation.comment || comment.length > ASSISTANT_CITATION_MAX_COMMENT_LENGTH ? context : { ...context, citation: withAssistantCitationComment(context.citation, comment) };
+});
+/** A comment for a plain text field, with its pictures as the message box names them. `restore` gives the links back, with the words they have by then. */
+export function editableComment(comment: string, attachments: ReadonlyArray<DraftAttachment> = []): { readonly text: string; readonly restore: (edited: string) => string } {
+  const ids = new Map<number, string>(), text = replaceComposerContextReferences(comment, ({ kind, contextId, label, source }) => {
+    const number = kind === "image" ? attachments.find((file) => file.contextId === contextId)?.number : undefined; if (number === undefined) return kind === "image" ? label : source;
+    ids.set(number, contextId); return pictureLabel(number, label === NO_WORDS ? "" : label);
+  });
+  return { text, restore: (edited) => edited.replace(LABEL, (label, number: string, words: string = "") => { const id = ids.get(Number(number)); return id ? pictureLink(id, cleanWords(words) || NO_WORDS) : label; }) };
+}
+/** The pictures that a message names, in the order in which the agent reads their labels and the comments on its quotes. */
+function namedPictures(text: string, attachments: ReadonlyArray<DraftAttachment>, contexts: ReadonlyArray<ComposerContext>): ReadonlyArray<DraftAttachment> {
+  const byId = (id: string) => attachments.find((file) => file.contextId === id && isPicture(file)), inComment = (comment = "") => collectComposerContextReferences(comment).map(({ contextId }) => byId(contextId));
+  const named = collectNamedContextReferences(text).map((reference) => ({ start: reference.start, files: reference.kind === "image" ? [byId(reference.contextId)]
+    : contexts.flatMap((context) => context.type === "assistant" && context.contextId === reference.contextId ? inComment(context.citation.comment) : []) }));
+  const all = [...pictureLabels(text, attachments).map(({ start, file }) => ({ start, files: [file] })), ...named].sort((a, b) => a.start - b.start).flatMap(({ files }) => files);
+  return [...new Set(all.filter((file) => file !== undefined))];
+}
 /** What is sent: pictures are numbered 1, 2, … as the text names them, and those only in the strip after them. The draft keeps its own numbers. */
-export function toSentMessage(text: string, attachments: ReadonlyArray<DraftAttachment>): { readonly text: string; readonly attachments: ReadonlyArray<DraftAttachment> } {
-  const named = [...new Set(pictureLabels(text, attachments).map(({ file }) => file))], pictures = [...named, ...attachments.filter((file) => file.number !== undefined && !named.includes(file))];
+export function toSentMessage(text: string, attachments: ReadonlyArray<DraftAttachment>, contexts: ReadonlyArray<ComposerContext> = []): { readonly text: string; readonly attachments: ReadonlyArray<DraftAttachment>; readonly contexts: ReadonlyArray<ComposerContext> } {
+  const named = namedPictures(text, attachments, contexts), pictures = [...named, ...attachments.filter((file) => file.number !== undefined && !named.includes(file))];
   const sent = new Map(pictures.map((file, index) => [file.key, { ...file, number: index + 1, ...(file.contextId ? { contextId: file.contextId.replace(/^image_\d{1,3}_/, `image_${index + 1}_`) } : {}) }]));
-  return { text: toWireText(text, attachments, (file) => sent.get(file.key) ?? file), attachments: [...sent.values(), ...attachments.filter(({ key }) => !sent.has(key))] };
+  return { text: toWireText(text, attachments, (file) => sent.get(file.key) ?? file), attachments: [...sent.values(), ...attachments.filter(({ key }) => !sent.has(key))],
+    contexts: renamePictures(contexts, (id) => { const file = attachments.find(({ contextId }) => contextId === id); return (file && sent.get(file.key)?.contextId) ?? null; }) };
 }
 /** The text once a picture is gone: words the user gave it stay as text; its file's name goes with it. */
 export const withoutPicture = (text: string, file: DraftAttachment): string => pictureLabels(text, [file]).reverse().reduce((rest, { start, end, words }) => rest.slice(0, start) + (!isGiven(file, words) ? "" : words.includes("|") && inTableRow(rest, start) ? escapeBars(words) : words) + rest.slice(end), text);
@@ -133,17 +160,16 @@ export const withoutPicture = (text: string, file: DraftAttachment): string => p
 export function toShortText(text: string, attachments: ReadonlyArray<DraftAttachment> = [], used = 0): { readonly text: string; readonly attachments: ReadonlyArray<DraftAttachment> } {
   let files = attachments;
   const update = (key: string, change: (file: DraftAttachment) => DraftAttachment) => { files = files.map((file) => file.key === key ? change(file) : file); };
-  const short = replaceComposerContextReferences(text, (found) => {
-    // A bar in the words is written with a backslash in a table, which no label can hold.
-    const bars = found.kind === "image" && found.source.includes("\\|") && inTableRow(text, found.start), reference = bars ? { ...found, label: unescapeBars(found.source.slice(2, found.source.lastIndexOf("]("))) } : found;
+  const short = replaceComposerContextReferences(text, (reference) => {
     const file = reference.kind === "image" ? files.find((entry) => entry.contextId === reference.contextId) : undefined;
     // Its picture was not kept: the words stay.
     if (!file) return reference.kind === "image" ? reference.label : reference.source;
     // Ours are only the file's name, and what we send for a picture without words.
     const none = reference.label === NO_WORDS && !!file.words?.includes(""), given = isGiven(file, reference.label) || reference.label !== file.name && !none, words = given ? reference.label : none ? "" : namedWords(file.name), number = file.number ?? pictureNumber(file.contextId) ?? nextPictureNumber(files, used);
     update(file.key, (entry) => withWords({ ...entry, number }, words, given));
-    const label = pictureLabel(number, words); return bars ? escapeBars(label) : label;
-  });
+    return pictureLabel(number, words);
+    // A comment on a quote keeps its links: it is not in the text.
+  }, false);
   // One that only stands in the strip has a number too, for a label put there later.
   for (const file of files) if (isPicture(file) && file.number === undefined) update(file.key, (entry) => withWords({ ...entry, number: pictureNumber(entry.contextId) ?? nextPictureNumber(files, used) }, namedWords(file.name)));
   return { text: short, attachments: files };
@@ -166,7 +192,7 @@ export function sentPicturesByFile(text: string, context: unknown): ReadonlyMap<
 /** A sent message that was edited: its pictures numbered anew in the order of the text, in the links and in the records the agent reads. */
 export function renumberSent<Context extends { readonly records: ReadonlyArray<{ readonly kind: string; readonly contextId: string }> }>(text: string, context: Context): { readonly text: string; readonly context: Context } {
   const images = context.records.filter(({ kind }) => kind === "image"), known = new Map(images.map((record) => [record.contextId, record]));
-  const named = [...new Set(collectComposerContextReferences(text).flatMap(({ kind, contextId }) => kind === "image" && known.has(contextId) ? [contextId as string] : []))];
+  const named = [...new Set(collectNamedContextReferences(text).flatMap(({ kind, contextId }) => kind === "image" && known.has(contextId) ? [contextId as string] : []))];
   const order = [...named, ...[...known.keys()].filter((id) => !named.includes(id))];
   const next = new Map(order.map((id, index) => [id, id.replace(/^image_\d{1,3}_/, `image_${index + 1}_`)]));
   if (new Set(next.values()).size !== order.length) return { text, context };
@@ -191,7 +217,7 @@ export const searchablePictureText = (text: string): string => replaceComposerCo
 export function editableText(source: string): { readonly text: string; readonly restore: (edited: string) => string } {
   const pictures = sentPictures(source), tokens: Array<{ label: string; source: string }> = [];
   const parts = [...collectComposerContextReferences(source).map(({ start, end, contextId, label }) => { const picture = pictures.get(contextId); return { start, end, label: picture ? pictureLabel(picture.number, label) : `[${label}]` }; }),
-    ...collectAssistantCitations(source).map(({ start, end, citation }) => ({ start, end, label: `[❝ ${sanitizeComposerContextLabel((citation.comment || citation.text).slice(0, 60), "assistant-quote")}]` }))].sort((a, b) => a.start - b.start);
+    ...collectAssistantCitations(source).map(({ start, end, citation }) => ({ start, end, label: `[❝ ${sanitizeComposerContextLabel((assistantCitationCommentText(citation.comment ?? "") || citation.text).slice(0, 60), "assistant-quote")}]` }))].sort((a, b) => a.start - b.start);
   let text = "", at = 0;
   for (const part of parts) { text += source.slice(at, part.start) + part.label; tokens.push({ label: part.label, source: source.slice(part.start, part.end) }); at = part.end; }
   return { text: text + source.slice(at), restore: (edited) => {

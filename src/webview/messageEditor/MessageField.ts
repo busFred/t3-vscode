@@ -320,6 +320,11 @@ export class MessageField {
     const from = this.toDocument(this.value, start), to = start === end ? from : this.toDocument(this.value, end), one = tableCellAt(doc.resolve(from)), other = tableCellAt(doc.resolve(to));
     return one && other && one.tablePos === other.tablePos && one.row === other.row && one.column === other.column && this.toMarkdown(from) === start && this.toMarkdown(to) === end ? { from, to } : null;
   }
+  /** What is marked in a cell, its line breaks as lines of their own. One written in code there stays as it is. */
+  private cellText({ from, to }: { readonly from: number; readonly to: number }): string {
+    const ends = [from]; this.editor.state.doc.nodesBetween(from, to, (node, at) => { if (node.type.name === "hardBreak") ends.push(at, at + node.nodeSize); }); ends.push(to);
+    return ends.flatMap((at, index) => index % 2 ? [] : [unescapeBars(this.value.slice(this.toMarkdown(at), this.toMarkdown(ends[index + 1]!)))]).join("\n");
+  }
   private writeInCell({ from, to }: { readonly from: number; readonly to: number }, content: ReadonlyArray<DocumentNode>, keep = false): Transaction {
     const tr = this.editor.state.tr.replaceWith(from, to, content); return keep ? tr : tr.setSelection(TextSelection.create(tr.doc, from + content.reduce((sum, { nodeSize }) => sum + nodeSize, 0)));
   }
@@ -462,7 +467,7 @@ export class MessageField {
     const { start, end } = this.marked(), { selection, tr } = this.editor.state; if (start === end || !event.clipboardData) return false;
     event.preventDefault();
     // Out of one cell comes its text, out of several a table of their own.
-    const said = selection instanceof CellSelection ? serializeTableCells(selection) : this.table === "cell" ? unescapeBars(this.value.slice(start, end)).replaceAll("<br>", "\n") : undefined;
+    const said = selection instanceof CellSelection ? serializeTableCells(selection) : this.table === "cell" ? this.cellText(selection) : undefined;
     if (!this.handlers.current.copy(event, cut, { start, end }, said)) event.clipboardData.setData("text/plain", said ?? this.value.slice(start, end));
     if (cut && !this.readOnly && !this.disabled) { if (said === undefined) this.replace(start, end, ""); else this.dispatch(tr.deleteSelection().scrollIntoView(), true); }
     return true;

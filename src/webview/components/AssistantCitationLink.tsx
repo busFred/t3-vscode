@@ -1,5 +1,6 @@
 import { ForkFeatures } from "../forkFeatures";
 import { createContext, useContext } from "react";
+import { assistantCitationCommentText } from "@t3tools/shared/assistantCitations";
 import { ChevronDownIcon, ChevronUpIcon, ExternalLinkIcon } from "lucide-react";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { setCitationExpanded, useCitationExpanded } from "../citationExpansion";
@@ -22,6 +23,6 @@ export function AssistantCitationLink({ citation }: { readonly citation: Assista
       </span>
     </span>
     {/* Labelled, and a real node rather than generated content, so the comment stays selectable and attributable to its quote. */}
-    {citation.comment === undefined ? null : <span className="citation-card-comment"><span className="citation-card-comment-label">Comment:</span> {citation.comment}</span>}
+    {citation.comment === undefined ? null : <span className="citation-card-comment"><span className="citation-card-comment-label">Comment:</span> {assistantCitationCommentText(citation.comment)}</span>}
   </span>;
 }

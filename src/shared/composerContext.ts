@@ -1,6 +1,7 @@
 import type { AssistantCitation } from "./messageCitations.js";
 import { ComposerContextId, ResponseContextRecord, type OrchestrationMessageContext, type ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import * as Schema from "effect/Schema";
+import { assistantCitationCommentText } from "@t3tools/shared/assistantCitations";
 import { collectAssistantCitations, serializeAssistantCitation } from "./messageCitations.js";
 import { collectComposerContextReferences, formatComposerContextReference, replaceComposerContextReferences, sanitizeComposerContextLabel, toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
 import { insertComposerReferenceText, type TextSelection } from "./composerAttachments.js";
@@ -129,7 +130,7 @@ function quotePreview(value: string): string {
 export function assistantQuoteLabel(citation: AssistantCitation, number: number): string {
   // The textarea cannot slant one token, so quotation marks carry what italics carry on the chip:
   // a comment is the user's own voice, the fallback is the assistant's words.
-  const comment = quotePreview(citation.comment ?? "");
+  const comment = quotePreview(assistantCitationCommentText(citation.comment ?? ""));
   const preview = comment || (quotePreview(citation.text) && `“${quotePreview(citation.text)}”`);
   // The label can stand in a table, where a bar would begin another cell.
   return sanitizeComposerContextLabel(`❝${number}${preview ? ` ${preview.replaceAll("|", " ")}` : ""}`, "assistant-quote");

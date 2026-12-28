@@ -3,9 +3,12 @@ import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH } from "@t3tools/contracts/assist
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AssistantCitationSourceAnchor } from "./t3/assistantTextSelection";
 import { quoteDisplayText } from "../../shared/assistantQuoteText";
+import type { DraftAttachment } from "../../shared/composerAttachments";
+import { editableComment } from "../../shared/pictureLabels";
+import { pasteShownWords } from "../messageEditor/LabelWords";
 
-export function CitationCommentEditor({ citation, anchor, onSave, onClose }: { readonly citation: AssistantCitation; readonly anchor?: AssistantCitationSourceAnchor | undefined; readonly onSave: (comment: string) => void; readonly onClose: () => void }) {
-  const [comment, setComment] = useState(citation.comment ?? ""); const popup = useRef<HTMLDivElement>(null); const input = useRef<HTMLTextAreaElement>(null);
+export function CitationCommentEditor({ citation, attachments, anchor, onSave, onClose }: { readonly citation: AssistantCitation; /** The pictures that the comment can name. */ readonly attachments?: ReadonlyArray<DraftAttachment> | undefined; readonly anchor?: AssistantCitationSourceAnchor | undefined; readonly onSave: (comment: string) => void; readonly onClose: () => void }) {
+  const [opened] = useState(() => editableComment(citation.comment ?? "", attachments)), [shown, setShown] = useState(opened.text), comment = opened.restore(shown); const popup = useRef<HTMLDivElement>(null); const input = useRef<HTMLTextAreaElement>(null);
   const tooLong = comment.length > ASSISTANT_CITATION_MAX_COMMENT_LENGTH;
   // Typing the comment re-renders the popup; the quote does not change with it.
   const quote = useMemo(() => quoteDisplayText(citation.text, true), [citation.text]);
@@ -30,7 +33,7 @@ export function CitationCommentEditor({ citation, anchor, onSave, onClose }: { r
     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); save(); }
   }}>
     <blockquote className="citation-comment-quote">{quote}</blockquote>
-    <textarea ref={input} aria-label="Comment on selected text" placeholder="Add an optional comment…" value={comment} rows={3} onChange={(event) => setComment(event.target.value)} />
+    <textarea ref={input} aria-label="Comment on selected text" placeholder="Add an optional comment…" value={shown} rows={3} onPaste={pasteShownWords} onChange={(event) => setShown(event.target.value)} />
     {tooLong ? <p className="turn-error" role="alert">Comments can contain up to {ASSISTANT_CITATION_MAX_COMMENT_LENGTH.toLocaleString()} characters.</p> : null}
     <div className="citation-comment-actions"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={tooLong} onClick={save}>Save</button></div>
   </div>;

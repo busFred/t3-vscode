@@ -1,5 +1,8 @@
 /** The user's own words in a label, edited where they stand. Adapted from T3 Code `apps/web/src/components/chat/LabelWords.tsx`. */
 import { useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent } from "react";
+import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
+import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import { assistantCitationsToPlainText } from "../../shared/messageCitations";
 
 export interface LabelEdits {
   readonly editable: () => boolean;
@@ -16,6 +19,13 @@ export interface LabelEdits {
 }
 /** Keeps the pencil of a label on the line of its last word. */
 export const NO_BREAK = "\u2060";
+/** What a copied label shows. Its picture or quote can't stand in the words of another one. */
+export const shownWords = (copied: string): string => assistantCitationsToPlainText(replaceComposerContextReferences(copied, ({ label }) => label, false));
+/** The same for a text field of its own, whose undo goes on. */
+export function pasteShownWords(event: ClipboardEvent<HTMLTextAreaElement>): void {
+  const text = event.clipboardData.getData("text/plain"), shown = shownWords(text); if (shown === text) return;
+  event.preventDefault(); event.currentTarget.ownerDocument.execCommand("insertText", false, shown);
+}
 const ONE_LINE = /\s*[\r\n]+\s*/g, WORDS = "[data-label-words]", isMac = navigator.userAgent.includes("Mac");
 export const labelWordsOf = (target: EventTarget | null): HTMLElement | null => target instanceof Element ? target.closest<HTMLElement>(WORDS) : null;
 
@@ -64,7 +74,7 @@ export function LabelWords({ words, asStored, maxLength, label, edits, onEditing
   }, [asStored, words]);
   const replaceMarked = (text: string) => {
     const field = ref.current!, caret = readCaret(field); if (!caret || !edits.editable()) return;
-    const shown = field.textContent, room = maxLength - (shown.length - (caret.end - caret.start)), added = text.replace(ONE_LINE, " ").slice(0, Math.max(0, room));
+    const shown = field.textContent, room = Math.max(0, maxLength - (shown.length - (caret.end - caret.start))), words = text.replace(ONE_LINE, " "), added = words.slice(0, splitsSurrogatePair(words, room) ? room - 1 : room);
     field.textContent = shown.slice(0, caret.start) + added + shown.slice(caret.end); placeCaret(field, caret.start + added.length); edits.write(field.textContent, true);
   };
   // React has no event for the browser's own, which names line breaks and text that would be too long.
@@ -112,7 +122,7 @@ export function LabelWords({ words, asStored, maxLength, label, edits, onEditing
     onPaste={(event) => {
       // A picture alone goes to the message, as from the text around the label.
       const text = event.clipboardData.getData("text/plain"); if (!text && event.clipboardData.files.length) return;
-      event.preventDefault(); event.stopPropagation(); if (text) replaceMarked(text);
+      event.preventDefault(); event.stopPropagation(); if (text) replaceMarked(shownWords(text));
     }} />;
 }
 /** How much of the limit is used, once most of it is. */
