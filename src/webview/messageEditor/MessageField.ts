@@ -102,7 +102,6 @@ export class MessageField {
       enableCoreExtensions: { delete: false },
       editorProps: {
         handleKeyDown: (view, event) => this.key(view, event),
-        handleKeyPress: (view, event) => this.overAll(view, event),
         handleTextInput: (view, from, to, text) => this.surround(view, from, to, text),
         handlePaste: (_view, event) => this.paste(event),
         // Files go to the box around the text; what is dragged inside the text is the editor's own to move.
@@ -520,11 +519,6 @@ export class MessageField {
     const start = this.toMarkdown(from); return { start, end: Math.max(start, this.toMarkdown(to)) };
   }
   private coversAll(from: number, to: number): boolean { const { doc } = this.editor.state; return from !== to && from <= TextSelection.atStart(doc).from && to >= TextSelection.atEnd(doc).to; }
-  /** A letter over the whole message. Were the browser to write it first and the editor to replace the text under it, VS Code's browser can leave the letter marked, and the next one takes its place. */
-  private overAll(view: EditorView, event: KeyboardEvent): boolean {
-    const { from, to } = view.state.selection;
-    return event.charCode >= 32 && !view.composing && this.coversAll(from, to) && this.surround(view, from, to, String.fromCharCode(event.charCode));
-  }
   /** Typing a bracket or a quotation mark over marked text puts it round that text. */
   private surround(view: EditorView, from: number, to: number, text: string): boolean {
     const closer = CLOSERS[text], { selection, doc } = view.state;
