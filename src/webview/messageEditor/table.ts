@@ -2,10 +2,10 @@ import type { NodeViewRenderer } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { addTableColumn, addTableRow, removeTable, removeTableColumn, removeTableRow, type TableCellPlace } from "@t3tools/client-runtime/composer-editor/tables";
 
-import type { TABLE_COMMANDS } from "../../shared/bridge";
+import type { TableAction } from "../../shared/bridge";
 
 /** What the rows of a right-click on a cell do. */
-export const TABLE_ACTIONS: Record<typeof TABLE_COMMANDS[number], (tr: Transaction, place: TableCellPlace) => Transaction> = {
+export const TABLE_ACTIONS: Record<TableAction, (tr: Transaction, place: TableCellPlace) => Transaction> = {
   addRowAbove: (tr, place) => addTableRow(tr, place, place.row), addRowBelow: (tr, place) => addTableRow(tr, place, place.row + 1),
   addColumnLeft: (tr, place) => addTableColumn(tr, place, place.column), addColumnRight: (tr, place) => addTableColumn(tr, place, place.column + 1),
   removeRow: removeTableRow, removeColumn: removeTableColumn, removeTable,

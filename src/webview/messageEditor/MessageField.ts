@@ -29,6 +29,7 @@ import { registerOwnUndo } from "../ownUndo";
 import { pastedTableMarkdown } from "../pastedTable";
 import { besideAfter, changeBeside, type Beside, type BesideChange } from "./draftBeside";
 import { EXACT, isChip, messageExtensions, SETTLED, WRITTEN_OVER } from "./extensions";
+import type { TableAction } from "../../shared/bridge";
 import { TABLE_ACTIONS } from "./table";
 
 export interface MessageChange extends TextRange {
@@ -293,7 +294,7 @@ export class MessageField {
   }
   /** Adds or removes a row or a column there, unless the text changed since it was asked. */
   changeTable({ doc, ...place }: TablePlace, action: string): void {
-    const { state } = this.editor, act = TABLE_ACTIONS[action as keyof typeof TABLE_ACTIONS]; if (!act || this.disabled || this.readOnly || state.doc !== doc) return;
+    const { state } = this.editor, act = TABLE_ACTIONS[action as TableAction]; if (!act || this.disabled || this.readOnly || state.doc !== doc) return;
     this.focus(); this.dispatch(act(state.tr, place), true);
   }
   /** Text that goes into the cell that holds this range, else the text as it is. */
