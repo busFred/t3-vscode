@@ -353,6 +353,8 @@ export interface HostStateSnapshot {
   readonly broadcastMode?: boolean;
   /** `t3-vscode.resizeImageAttachments`: pictures are made at most 2000 pixels long. */
   readonly resizePictures?: boolean;
+  /** `t3-vscode.describeNewPictures`: a new picture opens the window for its description. */
+  readonly describePictures?: boolean;
   /** When Enter sends a message (`t3-vscode.sendShortcut`). */
   readonly sendShortcut?: SendShortcut;
   /** Speed new scheduled tasks start with (`t3-vscode.scheduledTasks.defaultSpeed`). */

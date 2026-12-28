@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { CheckIcon, CopyIcon, ImageIcon, Maximize2Icon, MessageSquarePlusIcon, ScanIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
+import { createPortal, flushSync } from "react-dom";
+import { CheckIcon, CopyIcon, ImageIcon, Maximize2Icon, QuoteIcon, ScanIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
 import { mediaKindFromPath } from "@t3tools/shared/filePreview";
 import type { ChatAsset, ChatAssetReference, ChatAssetSource } from "../../shared/chatVisuals";
@@ -36,6 +36,9 @@ export function useChatAsset(threadId: string, source: ChatAssetSource | undefin
 }
 
 export function ExpandedVisual({ title, children, onClose, className = "" }: { title: string; children: React.ReactNode; onClose: () => void; className?: string }) {
+  // Closing gives the focus back, so a window below it still hears its keys.
+  const [previous] = useState(() => document.activeElement);
+  useEffect(() => () => { if (previous instanceof HTMLElement && previous.isConnected && (document.activeElement === document.body || document.activeElement === null)) previous.focus({ preventScroll: true }); }, [previous]);
   useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key !== "Escape") return; event.preventDefault(); onClose(); };
     document.addEventListener("keydown", close); return () => document.removeEventListener("keydown", close);
@@ -86,7 +89,7 @@ function ImageViewer({ title, src, canAdd, onDone }: { title: string; src: strin
       <span className="image-zoom-label">{ready ? formatZoom(scale) : "…"}</span>
       <button type="button" className="icon-button" title="Zoom in (+)" aria-label="Zoom in" disabled={!ready || scale >= MAX_ZOOM} onClick={() => zoom(ZOOM_STEP)}><ZoomInIcon size={15} /></button>
       <button type="button" className="icon-button" title="Fit to window (0)" aria-label="Fit to window" disabled={!ready || state.zoom === null} onClick={() => setState(FIT)}><ScanIcon size={15} /></button>
-      {canAdd ? <button type="button" className="icon-button" title="Add to chat" aria-label="Add to chat" onClick={() => { void addPictureToChat(src, title).then(onDone, (cause: unknown) => setStatus({ ok: false, text: cause instanceof Error ? cause.message : String(cause) })); }}><MessageSquarePlusIcon size={15} /></button> : null}
+      {canAdd ? <button type="button" className="icon-button" title="Cite" aria-label="Cite" onClick={() => { void addPictureToChat(src, title, () => flushSync(onDone)).catch((cause: unknown) => setStatus({ ok: false, text: cause instanceof Error ? cause.message : String(cause) })); }}><QuoteIcon size={15} /></button> : null}
       <button type="button" className="icon-button" title="Copy image (Ctrl+C)" aria-label="Copy image" onClick={() => latest.current.copy()}>{status?.ok ? <CheckIcon size={15} /> : <CopyIcon size={15} />}</button>
       <span className={`image-copy-status${status?.ok === false ? " failed" : ""}`} role="status">{status?.text}</span>
     </div>

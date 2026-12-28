@@ -50,7 +50,7 @@ export function ImageContextMenu() {
   // A failure stays in the menu so the user sees why nothing happened instead of a silent no-op.
   const attempt = (action: () => Promise<unknown>) => { void action().then(() => setTarget(null), (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))); };
   const choices: ReadonlyArray<{ label: string; act: () => Promise<unknown> }> = [
-    ...(fork ? [{ label: "Add to chat", act: () => addPictureToChat(target.src, target.name) }] : []),
+    ...(fork ? [{ label: "Cite", act: () => addPictureToChat(target.src, target.name) }] : []),
     { label: "Copy image", act: () => copyImage(target.src) },
     { label: "Save image as…", act: async () => run("saveImage", { name: target.name, data: await pngBase64(target.src) }) },
     { label: "Open in editor", act: async () => run("openImage", target.path ? { path: target.path } : { name: target.name, data: await pngBase64(target.src) }) },

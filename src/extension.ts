@@ -107,6 +107,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     dateFormat: () => resolveDateFormat(vscode.workspace.getConfiguration("t3-vscode").get("dateFormat")),
     timeFormat: () => resolveTimeFormat(vscode.workspace.getConfiguration("t3-vscode").get("timeFormat")), appearance: readAppearance, messageNavigation: () => resolveMessageNavigation(vscode.workspace.getConfiguration("t3-vscode").get("messageNavigation")),
     sendShortcut: () => vscode.workspace.getConfiguration("t3-vscode").get("sendShortcut"),
+    describePictures: () => vscode.workspace.getConfiguration("t3-vscode").get("describeNewPictures"),
     resizePictures: () => vscode.workspace.getConfiguration("t3-vscode").get("resizeImageAttachments"),
     broadcastMode: () => vscode.workspace.getConfiguration("t3-vscode").get("broadcastMode"),
     taskDefaultSpeed: () => vscode.workspace.getConfiguration("t3-vscode").get("scheduledTasks.defaultSpeed"),
@@ -340,7 +341,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         updateManaged();
         void sharedMachines.refresh();
       }
-      if (event.affectsConfiguration("t3-vscode.forkFeatures.enabled") || event.affectsConfiguration("t3-vscode.dateFormat") || event.affectsConfiguration("t3-vscode.timeFormat") || event.affectsConfiguration("t3-vscode.messageNavigation") || event.affectsConfiguration("t3-vscode.sendShortcut") || event.affectsConfiguration("t3-vscode.broadcastMode") || event.affectsConfiguration("t3-vscode.resizeImageAttachments") || event.affectsConfiguration("t3-vscode.scheduledTasks.defaultSpeed") || event.affectsConfiguration("t3-vscode.usage.panelAccounts") || FONT_SIZE_KEYS.some((key) => event.affectsConfiguration(`t3-vscode.${key}`))) hostState?.refreshAppearance();
+      if (event.affectsConfiguration("t3-vscode.forkFeatures.enabled") || event.affectsConfiguration("t3-vscode.dateFormat") || event.affectsConfiguration("t3-vscode.timeFormat") || event.affectsConfiguration("t3-vscode.messageNavigation") || event.affectsConfiguration("t3-vscode.sendShortcut") || event.affectsConfiguration("t3-vscode.broadcastMode") || event.affectsConfiguration("t3-vscode.resizeImageAttachments") || event.affectsConfiguration("t3-vscode.describeNewPictures") || event.affectsConfiguration("t3-vscode.scheduledTasks.defaultSpeed") || event.affectsConfiguration("t3-vscode.usage.panelAccounts") || FONT_SIZE_KEYS.some((key) => event.affectsConfiguration(`t3-vscode.${key}`))) hostState?.refreshAppearance();
       if (event.affectsConfiguration("t3-vscode.usage") || event.affectsConfiguration("t3-vscode.refresh") || event.affectsConfiguration("t3-vscode.broadcastMode")) meters.update();
       if (event.affectsConfiguration("t3-vscode.refresh.defaultIntervalMinutes") || event.affectsConfiguration("t3-vscode.refresh.worktreeIntervalMinutes")) hostState?.refreshIntervalsChanged();
       if (event.affectsConfiguration("t3-vscode.t3Home")) {

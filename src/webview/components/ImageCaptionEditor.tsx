@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fitsLabel } from "../../shared/pictureLabels";
 import { openVisual } from "./ChatMedia";
 
-/** A small window at a picture's label: its words, another picture for it, or neither. */
+/** A small window at a picture's label: its words, another picture for it, or neither. A click beside it keeps the words, Escape does not. */
 export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace, onRemove, onClose }: {
   words: string; name: string; src?: string | undefined; anchor: { readonly left: number; readonly top: number; readonly bottom: number };
   onSave: (words: string) => void; onReplace: (words: string) => Promise<void>; onRemove: () => void; onClose: () => void;
@@ -21,7 +21,7 @@ export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace
     };
     place(); window.addEventListener("resize", place); return () => window.removeEventListener("resize", place);
   }, [anchor]);
-  return <div className="image-caption-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !replacing) onClose(); }}>
+  return <div className="image-caption-backdrop" onMouseDown={event => { if (event.target !== event.currentTarget || replacing) return; event.preventDefault(); if (fits) onSave(caption); else onClose(); }}>
     <div ref={panel} className="image-caption-editor" role="dialog" aria-modal="true" aria-label="Picture description" onKeyDown={event => {
       event.stopPropagation(); if (event.nativeEvent.isComposing) return;
       if (event.key === "Escape") { event.preventDefault(); if (!replacing) onClose(); }

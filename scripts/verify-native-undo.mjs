@@ -44,7 +44,7 @@ export async function verifyNativeUndo(options) {
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
 const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the window', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
-  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: draft taken back into the box`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
+  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: draft taken back into the box`, `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
   try { await verifyParts(options, failures, pass); } catch (error) { failures.push(error); console.error(error.message); }
@@ -302,6 +302,26 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     } catch (error) { failures.push(error); console.error(`${label}: draft taken back into the box: ${error.message}`); }
     finally { await forkFeatures(false); await view.wait(`!document.querySelector('${more}')`, 20_000); }
   };
+  // From the transcript, by its menu. The description opens by itself; the picture is one step, and so is its label a second time.
+  const citedPicture = async (view, label) => {
+    const png = (await readFile(join(home, 'clipboard-fixture.png'))).toString('base64'), description = '[role="dialog"][aria-label="Picture description"]';
+    const cite = async () => {
+      await view.evaluate(`(() => { const box=document.querySelector('.undo-picture').getBoundingClientRect(); document.querySelector('.undo-picture').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:box.x+5,clientY:box.y+5})); })()`);
+      await view.wait(`document.querySelector('.image-context-menu button')?.textContent === 'Cite'`, 5_000); await click(view, '.image-context-menu button');
+    };
+    try {
+      await forkFeatures(true); await view.wait(`document.querySelector('.composer-area.with-row')`, 20_000);
+      await view.evaluate(`(() => { const picture=new Image(60,40); picture.className='chat-media undo-picture'; picture.alt='diagram'; picture.src='data:image/png;base64,${png}'; picture.style.cssText='position:fixed;left:40px;top:60px;z-index:5'; document.querySelector('.chat-main').append(picture); return picture.decode(); })()`);
+      const cited = await scenario(view, `${label}: cited picture`, async () => {
+        await cite(); await view.wait(`document.activeElement?.closest('${description}')`, 10_000); await workbench.keyboard.press('Escape');
+        await view.wait(`!document.querySelector('${description}') && document.querySelector('.picture-mark') && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
+      });
+      if (cited) await scenario(view, `${label}: cited picture again`, async () => {
+        await cite(); await view.wait(`document.querySelectorAll('.picture-mark').length === 2 && document.querySelectorAll('.composer-attachment').length === 2`, 10_000);
+      }, cited);
+    } catch (error) { failures.push(error); console.error(`${label}: cited picture: ${error.message}`); }
+    finally { await view.evaluate(`document.querySelector('.undo-picture')?.remove()`); await forkFeatures(false); await view.wait(`!document.querySelector('.composer-area.with-row')`, 20_000); }
+  };
   // Last, because it takes the image off the clipboard that the scenarios before it paste.
   const cutLabel = async (view, label) => {
     // A label is cut and pasted by the browser: one step each, and it is the same picture again.
@@ -492,7 +512,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
   await insertions(existing, EXISTING);
   await broughtBack(existing, EXISTING);
   await cutLabel(existing, EXISTING);
-  await draftBack(existing, EXISTING);
+  await draftBack(existing, EXISTING); await citedPicture(existing, EXISTING);
   // Its decoder is a file of the extension that VS Code has to let the page load.
   await scenario(existing, `${EXISTING}: HEIC photo`, async () => {
     await existing.evaluate(`(() => { const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob('${HEIC}'),c=>c.charCodeAt(0))],'phone.heic',{type:'image/heic'})); document.querySelector('${message}').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);

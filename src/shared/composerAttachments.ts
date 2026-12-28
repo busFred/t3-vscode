@@ -38,7 +38,7 @@ export const uploadedAs = (attachment: ChatAttachment, pastedText: boolean | und
 export interface PickedPicture { readonly name: string; readonly base64: string }
 export interface AttachmentReference { readonly contextId: string; readonly attachmentId: string }
 export interface TextSelection { readonly start: number; readonly end: number }
-export interface AttachmentInsertionOptions { readonly useSelectedTextAsImageDescription?: boolean; readonly pastedText?: boolean }
+export interface AttachmentInsertionOptions { readonly useSelectedTextAsImageDescription?: boolean; readonly pastedText?: boolean; /** What a picture is called without marked text; else its file's name. */ readonly words?: string }
 /** The selection with every picture label it touches whole, and a cursor inside one behind it. */
 export function aroundLabels(draft: { readonly text: string; readonly attachments?: ReadonlyArray<DraftAttachment> | undefined }, { start, end }: TextSelection): TextSelection {
   // Read before the text got shorter, as when it was sent.
@@ -73,11 +73,12 @@ export function insertAttachmentReferences(text: string, attachments: ReadonlyAr
   const start = Math.max(0, Math.min(text.length, selection.start)), marked = { start, end: Math.max(start, Math.min(text.length, selection.end)) }, first = attachments.find(isPicture);
   const place = first ? picturePlace(text, marked, present, contexts, !!options.useSelectedTextAsImageDescription) : afterMarked(text, marked, present, contexts), references: string[] = [];
   const files = attachments.map((file) => {
-    const picture = isPicture(file), taken = file === first ? place.words : undefined, words = picture ? taken ?? namedWords(file.name) : file.name;
+    const picture = isPicture(file), taken = file === first ? place.words : undefined, words = picture ? taken ?? options.words ?? namedWords(file.name) : file.name;
     references.push(picture && file.number !== undefined ? pictureLabel(file.number, words) : formatComposerContextReference({ kind: picture ? "image" : "file", contextId: ComposerContextId.make(file.contextId!), label: words || file.name }));
     return picture ? withWords(file, words, taken !== undefined) : file;
   });
-  const inserted = place.gap + references.join(" ");
+  // A label written again stands apart from the word or label before it.
+  const gap = place.gap || (options.words !== undefined && /\S$/.test(text.slice(0, place.start)) ? " " : ""), inserted = gap + references.join(" ");
   return { text: text.slice(0, place.start) + inserted + text.slice(place.end), cursor: place.start + inserted.length, files, ...(place.replaced ? { replaced: place.replaced.key } : {}) };
 }
 /** Bind inline positions to host-owned uploads, rather than trusting filenames from the renderer. */

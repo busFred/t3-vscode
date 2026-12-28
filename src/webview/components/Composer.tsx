@@ -46,7 +46,7 @@ import { isAhead } from "../../shared/draftTime";
 import type { ViewDraft } from "../../shared/viewDraft";
 import { idleStop, isStopDisabled, reconcileStop, STOP_PENDING_MAX_MS, stopClicked, stopKey, stopLabel, stopTimedOut } from "../../shared/stopPending";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
-import { addDraftAttachments, hasPendingAttachmentWork, pasteAttachments, pickAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
+import { addDraftAttachments, citeHeldPicture, undescribed, hasPendingAttachmentWork, pasteAttachments, pickAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
 import { buildComposerClipboard, parseComposerClipboardHtml, type ComposerClipboardPayload } from "../../shared/composerClipboard";
 import { writeComposerClipboard } from "../composerClipboard";
 import { canInsertLocalFilePaths, type AttachmentInsertionOptions, type DraftAttachment, type TextSelection } from "../../shared/composerAttachments";
@@ -108,6 +108,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const quoteNumbers = useMemo(() => assistantQuoteNumbers(text, contexts), [text, contexts]);
   const typedAt = useRef(-Infinity);
   const [caption, setCaption] = useState<{ readonly key: string; readonly start: number; readonly words: string; readonly anchor: DOMRect } | null>(null);
+  /** Pictures whose description opens by itself, one after the other, because they were just added. */
+  const [toDescribe, setToDescribe] = useState<ReadonlyArray<string>>([]);
+  const describe = (keys: ReadonlyArray<string>) => { if (!writesElsewhere(field.current?.dom ?? null)) setToDescribe(keys); };
+  const describeNew = (keys: ReadonlyArray<string>) => { if (latestHostState()?.describePictures) describe(undescribed(draftKey, keys)); };
   const captionFile = caption ? attachments.find((file) => file.key === caption.key) : undefined;
   const touched = useRef(false);
   const markTouched = () => {
@@ -163,7 +167,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       if (picked.paths.length && !paths.length) reportDroppedPaths();
       const cursor = addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, DESCRIBED, paths);
       if (cursor !== undefined) { setCursor(cursor); placeCursor(cursor); }
-      setPlacingPicked(false);
+      setPlacingPicked(false); describeNew(picked.attachments.map(({ key }) => key));
     }));
   }, [picking]);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
@@ -605,8 +609,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (disabled || !files.length) return;
     markTouched(); setAttachmentError(null);
     const selection = { start: field.current?.selectionStart ?? text.length, end: field.current?.selectionEnd ?? text.length };
-    void pasteAttachments(draftKey, files, state.activeThreadId, selection, (cursor) => {
-      setCursor(cursor); placeCursor(cursor);
+    void pasteAttachments(draftKey, files, state.activeThreadId, selection, (cursor, keys) => {
+      setCursor(cursor); placeCursor(cursor); describeNew(keys);
     }, options).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause)));
   };
   /** As in T3 Code, 32 KB of pasted text become a file, and less when the message has no room for it. Ctrl/Cmd+Shift+V keeps it text. */
@@ -651,16 +655,17 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     })).catch((cause) => showError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); focusBack(); });
   };
   const openQuote = (citation: AssistantCitation) => window.dispatchEvent(new CustomEvent("t3-open-citation", { detail: citation }));
-  // "Add to chat" on a picture: into this draft, wherever the user is once the picture is ready. An open question takes it into its answer instead.
+  // "Cite" on a picture: into this draft, wherever the user is once the picture is ready, and its description opens. An open question takes it into its answer instead.
   const addPicture = useRef((_: Promise<File>): boolean => false); addPicture.current = (coming) => {
     if (disabled) return false;
     const { activeThreadId } = state, clicked = inputSelection();
     showMessage.current(); field.current?.focus(); markTouched(); setAttachmentError(null);
     void trackAttachmentWork(draftKey, coming.then((file) => new Promise<void>((done) => afterComposing(() => {
-      const shown = mounted.current && liveDraftKey.current === draftKey, input = shown ? field.current : null;
-      done(pasteAttachments(draftKey, [file], activeThreadId, input ? { start: input.selectionStart, end: input.selectionEnd } : readDraftSelection(draftKey) ?? clicked, (cursor) => {
-        if (shown && liveDraftKey.current === draftKey) { setCursor(cursor); placeCursor(cursor); }
-      }, DESCRIBED, true).catch((cause: unknown) => showError(cause instanceof Error ? cause.message : String(cause))));
+      const shown = mounted.current && liveDraftKey.current === draftKey, input = shown ? field.current : null, at = input ? { start: input.selectionStart, end: input.selectionEnd } : readDraftSelection(draftKey) ?? clicked;
+      const added = (cursor: number, keys: ReadonlyArray<string>) => { if (shown && liveDraftKey.current === draftKey) { setCursor(cursor); placeCursor(cursor); describe(keys); } };
+      const held = borrowFocus(() => citeHeldPicture(draftKey, file, at.end));
+      if (held) { added(held.cursor, held.named ? [] : [held.key]); done(); return; }
+      done(pasteAttachments(draftKey, [file], activeThreadId, at, added, DESCRIBED, true).catch((cause: unknown) => showError(cause instanceof Error ? cause.message : String(cause))));
     })), () => undefined));
     return true;
   };
@@ -691,7 +696,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (!label || !node || disabled || picking) return false;
     setCaption({ key: label.file.key, start, words: label.words, anchor: node.getBoundingClientRect() }); return true;
   };
-  const closeCaption = () => { setCaption(null); field.current?.focus(); };
+  const closeCaption = (skipOthers = false) => { setCaption(null); setToDescribe((keys) => skipOthers ? [] : keys.slice(1)); field.current?.focus(); };
+  useEffect(() => {
+    const [next] = toDescribe; if (!next || captionFile) return;
+    // Its label is drawn with this commit. One that went away meanwhile needs no words.
+    const label = labels.find(({ file }) => file.key === next);
+    if (!label || !openCaption(label.start)) setToDescribe((keys) => keys.slice(1));
+  }, [toDescribe, captionFile, labels]);
   /** New words for one label, as one step of the field's own undo. The picture learns them first, so the label is its own at once. */
   const renamePicture = (at: { readonly key: string; readonly start: number }, value: string, given = true): void => {
     const words = cleanWords(value), current = readDraft(draftKey), label = pictureLabels(current.text, current.attachments).find((label) => label.start === at.start && label.file.key === at.key);
@@ -883,7 +894,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       </div>
     </div>
     {state.fork ? <ComposerRow state={state} disabled={busy || state.sending} locked={thread?.providerNativeSubagent === true}><ColumnsControl /></ComposerRow> : null}
-    {caption && captionFile ? <ImageCaptionEditor words={caption.words} name={captionFile.name} src={captionFile.previewUrl} anchor={caption.anchor} onClose={closeCaption}
+    {caption && captionFile ? <ImageCaptionEditor words={caption.words} name={captionFile.name} src={captionFile.previewUrl} anchor={caption.anchor} onClose={() => closeCaption(true)}
       onSave={(words) => { renamePicture(caption, words); closeCaption(); }} onReplace={(words) => replacePicture(caption, words)}
       onRemove={() => { closeCaption(); void removeDraftAttachment(draftKey, caption.key).catch((cause) => setAttachmentError(String(cause))); }} /> : null}
   </div></div>;

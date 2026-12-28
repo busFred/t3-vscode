@@ -1133,6 +1133,16 @@ Session resources retain the current History selection for restoration. Opening 
   folder with the whole path, as every folder outside the chat's checkout does; with a shorter path the label would be written again, which made a second undo step.
 - Validation: `verify-fork-mentions.mjs`, `composerSuggestions.test.ts`.
 
+#### Unreleased — Cite and describe pictures
+
+- As in T3 Code: a picture of the conversation has "Cite" in its menu and in the large view (it was "Add to chat"). It goes into the message with its number, and the window for its
+  description opens. Cited again, the same picture gets its label once more, with the words it has now, and no second upload. An open answer takes the picture without words, as before.
+- `t3-vscode.describeNewPictures` ("Describe New Pictures", off) opens that window for every picture that is pasted, dropped or picked, one after the other. Words that were marked for a
+  picture are its description already. Escape is about all of them; a click beside the window now keeps the words, as in the app.
+- Trap: the same picture is known by its name, size and type before it was made smaller (`origins`), which a reload forgets; then it is only known if it was small enough to stay as it was.
+- Trap: the large view must give the focus back when it closes. Without that Escape no longer reached the description window below it.
+- Validation: `verify-fork-add-to-chat.mjs`, `verify-picture-labels.mjs`, and a picture cited once and again in `verify-native-undo.mjs`.
+
 #### Unreleased — permissions beside the model, always
 
 - The permission mode was a browser list with its own font, arrow and spacing, and in a narrow box it hid in an overflow menu. It is now a button like the model's (`PermissionPicker`), with T3 Code's names, a hint and a menu that says what each mode does; a narrow box shows its icon. The overflow menu holds only the worktree.

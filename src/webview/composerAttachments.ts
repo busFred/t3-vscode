@@ -5,7 +5,7 @@ import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import { aroundLabels, attachmentUploadInput, insertAttachmentReferences, insertLocalFilePaths, type TextSelection, type DraftAttachment, type AttachmentInsertionOptions, type PickedPicture } from "../shared/composerAttachments";
 import { planComposerPaste, type ComposerClipboardPayload } from "../shared/composerClipboard";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { draftFields, forgottenPictures, withoutPicture, isPicture, liveAttachments, namedWords, pictureId, withWords } from "../shared/pictureLabels";
+import { draftFields, forgottenPictures, inText, withoutPicture, isGiven, isPicture, liveAttachments, namedWords, pictureId, pictureLabels, presentWords, withWords } from "../shared/pictureLabels";
 import { bridge } from "./bridge-client";
 import { plannedFile, prepareFile } from "./pictures/preparePicture";
 import { draftIsBeingSent, readDraft, takePictureNumber, updateDraft } from "./composerDrafts";
@@ -58,6 +58,21 @@ export function addDraftAttachments(draftKey: string, attachments: ReadonlyArray
   forgetReplaced(draftKey);
   return cursor;
 }
+/** What a picture was before it got smaller, by its key, so that the same one is known when it is cited again. */
+const origins = new Map<string, string>(), originOf = (file: { readonly name: string; readonly size: number; readonly type: string }): string => [file.name, file.size, file.type].join("\n");
+/** A picture that is cited again gets its label once more, with the words it has. `named`: the text had it already. */
+export function citeHeldPicture(draftKey: string, file: File, at: number): { readonly key: string; readonly cursor: number; readonly named: boolean } | null {
+  const { text, attachments = [], contexts } = readDraft(draftKey), held = attachments.find((entry) => isPicture(entry) && entry.number !== undefined && !entry.error && (origins.get(entry.key) ?? originOf({ name: entry.name, size: entry.sizeBytes, type: entry.mimeType })) === originOf(file));
+  if (!held) return null;
+  const labels = pictureLabels(text, attachments), placed = insertAttachmentReferences(text, [held], { start: at, end: at }, { words: presentWords(held, labels) }, attachments, contexts);
+  updateDraft(draftKey, (draft) => ({ ...draft, text: placed.text, attachments: (draft.attachments ?? []).map((entry) => entry.key === held.key ? placed.files[0]! : entry) }), "take-focus", true);
+  return { key: held.key, cursor: placed.cursor, named: inText(text, attachments).has(held.key) };
+}
+/** Of these new files the pictures nobody has described yet. Words that were marked for one are its description already. */
+export function undescribed(draftKey: string, keys: ReadonlyArray<string>): ReadonlyArray<string> {
+  const { text, attachments } = readDraft(draftKey), labels = pictureLabels(text, attachments);
+  return keys.filter((key) => { const label = labels.find(({ file }) => file.key === key); return label !== undefined && !isGiven(label.file, label.words); });
+}
 /** Only the last few replaced pictures wait for an undo; the others give their upload back. */
 function forgetReplaced(draftKey: string): void {
   const { text, attachments = [] } = readDraft(draftKey), gone = forgottenPictures(text, attachments); if (!gone.length) return;
@@ -89,7 +104,7 @@ async function uploadSlots(draftKey: string, slots: ReadonlyArray<UploadSlot>, t
     }
   }
 }
-export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, threadId?: string, selection?: TextSelection, onInsert?: (cursor: number) => void, options?: AttachmentInsertionOptions, /** It took its time: no paste runs any more, and the user may write elsewhere by now. What is marked then was not marked for it. */ late = false): Promise<void> {
+export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, threadId?: string, selection?: TextSelection, onInsert?: (cursor: number, keys: ReadonlyArray<string>) => void, options?: AttachmentInsertionOptions, /** It took its time: no paste runs any more, and the user may write elsewhere by now. What is marked then was not marked for it. */ late = false): Promise<void> {
   return trackAttachmentWork(draftKey, (async () => {
     // VS Code invokes paste through execCommand. A nested insertText is rejected;
     // wait for that native command to finish before replaying the captured selection.
@@ -98,9 +113,10 @@ export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, t
     const error = getProviderAttachmentLimitError([...existingTypes(draftKey), ...inputs.map((input) => ({ ...input, type: input.type ?? "image" }))]);
     if (error) throw new Error(error);
     const added = inputs.map((input) => ({ key: crypto.randomUUID(), name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true, ...(options?.pastedText ? { pastedText: true } : {}) }));
+    added.forEach(({ key }, index) => origins.set(key, originOf(files[index]!)));
     // Insert the entire batch before reading/uploading so later typing cannot move image positions.
     const insert = () => addDraftAttachments(draftKey, added, late && selection ? { start: selection.end, end: selection.end } : selection, options), cursor = late ? borrowFocus(insert) : insert();
-    if (cursor !== undefined) onInsert?.(cursor);
+    if (cursor !== undefined) onInsert?.(cursor, added.map(({ key }) => key));
     await uploadSlots(draftKey, files.map((file, index) => ({ key: added[index]!.key, input: inputs[index]!, file, pastedText: options?.pastedText })), threadId);
   })());
 }

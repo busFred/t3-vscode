@@ -496,6 +496,11 @@
             "default": false,
             "markdownDescription": "**Beta.** Broadcast mode for screen sharing: hide detected emails, IP addresses and API keys on screen. Some details may still be visible. Sent and copied text stays unchanged. **T3 VSCode: Toggle Broadcast Mode (Beta)** switches it from the Command Palette."
           },
+          "t3-vscode.describeNewPictures": {
+            "type": "boolean",
+            "default": false,
+            "description": "Adding a picture opens the box for its description."
+          },
           "t3-vscode.resizeImageAttachments": {
             "type": "boolean",
             "default": true,
