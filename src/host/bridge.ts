@@ -701,6 +701,10 @@ export class BridgeHandler {
           if (typeof params.text !== "string") throw new Error("Invalid text.");
           await (await import("vscode")).env.clipboard.writeText(params.text); break;
         }
+        case "codeTheme": {
+          if (typeof params.id !== "string") throw new Error("Invalid theme.");
+          return { id: message.id, result: await (await import("./codeTheme.js")).activeCodeTheme(params.id) };
+        }
         case "saveImage": {
           // The webview re-encodes the displayed image as PNG; the host only owns the file dialog and the write.
           const vscode = await import("vscode");

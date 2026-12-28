@@ -250,7 +250,8 @@ select, input { color: inherit; background: var(--card); }
 .code-block-tool[aria-pressed="true"] { color: var(--foreground); background: var(--muted); }
 .markdown .code-block-body { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; overflow-x: auto; line-height: 1.55; }
 .code-block-body:focus-visible { outline: 1px solid var(--ring); outline-offset: -1px; }
-.code-block-body code { display: block; width: max-content; min-width: 100%; }
+/* VS Code's own page style gives code the color for its inline badges, white in the light high contrast theme and unreadable on this background. */
+.code-block-body code { display: block; width: max-content; min-width: 100%; color: var(--foreground); }
 .code-block-line { display: grid; grid-template-columns: calc(var(--code-digits) * 1ch + 22px) minmax(0, 1fr); }
 .code-block-line:first-child > * { padding-top: 10px; }.code-block-line:last-child > * { padding-bottom: 10px; }
 .code-block-number { position: sticky; left: 0; padding-inline: 10px 12px; border-right: 1px solid var(--border); background: var(--code-background); color: var(--muted-foreground); text-align: right; font-variant-numeric: tabular-nums; user-select: none; }
@@ -259,7 +260,9 @@ select, input { color: inherit; background: var(--card); }
 .code-block[data-wrap="true"] .code-block-body { overflow-x: hidden; }
 .code-block[data-wrap="true"] code { width: auto; }
 .code-block[data-wrap="true"] .code-block-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.markdown table { border-collapse: collapse; display: block; overflow: auto; margin: 12px 0; font-size: 0.75rem; }.markdown th, .markdown td { border: 1px solid var(--border); padding: 6px 9px; text-align: left; }
+.markdown-table { width: fit-content; max-width: 100%; margin: 12px 0; } .markdown-table-scroll { overflow-x: auto; }
+.markdown-table-tools, .visual-tools { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-height: 23px; user-select: none; } .markdown-table-tools { margin-top: 2px; }
+.markdown table { border-collapse: collapse; font-size: 0.75rem; }.markdown th, .markdown td { border: 1px solid var(--border); padding: 6px 9px; text-align: left; }
 .work-entry { color: var(--foreground); }.work-entry.failed { border-left: 2px solid var(--destructive); padding-left: 6px; }
 .work-status { font-size: 0.625rem; }.work-entry .command-input { color: var(--foreground); }
 .tool-output { max-height: 360px; }
@@ -1386,7 +1389,7 @@ button.composer-row-item:hover:not(:disabled) { background: var(--muted); }
 /* What cannot be split fits into a column and has one height in all of them. */
 .chat-conversation.columns .chat-media { max-height: var(--column-block-height, 40vh); }
 .chat-conversation.columns .html-visual-slot { max-height: calc(var(--column-block-height, 40vh) - 34px); }
-.chat-conversation.columns .mermaid-svg svg { max-height: calc(var(--column-block-height, 40vh) - 60px); }
+.chat-conversation.columns .mermaid-svg svg { max-height: calc(var(--column-block-height, 40vh) - 85px); }
 .column-notes { position: absolute; inset: 0; pointer-events: none; } .column-notes.of-list { inset: auto auto 0 0; height: var(--column-height, 100%); }
 .moved-block { position: absolute; inset-inline: 26px; display: flex; align-items: center; height: 28px; overflow: hidden; }
 .moved-block.top { top: calc(var(--gap-top) - 28px); clip-path: inset(max(0px, calc(28px - var(--gap-top))) 0 0 0); } .moved-block.foot { bottom: calc(var(--gap-foot) + 20px); }

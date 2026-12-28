@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { codeBlockLanguage, codeBlockLanguageName, codeBlockLayout, codeBlockSource } from "./codeBlock";
+import { codeBlockLanguage, codeBlockLanguageName, codeBlockLayout, codeBlockSource, isClosedCodeFence } from "./codeBlock";
 
 test("a fence's language comes from its language class", () => {
   assert.equal(codeBlockLanguage(["language-ts"]), "ts");
@@ -35,4 +35,13 @@ test("A fence's header names its language in full, and an unnamed fence says pla
   for (const empty of [undefined, "", "   "]) assert.equal(codeBlockLanguageName(empty), "Plain text");
   // An abbreviation we do not know is shown as written rather than guessed at or dropped.
   assert.equal(codeBlockLanguageName("zig"), "zig");
+});
+test("a fence is finished once its closing line is there", () => {
+  const closed = (text: string, code: string) => isClosedCodeFence({ position: { start: { offset: 0 }, end: { offset: text.length } } }, text, code);
+  assert.equal(closed("```ts\na\n```", "a\n"), true);
+  assert.equal(closed("```ts\na\n``", "a\n``\n"), false);
+  assert.equal(closed("```ts\na\n", "a\n"), false);
+  assert.equal(closed("````md\n```\n```", "```\n```\n"), false);
+  assert.equal(closed("```ts", ""), false);
+  assert.equal(isClosedCodeFence(undefined, "", ""), false);
 });

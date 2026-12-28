@@ -5,6 +5,7 @@ import { verifyForkAddToChat } from "./verify-fork-add-to-chat.mjs";
 import { verifyForkSessions } from "./verify-fork-sessions.mjs";
 import { verifyForkColumns } from "./verify-fork-columns.mjs";
 import { verifyForkMedia } from "./verify-fork-media.mjs";
+import { verifyReading } from "./verify-reading.mjs";
 import { verifyForkComposer } from "./verify-fork-composer.mjs";
 import { verifyForkMentions } from "./verify-fork-mentions.mjs";
 import { verifyForkMessage } from "./verify-fork-message.mjs";
@@ -110,6 +111,7 @@ function mockBridge() {
     if (request.method === "restoreComposerDraft" && window.__refuseRestore === params.draftKey) { window.postMessage({ id: request.id, error: 'T3 is disconnected.' }, '*'); return; }
     if (request.method === "restoreComposerDraft") { setTimeout(() => window.postMessage({ id: request.id, result: { draft: window.__drafts[params.draftKey]?.draft ?? { text: "", contexts: [] }, selection: window.__drafts[params.draftKey]?.selection } }, '*'), window.__restoreDelay ?? 0); return; }
     // Replies with a value rather than a state, as a dialog outcome would; the view must keep its state.
+    if (request.method === "codeTheme") { setTimeout(() => window.postMessage({ id: request.id, result: window.__codeThemes?.[params.id] ?? null }, "*"), 0); return; }
     if (request.method === "saveImage") { window.postMessage({ id: request.id, result: true }, '*'); return; }
     // Sessions search also asks the server for message-content hits after a short debounce. The host answers with a
     // list; the catch-all below replies with the whole state, which crashed the view whenever that debounce fired first.
@@ -162,6 +164,7 @@ const server = createServer((request, response) => {
     readFile(new URL(`../dist${request.url}`, import.meta.url)).then((content) => { response.writeHead(200, { "Content-Type": request.url.endsWith('.css') ? 'text/css' : 'font/woff2' }); response.end(content); }, () => { response.writeHead(404); response.end(); }); return;
   }
   if (request.url === "/heic.js") { response.writeHead(200, { "Content-Type": "text/javascript" }); response.end(heicJs); return; }
+  if (/^\/highlight\/[\w.-]+\.js$/.test(request.url ?? "")) { readFile(new URL(`../dist${request.url}`, import.meta.url)).then((content) => { response.writeHead(200, { "Content-Type": "text/javascript" }); response.end(content); }, () => { response.writeHead(404); response.end(); }); return; }
   if (request.url === "/mermaid.js") { response.writeHead(200, { "Content-Type": "text/javascript" }); response.end(visualsJs); return; }
   if (request.url === "/image.svg") { response.writeHead(200, { "Content-Type": "image/svg+xml" }); response.end('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80"><rect width="240" height="80" fill="#165ba8"/><text x="20" y="48" fill="white">Inline graphic</text></svg>'); return; }
   if (request.url === "/visual.html") {
@@ -1311,6 +1314,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await verifyForkLate(main);
   await verifyForkHeld(main);
   await verifyForkMedia(main, evidence);
+  await verifyReading(main, evidence);
   await verifyForkColumns(main, evidence);
   await verifyForkStopping(main, evidence);
   await verifyForkAddToChat(main, evidence);

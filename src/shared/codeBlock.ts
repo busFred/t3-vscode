@@ -28,3 +28,39 @@ export function codeBlockLanguageName(language: string | undefined): string {
   const key = language?.trim().toLowerCase();
   return !key ? "Plain text" : CODE_BLOCK_LANGUAGE_NAMES[key] ?? language!.trim();
 }
+
+function lineBreakCount(text: string) {
+  const breaks = /\r\n?|\n/g;
+  let count = 0;
+  while (breaks.test(text)) count++;
+  return count;
+}
+
+/** Whether a fence has its closing line, so its code can no longer grow. As in T3 Code's MarkdownCodeBlock.logic.ts. */
+export function isClosedCodeFence(node: { readonly position?: { readonly start: { readonly offset?: number | undefined }; readonly end: { readonly offset?: number | undefined } } | undefined } | undefined, text: string, code: string): boolean {
+  const start = node?.position?.start.offset;
+  const end = node?.position?.end.offset;
+  if (start === undefined || end === undefined) return false;
+  const source = text.slice(start, end);
+  const opening = /^(?:`{3,}|~{3,})/.exec(source)?.[0];
+  // One class for the blockquote prefix: nested quantifiers here backtrack
+  // exponentially on code lines that start with many `> ` markers.
+  const closingMatch = /(?:^|[\r\n])([ \t>]*)(`{3,}|~{3,})[ \t\r]*$/.exec(source);
+  const closing = closingMatch?.[2];
+  let lineStart = start;
+  while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {
+    lineStart--;
+  }
+  // A closer must sit at the opener's blockquote depth; a shallower fence opens the next block.
+  const quoteDepth = (prefix: string) => prefix.replace(/[^>]/g, "").length;
+  return (
+    opening !== undefined &&
+    closing !== undefined &&
+    quoteDepth(closingMatch?.[1] ?? "") === quoteDepth(text.slice(lineStart, start)) &&
+    opening[0] === closing[0] &&
+    closing.length >= opening.length &&
+    // Only a real closer is omitted from parsed code. A CRLF stream cut after
+    // CR must not count as an extra source line.
+    lineBreakCount(source.replace(/\r$/, "")) > lineBreakCount(code)
+  );
+}

@@ -124,6 +124,16 @@ export async function verifySearchPanel(page: Page, other: Page, host: HostState
   assert.deepEqual(await page.evaluate(() => [...(CSS.highlights.get('t3-session-matches') ?? [])].map(range => (range as Range).startContainer.parentElement!.closest('button')?.textContent).filter(Boolean)), ["1legend"], "only the caption, no other button");
   client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 73, projection });
   await page.locator(".picture-words").first().waitFor({ state: "detached" }); await page.unroute(assets);
+  // Words in a diagram's source count, so the hit after it is marked where it stands; going to the one in the source shows it.
+  const drawn = { ...seed, item: { ...seedItem, id: TurnItemId.make("drawn"), text: "Published first.\n\n```mermaid\nflowchart LR\n  Review --> Published\n```\n\nPublished last." } };
+  client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 74, projection: { ...projection, visibleTurnItems: [drawn] } } as never);
+  await page.locator(".mermaid-svg svg").waitFor(); await page.getByRole("textbox", { name: "Find in this session", exact: true }).fill("Published");
+  await page.waitForFunction(() => document.querySelectorAll(".find-result").length === 3);
+  const marked = (selector: string, text: string) => page.waitForFunction(([selector, text]) => [...(CSS.highlights.get('t3-session-match') ?? [])].some(range => range.toString() === 'Published' && !!(range as Range).startContainer.parentElement?.closest(selector!)?.textContent?.includes(text!)), [selector, text]);
+  await page.locator(".find-result").nth(2).click(); await marked("p", "Published last."); assert.equal(await page.locator(".mermaid-visual").count(), 1);
+  await page.locator(".find-result").nth(1).click(); await marked(".code-block", "Review --> Published"); assert.equal(await page.locator(".mermaid-visual").count(), 0);
+  client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 75, projection });
+  await page.locator(".code-block").first().waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Close session search", exact: true }).click();
   await page.waitForFunction(() => !CSS.highlights.has('t3-session-matches') && !CSS.highlights.has('t3-session-match'));
   await host.setSearchPreferences({ layout: "above", contextLines: 1, order: "oldest", resultsHeight: 280 });

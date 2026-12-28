@@ -734,7 +734,7 @@
   "scripts": {
     "build": "pnpm run build:extension && pnpm run build:webview",
     "build:extension": "tsdown",
-    "build:webview": "vite build && vite build -c vite.visuals.config.ts && node scripts/build-math.mjs && node scripts/build-heic.mjs",
+    "build:webview": "vite build && vite build -c vite.visuals.config.ts && vite build -c vite.highlight.config.ts && node scripts/build-math.mjs && node scripts/build-heic.mjs",
     "build:spike": "tsdown -c tsdown.spike.config.ts",
     "spike": "pnpm run build:spike && node dist-spike/spike.mjs",
     "dev:extension": "tsdown --watch",

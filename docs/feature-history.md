@@ -33,11 +33,11 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description. | v0.0.1 | v0.3.25 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.24 |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.21 |
-| [Markdown and media](#markdown-and-media) | Formatted text, code, underline, tables, images, video and audio. | v0.0.1 | v0.3.15 |
+| [Markdown and media](#markdown-and-media) | Formatted text, code in the theme's colors, underline, tables with a copy menu, images, video and audio. | v0.0.1 | Unreleased |
 | [Collapsed activity](#collapsed-activity) | Timed thought/tool groups; settled rounds fold behind one toggle, keeping steer replies and answers visible. | v0.0.1 | v0.1.13 |
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
 | [Interactive HTML graphics](#interactive-html-graphics) | Displays T3's inline HTML visualizations and mockups. | v0.0.8 | v0.0.8 |
-| [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors and an expanded preview. | v0.0.8 | v0.0.8 |
+| [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors, an expanded preview and a switch to the source. | v0.0.8 | Unreleased |
 | [Two-column reading](#two-column-reading) | Optional message columns over one scroll position (fork features); an earlier version was removed in v0.1.10. | v0.0.9 | v0.3.23 |
 | [Workspaces](#workspaces) | T3 Code's workspaces as VS Code windows (fork features). | v0.3.23 | v0.3.23 |
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions. | v0.0.8 | v0.0.9 |
@@ -1849,6 +1849,16 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Markdown and media
 
+#### Unreleased — colored code, and a table's copy button
+
+- Code in a message, and in a quoted file, has the colors of the user's VS Code theme. A page is told the window's colors but not those of code, so the host finds the active theme by the id VS Code writes on the page, reads that theme's own file with those it includes, and adds the user's `editor.tokenColorCustomizations`.
+- Where the file cannot be read, code gets the colors of Light+, Dark+ or the high contrast theme of the same kind. That is so for themes in the old TextMate format, and in a remote window for a theme that is only installed on the user's own computer. An editor also colors by meaning (a constant unlike a variable); a message has no project to ask, so there it differs.
+- The highlighter is the one T3 Code uses. It is a bundle of its own with a file per language, so a chat loads it at the first block with a known language, and then only that language. An unknown language, code over 200,000 characters and a grammar that fails stay plain.
+- While a reply is written, a block gets its colors once, when its closing line is there. Blocks are colored one after the other, a long one in parts, and the result is kept so that scrolling back shows it at once. The first lines of a language are the slow ones, as its rules are prepared while they are read, so parts start at one line and grow while they stay short; read whole, the first block of a reply stopped the page for about half a second.
+- Colors split a line into pieces. Trap 1: broadcast mode looked for secrets in each piece alone and would have shown one that the colors cut in two, so a line is now read whole. Trap 2: replacing the text would drop a selection or the mark of a cited passage in it, so `keepRanges` puts both back on the same characters. Trap 3: VS Code's page style gives every `code` element the text color of its inline badges, white in the light high contrast theme, so a block's plain text was unreadable there; a block now has the editor's text color.
+- A table has T3 Code's **Copy table** button with its choices: Markdown, CSV, HTML, for chat apps and PNG. Markdown and CSV go through VS Code's clipboard. That one takes only plain text, so the others go through the page's own; where the page may not write, HTML and the chat form arrive as plain text and the picture says why not.
+- The copy code is T3 Code's. It expects a formula to name its source and a picture not to be a button, so the table is copied in that form first.
+
 #### v0.3.15 — T3 Code 0.1.11 fixes
 
 - Sent messages keep the spaces typed at the start of a line, including indented continuation lines and list content, instead of CommonMark dropping them (T3 Code 0.1.11, #38079). The spaces show but cannot be selected or copied; agent replies read as before.
@@ -1998,6 +2008,11 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Reject visualization-frame messages at the extension bridge boundary.
 
 ### Mermaid diagrams
+
+#### Unreleased — a diagram's source
+
+- **Show code** above a diagram shows its source as a code block, and **Show diagram** goes back, with T3 Code's words and place; **Copy code** and **Expand diagram** stand beside it. The choice belongs to the diagram's text, so it survives scrolling.
+- Find in session counted words in the source that the page did not have, so a later hit in the same message was marked in the wrong place. The source is now in the page unseen, and going to a hit in it shows the source.
 
 #### v0.0.8
 

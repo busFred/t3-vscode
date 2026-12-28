@@ -2,6 +2,7 @@ import { throttle } from "./renderScheduling";
 import { matchesSearchFilters, searchableFields, searchPattern, type SessionSearchOptions } from "../shared/sessionSearch";
 import type { TranscriptItem } from "../shared/bridge";
 import { isCitationExpanded, setCitationExpanded } from "./citationExpansion";
+import { diagramSource } from "./textFlags";
 import type { SearchTarget } from "./components/SessionFind";
 
 /** Where a further caption of a picture stands. The captions of one picture are counted as search counts them: each words once, in order. */
@@ -76,6 +77,8 @@ export function highlightSearchResult(root: HTMLElement, target: SearchTarget): 
   const card = range.startContainer.parentElement?.closest<HTMLElement>(".citation-card, .message-reference");
   const key = card?.dataset.expanded === "true" ? undefined : card?.dataset.citationKey;
   if (key) { if (!isCitationExpanded(key)) setCitationExpanded(key, true); return false; }
+  const drawn = range.startContainer.parentElement?.closest<HTMLElement>("[data-diagram-source]");
+  if (drawn) { diagramSource.set(drawn.textContent, true); return false; }
   setHighlight("t3-session-match", [range], 1);
   range.startContainer.parentElement?.scrollIntoView({ block: "center", behavior: "instant" });
   return true;
