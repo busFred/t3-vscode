@@ -159,22 +159,25 @@ export function assistantQuoteNumbers(text: string, contexts: ReadonlyArray<Comp
   contexts.forEach((context, index) => { if (context.type === "assistant" && !context.contextId) result[index] = claim(citationIdentity(context.citation)); });
   return result;
 }
+/** The quotes in a draft's text whose label has gone stale (comment edited, quote added or removed before them), with the label each should have. */
+export function staleQuoteLabels(text: string, contexts: ReadonlyArray<ComposerContext>): ReadonlyArray<{ readonly start: number; readonly end: number; readonly label: string; readonly source: string }> {
+  const numbers = assistantQuoteNumbers(text, contexts);
+  return collectComposerContextReferences(text).flatMap((reference) => {
+    if (reference.kind !== "assistant-quote") return [];
+    const index = contexts.findIndex((context) => context.type === "assistant" && context.contextId === reference.contextId);
+    const context = contexts[index], number = numbers[index];
+    if (context?.type !== "assistant" || number === undefined) return [];
+    const label = assistantQuoteLabel(context.citation, number), source = formatComposerContextReference({ kind: "assistant-quote", contextId: reference.contextId, label });
+    return source === reference.source ? [] : [{ start: reference.start, end: reference.end, label, source }];
+  });
+}
 /**
- * Rewrites draft tokens whose label has gone stale (comment edited, quote added or removed before them).
+ * Rewrites draft tokens whose label has gone stale.
  * `map` carries a caret through the rewrite: a caret inside a rewritten token lands after it.
  * Null when nothing is stale, so applying it repeatedly settles.
  */
 export function syncAssistantQuoteLabels(text: string, contexts: ReadonlyArray<ComposerContext>): { readonly text: string; readonly map: (position: number) => number } | null {
-  const numbers = assistantQuoteNumbers(text, contexts);
-  const edits: Array<{ start: number; end: number; source: string }> = [];
-  for (const reference of collectComposerContextReferences(text)) {
-    if (reference.kind !== "assistant-quote") continue;
-    const index = contexts.findIndex((context) => context.type === "assistant" && context.contextId === reference.contextId);
-    const context = contexts[index], number = numbers[index];
-    if (context?.type !== "assistant" || number === undefined) continue;
-    const source = formatComposerContextReference({ kind: "assistant-quote", contextId: reference.contextId, label: assistantQuoteLabel(context.citation, number) });
-    if (source !== reference.source) edits.push({ start: reference.start, end: reference.end, source });
-  }
+  const edits = staleQuoteLabels(text, contexts);
   if (!edits.length) return null;
   let result = "", at = 0;
   for (const edit of edits) { result += text.slice(at, edit.start) + edit.source; at = edit.end; }

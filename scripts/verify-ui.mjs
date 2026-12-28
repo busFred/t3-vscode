@@ -16,6 +16,7 @@ import { verifyForkDrafts } from "./verify-fork-drafts.mjs";
 import { verifyForkQueue } from "./verify-fork-queue.mjs";
 import { verifyMessageLinks } from "./verify-message-links.mjs";
 import { verifyPictureUndo } from "./verify-picture-undo.mjs";
+import { verifyUndoBelongings } from "./verify-undo-belongings.mjs";
 import { verifyQuestionWindow } from "./verify-question-window.mjs";
 import { verifyPictureLabels } from "./verify-picture-labels.mjs";
 import { verifyQuestionWhileWriting } from "./verify-question-while-writing.mjs";
@@ -37,7 +38,7 @@ const evidence = process.env.T3_VSCODE_UI_EVIDENCE ?? "/tmp/t3-vscode-ui";
 /** The checks after the chat view, in this order; each group is a part of its own for verify-ui-parts.mjs and takes about as long as the others. */
 const groups = [
   [verifyForkComposer, verifyForkMentions, verifyPictureLabels, verifyMessageLinks, verifyQuestionWhileWriting], [verifyForkQuestion, verifyForkAnswerUndo],
-  [verifyForkFocus, verifyForkEscape, verifyForkLate, verifyPictureUndo], [verifyForkHeld, verifyForkMedia, verifyReading], [verifyForkColumns, verifyForkStopping, verifyForkAddToChat, verifyQuestionWindow],
+  [verifyForkFocus, verifyForkEscape, verifyForkLate, verifyPictureUndo, verifyUndoBelongings], [verifyForkHeld, verifyForkMedia, verifyReading], [verifyForkColumns, verifyForkStopping, verifyForkAddToChat, verifyQuestionWindow],
   [verifyForkMessage, verifyForkRecall, verifyForkLongPaste, verifyForkShrink, verifyForkDrafts, verifyForkQueue, verifyForkSessions],
 ];
 /** `3/7` runs only that part, the first being the chat view, and a check's name only that check. Without it all run. */
@@ -105,7 +106,7 @@ function mockBridge() {
     if (answer) { setTimeout(() => window.postMessage({ id: request.id, ...answer }, "*"), 0); return; }
     const params = request.params ?? {};
     const mentioned = window.__mentionAnswers?.(request);
-    if (mentioned !== undefined) { setTimeout(() => window.postMessage({ id: request.id, result: mentioned }, "*"), 0); return; }
+    if (mentioned !== undefined) { void Promise.resolve(mentioned).then((result) => setTimeout(() => window.postMessage({ id: request.id, result }, "*"), 0)); return; }
     if (request.method === "mentionScope") { window.postMessage({ id: request.id, result: { kinds: ["file"], machines: [] } }, "*"); return; }
     if (window.__sideChatFixture && request.method === "composerSuggestions") {
       const { record } = window.__sideChatFixture;

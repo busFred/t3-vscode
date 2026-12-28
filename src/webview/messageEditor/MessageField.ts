@@ -14,8 +14,10 @@ import { flatToMarkdown, flatToPm, markdownToFlat, pmToFlat, serializedMarkdownO
 import { caretLineDirection } from "@t3tools/client-runtime/composer-editor/text-direction";
 import { buildMessage, ownReferences, REFERENCE_NODE, type MessageParts } from "../../shared/messageDocument";
 import type { TextSelection as TextRange } from "../../shared/composerAttachments";
+import { staleQuoteLabels } from "../../shared/composerContext";
 import "./fieldInPage";
 import { registerOwnUndo } from "../ownUndo";
+import { besideAfter, changeBeside, type Beside, type BesideChange } from "./draftBeside";
 import { EXACT, isChip, messageExtensions, WRITTEN_OVER } from "./extensions";
 
 export interface MessageChange extends TextRange {
@@ -25,6 +27,8 @@ export interface MessageChange extends TextRange {
   readonly by: "user" | "program" | "history";
   /** Pictures that joined or left the message with this step. None are named when another text was put in its place. */
   readonly moves?: ReadonlyArray<DraftPictureMove>;
+  /** What the labels stand for from now on, and the time, when that changed with this step. */
+  readonly beside?: Beside | undefined;
 }
 export interface MessageHandlers {
   readonly change: (change: MessageChange) => void;
@@ -34,11 +38,13 @@ export interface MessageHandlers {
   readonly paste: (event: ClipboardEvent) => boolean | ReadonlyArray<string>;
   /** Which pictures an edit takes along. */
   readonly pictures: (edit: { readonly before: string; readonly after: string; readonly everything: boolean }) => ReadonlyArray<DraftPictureMove>;
+  /** What stands beside the text and changes with an edit of the user's. */
+  readonly beside: (after: string) => BesideChange | null;
   readonly copy: (event: ClipboardEvent, cut: boolean) => boolean;
   readonly listAssist: () => boolean;
 }
 export interface MessageChip { readonly dom: HTMLElement; readonly node: DocumentNode; /** Where it stands in the Markdown. */ readonly range: () => TextRange | null }
-/** Marks an edit that says itself which pictures go with it. */
+/** Marks an edit that says itself what goes with it. */
 const SETTLED = "message-pictures-settled";
 const CLOSERS: Record<string, string> = { "(": ")", "[": "]", "{": "}", "'": "'", '"': '"', "“": "”", "`": "`", "<": ">", "«": "»", "*": "*", _: "_", $: "$" };
 
@@ -66,7 +72,7 @@ export class MessageField {
 
   constructor() {
     this.editor = new Editor({
-      element: document.createElement("div"), extensions: messageExtensions((props) => this.chip(props), (transaction) => this.takePictures(transaction)), enablePasteRules: false,
+      element: document.createElement("div"), extensions: messageExtensions((props) => this.chip(props), (transaction) => this.complete(transaction)), enablePasteRules: false,
       // Works out every deletion again from its steps, for a listener nobody has: seconds in a long message.
       enableCoreExtensions: { delete: false },
       editorProps: {
@@ -131,9 +137,9 @@ export class MessageField {
   private catchUp(): void { const { view } = this.editor; if (!view.composing) (view as unknown as { readonly domObserver: { flush(): void } }).domObserver.flush(); }
   /**
    * One undo step. Only what differs is replaced, so all around it keeps its state, and the cursor stays where it was unless told. `moves`:
-   * pictures that go with it; `settled` when those are all.
+   * pictures that go with it, `beside`: what else does; `settled` when those are all.
    */
-  replace(start: number, end: number, text: string, selection?: TextRange | "keep", moves: ReadonlyArray<DraftPictureMove> = [], settled = false): void {
+  replace(start: number, end: number, text: string, selection?: TextRange | "keep", moves: ReadonlyArray<DraftPictureMove> = [], settled = false, beside: BesideChange | null = null): void {
     const before = this.value, next = before.slice(0, start) + text + before.slice(end), old = this.editor.state, from = selection === "keep" ? null : selection?.start ?? start + text.length;
     this.run(() => {
       let tr = old.tr; const doc = buildMessage(old.schema, next, this.parts), first = old.doc.content.findDiffStart(doc.content);
@@ -147,6 +153,7 @@ export class MessageField {
         if (from !== null) tr.setSelection(TextSelection.near(tr.doc.resolve(this.toDocument(next, from, tr.doc)), -1));
       }
       for (const move of moves) moveDraftPictures(tr, move);
+      if (beside) changeBeside(tr, beside);
       if (settled) tr.setMeta(SETTLED, true);
       if (before !== next || tr.docChanged) this.dispatch(closeHistory(tr).scrollIntoView(), true);
     });
@@ -233,24 +240,36 @@ export class MessageField {
   }
   private run(edit: () => void): void { const outer = this.program; this.program = true; try { edit(); } finally { this.program = outer; } }
   private dispatch(tr: Transaction, ours = false): void { if (ours) tr.setMeta(EXACT, true); this.editor.view.dispatch(tr); }
-  /** An edit of the user's takes the pictures with it, in the same step. Undo and redo have them in theirs already. */
-  private takePictures(tr: Transaction): void {
-    if (!tr.docChanged || isHistoryTransaction(tr) || tr.getMeta("addToHistory") === false || tr.getMeta(SETTLED)) return;
-    const { from, to } = this.editor.state.selection;
-    for (const move of this.handlers.current.pictures({ before: this.value, after: this.map(tr.doc).value, everything: !tr.getMeta(WRITTEN_OVER) && this.coversAll(from, to) })) moveDraftPictures(tr, move);
+  /** What an edit brings along becomes a part of its step: the numbers of the quotes, and for one of the user's the pictures and what else belongs to the text. Undo and redo have it all in theirs already. */
+  private complete(tr: Transaction): void {
+    if (!tr.docChanged || isHistoryTransaction(tr) || tr.getMeta("addToHistory") === false) return;
+    this.numberQuotes(tr); if (tr.getMeta(SETTLED)) return;
+    const { from, to } = this.editor.state.selection, after = this.map(tr.doc).value, beside = this.handlers.current.beside(after);
+    for (const move of this.handlers.current.pictures({ before: this.value, after, everything: !tr.getMeta(WRITTEN_OVER) && this.coversAll(from, to) })) moveDraftPictures(tr, move);
+    if (beside) changeBeside(tr, beside);
+  }
+  /** While an input method writes nothing else may change. The message box does it afterwards then, as a step of its own. */
+  private numberQuotes(tr: Transaction): void {
+    if (this.editor.view.composing || !this.parts.contexts.some(({ type }) => type === "assistant")) return;
+    const map = this.map(tr.doc);
+    // One label is as long as another in the document, so the places hold.
+    for (const { start, label, source } of staleQuoteLabels(map.value, this.parts.contexts)) {
+      const run = map.runs.find((run) => run.kind === "token" && run.mdStart + run.openLen === start), node = run && tr.doc.nodeAt(run.pmPos);
+      if (node?.type.name === REFERENCE_NODE) tr.setNodeMarkup(run!.pmPos, undefined, { ...node.attrs, label, source });
+    }
   }
   private tell(transaction: Transaction): void {
-    const { value } = this, start = this.selectionStart, end = this.selectionEnd, before = this.last, moves = draftPictureMoves(transaction);
-    if (value === before.value && start === before.start && end === before.end && !moves.length) return;
+    const { value } = this, start = this.selectionStart, end = this.selectionEnd, before = this.last, moves = draftPictureMoves(transaction), beside = besideAfter(transaction);
+    if (value === before.value && start === before.start && end === before.end && !moves.length && !beside) return;
     this.last = { value, start, end };
-    this.handlers.current.change({ ...this.last, textChanged: value !== before.value, by: isHistoryTransaction(transaction) ? "history" : this.program ? "program" : "user", moves });
+    this.handlers.current.change({ ...this.last, textChanged: value !== before.value, by: isHistoryTransaction(transaction) ? "history" : this.program ? "program" : "user", moves, beside });
   }
-  /** Showing and hiding the characters of a style are steps of the document that change nothing in the text, so one press goes over them. One that moves a picture counts. */
+  /** Showing and hiding the characters of a style are steps of the document that change nothing in the text, so one press goes over them. One that changes what belongs to the text counts. */
   private step(forward: boolean): void {
     if (this.disabled || this.readOnly) return;
     const { value } = this, { view } = this.editor; let made: Transaction | undefined;
     const move = () => (forward ? redo : undo)(this.editor.state, (tr) => { made = tr; view.dispatch(tr.scrollIntoView()); });
-    while (this.value === value && !(made && draftPictureMoves(made).length) && move());
+    while (this.value === value && !(made && (draftPictureMoves(made).length || besideAfter(made))) && move());
     if (!forward || !made || this.value === value) return;
     // The cursor stands where it was when this was taken back, but never before what came back.
     const { head } = view.state.selection, changed: Array<{ from: number; to: number }> = [];

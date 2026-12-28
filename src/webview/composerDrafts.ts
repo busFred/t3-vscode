@@ -13,6 +13,7 @@ import { aroundLabels, type TextSelection } from "../shared/composerAttachments"
 import { textReplacement } from "../shared/composerEditing";
 import { afterComposing, writesElsewhere } from "./borrowedFocus";
 import { dropKeptFields, messageField } from "./messageEditor/fieldInPage";
+import { besideChange, withoutLostTime, type BesideChange } from "./messageEditor/draftBeside";
 import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
 import { asideWithLabel, draftFields, isPicture, movesBetween, nextPictureNumber, pictureId, toShortText } from "../shared/pictureLabels";
 
@@ -127,7 +128,7 @@ export function addResponseReply(key: string, record: ResponseContextRecord): nu
  * straight back. Without a mode React assigns the new value, which discards the input's undo and redo history.
  */
 export type DraftTextEdit = "keep-focus" | "take-focus" | "borrow-focus";
-export type DraftTextEditor = (previous: string, next: string, mode: DraftTextEdit, /** Pictures that joined or left with it. */ moves: ReadonlyArray<DraftPictureMove>) => void;
+export type DraftTextEditor = (previous: string, next: string, mode: DraftTextEdit, /** Pictures that joined or left with it. */ moves: ReadonlyArray<DraftPictureMove>, /** What its labels stand for, and its time, when that changed. */ beside: BesideChange | null) => void;
 const editors = new Map<string, DraftTextEditor>();
 export function registerDraftTextEditor(key: string, editor: DraftTextEditor): () => void {
   editors.set(key, editor); return () => { if (editors.get(key) === editor) editors.delete(key); };
@@ -141,13 +142,13 @@ export function updateDraft(key: string, update: DraftChange, edit?: DraftTextEd
   if (!own && beingSent.has(key)) { wait(key, update, edit); return; }
   if (!recovery.get(key)?.ready) { const queued = mutations.get(key) ?? []; queued.push(update); mutations.set(key, queued); seek(key, 10_000); }
   const previous = readDraft(key), changed = update(previous);
-  const placed = changed.attachments?.length && changed.text !== previous.text ? { ...changed, attachments: asideWithLabel(changed.attachments, previous.text, changed.text, !fromBox) } : changed;
-  // The time a saved message had goes with its text, however that left the box.
-  const { sendAt: _time, ...untimed } = placed, next = placed.sendAt && !placed.text ? untimed : placed;
+  const next: ComposerDraft = withoutLostTime(changed.attachments?.length && changed.text !== previous.text ? { ...changed, attachments: asideWithLabel(changed.attachments, previous.text, changed.text, !fromBox) } : changed);
   // Store first: replaying the change into the input notifies React, which must already see the text it will read back.
   drafts.set(key, next);
-  const moves = edit && !fromBox ? movesBetween(previous.attachments, next.attachments) : [];
-  if (edit && (next.text !== previous.text || moves.length)) editors.get(key)?.(previous.text, next.text, edit, moves);
+  if (edit && !fromBox) {
+    const moves = movesBetween(previous.attachments, next.attachments), beside = besideChange(previous, next);
+    if (next.text !== previous.text || moves.length || beside) editors.get(key)?.(previous.text, next.text, edit, moves, beside);
+  }
   notify(key); persist(key);
 }
 export function addDraftContext(key: string, context: ComposerContext): void {

@@ -3,6 +3,7 @@ import { keepCursor } from "../keepCursor";
 import { isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import { ImageCaptionEditor } from "./ImageCaptionEditor";
 import { MessageEditor } from "../messageEditor/MessageEditor";
+import { besideChange, withBeside, withoutLostTime, type Beside } from "../messageEditor/draftBeside";
 import { ChipLabel, LinkChip, type ChipDraft } from "../messageEditor/ChipLabel";
 import type { MessageField, MessageChange, MessageHandlers } from "../messageEditor/MessageField";
 import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
@@ -120,7 +121,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (touched.current || !state.activeThreadId) return;
     touched.current = true; void bridge.request("composerState", { threadId: state.activeThreadId, touched: true }).catch(() => undefined);
   };
-  const setText = (value: string, edit: DraftTextEdit = "keep-focus", moves?: ReadonlyArray<DraftPictureMove>) => { if (value.length) markTouched(); updateDraft(draftKey, (draft) => ({ ...draft, text: value, ...(moves?.length && draft.attachments ? { attachments: withMoves(draft.attachments, moves) } : {}) }), edit, true, moves !== undefined); };
+  const setText = (value: string, edit: DraftTextEdit = "keep-focus", moves?: ReadonlyArray<DraftPictureMove>, beside?: Beside) => { if (value.length) markTouched(); updateDraft(draftKey, (draft) => ({ ...(beside ? withBeside(draft, beside) : draft), text: value, ...(moves?.length && draft.attachments ? { attachments: withMoves(draft.attachments, moves) } : {}) }), edit, true, moves !== undefined); };
   const cutTakes = () => latestHostState()?.cutTakes ?? TAKES_ALL;
   useEffect(() => {
     const threadId = state.activeThreadId; if (!threadId) return;
@@ -255,7 +256,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const focusWhenBack = useRef(false);
   useLayoutEffect(() => { if (asking || !focusWhenBack.current) return; focusWhenBack.current = false; field.current?.focus(); }, [asking]);
   const showMessage = useRef(() => {}); showMessage.current = () => { if (asking) questions.current?.fold(); };
-  const historyText = useRef<string | null>(null);
+  const historyText = useRef<string | null>(null), checkoutRoot = useRef<string | null>(referenceCheckoutRoot);
   const applyEdit = (edit: MarkdownEdit | null) => {
     const input = field.current;
     if (!edit || !input || disabled || picking) return;
@@ -263,14 +264,14 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     input.replace(edit.start, edit.end, edit.text, edit.selection); setDismissedTrigger(null);
   };
   // Every change of ours goes into the field as an edit, a step of its undo. It needs no focus, so nobody's cursor moves for it.
-  const editText: DraftTextEditor = useCallback((previous, next, mode, moves) => {
+  const editText: DraftTextEditor = useCallback((previous, next, mode, moves, beside) => {
     const input = field.current;
     if (!input || input.disabled || !input.isConnected || input.value !== previous) return;
     if (mode === "take-focus" && !isAway(input.dom)) input.focus();
     const draft = readDraft(draftKey), edit = textReplacement(previous, next);
     input.setParts({ ...known.current, contexts: draft.contexts, attachments: draft.attachments ?? [] });
     // Text that comes in by itself while the user is writing leaves the cursor where they write.
-    input.replace(edit.start, edit.end, edit.text, mode === "borrow-focus" || previous === next ? "keep" : undefined, moves, true);
+    input.replace(edit.start, edit.end, edit.text, mode === "borrow-focus" || previous === next ? "keep" : undefined, moves, true, beside);
   }, [draftKey]);
   // Draft recovery can finish before React commits the restored value and clears readOnly.
   // Advertise an editor only after that commit, while the field can record native edits.
@@ -336,11 +337,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   }, [text, contexts, recovery.ready, draftKey, onSelectionChange, settled]);
   useLayoutEffect(() => {
     if (!recovery.ready || isComposing()) { if (recovery.ready) afterComposing(() => settle({})); return; }
+    // An undo brought back the names of the other checkout, with what they stand for. Another step now would cost the redo.
+    const moved = checkoutRoot.current !== referenceCheckoutRoot; checkoutRoot.current = referenceCheckoutRoot; if (!moved && text === historyText.current) return;
     const synced = relabelWorktreeReferences(text, contexts, referenceCheckoutRoot);
     if (!synced) return;
     const input = field.current;
     const caret = { start: synced.map(input?.selectionStart ?? text.length), end: synced.map(input?.selectionEnd ?? text.length) };
-    updateDraft(draftKey, (draft) => draft.text === text ? { ...draft, text: synced.text, contexts: synced.contexts } : draft, "keep-focus");
+    updateDraft(draftKey, (draft) => draft.text === text ? { ...draft, text: synced.text, contexts: synced.contexts } : draft, /* Nothing to see is nothing to undo. */ synced.text === text ? undefined : "keep-focus");
     pendingCaret.current = { position: caret.start, end: caret.end, focus: false };
     setCursor(caret.start); onSelectionChange(caret);
   }, [text, contexts, referenceCheckoutRoot, recovery.ready, draftKey, onSelectionChange, settled]);
@@ -800,11 +803,12 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const handlers: MessageHandlers = {
     listAssist: () => editingPreferences.listAssist,
     pictures: (edit) => picturesMovedBy(edit, readDraft(draftKey).attachments ?? [], cutTakes()),
-    change: ({ value, start, end, textChanged, by, moves }: MessageChange) => {
-      setCursor(start); onSelectionChange({ start, end }); if (!textChanged && !moves?.length) return;
+    beside: (after) => { const draft = readDraft(draftKey); return besideChange(draft, withoutLostTime({ ...draft, text: after })); },
+    change: ({ value, start, end, textChanged, by, moves, beside }: MessageChange) => {
+      setCursor(start); onSelectionChange({ start, end }); if (!textChanged && !moves?.length && !beside) return;
       if (by !== "program") typedAt.current = Date.now();
       if (by === "history") historyText.current = value;
-      setText(value, "keep-focus", moves); setDismissedTrigger(null);
+      setText(value, "keep-focus", moves, beside); setDismissedTrigger(null);
     },
     copy: copySelection,
     paste: (event) => {
