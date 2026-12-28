@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { SessionUnsent } from "@t3tools/contracts/sessionDrafts";
+import type { DraftAttachment } from "../shared/composerAttachments.js";
 import type { ViewDraft } from "../shared/viewDraft.js";
 import { ComposerDraftStore } from "./composerDraftStore.js";
 import type { HostState } from "./hostState.js";
@@ -81,6 +82,15 @@ test("Both texts: the other one can be read, a file both have stays one, and the
   assert.equal(await host.takeUnsent("first"), null, "Never by itself"); server.reads = 0; const both = (await host.takeUnsent("first", undefined, true))!; assert.equal(server.reads, 1, "Only the new file is fetched"); assert.equal(both.draft!.attachments![0]!.key, taken.draft!.attachments![0]!.key); assert.ok(client.deletedAttachments.length > 0);
   host.saveComposerDraft("first", { text: `${taken.draft!.text} now\n\n${both.draft!.text}`, contexts: [], attachments: both.draft!.attachments! }, undefined, undefined, undefined, { unsent: both.revision, both: true });
   assert.equal(offer(host), undefined); await until(() => server.saves.length === 1, "Both are saved"); assert.deepEqual(server.saves[0]!.attachments.map(({ id }) => id), ["theirs-1", "theirs-2"], "Under the names the server has for them"); assert.equal(server.saves[0]!.revision, both.revision);
+});
+
+test("Both texts: a file put in on both computers is one, a picture under any name, and nothing else is", async (t) => {
+  const { host, client, write } = await computer(t), sized = (type: string, id: string, name: string, mimeType: string) => ({ type, id, name, mimeType, sizeBytes: 18 }) as ChatAttachment;
+  const mine: DraftAttachment[] = []; for (const [name, mimeType, bytes] of [["notes.txt", "text/plain", "bytes of /notes.txt"], ["mine.png", "image/png", "bytes of /theirs.png"], ["copy.txt", "text/plain", "bytes of /more.txt"]] as const) mine.push(await host.uploadAttachment(name, mimeType, Buffer.from(bytes), undefined, "first"));
+  type(host, "Mine", { attachments: mine }); const own = mine.map(({ key }) => key);
+  const files = [sized("file", "a", "notes.txt", "text/plain"), sized("image", "b", "theirs.png", "image/png"), sized("file", "c", "more.txt", "text/plain")];
+  write({ text: "Theirs", attachments: files }); await until(() => offer(host)?.readable === true, "It asks"); const deleted = client.deletedAttachments.length, both = (await host.takeUnsent("first", undefined, true))!, keys = both.draft!.attachments!.map(({ key }) => key);
+  assert.deepEqual(keys.slice(0, 2), own.slice(0, 2)); assert.ok(!own.includes(keys[2]!), "The same bytes under another name are another file"); assert.equal(client.deletedAttachments.length - deleted, 2, "The copies nobody needs are given back");
 });
 
 test("A text deleted while the server was away does not come back after a restart, also when no tab opens", async (t) => {

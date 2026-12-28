@@ -1,4 +1,4 @@
-import { draftFields, inPictureOrder, liveAttachments, readableText, renumberSent, toSentMessage, type CutTakes } from "../shared/pictureLabels.js";
+import { draftFields, inPictureOrder, isPicture, liveAttachments, readableText, renumberSent, toSentMessage, type CutTakes } from "../shared/pictureLabels.js";
 import "../shared/sourceText.js";
 import { repositoryProjectLabels } from "../shared/projectNames.js";
 import { connectionFailure, type ConnectionLog } from "./connectionLog.js";
@@ -2078,8 +2078,15 @@ export class HostState {
       const held = (file: KeptFile) => here.get(names.get(file.attachment.id)!), bytes = new Map<string, Uint8Array>();
       const received = await this.receiveFiles(reopened.files.filter((file) => !held(file)), id, viewId, environmentId, (key, content) => bytes.set(key, content));
       release(opened.attachments.filter(({ id }) => !received.some((file) => file.attachment!.id === id)));
-      const attachments = reopened.files.map((file): DraftAttachment => { const own = held(file); return own ? { ...own, contextId: file.contextId } : received.find(({ attachment }) => attachment!.id === file.attachment.id)!; });
-      const files = Object.fromEntries(attachments.map((file, index) => [file.key, { id: names.get(reopened.files[index]!.attachment.id)!, print: bytes.has(file.key) ? createHash("sha256").update(bytes.get(file.key)!).digest("hex") : known[file.key]!.print }]));
+      const prints = new Map([...bytes].map(([key, content]) => [key, createHash("sha256").update(content).digest("hex")]));
+      // Put in on both computers it is one file all the same: a picture by what it shows, any other by its name too.
+      const unmatched = both ? (record.draft.attachments ?? []).filter((file) => file.attachment && !file.pending && !file.error && ![...here.values()].includes(file)) : [], same = new Map<string, DraftAttachment>();
+      for (const file of received) {
+        const at = unmatched.findIndex((own) => isPicture(own) === isPicture(file) && (isPicture(own) || own.name === file.name) && this.composerDrafts.print(record, own.key) === prints.get(file.key)); if (at < 0) continue;
+        same.set(file.attachment!.id, unmatched.splice(at, 1)[0]!); void this.releaseAttachment(file.attachment!.id, viewId).catch(() => undefined);
+      }
+      const attachments = reopened.files.map((file): DraftAttachment => { const own = held(file) ?? same.get(file.attachment.id); return own ? { ...own, contextId: file.contextId } : received.find(({ attachment }) => attachment!.id === file.attachment.id)!; });
+      const files = Object.fromEntries(attachments.map((file, index) => [file.key, { id: names.get(reopened.files[index]!.attachment.id)!, print: prints.get(file.key) ?? this.composerDrafts.print(record, file.key) }]));
       this.takenUnsent.set(record.id, { revision, files: both ? { ...known, ...files } : files, bytes });
       return { revision, draft: { text: reopened.text, contexts: reopened.contexts, attachments } };
     } catch (cause) { release(opened.attachments); throw cause; }
