@@ -440,7 +440,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     });
     await part('picture by its number', async () => {
       const number = /\[Image (\d+):/.exec(before)[1]; await focus(); await workbench.keyboard.type(` @${number}`, { delay: 60 }); const typed = `${before} @${number}`; await expected(view, typed);
-      await view.wait(`document.querySelector('[role="option"]')?.textContent.includes('Picture ${number}')`, 5_000); await workbench.keyboard.press('Enter'); await again('put in by its number'); await step(typed, await value(view)); await workbench.keyboard.press('Control+z'); await expected(view, typed); await workbench.keyboard.press('Control+z'); assert.ok(typed.startsWith(await value(view)), 'the typing before it goes back too');
+      await view.wait(`document.querySelector('.composer-suggestions [role="option"]')?.textContent.includes('Picture ${number}')`, 5_000); await workbench.keyboard.press('Enter'); await again('put in by its number'); await step(typed, await value(view)); await workbench.keyboard.press('Control+z'); await expected(view, typed); await workbench.keyboard.press('Control+z'); assert.ok(typed.startsWith(await value(view)), 'the typing before it goes back too');
     });
     await part('picture named by right-click', async () => {
       await view.evaluate(`document.querySelector('${message}').messageField.replace(0, document.querySelector('${message}').messageField.value.length, ${JSON.stringify(before)})`); await expected(view, before); await focus();
