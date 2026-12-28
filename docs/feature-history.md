@@ -24,10 +24,10 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.24 |
 | [Subagent conversations](#subagent-conversations) | Nested local and remote child conversations in Sessions and Worktrees with a route back to the parent. | v0.0.1 | v0.3.25 |
 | [Untouched chat cleanup](#untouched-chat-cleanup) | Removes untouched root/worktree chats while retaining drafts and setup attempts for retry. | v0.0.8 | v0.2.0 |
-| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels and formatted Markdown inside the text. | v0.0.1 | v0.3.26 |
+| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels and formatted Markdown inside the text, and list numbers a right-click sets. | v0.0.1 | v0.3.27 |
 | [Context window meter](#context-window-meter) | Ring + percent after the model and mode showing live provider usage against the model's context window. | v0.2.2 | v0.3.24 |
-| [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
-| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; Alt+Enter sends and closes the tab; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together; what is typed and not sent follows to the person's other computers. | v0.0.6 | v0.3.27 |
+| [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths; with fork features, filters by kind and machine that the arrow keys change. | v0.0.6 | v0.3.27 |
+| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; Alt+Enter sends and closes the tab; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together; what is typed and not sent follows to the person's other computers, and two such texts can be joined. | v0.0.6 | v0.3.27 |
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.22 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description and a menu; cut, delete and × take pictures along, and undo brings them back. | v0.0.1 | v0.3.27 |
@@ -1090,6 +1090,14 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Compact composer
 
+#### v0.3.27 — list numbers, and lines of code that run on
+
+- **A numbered list closes its gaps** when an item goes or moves, and two lists that meet become one, as in T3 Code (its `ComposerListNumbersExtension`). Only an edit of the person's does this. A text that a program puts into the box, such as a draft or a sent message brought back, keeps the numbers it has, so nothing changes in a text nobody touched.
+- **A right-click on a numbered item** continues the numbers from the list above, starts again at 1, or asks for a number. The rows stand in VS Code's own menu beside Cut, Copy and Paste, because a page cannot add to that menu and a second one would take those away. The page says with `data-vscode-context` which rows make sense at this place; the others are left out. Each is one undo step. With the menu key it is the item the cursor is in.
+- **A code block can turn its line wrap off**, with a button in its corner. This is only how the box shows it: it is not in the text and not kept.
+- **A key press no longer draws every label anew.** With 30 pictures each one was drawn again on each key. They are drawn only when something they show changes (`drawChip` in `Composer.tsx`). Trap: anything new that goes into it must keep its identity between two keys. `verify-picture-menu.mjs` fails if it does not. The other fault T3 Code had, measuring a long text line by line on each key, was never here.
+- Validation: `verify-message-lists.mjs`, `verify-picture-menu.mjs`.
+
 #### v0.3.26 — a link shows as its words
 
 - A web address or a file written `[words](target)` stands in the message box as its words, in a label with a globe or a file. A click opens it: the web through
@@ -1350,6 +1358,12 @@ Typed composer text uses the editor foreground for stronger contrast, while plac
 
 ### Slash commands and file suggestions
 
+#### v0.3.27 — arrow keys between the filters, and projects of other machines (fork features)
+
+- With the `@` menu open, Left and Right go from filter to filter and Up and Down through the list, as in T3 Code. The cursor stays where it is. Without the row of filters the keys move the cursor as before.
+- The list also offers the projects of other connected machines, with the machine's name. A chosen one is the same chip as a folder of another machine: machine and path, nothing is copied.
+- Validation: `mentionFilter.test.ts`, `composerSuggestions.test.ts`, `verify-fork-mentions.mjs`.
+
 #### v0.3.26 — filters and files of other machines in the `@` menu (fork features)
 
 - A row above the `@` list narrows it: **All**, **Files** and **Sessions**. Only kinds the list really has are shown; Sessions are this chat's side chats, as the list never had other conversations, projects or models. `@:`, `@:file` and `@:session` do the same by typing, with the parser of T3 Code. The filter lives only in the text, so choosing in the row is one native undo step and there is no other state to keep.
@@ -1439,14 +1453,15 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 #### v0.3.27 — unsent text on the person's other computers (fork features)
 
 - What is typed and not sent goes to the session's server about a second after the last key, with files and references, and into the message box of the person's other computers. T3 Code's app does the same with the same text. Only a server that says `unsentText` gets it; with an older one, in a chat without a first message and for a queued message that is being edited nothing changes.
-- It never replaces what was typed here. An empty box, or one that is still as it was when both sides last agreed, is filled. Any other one shows "Other unsent text from another computer" with **Use it** (the text of this box goes to the session's drafts, without a time) and **Keep mine**.
+- It never replaces what was typed here. An empty box, or one that is still as it was when both sides last agreed, is filled. Any other one shows "Other unsent text from another computer" with **Use both**, **Use the other** (the text of this box goes to the session's drafts, without a time) and **Keep mine**. A click on the line shows the other text, to read before choosing.
+- **Use both** puts the other text below the one here; what both start with stays once. A picture or file in both stays one. A message replies to one message only, so a second reply becomes a quote of it. More files than one message may have are refused, and nothing changes. It is one undo step, and the text that came of it is new to all computers, so it is saved like something typed here (`both` in `saveComposerDraft`). The rules are `joinUnsentTexts` of T3 Code, copied into `src/shared/unsentText.ts` because T3 Code keeps them in its web app, which is not synced.
 - A text that was sent or deleted leaves the other boxes too, and does not come back: not after a send during a save, not from an offline computer, not after a reload.
 - **Where the common state is kept.** What a box last had in common with the server (`unsent` in its record in `ComposerDraftStore`: revision and the name of the content) is written in the same write as the text. An empty record that still names a content is a deletion the server has not heard of. It is kept, and sent on the next connection even when no tab opens that session. A separate store for this would tell another story than the text after a crash.
 - **Several boxes on one computer.** Each tab has a text of its own, so each box writes as `<computer>.<record>`. While the text of one box is with the server, the other boxes of the same computer neither take it nor write over it. Once it is sent or deleted, the next box with a text of its own takes the place. The app has one box for each session and needs no such rule. Left over: a closed tab keeps the place with its text until it opens again or another computer empties it.
 - A pasted key that waits for its place, a key in the text (also one the editor escaped) and a file still being prepared keep the whole text on this computer.
 - A file goes over once. `files` in the record holds the server's name for it and a print of its bytes, because an edited picture can keep its size. A file of another machine (a path) is only named, not copied; it is copied when the message is sent.
 - **Undo is protected.** The page, not the extension, puts the text into the box, because only the page knows whether the box is still the same. That is one undo step without taking the cursor (`"borrow-focus"`), and the typing from before stays below it. A removal from elsewhere is no step, like a send here: undo must not bring back a message that is already out. `verify-composer-undo.ts` and the native gate check both.
-- Validation: `unsentSync.test.ts` (the rules), `unsentText.test.ts` (through the host and its records), `verify-fork-unsent.mjs`.
+- Validation: `unsentSync.test.ts` and `src/shared/unsentText.test.ts` (the rules), `src/host/unsentText.test.ts` (through the host and its records), `verify-fork-unsent.mjs`.
 
 #### v0.3.26 — keep a message as a draft, or send it at a set time (fork features)
 
@@ -1550,7 +1565,8 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - **Right-click on a small picture**, above the text or in it: **Name it here in the text** (at the cursor; marked words become the description), **Edit description…**, **Replace picture…**, **Copy picture**. What a picture cannot do now is left out, as in T3 Code: no Replace while the text does not name it, no Copy while it is prepared.
 - **`@` and a number** names a picture of this message once more. Pictures come first in the `@` list and are found by number, description and file name. They come from the box itself, so they show at once and without a server.
 - **A chosen picture is in the message at once** and can be described while it is made smaller, converted and uploaded. Before, the box waited for all of it. The **Replace picture…** dialog still waits, because it swaps only once the new picture is good.
-- **Descriptions have T3 Code's length**, 500 characters instead of 200, and their field shows two lines. Trap: the record of a picture in a sent message still holds only 200 (the contract says so, and a server refuses more). The whole description stands in the text, which is what the agent and every client read.
+- **Descriptions have T3 Code's length**, 4,000 characters instead of 200, with a count that shows near the limit. Trap: the record of a picture in a sent message still holds only 200 (the contract says so, and a server refuses more). The whole description stands in the text, which is what the agent and every client read.
+- **Small pictures above the text** stand in the order of their numbers and fill their rows; more than two rows scroll. After a description is saved, the cursor stands behind its label.
 - Validation: `pictureLabels.test.ts`, `verify-picture-menu.mjs`, `verify-picture-undo.mjs`.
 
 #### v0.3.26 — cut and delete take pictures along
