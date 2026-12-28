@@ -40,7 +40,7 @@ export interface MessageHandlers {
   readonly pictures: (edit: { readonly before: string; readonly after: string; readonly everything: boolean }) => ReadonlyArray<DraftPictureMove>;
   /** What stands beside the text and changes with an edit of the user's. */
   readonly beside: (after: string) => BesideChange | null;
-  readonly copy: (event: ClipboardEvent, cut: boolean) => boolean;
+  readonly copy: (event: ClipboardEvent, cut: boolean, marked: TextRange) => boolean;
   readonly listAssist: () => boolean;
 }
 export interface MessageChip { readonly dom: HTMLElement; readonly node: DocumentNode; /** Where it stands in the Markdown. */ readonly range: () => TextRange | null }
@@ -296,7 +296,7 @@ export class MessageField {
   private copy(event: ClipboardEvent, cut: boolean): boolean {
     const { start, end } = this.marked(); if (start === end || !event.clipboardData) return false;
     event.preventDefault();
-    if (!this.handlers.current.copy(event, cut)) event.clipboardData.setData("text/plain", this.value.slice(start, end));
+    if (!this.handlers.current.copy(event, cut, { start, end })) event.clipboardData.setData("text/plain", this.value.slice(start, end));
     if (cut && !this.readOnly && !this.disabled) this.replace(start, end, "");
     return true;
   }

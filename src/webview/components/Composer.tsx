@@ -643,10 +643,10 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     }, pictures).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause)));
   };
   // What is marked is copied with what backs its references.
-  const copySelection = (event: ClipboardEvent, cut: boolean): boolean => {
+  const copySelection = (event: ClipboardEvent, cut: boolean, marked: TextSelection): boolean => {
     // A cut text that is pasted back brings the pictures along that it took.
-    const { start, end } = inputSelection(); if (cut && start === 0 && end === text.length) noteCut(draftKey, text, cutTakes().unnamed ? unnamedPictures(text, draft.attachments) : []);
-    const clip = buildComposerClipboard({ text: field.current?.value ?? text, contexts }, inputSelection(), state.clipboardNonce);
+    if (cut && marked.start === 0 && marked.end === text.length) noteCut(draftKey, text, cutTakes().unnamed ? unnamedPictures(text, draft.attachments) : []);
+    const clip = buildComposerClipboard({ text: field.current?.value ?? text, contexts }, marked, state.clipboardNonce);
     return !!clip && writeComposerClipboard(event, clip);
   };
   const pickFiles = () => {

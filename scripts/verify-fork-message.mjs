@@ -45,6 +45,8 @@ export async function verifyForkMessage(page, evidence) {
   // All of it marked is the whole text, with the list it begins with.
   await message.fill('1. one\n2. two'); await message.press('Control+a'); await message.press('Control+x'); await text(''); await message.press('Control+v'); await text('1. one\n2. two'); await message.press('Control+a'); await message.press('Delete'); await text(''); await message.press('Control+z'); await text('1. one\n2. two');
 
+  // With a label in it, too, which is copied with what it stands for.
+  const listed = '- one @src/client.ts:4-9 two'; await message.fill(''); await draft(listed, [FILE]); await text(listed); await message.focus(); await message.press('Control+a'); await message.press('Control+x'); await text(''); await message.press('Control+v'); await text(listed); assert.equal(await message.locator('.message-chip').count(), 1); await message.fill('');
   // The same when the marking comes from outside the editor, as from another program, also with a check box first and an empty line last.
   for (let round = 0; round < 3; round++) { await message.fill('- [x] Done'); await message.press('End'); await message.press('Shift+Enter'); await message.press('Shift+Enter'); await text('- [x] Done\n'); await message.fill('1. parent\n2. child'); await text('1. parent\n2. child'); }
 
