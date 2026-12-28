@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import { removeLabel } from './messageBox.mjs';
+import { THEMES } from './checkThemes.mjs';
 
-const THEMES = {
-  light: ['vscode-light', { foreground: '#3b3b3b', descriptionForeground: '#616161', 'editor-foreground': '#3b3b3b', 'editor-background': '#ffffff', 'editorWidget-background': '#f8f8f8', 'sideBar-background': '#f8f8f8', 'input-background': '#ffffff', 'input-foreground': '#3b3b3b', 'input-border': '#cecece', 'widget-border': '#e5e5e5', 'panel-border': '#e5e5e5' }],
-  dark: ['vscode-dark', { foreground: '#cccccc', descriptionForeground: '#9d9d9d', 'editor-foreground': '#cccccc', 'editor-background': '#1f1f1f', 'editorWidget-background': '#202020', 'sideBar-background': '#181818', 'input-background': '#313131', 'input-foreground': '#cccccc', 'input-border': '#3c3c3c', 'widget-border': '#313131', 'panel-border': '#2b2b2b' }],
-  gray: ['vscode-light', { foreground: '#202020', descriptionForeground: '#505050', 'editor-foreground': '#202020', 'editor-background': '#f0f0f0', 'editorWidget-background': '#e6e6e6', 'sideBar-background': '#dbdbdb', 'input-background': '#fafafa', 'input-foreground': '#202020', 'input-border': '#a8a8a8', 'widget-border': '#b4b4b4', 'panel-border': '#b4b4b4' }],
-};
 const quote = (n, comment) => ({ type: 'assistant', contextId: `quote_${n}`, citation: { version: 1, environmentId: 'fixture', threadId: 'thread-one', messageId: `m${n}`, text: 'Approvals and questions appear above the composer', start: 0, end: 49, prefix: '', suffix: '', ...(comment ? { comment } : {}) } });
 const elsewhere = (id, path, kind) => ({ type: 'environment', record: { version: 1, kind: 'environment', contextId: id, label: path.split('/').at(-1), environmentId: 'work', file: { cwd: '/srv/app', path, kind, machine: 'Work server' } } });
 const FILE = { type: 'file', uri: 'file:///tmp/t3-vscode/src/client.ts', path: 'src/client.ts', label: 'src/client.ts', inlineText: '@src/client.ts:4-9', range: { start: { line: 4, column: 1 }, end: { line: 9, column: 5 } }, text: 'code' };

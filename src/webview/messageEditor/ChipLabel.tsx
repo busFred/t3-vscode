@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
-import { CircleDashedIcon, CpuIcon, FileIcon, FolderIcon, KeyRoundIcon, MessagesSquareIcon, PencilIcon, ReplyIcon, SparklesIcon, QuoteIcon, type LucideIcon } from "lucide-react";
+import { CircleDashedIcon, CpuIcon, FileIcon, FolderIcon, GlobeIcon, KeyRoundIcon, LinkIcon, MessagesSquareIcon, PencilIcon, ReplyIcon, SparklesIcon, QuoteIcon, type LucideIcon } from "lucide-react";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import type { DraftAttachment } from "../../shared/composerAttachments";
 import { assistantQuoteLabel, fileReferenceLabel, isRecordContext, type AssistantQuoteContext, type ComposerContext } from "../../shared/composerContext";
 import type { AssistantCitation } from "../../shared/messageCitations";
+import type { ComposerLink } from "@t3tools/client-runtime/composer-editor/links";
+import { resolveMarkdownFileLink } from "@t3tools/shared/markdownLinks";
 import { REFERENCE_NODE } from "../../shared/messageDocument";
 import { MachineFileLabel } from "../components/MachineFileChip";
 import type { MessageChip } from "./MessageField";
@@ -27,6 +29,17 @@ function Chip({ icon: Icon, name, title, className = "", spoken, quoted, childre
 }
 const uploadState = (file: DraftAttachment) => file.pending ? <span className="attachment-state">Uploading…</span> : file.error ? <span className="attachment-state">Upload failed</span> : null;
 const fileTitle = (file: DraftAttachment) => `${file.name} · ${formatAttachmentSize(file.sizeBytes, undefined, "en")}${file.error ? `\n${file.error}` : ""}`;
+
+const webAddress = (destination: string): string | null => {
+  try { const url = new URL(destination.startsWith("//") ? `https:${destination}` : destination); return /^https?:$/.test(url.protocol) ? url.href : null; } catch { return null; }
+};
+/** A link as its words. A click opens it, and Ctrl/Cmd+click shows its Markdown, as in T3 Code. What leads nowhere shows that at once. */
+export function LinkChip({ link: { label, destination }, isMac, open, edit }: { readonly link: ComposerLink; readonly isMac: boolean; readonly open: (href: string) => void; readonly edit: () => void }) {
+  // Which folder a file is in is the host's to say; here it only counts whether it is one.
+  const web = webAddress(destination), href = web ?? (resolveMarkdownFileLink(destination, "/") ? destination : null), Icon = web ? GlobeIcon : href ? FileIcon : LinkIcon;
+  return <button type="button" className="text-chip link-chip" aria-label={`Open ${destination}`} title={`${destination}\n${isMac ? "⌘" : "Ctrl"} and click to edit`} onMouseDown={keepCursor}
+    onClick={(event) => { if (href && !(isMac ? event.metaKey : event.ctrlKey)) open(href); else edit(); }}><Icon size={12} aria-hidden="true" />{label}</button>;
+}
 
 /** What stands in the text for a file, a chat, a quote and so on. */
 export function ChipLabel({ chip, draft }: { readonly chip: MessageChip; readonly draft: ChipDraft }) {

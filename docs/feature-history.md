@@ -1076,6 +1076,17 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Compact composer
 
+#### Unreleased — a link shows as its words
+
+- A web address or a file written `[words](target)` stands in the message box as its words, in a label with a globe or a file. A click opens it: the web through
+  VS Code, a file in an editor, at its line. Ctrl/Cmd+click puts the cursor into it, and while the cursor is there the Markdown shows. What leads nowhere can only be
+  edited. It was hard to read a message full of addresses, and T3 Code draws links the same way.
+- The text does not change: the link is drawn over its Markdown (`links.ts` of T3 Code), so stored, sent, copied and undone text is what was written. Only a pasted or
+  dropped text that ends in a link gets a space behind it, as in T3 Code, in the same undo step; in code it does not.
+- Traps: T3 Code shows a site's own icon, which it loads from the web; here it is always the globe. What stands in the text for a chat, a file or a picture is written as a
+  link too and stays a label of its own. The Markdown behind the words has the font size 0, so the browser still finds places in it.
+- Validation: `scripts/verify-message-links.mjs`.
+
 #### Unreleased — T3 Code's own message box
 
 - The message box is T3 Code's editor (Tiptap and the shared `client-runtime/composer-editor`), not a plain text field with colors painted behind it. Files,

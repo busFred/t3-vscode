@@ -14,6 +14,7 @@ import { verifyForkLongPaste } from "./verify-fork-long-paste.mjs";
 import { verifyForkShrink } from "./verify-fork-shrink.mjs";
 import { verifyForkDrafts } from "./verify-fork-drafts.mjs";
 import { verifyForkQueue } from "./verify-fork-queue.mjs";
+import { verifyMessageLinks } from "./verify-message-links.mjs";
 import { verifyPictureLabels } from "./verify-picture-labels.mjs";
 import { verifyQuestionWhileWriting } from "./verify-question-while-writing.mjs";
 import { verifyForkQuestion } from "./verify-fork-question.mjs";
@@ -33,7 +34,7 @@ import { verifyOnboarding } from "./verify-onboarding.mjs";
 const evidence = process.env.T3_VSCODE_UI_EVIDENCE ?? "/tmp/t3-vscode-ui";
 /** The checks after the chat view, in this order; each group is a part of its own for verify-ui-parts.mjs and takes about as long as the others. */
 const groups = [
-  [verifyForkComposer, verifyForkMentions, verifyPictureLabels, verifyQuestionWhileWriting], [verifyForkQuestion, verifyForkAnswerUndo],
+  [verifyForkComposer, verifyForkMentions, verifyPictureLabels, verifyMessageLinks, verifyQuestionWhileWriting], [verifyForkQuestion, verifyForkAnswerUndo],
   [verifyForkFocus, verifyForkEscape, verifyForkLate], [verifyForkHeld, verifyForkMedia, verifyReading], [verifyForkColumns, verifyForkStopping, verifyForkAddToChat],
   [verifyForkMessage, verifyForkRecall, verifyForkLongPaste, verifyForkShrink, verifyForkDrafts, verifyForkQueue, verifyForkSessions],
 ];

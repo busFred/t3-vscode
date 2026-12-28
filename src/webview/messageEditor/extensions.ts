@@ -4,6 +4,7 @@ import { history } from "@tiptap/pm/history";
 import type { Node as DocumentNode, NodeType, ResolvedPos } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { ComposerLinkExtension } from "@t3tools/client-runtime/composer-editor/links";
 import { ComposerMarkdownSourceExtension } from "@t3tools/client-runtime/composer-editor/markdown-source";
 import { ComposerBlockExtensions, ComposerBoldExtension, ComposerCodeBlockExtension, ComposerCodeExtension, ComposerItalicExtension, ComposerListExtensions, ComposerStrikeExtension, ComposerTaskItemExtension, ComposerTaskListExtension, convertBulletItemToTask } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import { ComposerTextDirectionExtension } from "@t3tools/client-runtime/composer-editor/text-direction";
@@ -113,7 +114,7 @@ export const messageExtensions = (view: NodeViewRenderer): Extensions => [
   Node.create({ name: "doc", topNode: true, content: "block+" }), Node.create({ name: "text", group: "inline" }),
   Node.create({ name: "paragraph", group: "block", content: "inline*", selectable: false, priority: 1000, renderHTML: () => ["p", 0], parseHTML: () => [{ tag: "p" }] }),
   History, Grouping, ComposerTextDirectionExtension.extend({ addProseMirrorPlugins() { return (this.parent?.() ?? []).map(onlyWhereNeeded); } }), ...chips(view), MarkedChips,
-  ComposerMarkdownSourceExtension, ComposerItalicExtension, ComposerBoldExtension, ComposerStrikeExtension, ComposerCodeExtension,
+  ComposerMarkdownSourceExtension, ComposerLinkExtension, ComposerItalicExtension, ComposerBoldExtension, ComposerStrikeExtension, ComposerCodeExtension,
   // A fence becomes a block with Enter; the rule of its own would nest one in a list, which cannot be written.
   ComposerCodeBlockExtension.extend({ addInputRules: () => [] }),
   ...[...ComposerBlockExtensions, ...ComposerListExtensions].map((extension) => extension.extend({ addProseMirrorPlugins() { return (this.parent?.() ?? []).map(leaveExact); }, ...(extension.name in RULES ? { addInputRules: RULES[extension.name]! } : {}) })),

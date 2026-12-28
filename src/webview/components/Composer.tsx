@@ -3,7 +3,7 @@ import { keepCursor } from "../keepCursor";
 import { isManagedDriverAllowed, managedPolicyDeniedMessage, managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
 import { ImageCaptionEditor } from "./ImageCaptionEditor";
 import { MessageEditor } from "../messageEditor/MessageEditor";
-import { ChipLabel, type ChipDraft } from "../messageEditor/ChipLabel";
+import { ChipLabel, LinkChip, type ChipDraft } from "../messageEditor/ChipLabel";
 import type { MessageField, MessageChange, MessageHandlers } from "../messageEditor/MessageField";
 import { cleanWords, inText, isGiven, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, toSentMessage, toWireText, withWords } from "../../shared/pictureLabels";
 import { bridge } from "../bridge-client";
@@ -865,7 +865,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       {pasteNote ? <div className="composer-note" role="status">{pasteNote}</div> : null}
       {attachmentError ? <div className="composer-attachment-error" role="alert">{attachmentError}</div> : null}
       <div className="composer-field" data-opening={opening || undefined} style={{ "--message-height": chosenHeight === null ? undefined : `${chosenHeight}px`, "--message-ceiling": `${AUTO_COMPOSER_CEILING}px` } as React.CSSProperties} onClick={openAt}>
-        <MessageEditor field={field} value={text} parts={parts} handlers={handlers} disabled={inputDisabled} readOnly={inFlight || restoring || picking} chip={(chip) => <ChipLabel chip={chip} draft={chipDraft} />} attributes={{
+        <MessageEditor field={field} value={text} parts={parts} handlers={handlers} disabled={inputDisabled} readOnly={inFlight || restoring || picking} chip={(chip) => <ChipLabel chip={chip} draft={chipDraft} />} link={(link, edit) => <LinkChip link={link} isMac={isMac} edit={edit} open={(href) => { void run("openLink", { href }); }} />} attributes={{
           class: "message-text", role: "textbox", "aria-multiline": "true", "aria-label": "Message", title: shortcutHint, "aria-placeholder": running ? "Send a follow-up…" : "Ask anything, or describe a task…",
           "aria-readonly": inFlight || restoring || picking ? "true" : undefined, "aria-disabled": inputDisabled ? "true" : undefined,
           "aria-description": `${openModifier}+click a file reference to open its source, an image reference to describe it or a quote reference to edit its comment; Alt+Enter opens the reference at the cursor.`,

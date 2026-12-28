@@ -5,6 +5,8 @@ import type { Node as DocumentNode } from "@tiptap/pm/model";
 import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
 import { convertCodeFenceOnEnter, exitCodeBlockOnClosingFence, exitCodeBlockOnTrailingBlankLines, indentedNewlineInCodeBlock, selectionInOneCodeBlock } from "@t3tools/client-runtime/composer-editor/code-block";
+import { composerLinkElements, composerLinkPosition, type ComposerLinkElements } from "@t3tools/client-runtime/composer-editor/links";
+import { inlineMarkdownLinks } from "@t3tools/shared/inlineLinks";
 import { collapseShownMarkdownSource } from "@t3tools/client-runtime/composer-editor/markdown-source";
 import { MARKDOWN_SOURCE_MARK } from "@t3tools/client-runtime/composer-editor/rich-text";
 import { flatToMarkdown, flatToPm, markdownToFlat, pmToFlat, serializedMarkdownOffset, serializeEditorDoc, skillChipReplacements, splitOrLiftListItem, stepCaretAcrossStyledEdge, surroundSelectionWithMark } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
@@ -67,7 +69,7 @@ export class MessageField {
           if (event.dataTransfer?.files.length) return true;
           const text = moved || view.dragging ? "" : plainText(event.dataTransfer), at = view.posAtCoords({ left: event.clientX, top: event.clientY });
           if (!text || !at || this.readOnly) return false;
-          const start = this.toMarkdown(at.pos); this.replace(start, start, text); view.focus(); return true;
+          const start = this.toMarkdown(at.pos); this.replace(start, start, this.roomed(text, at.pos)); view.focus(); return true;
         },
         handleDOMEvents: { beforeinput: (_view, event) => this.insertWords(event), keydown: (_view, event) => { this.catchUp(); return this.shortcut(event); }, paste: () => { this.catchUp(); return false; }, copy: (_view, event) => { this.catchUp(); return this.copy(event, false); }, cut: (_view, event) => { this.catchUp(); return this.copy(event, true); } },
       },
@@ -180,6 +182,13 @@ export class MessageField {
   }
 
   subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => this.listeners.delete(listener); };
+  /** The places of the links, which are drawn as their words. */
+  get links(): ComposerLinkElements { return composerLinkElements(this.editor); }
+  /** Puts the cursor into a link, which shows its Markdown then. */
+  editLink(element: HTMLElement): void {
+    const at = composerLinkPosition(this.editor.view, element); if (at === null) return;
+    this.focus(); const { state } = this.editor; this.run(() => this.dispatch(state.tr.setSelection(TextSelection.create(state.doc, at)).scrollIntoView()));
+  }
   /** The chips to draw. */
   chipsShown = (): ReadonlyArray<MessageChip> => this.shown;
   private noteChips(): void { this.shown = [...this.chips.values()]; for (const listener of this.listeners) listener(); }
@@ -230,8 +239,12 @@ export class MessageField {
   }
   private paste(event: ClipboardEvent): boolean {
     if (this.readOnly || this.handlers.current.paste(event)) return true;
-    const text = plainText(event.clipboardData), { start, end } = this.marked(); if (text) this.replace(start, end, text);
+    const text = plainText(event.clipboardData), { start, end } = this.marked(); if (text) this.replace(start, end, this.roomed(text));
     return true;
+  }
+  /** As in T3 Code, a link at the end of what is pasted gets a space after it: it is drawn as its words at once, and typing goes on behind it. */
+  private roomed(text: string, at = this.editor.state.selection.from): string {
+    return text.endsWith(")") && !this.editor.state.doc.resolve(at).parent.type.spec.code && inlineMarkdownLinks(text).at(-1)?.end === text.length ? `${text} ` : text;
   }
   private copy(event: ClipboardEvent, cut: boolean): boolean {
     const { start, end } = this.marked(); if (start === end || !event.clipboardData) return false;
