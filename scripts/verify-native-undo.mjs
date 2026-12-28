@@ -605,7 +605,10 @@ export async function verifyAnswerUndo({ home, workbench, sidebar, findWebview, 
   const focused = (field) => view.wait(`document.activeElement === document.querySelector('${field}') && document.hasFocus()`, 5_000), steps = async (keys, texts, what) => { for (const text of texts) { await workbench.keyboard.press(keys); await holds(own, text, what); } };
   await chooseLiveTestModel(view); await click(view, message); await focused(message);
   await workbench.keyboard.insertText('This is a UI verification. Use your request_user_input tool to ask exactly one question: what is your favourite tree? Give two options, Oak and Elm. Wait for my answer and do no other work.'); await workbench.keyboard.press('Enter');
-  await view.wait('document.querySelector(".question-card")', 120_000); if (await view.evaluate('!document.querySelector(".question-card.asks")')) await click(view, '.question-card.collapsed .request-heading');
+  await view.wait('document.querySelector(".question-card")', 120_000);
+  // VS Code's own notices stand over the tabs of the answer box.
+  await runCommand('Notifications: Clear All Notifications');
+  if (await view.evaluate('!document.querySelector(".question-card.asks")')) await click(view, '.question-card.collapsed .request-heading');
   await view.wait(`document.querySelector('${own}')`);
   // Opened, looked at and left, the answer takes nothing from the message, not even what can be redone.
   await click(view, tab('message')); await focused(message); await workbench.keyboard.type('Hi there', { delay: 40 }); await workbench.keyboard.press('Control+z'); await holds(message, 'Hi ther', 'The message');
