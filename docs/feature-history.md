@@ -1174,6 +1174,8 @@ Session resources retain the current History selection for restoration. Opening 
 
 - The permission mode was a browser list with its own font, arrow and spacing, and in a narrow box it hid in an overflow menu. It is now a button like the model's (`PermissionPicker`), with T3 Code's names, a hint and a menu that says what each mode does; a narrow box shows its icon. The overflow menu holds only the worktree.
 - The writing fields take the editor's background, as in T3 Code.
+- A menu of the message box closes when the box is put away for a question (`useClosesWithAnchor`): it is drawn above the page and kept the keyboard, so the next Enter chose a mode.
+  The keyboard is then nowhere, not in the answer: a key meant for the menu must not send one.
 
 #### v0.3.25 — List assist is a picture (fork features)
 

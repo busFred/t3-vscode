@@ -5,6 +5,7 @@ import { GripVerticalIcon, CheckIcon, StarIcon } from "lucide-react";
 import type { HostStateSnapshot, ModelSelection } from "../../shared/bridge";
 import { selectionForModel } from "../../shared/modelOptions";
 import { useModelDrag } from "../useModelDrag";
+import { useClosesWithAnchor } from "../closesWithAnchor";
 import { useActions } from "../actions";
 import { scoreModelPickerSearch } from "./t3/modelPickerSearch";
 import { getProviderModelPreference, orderedProviderModels, visibleProviderModels } from "../../shared/modelPreferences";
@@ -85,6 +86,7 @@ export function ModelPicker({ state, selection, anchor, onClose, onSelect, extra
     const outside = (event: PointerEvent) => { if (!popup.current?.contains(event.target as Node) && !anchor.contains(event.target as Node)) onClose(); };
     window.addEventListener("pointerdown", outside); return () => window.removeEventListener("pointerdown", outside);
   }, [anchor, onClose]);
+  useClosesWithAnchor(() => anchor, onClose);
   const close = () => { onClose(); anchor.focus(); };
   const rowKey = (event: React.KeyboardEvent) => {
     if (event.key === "Escape") { event.preventDefault(); close(); return; }

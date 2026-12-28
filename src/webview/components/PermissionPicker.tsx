@@ -18,6 +18,6 @@ export function PermissionPicker({ mode, modes, denial, narrow, disabled, onPick
   return <>
     <button ref={button} type="button" className="model-trigger permission-trigger" aria-label={`Permissions: ${label}`} title={`Permissions: ${label}. ${about}`} aria-haspopup="menu" aria-expanded={!!at} disabled={disabled}
       onClick={() => { const box = button.current!.getBoundingClientRect(); setAt({ x: box.left, y: box.top - 4 }); }}>{narrow ? <Icon size={14} aria-hidden="true" /> : <><span>{label}</span><ChevronDownIcon size={12} aria-hidden="true" /></>}</button>
-    {at ? <RowMenu label="Permissions" x={at.x} y={at.y} above onClose={close} items={modes.map((entry) => ({ label: permissionModes[entry].label, about: permissionModes[entry].about, icon: <span className="menu-check">{entry === mode ? <CheckIcon size={13} /> : null}</span>, checked: entry === mode, disabled: !!denial(entry), title: denial(entry), run: () => { if (entry !== mode) onPick(entry); } }))} /> : null}
+    {at ? <RowMenu label="Permissions" anchor={button} x={at.x} y={at.y} above onClose={close} items={modes.map((entry) => ({ label: permissionModes[entry].label, about: permissionModes[entry].about, icon: <span className="menu-check">{entry === mode ? <CheckIcon size={13} /> : null}</span>, checked: entry === mode, disabled: !!denial(entry), title: denial(entry), run: () => { if (entry !== mode) onPick(entry); } }))} /> : null}
   </>;
 }
