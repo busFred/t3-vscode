@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { insertAttachmentReferences, type DraftAttachment } from "./composerAttachments.js";
-import { cleanWords, editableText, fitsLabel, forgottenPictures, inPictureOrder, isGiven, liveAttachments, movesBetween, namedWords, pictureLabels, picturesMovedBy, readableText, renumberSent, sentPictures, toShortText, toSentMessage, toWireText, withoutPicture, withWords, withMoves } from "./pictureLabels.js";
+import { attachmentMessageContext, insertAttachmentReferences, type DraftAttachment } from "./composerAttachments.js";
+import { cleanWords, editableText, fitsLabel, forgottenPictures, inPictureOrder, isGiven, liveAttachments, matchPictures, movesBetween, namedWords, pictureLabels, picturesMovedBy, readableText, renumberSent, sentPictures, toShortText, toSentMessage, toWireText, withoutPicture, withWords, withMoves } from "./pictureLabels.js";
 import { parseDraftTransfer } from "./viewDraft.js";
 import { formatComposerMessage, type FileReference } from "./composerContext.js";
 import { findSessionMatches, searchableFields } from "./sessionSearch.js";
@@ -25,6 +25,15 @@ test("A label finds its picture after any undo, but not once its words were type
   for (const label of [text, "[Image 1: loss]"]) assert.match(toWireText(label, renamed), /^!\[/);
   for (const label of ["[Image 1: los]", "[Image 1]", "[Image 2: loss]", "Image 1: loss", "`[Image 1: loss]`"]) assert.equal(toWireText(label, renamed), label);
   assert.equal(liveAttachments("[Image 1: los]", renamed).length, 1);
+});
+test("A description has T3 Code's length, and the record of the picture the shorter one of the contract", () => {
+  const long = "a word ".repeat(71).trim(), { text, files } = insertAttachmentReferences(long, [picture(1)], { start: 0, end: long.length }, described);
+  assert.equal(long.length, 496); assert.equal(fitsLabel(long), true); assert.equal(fitsLabel(`${long} more`), false); assert.equal(toWireText(text, files), link(1, long));
+  const [record] = attachmentMessageContext(toWireText(text, files), [{ id: "up", type: "image", name: "image.png", mimeType: "image/png", sizeBytes: 67 }] as never, [{ contextId: "image_1_a", attachmentId: "up" }])!.records; assert.ok(record!.label.length <= 200 && long.startsWith(record!.label));
+});
+test("Behind @ a picture is found by number, description and file name, its very number first", () => {
+  const files = [picture(1, "plan.png", { words: ["Close button"] }), picture(2, "10.png"), picture(10, "chart.png"), picture(3, "gone.png", { error: "failed" })], found = (query: string) => matchPictures("[Image 1: Close button]", files, query).map(({ file }) => file.number);
+  assert.deepEqual(found(""), [1, 2, 10]); assert.deepEqual(found("1"), [1, 2, 10]); assert.deepEqual(found("10"), [10, 2]); assert.deepEqual(found("close"), [1]); assert.deepEqual(found("chart"), [10]); assert.deepEqual(found("picture 2"), [2]); assert.deepEqual(found("src"), []);
 });
 test("Two pictures with equal words stay two", () => {
   const files = [picture(1, "a.png", { words: ["same"] }), picture(2, "a.png", { words: ["same"] })];
@@ -104,7 +113,7 @@ test("Words that only look like ours stay the user's, also in a draft from an ea
   }
 });
 test("Marked text that no label can hold stays as it is, with the picture after it", () => {
-  for (const marked of ["a".repeat(201), "two\nlines", "foo[1]\\bar", "two  spaces"]) {
+  for (const marked of ["a".repeat(501), "two\nlines", "foo[1]\\bar", "two  spaces"]) {
     assert.equal(fitsLabel(marked), false); const { text } = insertAttachmentReferences(`x ${marked} y`, [picture(1)], { start: 2, end: 2 + marked.length }, described);
     assert.equal(text, `x ${marked} [Image 1] y`);
   }

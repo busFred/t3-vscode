@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PICTURE_WORDS_MAX_CHARS } from "@t3tools/shared/composerContextReferences";
 import { fitsLabel } from "../../shared/pictureLabels";
 import { openVisual } from "./ChatMedia";
 
@@ -8,7 +9,7 @@ export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace
   onSave: (words: string) => void; onReplace: (words: string) => Promise<void>; onRemove: () => void; onClose: () => void;
 }) {
   const [caption, setCaption] = useState(words), [replacing, setReplacing] = useState(false), fits = !caption.trim() || fitsLabel(caption.trim());
-  const input = useRef<HTMLInputElement>(null), panel = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null), panel = useRef<HTMLDivElement>(null);
   useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
   // Another picture may bring other words with it.
   useEffect(() => setCaption(words), [words]);
@@ -27,14 +28,14 @@ export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace
       if (event.key === "Escape") { event.preventDefault(); if (!replacing) onClose(); }
       if (event.key === "Enter" && event.target === input.current && !replacing) { event.preventDefault(); if (fits) onSave(caption); }
       if (event.key === "Tab") {
-        const targets = [...event.currentTarget.querySelectorAll<HTMLElement>("input,button:not(:disabled)")]; const first = targets[0], last = targets.at(-1);
+        const targets = [...event.currentTarget.querySelectorAll<HTMLElement>("textarea,button:not(:disabled)")]; const first = targets[0], last = targets.at(-1);
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }
     }}>
       {src ? <button className="image-caption-preview" aria-label="Preview image" title={name} onClick={() => openVisual({ title: caption || name, src, draft: true })}><img src={src} alt="" /></button> : null}
       <div className="image-caption-fields">
-        <label>Description<input ref={input} type="text" value={caption} maxLength={200} onChange={event => setCaption(event.target.value)} aria-invalid={!fits || undefined} aria-describedby={fits ? undefined : "image-caption-error"} /></label>
+        <label>Description<textarea ref={input} rows={2} value={caption} maxLength={PICTURE_WORDS_MAX_CHARS} onChange={event => setCaption(event.target.value.replace(/\s*\n\s*/g, " "))} aria-invalid={!fits || undefined} aria-describedby={fits ? undefined : "image-caption-error"} /></label>
         {fits ? null : <p id="image-caption-error" className="image-caption-error" role="alert">A description can't have brackets, backslashes or double spaces.</p>}
         <div className="image-caption-actions">
           <button className="btn" disabled={replacing} title="You can also mark the label in the text and paste another picture over it; the words stay." onClick={() => { setReplacing(true); void onReplace(caption).finally(() => { setReplacing(false); input.current?.focus(); }); }}>Replace picture…</button>

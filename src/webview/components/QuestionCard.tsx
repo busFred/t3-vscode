@@ -78,7 +78,7 @@ function Context({ prompt, question, index, threadId }: { readonly prompt: Threa
 function AnswerFile({ file, machine, threadId, requestId, disabled, onRemove }: { readonly file: HeldAnswer["files"][number]; readonly machine: string; readonly threadId: string; readonly requestId: string; readonly disabled: boolean; readonly onRemove: (key: string) => void }) {
   const picture = useAnswerPicture(machine, threadId, requestId, file);
   return <div className={file.missing ? "composer-chip failed" : "composer-chip"} title={file.name}>{picture && !file.missing ? <img src={picture} alt="" /> : <FileIcon size={13} />}<span>{file.missing ? `${file.name} was not kept. Attach it again.` : file.name}</span>
-    <button type="button" className="icon-button" aria-label={`Remove ${file.name}`} disabled={disabled} onClick={() => onRemove(file.key)}><XIcon size={11} /></button></div>;
+    <button type="button" className="icon-button" aria-label={`Remove ${file.name}`} disabled={disabled} /* The cursor stays in the answer, so undo works right after. */ onMouseDown={(event) => event.preventDefault()} onClick={() => onRemove(file.key)}><XIcon size={11} /></button></div>;
 }
 
 /**
@@ -117,6 +117,12 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   const addFiles = (files: ReadonlyArray<File | Promise<File>>, option?: string) => {
     setFileError(state.answering?.files ? null : "This T3 Code takes no files in answers. Send them as a message.");
     if (state.answering?.files) notePictures(undoId(...option === undefined ? [] : [option]), (option === undefined ? answer.choice(question.id)?.customAnswer : own(answer.choice(question.id)?.notes, option)) ?? "", answer.add(question.id, files, option));
+  };
+  /** A picture comes back with the undo of the field it stood under. */
+  const removeFile = (key: string) => {
+    const file = answer.files.find((entry) => entry.key === key); if (!file) return;
+    if (!fork || file.missing || !file.type.startsWith("image/")) { answer.remove(key); return; }
+    const { option } = file; notePictures(undoId(...option === undefined ? [] : [option]), (option === undefined ? answer.choice(question.id)?.customAnswer : own(answer.choice(question.id)?.notes, option)) ?? "", [key], false); answer.move({ keys: [key], joins: false });
   };
   /** The pictures under a field go and come back with its text, as in the message box. */
   const picturesOf = (option?: string): FieldPictures => ({ taken: () => fork && (state.cutTakes?.unnamed ?? true) ? answer.pictures(question.id, option) : [], move: answer.move });
@@ -181,7 +187,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     onDrop: (event: DragEvent) => { setDropping(false); if (!event.dataTransfer.files.length) return; event.preventDefault(); event.stopPropagation(); addFiles([...event.dataTransfer.files]); },
   } : {};
   const editor = markdownField(() => noteField() ?? answerField(), preferences.listAssist), onEditingKey = fork ? editor.key : () => false, next = index < questions.length - 1;
-  const fileList = (files: typeof answer.files) => files.length ? <div className="answer-files" role="group" aria-label="Files of this answer">{files.map((file) => <AnswerFile key={file.key} file={file} machine={machine} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={answer.remove} />)}</div> : null;
+  const fileList = (files: typeof answer.files) => files.length ? <div className="answer-files" role="group" aria-label="Files of this answer">{files.map((file) => <AnswerFile key={file.key} file={file} machine={machine} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={removeFile} />)}</div> : null;
   const fields = <fieldset key={`answer:${question.id}`} disabled={disabled}><legend>{question.question}</legend>
     <div className="question-options">{question.options.map((option, at) => {
       const value = option.value ?? option.label, selected = isOptionPicked(question, draftOf(question), value), id = `${question.id}:${value}`;

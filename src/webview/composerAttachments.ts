@@ -75,6 +75,14 @@ export function citeHeldPicture(draftKey: string, file: File, at: number): { rea
   updateDraft(draftKey, (draft) => ({ ...draft, text: placed.text, attachments: (draft.attachments ?? []).map((entry) => entry.key === held.key ? placed.files[0]! : entry) }), "take-focus", true);
   return { key: held.key, cursor: placed.cursor, named: inText(text, attachments).has(held.key) };
 }
+/** A picture of this message gets its label once more, in the place of `selection`. Marked words become its description, `typed` ones only make room for it. */
+export function nameDraftPicture(draftKey: string, key: string, selection: TextSelection, typed = false): number | null {
+  const { text, attachments = [], contexts } = readDraft(draftKey), held = attachments.find((entry) => entry.key === key && isPicture(entry) && entry.number !== undefined); if (!held || draftIsBeingSent(draftKey)) return null;
+  const room = typed ? text.slice(0, selection.start) + text.slice(selection.end) : text, at = typed ? { start: selection.start, end: selection.start } : selection;
+  const placed = insertAttachmentReferences(room, [held], at, { words: presentWords(held, pictureLabels(text, attachments)), useSelectedTextAsImageDescription: true }, attachments, contexts), space = typed && !/^\s/.test(placed.text.slice(placed.cursor)) ? " " : "";
+  updateDraft(draftKey, (draft) => ({ ...draft, text: placed.text.slice(0, placed.cursor) + space + placed.text.slice(placed.cursor), attachments: (draft.attachments ?? []).map((entry) => entry.key === key ? placed.files[0]! : entry.key === placed.replaced ? { ...entry, aside: true } : entry) }), "take-focus");
+  forgetReplaced(draftKey); return placed.cursor + space.length;
+}
 /** Of these new files the pictures nobody has described yet. Words that were marked for one are its description already. */
 export function undescribed(draftKey: string, keys: ReadonlyArray<string>): ReadonlyArray<string> {
   const { text, attachments } = readDraft(draftKey), labels = pictureLabels(text, attachments);
@@ -88,9 +96,12 @@ export function forgetReplaced(draftKey: string): void {
 }
 export async function removeDraftAttachment(draftKey: string, key: string): Promise<void> {
   if (draftIsBeingSent(draftKey)) return;
-  const attachment = readDraft(draftKey).attachments?.find((file) => file.key === key);
-  updateDraft(draftKey, (draft) => ({ ...draft, text: attachment?.contextId ? withoutPicture(replaceComposerContextReferences(draft.text, (ref) => ref.contextId === attachment.contextId ? "" : ref.source), attachment) : draft.text, attachments: (draft.attachments ?? []).filter((file) => file.key !== key) }), "take-focus");
-  if (attachment?.attachment) await bridge.request("releaseAttachment", { attachmentId: attachment.attachment.id });
+  const { text, attachments = [] } = readDraft(draftKey), attachment = attachments.find((file) => file.key === key); if (!attachment) return;
+  // A picture, and a file with a label, wait aside with their upload: the undo of this step brings both back.
+  const returns = isPicture(attachment) || inText(text, attachments).has(key);
+  updateDraft(draftKey, (draft) => ({ ...draft, text: attachment.contextId ? withoutPicture(replaceComposerContextReferences(draft.text, (ref) => ref.contextId === attachment.contextId ? "" : ref.source), attachment) : draft.text,
+    attachments: (draft.attachments ?? []).flatMap((file) => file.key !== key ? [file] : returns ? [{ ...file, aside: true }] : []) }), "take-focus");
+  if (returns) forgetReplaced(draftKey); else if (attachment.attachment) await bridge.request("releaseAttachment", { attachmentId: attachment.attachment.id });
 }
 const dataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
   const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error(`Could not read '${file.name}'.`)); reader.readAsDataURL(file);
@@ -130,17 +141,23 @@ export function pasteAttachments(draftKey: string, files: ReadonlyArray<File>, t
     await uploadSlots(draftKey, files.map((file, index) => ({ key: added[index]!.key, input: inputs[index]!, file, pastedText: options?.pastedText })), threadId);
   })());
 }
-/** Files the user chooses in a dialog. The extension uploads them, but gives pictures here first, where they can be made smaller. */
-export async function pickAttachments(params: { readonly localPathFallback?: boolean; readonly picture?: boolean }, threadId?: string): Promise<{ attachments: DraftAttachment[]; errors: string[]; paths: string[] }> {
-  const picked = await bridge.request<{ attachments: Array<DraftAttachment | PickedPicture>; errors: string[]; paths?: string[] }>("pickAttachments", params, 10 * 60_000), attachments: DraftAttachment[] = [], errors = [...picked.errors];
+export interface PickedFiles { readonly attachments: DraftAttachment[]; readonly errors: string[]; readonly paths: string[]; /** Prepares and uploads the pictures among them. They are in the draft before, so that they can be described meanwhile. */ readonly upload: (draftKey: string) => void }
+/** Files the user chooses in a dialog. The extension uploads them, but gives pictures here first, where they can be made smaller. One that takes another's place is ready when this ends. */
+export async function pickAttachments(params: { readonly localPathFallback?: boolean; readonly picture?: boolean }, threadId?: string): Promise<PickedFiles> {
+  const picked = await bridge.request<{ attachments: Array<DraftAttachment | PickedPicture>; errors: string[]; paths?: string[] }>("pickAttachments", params, 10 * 60_000), attachments: DraftAttachment[] = [], slots: UploadSlot[] = [], errors = [...picked.errors];
   for (const entry of picked.attachments) {
     if (!("base64" in entry)) { attachments.push(entry); continue; }
     try {
-      const file = await prepareFile(new File([Uint8Array.from(atob(entry.base64), (letter) => letter.charCodeAt(0))], entry.name)), encoded = await dataUrl(file);
+      const chosen = new File([Uint8Array.from(atob(entry.base64), (letter) => letter.charCodeAt(0))], entry.name);
+      if (!params.picture) {
+        const { name, type, size } = plannedFile(chosen), input = attachmentUploadInput(name, type, size), key = crypto.randomUUID();
+        attachments.push({ key, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes, pending: true }); slots.push({ key, input, file: chosen }); continue;
+      }
+      const file = await prepareFile(chosen), encoded = await dataUrl(file);
       attachments.push(await bridge.request<DraftAttachment>("uploadAttachment", { name: file.name, mimeType: file.type, base64: encoded.slice(encoded.indexOf(",") + 1), ...(threadId ? { threadId } : {}) }, 6 * 60_000));
     } catch (cause) { errors.push(cause instanceof Error ? cause.message : String(cause)); }
   }
-  return { attachments, errors, paths: picked.paths ?? [] };
+  return { attachments, errors, paths: picked.paths ?? [], upload: (draftKey) => { if (slots.length) void trackAttachmentWork(draftKey, uploadSlots(draftKey, slots, threadId)); } };
 }
 /** The last text that was cut whole, with the pictures without a label that it took. */
 let lastCut: { readonly draftKey: string; readonly text: string; readonly pictures: ReadonlyArray<string> } | null = null;

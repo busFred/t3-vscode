@@ -7,7 +7,7 @@ import { besideChange, withBeside, withoutLostTime, type Beside } from "../messa
 import { ChipLabel, LinkChip, type ChipDraft } from "../messageEditor/ChipLabel";
 import type { MessageField, MessageChange, MessageHandlers } from "../messageEditor/MessageField";
 import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
-import { cleanWords, inText, isGiven, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, picturesMovedBy, toSentMessage, toWireText, unnamedPictures, withMoves, withWords, type CutTakes } from "../../shared/pictureLabels";
+import { cleanWords, inText, isGiven, isPicture, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, picturesMovedBy, matchPictures, presentWords, toSentMessage, toWireText, unnamedPictures, withMoves, withWords, type CutTakes } from "../../shared/pictureLabels";
 import { bridge } from "../bridge-client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon, FolderIcon, XIcon, FileIcon, WandSparklesIcon, ZapIcon } from "lucide-react";
@@ -35,7 +35,7 @@ import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS, PROVIDER_SEND_TURN_MAX_FILE_BYTES, 
 import { replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { useRecall } from "../recallSent";
 import { useBridgeQuery } from "../useBridgeQuery";
-import { ComposerSuggestions } from "./ComposerSuggestions";
+import { ComposerSuggestions, type MenuItem } from "./ComposerSuggestions";
 import { MentionFilterRow } from "./MentionFilterRow";
 import { filterSuggestions, mentionBlock, noMatches, parseMentionFilter, type MentionScope } from "../../shared/mentionFilter";
 import { machineFilesForMessage } from "../../shared/machineFiles";
@@ -43,6 +43,8 @@ import { useEscapeCloses } from "../secondClick";
 import { StopButton, useEscapeStop, type EndStop } from "../stops";
 import { AnswerTabs } from "./AnswerTabs";
 import { ConversationActivity } from "./ConversationActivity";
+import { RowMenu, type RowMenuRequest } from "./RowMenu";
+import { copyImage } from "../imageClipboard";
 import { DraftsSection, SendOptions } from "./SessionDrafts";
 import { OtherUnsentText } from "./OtherUnsentText";
 import { useUnsentText } from "../unsentText";
@@ -50,7 +52,7 @@ import { isAhead } from "../../shared/draftTime";
 import type { ViewDraft } from "../../shared/viewDraft";
 import { idleStop, isStopDisabled, reconcileStop, STOP_PENDING_MAX_MS, stopClicked, stopKey, stopLabel, stopTimedOut } from "../../shared/stopPending";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
-import { addDraftAttachments, citeHeldPicture, compareHeldPictures, cutPictures, noteCut, undescribed, hasPendingAttachmentWork, pasteAttachments, pickAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
+import { addDraftAttachments, citeHeldPicture, compareHeldPictures, nameDraftPicture, cutPictures, noteCut, undescribed, hasPendingAttachmentWork, pasteAttachments, pickAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
 import { buildComposerClipboard, parseComposerClipboardHtml, type ComposerClipboardPayload } from "../../shared/composerClipboard";
 import { writeComposerClipboard } from "../composerClipboard";
 import { canInsertLocalFilePaths, type AttachmentInsertionOptions, type DraftAttachment, type TextSelection } from "../../shared/composerAttachments";
@@ -141,7 +143,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const [picking, setPicking] = useState(false);
   // Picked files wait here until the commit that unlocks the message box, so their insertion is an edit of its own there.
   // It runs a frame later, when the box has taken the new state over.
-  const pickedFiles = useRef<{ draftKey: string; attachments: DraftAttachment[]; paths: string[]; selection: { start: number; end: number }; destination: string } | null>(null);
+  const pickedFiles = useRef<{ draftKey: string; attachments: DraftAttachment[]; paths: string[]; upload: (draftKey: string) => void; selection: { start: number; end: number }; destination: string } | null>(null);
   // The host allowed the paths when it answered, but placing them waits for a commit and a frame. Just before the edit,
   // the paths still need this very input for their draft, a restored draft, and the same destination in Full access by
   // the newest host state received (not yet rendered, perhaps); otherwise only the uploaded files are added.
@@ -162,7 +164,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     mounted.current = false;
     const picked = pickedFiles.current; pickedFiles.current = null;
     // Never paths here: whatever owns the draft next may be another machine or mode.
-    if (picked) { addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, DESCRIBED, []); if (picked.paths.length) reportDroppedPaths(); }
+    if (picked) { addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, DESCRIBED, []); picked.upload(picked.draftKey); if (picked.paths.length) reportDroppedPaths(); }
   }; }, []);
   useEffect(() => {
     const picked = pickedFiles.current;
@@ -171,7 +173,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     requestAnimationFrame(() => afterComposing(() => {
       const paths = picked.paths.length && pathsStillPlaceable(picked) ? picked.paths : [];
       if (picked.paths.length && !paths.length) reportDroppedPaths();
-      const cursor = addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, DESCRIBED, paths);
+      const cursor = addDraftAttachments(picked.draftKey, picked.attachments, picked.selection, DESCRIBED, paths); picked.upload(picked.draftKey);
       if (cursor !== undefined) { setCursor(cursor); placeCursor(cursor); }
       setPlacingPicked(false); describeNew(picked.attachments.map(({ key }) => key));
     }));
@@ -304,7 +306,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   // An unfiltered search waits for nothing.
   const scopePending = !!mention && !scope && scopeQuery.pending && (mention.stage !== "search" || mention.kind !== null);
   const suggestions = useBridgeQuery<ReadonlyArray<ComposerSuggestion>>("composerSuggestions", { kind: queryKind, query: trigger?.query ?? "", atPromptStart: trigger !== null && trigger.rangeStart === promptStart(text) }, !suggestionsOpen || filters || filterBlock || scopePending ? null : `${triggerKey}:${filesKey}`);
-  const items = filters ?? suggestions.data ?? [];
+  const pictures = suggestionsOpen && mention?.stage === "search" && mention.machine === null && (mention.kind ?? "file") === "file" ? matchPictures(text, attachments, mention.query) : [];
+  const items: ReadonlyArray<MenuItem> = filters ?? [...pictures.map(({ file, words }): MenuItem => ({ id: `picture:${file.key}`, kind: "picture", key: file.key, label: `Picture ${file.number}`, description: words || file.name, previewUrl: file.previewUrl })), ...suggestions.data ?? []];
   // Wherever the focus is: Shift+Tab goes from the text into the list, and on from there.
   useEscapeCloses(suggestionsOpen ? () => { if (document.activeElement?.closest(".composer-menu")) field.current?.focus(); setDismissedTrigger(triggerKey); } : null);
   // And the options of the narrow box.
@@ -364,8 +367,12 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     const end = query.endsWith(" ") && text[trigger.rangeEnd] === " " ? trigger.rangeEnd + 1 : trigger.rangeEnd, at = trigger.rangeStart + 1 + query.length;
     applyEdit({ start: trigger.rangeStart, end, text: `@${query}`, selection: { start: at, end: at } });
   };
-  const chooseSuggestion = (item: ComposerSuggestion) => {
+  const chooseSuggestion = (item: MenuItem) => {
     if (!trigger) return;
+    if (item.kind === "picture") {
+      markTouched(); const after = nameDraftPicture(draftKey, item.key, { start: trigger.rangeStart, end: trigger.rangeEnd }, true); if (after === null) return;
+      setCursor(after); setDismissedTrigger(triggerKey); focusCursor(after); return;
+    }
     if (item.kind === "thread" && item.threadContext) {
       const inserted = insertSideChatReference(text, contexts, item.threadContext, { start: trigger.rangeStart, end: trigger.rangeEnd });
       markTouched(); updateDraft(draftKey, (draft) => ({ ...draft, text: inserted.text, contexts: inserted.contexts }), "take-focus");
@@ -663,13 +670,13 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     // In Full access, as in T3 Code, a file over the upload limit is inserted as its local path instead.
     const { allowed: localPathFallback, destination } = localPathTarget(latestHostState() ?? state);
     void trackAttachmentWork(draftKey, pickAttachments({ localPathFallback }, state.activeThreadId).then((result) => {
-      const { paths } = result;
+      const { paths, upload } = result;
       if (result.attachments.length || paths.length) {
         markTouched();
-        if (mounted.current) { pickedFiles.current = { draftKey, attachments: result.attachments, paths, selection, destination }; setPlacingPicked(true); }
+        if (mounted.current) { pickedFiles.current = { draftKey, attachments: result.attachments, paths, upload, selection, destination }; setPlacingPicked(true); }
         // This composer is gone (a reconnect or thread switch remounted it), so nothing here can re-check the draft's
         // machine and permissions; the uploaded files still go to the draft, the local paths do not.
-        else { addDraftAttachments(draftKey, result.attachments, selection, DESCRIBED, []); if (paths.length) reportDroppedPaths(); }
+        else { addDraftAttachments(draftKey, result.attachments, selection, DESCRIBED, []); upload(draftKey); if (paths.length) reportDroppedPaths(); }
       }
       showError(result.errors.join("\n"));
     })).catch((cause) => showError(cause instanceof Error ? cause.message : String(cause))).finally(() => { setPicking(false); focusBack(); });
@@ -749,6 +756,21 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       setCaption((open) => open?.key === at.key ? { ...open, key: next.key, words } : open);
       if (named) renamePicture({ key: next.key, start: at.start }, words, false);
     } catch (cause) { setAttachmentError(cause instanceof Error ? cause.message : String(cause)); }
+  };
+  const [pictureMenu, setPictureMenu] = useState<RowMenuRequest | null>(null), closePictureMenu = useCallback(() => setPictureMenu(null), []);
+  /** What a small picture can do, above the text or in it. An action it cannot do now is left out, as in T3 Code. */
+  const openPictureMenu = (event: React.MouseEvent) => {
+    const chip = event.target instanceof Element ? event.target.closest<HTMLElement>(".composer-attachment[data-key]") : null, file = attachments.find(({ key }) => key === chip?.dataset.key);
+    if (!chip || !file || !isPicture(file) || file.number === undefined || disabled || inFlight || picking) return;
+    event.preventDefault(); event.stopPropagation();
+    const { key } = file, clicked = field.current?.chipsShown().find(({ dom }) => dom.contains(chip))?.range()?.start, label = labels.find((entry) => entry.file.key === key && (clicked === undefined || entry.start === clicked)), box = chip.getBoundingClientRect(), byKey = event.clientX === 0 && event.clientY === 0;
+    const name = () => { markTouched(); const after = nameDraftPicture(draftKey, key, inputSelection()); if (after !== null) { setCursor(after); focusCursor(after); } };
+    setPictureMenu({ label: `Picture ${file.number}`, x: byKey ? box.left : event.clientX, y: byKey ? box.bottom : event.clientY, items: [
+      { label: "Name it here in the text", run: name },
+      { label: "Edit description…", run: () => { if (!label || !openCaption(label.start)) { name(); setToDescribe([key]); } } },
+      ...(label ? [{ label: "Replace picture…", run: () => { void replacePicture({ key, start: label.start, words: label.words, anchor: box }, label.words); } }] : []),
+      ...(file.previewUrl && !file.pending ? [{ label: "Copy picture", run: () => { void copyImage(file.previewUrl!).catch((cause: unknown) => setAttachmentError(cause instanceof Error ? cause.message : String(cause))); } }] : []),
+    ] });
   };
   // Effort, speed and Ultracode belong to the chosen model, so they live in the model picker (a
   // Reasoning column and its footer) rather than as three more selects in the composer row.
@@ -884,12 +906,12 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       {keys.length ? <PastedKeyChips keys={keys} savedNames={savedKeyNames} busy={securingKeys || busy} canSecure={state.pastedSecretFiles === true} onSecure={() => { void secureKeys(); }}
         onRemove={removeKey} onPlain={pastePlainKey} onRename={renameKey} onReplace={replaceKey} /> : null}
       {/* A draft from before the labels: its files have no place in the text. */}
-      {looseFiles.length ? <div className="composer-chips" role="group" aria-label="Attached files">{looseFiles.map((file) => <div className="composer-chip composer-attachment" key={file.key} title={file.name}>
-        {file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : <FileIcon size={12} />}<span className="attachment-name">{file.name}</span>
-        <button className="icon-button remove-attachment" aria-label={`Remove ${file.name}`} disabled={busy} onClick={() => { void removeDraftAttachment(draftKey, file.key).catch((cause) => setAttachmentError(String(cause))); }}><XIcon size={12} /></button></div>)}</div> : null}
+      {looseFiles.length ? <div className="composer-chips" role="group" aria-label="Attached files" onContextMenu={openPictureMenu}>{looseFiles.map((file) => <div className="composer-chip composer-attachment" key={file.key} data-key={file.key} title={file.name}>
+        {file.number === undefined ? null : <span className="picture-number">{file.number}</span>}{file.previewUrl ? <img className="attachment-thumb" src={file.previewUrl} alt="" /> : <FileIcon size={12} />}<span className="attachment-name">{file.name}</span>
+        <button className="icon-button remove-attachment" aria-label={`Remove ${file.name}`} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => { void removeDraftAttachment(draftKey, file.key).catch((cause) => setAttachmentError(String(cause))); }}><XIcon size={12} /></button></div>)}</div> : null}
       {pasteNote ? <div className="composer-note" role="status">{pasteNote}</div> : null}
       {attachmentError ? <div className="composer-attachment-error" role="alert">{attachmentError}</div> : null}
-      <div className="composer-field" data-opening={opening || undefined} style={{ "--message-height": chosenHeight === null ? undefined : `${chosenHeight}px`, "--message-ceiling": `${AUTO_COMPOSER_CEILING}px` } as React.CSSProperties} onClick={openAt}>
+      <div className="composer-field" data-opening={opening || undefined} style={{ "--message-height": chosenHeight === null ? undefined : `${chosenHeight}px`, "--message-ceiling": `${AUTO_COMPOSER_CEILING}px` } as React.CSSProperties} onClick={openAt} onContextMenu={openPictureMenu}>
         <MessageEditor draftKey={draftKey} field={field} value={text} parts={parts} handlers={handlers} disabled={inputDisabled} readOnly={inFlight || restoring || picking} chip={(chip) => <ChipLabel chip={chip} draft={chipDraft} />} link={(link, edit) => <LinkChip link={link} isMac={isMac} edit={edit} open={(href) => { void run("openLink", { href }); }} />} attributes={{
           class: "message-text", role: "textbox", "aria-multiline": "true", "aria-label": "Message", title: shortcutHint, "aria-placeholder": running ? "Send a follow-up…" : "Ask anything, or describe a task…",
           "aria-readonly": inFlight || restoring || picking ? "true" : undefined, "aria-disabled": inputDisabled ? "true" : undefined,
@@ -919,6 +941,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       </div>
     </div>
     {state.fork ? <ComposerRow state={state} disabled={busy || state.sending} locked={thread?.providerNativeSubagent === true}><ColumnsControl /></ComposerRow> : null}
+    {pictureMenu ? <RowMenu {...pictureMenu} onClose={closePictureMenu} /> : null}
     {caption && captionFile ? <ImageCaptionEditor words={caption.words} name={captionFile.name} src={captionFile.previewUrl} anchor={caption.anchor} onClose={() => closeCaption(true)}
       onSave={(words) => { renamePicture(caption, words); closeCaption(); }} onReplace={(words) => replacePicture(caption, words)}
       onRemove={() => { closeCaption(); void removeDraftAttachment(draftKey, caption.key).catch((cause) => setAttachmentError(String(cause))); }} /> : null}

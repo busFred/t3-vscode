@@ -8,10 +8,10 @@ const shotOf = (field: Field): Shot => ({ text: field.value, start: field.select
 const select = (field: Field, { start, end, backward }: Omit<Shot, "text">): void => field.setSelectionRange(start, end, backward ? "backward" : "forward");
 const fieldOf = new Map<string, HTMLTextAreaElement>();
 const keep = (id: string, history: History): void => { histories.delete(id); histories.set(id, history); if (histories.size > MAX_FIELDS) histories.delete(histories.keys().next().value!); };
-/** Pictures came into an answer: a step of its field, also when the field is not there now. */
-export function notePictures(id: string, text: string, keys: ReadonlyArray<string>): void {
+/** Pictures came into an answer, or left it by their ×: a step of its field, also when the field is not there now. */
+export function notePictures(id: string, text: string, keys: ReadonlyArray<string>, joins = true): void {
   if (!keys.length) return;
-  const field = fieldOf.get(id), shot = field ? shotOf(field) : { text, start: text.length, end: text.length }; keep(id, noteEdit(histories.get(id), shot, shot, "", { keys, joins: true }));
+  const field = fieldOf.get(id), shot = field ? shotOf(field) : { text, start: text.length, end: text.length }; keep(id, noteEdit(histories.get(id), shot, shot, "", { keys, joins }));
 }
 /** The pictures under a field. `taken`: those that leave when all of it is cut or deleted. */
 export interface FieldPictures { readonly taken: () => ReadonlyArray<string>; readonly move: (move: PictureMove) => void }

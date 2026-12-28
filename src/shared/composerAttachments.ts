@@ -2,7 +2,7 @@ import { ComposerContextId, type OrchestrationMessageContext } from "@t3tools/co
 import { isProviderSendTurnSupportedImageMimeType, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES, PROVIDER_SEND_TURN_MAX_FILE_BYTES, type ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import { type AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import { mediaMimeType } from "@t3tools/shared/mediaPreview";
-import { collectComposerContextReferences, formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import { collectComposerContextReferences, formatComposerContextReference, sanitizeComposerContextLabel } from "@t3tools/shared/composerContextReferences";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { collectAssistantCitations } from "./messageCitations.js";
 import { isPicture, namedWords, pictureLabel, pictureLabels, withWords } from "./pictureLabels.js";
@@ -96,7 +96,7 @@ export function attachmentMessageContext(text: string, attachments: ReadonlyArra
     if (!file) continue;
     const kind = file.type === "image" ? "image" : "file";
     if (reference.kind !== kind) throw new Error("This inline reference does not match its attachment.");
-    const payload = { version: 1 as const, contextId: reference.contextId, label: kind === "image" ? reference.label : file.name, attachmentId: file.id, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes };
+    const payload = { version: 1 as const, contextId: reference.contextId, /* The whole description stands in the text; a record holds less. */ label: kind === "image" ? sanitizeComposerContextLabel(reference.label, kind) : file.name, attachmentId: file.id, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes };
     records.set(reference.contextId, kind === "image" ? { ...payload, kind: "image" } : { ...payload, kind: "file" });
   }
   return records.size ? { version: 1, records: [...records.values()] } : undefined;

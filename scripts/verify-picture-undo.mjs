@@ -98,6 +98,8 @@ export async function verifyPictureUndo(page) {
   await press(redo); await held('tall', ['tree.png', 'plan.png']); await press(undo); await held('tall', ['tree.png']);
   // An answer without words, and one with the setting off.
   await press(all, 'Delete', undo, undo, undo, undo, undo, undo); await held('', []); await picture(oak, 'only.png'); await held('', ['only.png']); await press('Delete'); await held('', ['only.png']); await press(all, 'Delete'); await held('', [], 'Only a picture'); await press(undo); await held('', ['only.png']);
+  // Its × is a step too, and leaves the cursor in the answer.
+  await page.getByRole('button', { name: 'Remove only.png' }).click(); await held('', [], 'By its ×'); await press(undo); await held('', ['only.png'], 'and back'); await press(redo); await held('', []); await press(undo); await held('', ['only.png']);
   await set({ cutTakes: { named: true, unnamed: false } }); await page.keyboard.type('a'); await press(all, 'Delete'); await held('', ['only.png'], 'With the setting off');
   await page.evaluate(() => { delete window.__held.wood; }); await message.fill('').catch(() => undefined);
   await page.evaluate((state) => window.__replace({ fork: undefined, answering: undefined, cutTakes: undefined, ...state }), original); await message.fill(''); await page.setViewportSize(viewport);

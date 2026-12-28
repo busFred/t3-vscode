@@ -30,7 +30,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together; what is typed and not sent follows to the person's other computers. | v0.0.6 | v0.3.27 |
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.22 |
-| [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description; cut and delete take pictures along. | v0.0.1 | v0.3.26 |
+| [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description and a menu; cut, delete and × take pictures along, and undo brings them back. | v0.0.1 | v0.3.27 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.24 |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.21 |
 | [Markdown and media](#markdown-and-media) | Formatted text, code in the theme's colors, underline, tables with a copy menu, images, video and audio. | v0.0.1 | v0.3.26 |
@@ -1535,6 +1535,15 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - Retain the current composer draft and queued attachments through the existing inline Save/Cancel workflow.
 
 ### Attachment presentation
+
+#### v0.3.27 — a picture's menu, its number after `@`, and undo for its ×
+
+- **× is an undo step.** Removing a picture (× above the text, **Remove** in its description window) or a file with a label used to drop it for good, and undo gave back a label without a picture. Now it waits aside with its upload, as cut and delete already did, so one undo brings both back and a redo takes both. In an answer to a question the same holds with fork features on. The × buttons no longer take the cursor out of the text: undo works right after the click.
+- **Right-click on a small picture**, above the text or in it: **Name it here in the text** (at the cursor; marked words become the description), **Edit description…**, **Replace picture…**, **Copy picture**. What a picture cannot do now is left out, as in T3 Code: no Replace while the text does not name it, no Copy while it is prepared.
+- **`@` and a number** names a picture of this message once more. Pictures come first in the `@` list and are found by number, description and file name. They come from the box itself, so they show at once and without a server.
+- **A chosen picture is in the message at once** and can be described while it is made smaller, converted and uploaded. Before, the box waited for all of it. The **Replace picture…** dialog still waits, because it swaps only once the new picture is good.
+- **Descriptions have T3 Code's length**, 500 characters instead of 200, and their field shows two lines. Trap: the record of a picture in a sent message still holds only 200 (the contract says so, and a server refuses more). The whole description stands in the text, which is what the agent and every client read.
+- Validation: `pictureLabels.test.ts`, `verify-picture-menu.mjs`, `verify-picture-undo.mjs`.
 
 #### v0.3.26 — cut and delete take pictures along
 

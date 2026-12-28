@@ -7,7 +7,7 @@
  * A label whose words the picture never had was edited by hand: it is ordinary text then.
  */
 import { ComposerContextId } from "@t3tools/contracts/composerContext";
-import { collectComposerContextReferences, formatComposerContextReference, isInsideMarkdownCode, replaceComposerContextReferences, sanitizeComposerContextLabel } from "@t3tools/shared/composerContextReferences";
+import { collectComposerContextReferences, formatComposerContextReference, isInsideMarkdownCode, replaceComposerContextReferences, sanitizeComposerContextLabel, sanitizeInlineContextLabel } from "@t3tools/shared/composerContextReferences";
 import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
 import type { DraftAttachment } from "./composerAttachments.js";
 import { assistantCitationsToPlainText, collectAssistantCitations } from "./messageCitations.js";
@@ -22,8 +22,8 @@ const UNNAMED = /^(?:image\.\w+|\{?[0-9a-f]{8}[0-9a-f_-]{8,}\}?\.\w+)$/i;
 export const isPicture = (file: Pick<DraftAttachment, "mimeType">): boolean => file.mimeType.startsWith("image/");
 export const pictureLabel = (number: number, words: string): string => words ? `[Image ${number}: ${words}]` : `[Image ${number}]`;
 /** Words that a label can hold exactly as they are: one short line without brackets or backslashes. Others stay in the text. */
-export const fitsLabel = (words: string): boolean => words !== "" && sanitizeComposerContextLabel(words, "image") === words;
-export const cleanWords = (words: string): string => words.trim() ? sanitizeComposerContextLabel(words, "image") : "";
+export const fitsLabel = (words: string): boolean => words !== "" && sanitizeInlineContextLabel(words, "image") === words;
+export const cleanWords = (words: string): string => words.trim() ? sanitizeInlineContextLabel(words, "image") : "";
 /** The words a picture has from its file's name. They are ours, not the user's. */
 export const namedWords = (name: string): string => UNNAMED.test(name) ? "" : cleanWords(name);
 /** The number travels in the id, so a sent picture keeps it. */
@@ -47,6 +47,13 @@ export const withWords = (file: DraftAttachment, words: string, given = false): 
 export const isGiven = (file: DraftAttachment, words: string): boolean => file.given?.includes(words) ?? false;
 /** The words a label has now; without a label, the last ones. */
 export const presentWords = (file: DraftAttachment, labels: ReadonlyArray<PictureLabel>): string => labels.find((label) => label.file.key === file.key)?.words ?? file.words?.at(-1) ?? "";
+/** Which of these pictures of a message are meant by what is typed after `@`: by number, description or file name, the one with exactly that number first. */
+export function matchPictures(text: string, attachments: ReadonlyArray<DraftAttachment>, query: string): ReadonlyArray<{ readonly file: DraftAttachment; readonly words: string }> {
+  const sought = query.trim().toLowerCase(), labels = pictureLabels(text, attachments);
+  return attachments.filter((file) => isPicture(file) && file.number !== undefined && !file.error).map((file) => ({ file, words: presentWords(file, labels) }))
+    .filter(({ file, words }) => `picture ${file.number} ${words} ${file.name}`.toLowerCase().includes(sought))
+    .sort((a, b) => Number(String(b.file.number) === sought) - Number(String(a.file.number) === sought) || a.file.number! - b.file.number!);
+}
 /** Pictures that others took the place of, beyond the last few. An undo that far back shows their labels as text. */
 export function forgottenPictures(text: string, attachments: ReadonlyArray<DraftAttachment>): ReadonlyArray<DraftAttachment> {
   const live = new Set(liveAttachments(text, attachments)); const waiting = attachments.filter((file) => !live.has(file));
