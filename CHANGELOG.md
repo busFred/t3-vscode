@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+Works best with the T3 Code fork version after 0.1.18-rev.3. Older fork versions and official T3 Code work as they did with 0.3.26; what they lack stays hidden.
+
+**Unsent text on all your computers** and both points under **The @ menu** need **Fork Features** (Settings → Connection), which is off unless you turned it on. Everything else is for everyone.
+
+### Message box
+
+- **Tables.** Put one in with the new button, or paste one from a web page, a spreadsheet or Markdown. **Tab** goes from cell to cell and adds a row at the end, **+** at the edges adds a row or a column, and a right-click on a cell adds or removes them.
+- **The words of a picture's label and your comment on a quote** are edited right in the text. The pencil or a double click opens the larger field.
+- **Numbered lists close their gaps** when an item goes or moves. A right-click on a number continues the list above, starts again at 1 or sets the number.
+- **Right-click a small picture** to name it here in the text, edit its description, replace it or copy it. **@** and its number names it again.
+- **Undo after the × of a picture** brings the picture and its label back.
+- **Descriptions of pictures** can have 4,000 characters instead of 200. You can write one while the picture is still being prepared.
+- **A code block can turn its line wrap off**, with the button in its corner.
+
+### Sending
+
+- **Alt+Enter** in an editor tab sends the message and closes the tab. The session goes on.
+- **Unsent text on all your computers:** what you typed and did not send is also in the message box of the same session on your other computers. When both have a text, you choose: **Use both**, **Use the other** or **Keep mine**. A click shows the other text first.
+
+### The @ menu
+
+- **Left and Right** go from filter to filter.
+- **Projects of other machines** are in the list, with the name of the machine.
+
+### Messages
+
+- **Algorithms in LaTeX** are drawn as a paper prints them, when **Pseudocode** is on in T3 Code's settings. **Show code** shows the source.
+
+### Fixed
+
+- A letter typed over the whole message is no longer lost.
+- What you type after the large question closes stays at the cursor.
+- Typing in a message with many pictures is faster.
+- A click on the second of two quotes that touch opens the second one.
+
 ## 0.3.26 — Prerelease
 
 Works best with T3 Code fork 0.1.18-rev.3. Older fork versions and official T3 Code work as they did with 0.3.25; what they lack stays hidden.
