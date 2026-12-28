@@ -39,7 +39,19 @@ function findIgnoringSpace(text: string, wanted: string): { start: number; end: 
   return at < 0 ? null : { start: places[at]!, end: places[at + needle.length - 1]! + 1 };
 }
 
-/** Rows of a spreadsheet as plain text. Code can hold tabs too, so its lines must look like rows. */
+const LOOKS_LIKE_CODE = [
+  /[;:,{}([\\]\s*$/m,
+  /=|->|&&|\|\||::|\/\/|\/\*|<\/?[a-z!]|\$\{?[a-z_]|[\w\]>]\(/i,
+  /(?:^|\t)[ \t]*(?:#[ !]|#(?:include|define|if|endif)\b|--|[}\])])/m,
+  /:(?:\t|$)/m,
+  /^(?:async|await|bool|break|catch|char|const|continue|def|do|double|elif|else|enum|export|final|float|fn|for|func|function|if|import|int|interface|let|private|protected|public|return|static|struct|switch|throw|try|typedef|unsigned|var|void|while|yield)\b/m,
+  /\t(?:bool|boolean|char|double|float|int|str|string|u?int\d+|void)(?:\t|$)/m,
+];
+
+/**
+ * Rows of a spreadsheet as plain text. Code holds tabs too, and spoiling it is worse than leaving a
+ * table as text, so in doubt it is none.
+ */
 function readTabbedRows(plain: string, html: string): string | null {
   const lines = plain.replace(/\n+$/, "").split("\n");
   const rows = lines.map((line) => line.split("\t"));
@@ -47,10 +59,10 @@ function readTabbedRows(plain: string, html: string): string | null {
   if (
     rows.length < 2 ||
     columns < 2 ||
-    plain.startsWith("\t") ||
+    lines.some((line) => /^\s/.test(line)) ||
     rows.some((row) => row.length !== columns) ||
-    lines.some((line) => /[;{}]\s*$/.test(line)) ||
-    /<pre|<code|white-space:\s*pre/i.test(html)
+    LOOKS_LIKE_CODE.some((sign) => sign.test(plain)) ||
+    /<table|<pre|<code|white-space:\s*pre/i.test(html)
   ) {
     return null;
   }

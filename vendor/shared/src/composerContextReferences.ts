@@ -36,8 +36,9 @@ const CONTEXT_ID_PATTERN = /^[a-z0-9_-]{1,128}$/i;
  * take a longer one for ordinary text.
  */
 export const PICTURE_WORDS_MAX_CHARS = 4_000;
+/** A label has no backslash of its own. In a cell of a Markdown table its `|` is written `\|`. */
 const CONTEXT_LINK = new RegExp(
-  String.raw`(!?)\[([^[\]\n]{0,${PICTURE_WORDS_MAX_CHARS}})\]\((${COMPOSER_CONTEXT_HREF_PREFIX}[^\s)]{1,200})\)`,
+  String.raw`(!?)\[((?:\\\||(?!\\\|)[^[\]\n]){0,${PICTURE_WORDS_MAX_CHARS}})\]\((${COMPOSER_CONTEXT_HREF_PREFIX}[^\s)]{1,200})\)`,
   "g",
 );
 
@@ -360,7 +361,7 @@ export function collectComposerContextReferences(
     if (!parsed) continue;
     occurrences.push({
       ...parsed,
-      label: sanitizeInlineContextLabel(match[2]!, parsed.kind),
+      label: sanitizeInlineContextLabel(match[2]!.replaceAll("\\|", "|"), parsed.kind),
       image: match[1] === "!",
       source: match[0],
       start,
@@ -430,7 +431,11 @@ export function replaceComposerContextReferences(
 ): string {
   const parts = collectComposerContextReferences(text).map((occurrence) => ({
     ...occurrence,
-    rewrite: () => replace(occurrence),
+    rewrite: () => {
+      const next = replace(occurrence);
+      // What takes its place must not end the cell of a table either.
+      return occurrence.source.includes("\\|") ? next.replace(/(?<!\\)\|/g, "\\|") : next;
+    },
   }));
   const commented =
     inComments && holdsReferencesInComments(text)

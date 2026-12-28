@@ -47,6 +47,7 @@ import { collectInlineContextIds } from "./inlineContextReferences.ts";
 import { splitPromptIntoComposerSegments } from "./mentions.ts";
 import { contentColumn, indentWidth, nextOrderedMarkerText } from "./listContinuation.ts";
 import {
+  inlineMarkdownUnitMarks,
   MARKDOWN_SOURCE_MARK,
   parseInlineMarkdown,
   RICH_TEXT_DELIMITERS,
@@ -1090,13 +1091,19 @@ export function buildTiptapContent(
     }
     return inline;
   };
-  const buildCell = (content: string): InlineJson[] =>
-    unescapeTablePipes(content)
-      .split(/<br[ \t]*\/?>/i)
-      .flatMap((line, index) => [
-        ...(index > 0 ? [{ type: "hardBreak" }] : []),
-        ...buildInline(line, true),
-      ]);
+  const buildCell = (cell: string): InlineJson[] => {
+    const content = unescapeTablePipes(cell);
+    const breaks = [...content.matchAll(/<br[ \t]*\/?>/gi)];
+    const unitMarks = breaks.length > 0 && styling ? inlineMarkdownUnitMarks(content) : [];
+    const inline: InlineJson[] = [];
+    let start = 0;
+    for (const { 0: tag, index } of breaks) {
+      if (unitMarks[index]?.includes("code")) continue;
+      inline.push(...buildInline(content.slice(start, index), true), { type: "hardBreak" });
+      start = index + tag.length;
+    }
+    return [...inline, ...buildInline(content.slice(start), true)];
+  };
   const buildDocLine = (line: string): DocLine => {
     const parsed = blockSyntax ? parseListPrefix(line) : null;
     const content = parsed ? line.slice(parsed.markerLength) : line;
@@ -1463,8 +1470,9 @@ function pushBlankLineRun(acc: RichAccumulator, pmPos: number): void {
 }
 
 // Moves an offset into a parsed `value` past the blank lines its serialization inserted,
-// treating other differences as same-length rewrites. When the two
-// strings do not align that way end to end, the offset is returned unmapped.
+// treating other differences as same-length rewrites. When the two strings do not align that way
+// end to end, as with a table that was written more tightly, only an offset in the text that both
+// end with is mapped.
 export function serializedMarkdownOffset(
   value: string,
   serialized: string,
@@ -1479,7 +1487,13 @@ export function serializedMarkdownOffset(
     if (value[index] === serialized[mapped] || serialized[mapped] !== "\n") index += 1;
     mapped += 1;
   }
-  if (index !== value.length || mapped !== serialized.length) return offset;
+  if (index !== value.length || mapped !== serialized.length) {
+    let same = 0;
+    while (same < value.length - offset && value.at(-1 - same) === serialized.at(-1 - same)) {
+      same += 1;
+    }
+    return same === value.length - offset ? serialized.length - same : offset;
+  }
   return target < 0 ? mapped + (offset - index) : target;
 }
 

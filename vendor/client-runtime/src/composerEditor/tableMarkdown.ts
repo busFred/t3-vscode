@@ -50,10 +50,12 @@ export const tableDelimiter = (aligns: readonly ColumnAlign[]): string =>
     )
     .join(" | ")} |`;
 
+/** Backslashes before a pipe are doubled, so that reading finds as many as were written. */
 export const escapeTablePipes = (text: string): string =>
-  text.replace(
-    /(\\*)\|/g,
-    (_match, before: string) => `${before}${before.length % 2 === 1 ? "\\" : ""}\\|`,
-  );
+  text.replace(/(\\*)\|/g, (_match, before: string) => `${before}${before}\\|`);
 
-export const unescapeTablePipes = (text: string): string => text.replace(/\\\|/g, "|");
+export const unescapeTablePipes = (text: string): string =>
+  text.replace(
+    /(\\*)\\\|/g,
+    (_match, before: string) => `${before.slice(Math.ceil(before.length / 2))}|`,
+  );

@@ -3,10 +3,15 @@ import {
   serializeAssistantCitation,
   withAssistantCitationComment,
 } from "@t3tools/shared/assistantCitations";
+import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { Step, StepResult } from "@tiptap/pm/transform";
-import { removeInlineContextReference } from "./inlineContextReferences.ts";
+import {
+  type ComposerContextReference,
+  formatInlineContextReference,
+  removeInlineContextReference,
+} from "./inlineContextReferences.ts";
 
 /**
  * Pictures of a draft that no word names, joining or leaving it. The step changes no text: it puts
@@ -35,12 +40,49 @@ class DraftPicturesStep extends Step {
 }
 
 export interface DraftPictureMove {
+  /** Context ids. In an answer also those of files, which its text does not name. */
   readonly pictureIds: ReadonlyArray<string>;
   readonly joins: boolean;
 }
 
 export function moveDraftPictures(tr: Transaction, { pictureIds, joins }: DraftPictureMove) {
   return pictureIds.length > 0 ? tr.step(new DraftPicturesStep(pictureIds, joins)) : tr;
+}
+
+function rewriteQuoteComments(tr: Transaction, rewrite: (comment: string) => string) {
+  tr.doc.descendants((node, pos) => {
+    if (node.type.name !== "composer-citation") return;
+    const citation = node.attrs.citation as AssistantCitation;
+    const comment = rewrite(citation.comment ?? "");
+    if (comment === (citation.comment ?? "")) return;
+    const next = withAssistantCitationComment(citation, comment);
+    tr.setNodeMarkup(pos, undefined, {
+      ...node.attrs,
+      citation: next,
+      source: serializeAssistantCitation(next),
+    });
+  });
+}
+
+/** Puts a picture in the place of another one, wherever the text or the comment on a quote names it. */
+export function replaceDraftLabels(
+  tr: Transaction,
+  replacedId: string,
+  replacement: ComposerContextReference,
+) {
+  tr.doc.descendants(({ attrs }, pos) => {
+    if (attrs.contextId !== replacedId) return;
+    const reference = { ...replacement, label: String(attrs.label) };
+    tr.setNodeMarkup(pos, undefined, {
+      ...reference,
+      source: formatInlineContextReference(reference),
+    });
+  });
+  rewriteQuoteComments(tr, (comment) =>
+    replaceComposerContextReferences(comment, ({ contextId, label, source }) =>
+      contextId === replacedId ? formatInlineContextReference({ ...replacement, label }) : source,
+    ),
+  );
 }
 
 /**
@@ -56,21 +98,13 @@ export function removeDraftLabels(
   const labels: number[] = [];
   tr.doc.descendants((node, pos) => {
     if (contextIds.includes(node.attrs.contextId)) labels.push(pos);
-    if (node.type.name === "composer-citation") {
-      const citation = node.attrs.citation as AssistantCitation;
-      const comment = contextIds.reduce(
-        (text, contextId) => removeInlineContextReference(text, contextId).prompt,
-        citation.comment ?? "",
-      );
-      if (comment === (citation.comment ?? "")) return;
-      const next = withAssistantCitationComment(citation, comment);
-      tr.setNodeMarkup(pos, undefined, {
-        ...node.attrs,
-        citation: next,
-        source: serializeAssistantCitation(next),
-      });
-    }
   });
+  rewriteQuoteComments(tr, (comment) =>
+    contextIds.reduce(
+      (text, contextId) => removeInlineContextReference(text, contextId).prompt,
+      comment,
+    ),
+  );
   for (const pos of labels.reverse()) {
     const end = pos + 1;
     const label = tr.doc.nodeAt(pos);

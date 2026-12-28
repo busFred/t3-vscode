@@ -15,7 +15,7 @@ import {
   inlineContextReferenceReplacement,
 } from "./inlineContextReferences.ts";
 import { MARKDOWN_SOURCE_MARK } from "./richText.ts";
-import { moveDraftPictures } from "./draftPictures.ts";
+import { moveDraftPictures, replaceDraftLabels } from "./draftPictures.ts";
 import { markAsClipboardEdit } from "./undoGrouping.ts";
 
 const INSERTION_ORDER_META = "composerAttachmentInsertionOrder";
@@ -47,15 +47,18 @@ function readPictureWords(editor: Editor, from: number, to: number): PictureWord
 export function captureComposerAttachmentInsertion(
   editor: Editor,
   readDraftKey: () => string,
-  /** A named picture whose place the new one takes, wherever the text names it. */
+  /** A named picture whose place the new one takes, wherever the text or a quote's comment names it. */
   replacedId?: string,
 ) {
   const order = nextInsertionOrder++;
   const draftKey = readDraftKey();
   let { from, to } = editor.state.selection;
+  let isOnlyInComments = replacedId !== undefined;
   if (replacedId !== undefined) {
     editor.state.doc.descendants((node, pos) => {
-      if (node.attrs.contextId === replacedId) [from, to] = [pos, pos + node.nodeSize];
+      if (node.attrs.contextId !== replacedId) return;
+      [from, to] = [pos, pos + node.nodeSize];
+      isOnlyInComments = false;
     });
   }
   let lost = false;
@@ -107,7 +110,8 @@ export function captureComposerAttachmentInsertion(
     replacedPictures: (): ReadonlyArray<string> => replaced,
     /** Whether a picture is marked, whose place the inserted one takes. */
     marksPicture: (): boolean =>
-      from < to && (readPictureWords(editor, from, to)?.pictures.length ?? 0) > 0,
+      isOnlyInComments ||
+      (from < to && (readPictureWords(editor, from, to)?.pictures.length ?? 0) > 0),
     insert: (
       added: ReadonlyArray<ComposerContextReference>,
       /** The pictures are new in the draft, so undo takes them away with their labels. */
@@ -116,6 +120,18 @@ export function captureComposerAttachmentInsertion(
       let references = added;
       dispose();
       if (editor.isDestroyed || !followDraft(editor.state.doc)) return false;
+      const pictureIds = arrive
+        ? added.filter(({ kind }) => kind === "image").map(({ contextId }) => contextId)
+        : [];
+      if (isOnlyInComments && replacedId !== undefined && added[0]) {
+        const tr = editor.state.tr;
+        replaceDraftLabels(tr, replacedId, added[0]);
+        if (!tr.docChanged) return false;
+        replaced = [replacedId];
+        moveDraftPictures(tr, { pictureIds, joins: true });
+        editor.view.dispatch(markAsClipboardEdit(tr, "paste"));
+        return true;
+      }
       if (lost || references.length === 0) return false;
       const nodeType = editor.schema.nodes["composer-context-reference"];
       if (!nodeType) return false;
@@ -168,19 +184,8 @@ export function captureComposerAttachmentInsertion(
       if (editor.state.selection.from === from && editor.state.selection.to === to) {
         tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
       }
-      if (first && replaced.includes(replacedId ?? "")) {
-        tr.doc.descendants(({ attrs }, pos) => {
-          if (attrs.contextId !== replacedId) return;
-          const other = { ...first, label: String(attrs.label) };
-          tr.setNodeMarkup(pos, undefined, {
-            ...other,
-            source: formatInlineContextReference(other),
-          });
-        });
-      }
-      const pictureIds = arrive
-        ? added.filter(({ kind }) => kind === "image").map(({ contextId }) => contextId)
-        : [];
+      if (first && replacedId !== undefined && replaced.includes(replacedId))
+        replaceDraftLabels(tr, replacedId, first);
       moveDraftPictures(tr, { pictureIds, joins: true });
       editor.view.dispatch(
         markAsClipboardEdit(tr, "paste").setMeta(INSERTION_ORDER_META, {
