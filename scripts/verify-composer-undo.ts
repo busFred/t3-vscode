@@ -121,7 +121,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await message.pressSequentially("Before attach.");
   await expected("Before attach.");
   await message.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(7, 7));
-  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a53sAAAAASUVORK5CYII=";
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const picked = { key: "picked-key-1", name: "picked.png", mimeType: "image/png", sizeBytes: 68, previewUrl: `data:image/png;base64,${png}`,
     attachment: { id: "attach-picked-1", type: "image", name: "picked.png", mimeType: "image/png", sizeBytes: 68 } };
   // The native file-picker dialog (`vscode.window.showOpenDialog`) is unavailable outside real VS Code; stub only
@@ -501,7 +501,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
       await message.press("Control+y"); await expected(before);
       await message.press("Control+Shift+z"); await expected(inserted);
       // Removing the chip is one edit: one undo restores it, one redo removes it again.
-      await remove.click();
+      await removeLabel(page, remove);
       await remove.waitFor({ state: "hidden" });
       const removed = await message.inputValue();
       assert.ok(!/t3-context:\/\/v1\/thread\//.test(removed), "removing the chip removes its reference");

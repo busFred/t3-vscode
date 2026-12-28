@@ -75,7 +75,7 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   await message.pressSequentially("Compare here then explain.");
   await message.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(12, 12));
   // The bytes a browser hands over for a pasted screenshot.
-  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a53sAAAAASUVORK5CYII=";
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   await message.evaluate((element, bytes) => {
     const transfer = new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(bytes), character => character.charCodeAt(0))], "clipboard.png", { type: "image/png" }));
     element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
