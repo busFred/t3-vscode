@@ -63,6 +63,7 @@ test("A key behind a label stays here too: in a comment, in what was selected in
   type(host, quoted, quote(`A long comment that its label shortens, and then: ${key}.`)); await pause(1_200); assert.equal(server.saves.length, 0, "In a comment");
   type(host, "See @index.ts:1 please", selected(`const token = "${key}";\n`)); await pause(1_200); assert.equal(server.saves.length, 0, "In unsaved text of an editor");
   type(host, "A file", { attachments: [await host.uploadAttachment(`${key}.txt`, "text/plain", Buffer.from("text"), undefined, "first")] }); await pause(1_200); assert.equal(server.saves.length, 0, "In a file's name");
+  type(host, `The new line is +${key}.`); await pause(1_200); assert.equal(server.saves.length, 0, "In a line of a diff, at the end of a sentence");
   type(host, "See @index.ts:1 please", selected("const token = read();\n")); await until(() => server.saves.length === 1, "Without a key it goes"); assert.ok(server.content.text.includes("const token = read();"));
   type(host, quoted, quote("Harmless")); await until(() => server.saves.length === 2, "And so does the comment");
 });

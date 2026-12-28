@@ -46,7 +46,7 @@ import type { ViewDraft } from "../shared/viewDraft.js";
 import type { TextSelection } from "../shared/composerAttachments.js";
 /** Shared T3 connection and projections, with navigation and drafts owned by each webview. */
 import { createHash, randomUUID } from "node:crypto";
-import { holdsKey } from "../shared/pastedKeys.js";
+import { holdsKey } from "@t3tools/client-runtime/secret-request";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";

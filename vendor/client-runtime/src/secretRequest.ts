@@ -594,6 +594,37 @@ export function detectPastedSecret(text: string): PastedSecret | null {
   return { value, name: assignment?.[1] ?? name };
 }
 
+// The same shapes anywhere in a text, so also in an address or before a full stop.
+const HELD_KEY_SHAPES = PASTED_KEY_SHAPES.map(({ pattern, body }) => ({
+  pattern: new RegExp(`(?<![A-Za-z0-9])${pattern.source.slice(1, -1)}(?![A-Za-z0-9])`, "g"),
+  body,
+}));
+
+const decodeOrBlank = (encoded: string) => {
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return " ";
+  }
+};
+
+/** Whether a known API key stands anywhere in a text, or in any text of an object. */
+export function holdsKey(content: unknown): boolean {
+  if (typeof content === "string") {
+    // Quotes and mentions stand in the text as encoded addresses, and the message box escapes.
+    const plain = content
+      .replace(/(?:%[0-9a-f]{2})+/gi, decodeOrBlank)
+      .replace(/\\([_*~=-])/g, "$1");
+    return HELD_KEY_SHAPES.some(({ pattern, body }) =>
+      Array.from(plain.matchAll(pattern)).some(
+        ([value, prefix = "", random = value.slice(prefix.length)]) =>
+          body === null || looksRandom(random, body),
+      ),
+    );
+  }
+  return typeof content === "object" && content !== null && Object.values(content).some(holdsKey);
+}
+
 /** Keep detected lines out of draft text, retaining each original for an explicit plain paste. */
 export function detectPastedSecrets(text: string, formatted = text) {
   // Link restoration preserves line breaks. Detect on plain labels and retain formatting only on other lines.
