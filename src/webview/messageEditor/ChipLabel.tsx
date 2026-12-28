@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { CircleDashedIcon, CpuIcon, FileIcon, FolderIcon, GlobeIcon, KeyRoundIcon, LinkIcon, MessagesSquareIcon, PencilIcon, ReplyIcon, SparklesIcon, QuoteIcon, type LucideIcon } from "lucide-react";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
@@ -42,7 +42,7 @@ export function LinkChip({ link: { label, destination }, isMac, open, edit }: { 
 }
 
 /** What stands in the text for a file, a chat, a quote and so on. */
-export function ChipLabel({ chip, draft }: { readonly chip: MessageChip; readonly draft: ChipDraft }) {
+export const ChipLabel = memo(function ChipLabel({ chip, draft }: { readonly chip: MessageChip; readonly draft: ChipDraft }) {
   const { type, attrs } = chip.node, label = String(attrs.label ?? "");
   if (type.name === "composer-mention") return <Chip icon={FileIcon} name={String(attrs.path).split(/[/\\]/).filter(Boolean).at(-1) ?? String(attrs.path)} title={String(attrs.path)} />;
   if (type.name === "composer-secret") return <Chip icon={KeyRoundIcon} name={String(attrs.name)} title="Saved key" />;
@@ -73,4 +73,4 @@ export function ChipLabel({ chip, draft }: { readonly chip: MessageChip; readonl
     }
     default: return <Chip className="unresolved" icon={CircleDashedIcon} name={label || String(attrs.source)} title="What this stood for is not in this draft any more" />;
   }
-}
+});

@@ -21,6 +21,9 @@ export async function verifyPictureMenu(page, evidence) {
   await marks.click(); await panel.getByRole('button', { name: 'Remove', exact: true }).click(); await text('See '); await count(marks, 0); await count(loose, 0, 'The picture left with its label');
   assert.equal((await page.evaluate(() => window.__requests.filter(({ method }) => method === 'releaseAttachment'))).length, 0, 'Its upload waits for the undo');
   await page.keyboard.press(undo); await text('See [Image #: plan.png]', 'Both are back'); await count(marks, 1); await page.keyboard.press(redo); await text('See '); await count(marks, 0); await count(loose, 0); await page.keyboard.press(undo); await count(marks, 1);
+  // React puts new props on what it draws again, and a key press leaves the label as it is.
+  const drawn = () => marks.evaluate(label => { const props = label[Object.keys(label).find(key => key.startsWith('__reactProps'))], same = window.__labelProps === props; window.__labelProps = props; return same; });
+  await page.waitForTimeout(100); await drawn(); await message.press('Control+End'); await page.keyboard.type(' x'); await text('See [Image #: plan.png] x'); assert.equal(await drawn(), true, 'A key press must not draw the labels again'); await page.keyboard.press(undo); await page.keyboard.press(undo); await text('See [Image #: plan.png]');
 
   const themed = async file => { for (const [name, [kind, colors]] of Object.entries(THEMES)) {
     await page.evaluate(([kind, colors]) => { document.body.classList.remove('vscode-light', 'vscode-dark'); document.body.classList.add(kind); for (const [color, value] of Object.entries(colors)) document.documentElement.style.setProperty(`--vscode-${color}`, value); }, [kind, colors]); await page.screenshot({ path: `${evidence}/${file}-${name}.png` });

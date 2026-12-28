@@ -6,7 +6,8 @@ import { ListNumberWindow } from "./ListNumberWindow";
 import { MessageEditor } from "../messageEditor/MessageEditor";
 import { besideChange, withBeside, withoutLostTime, type Beside } from "../messageEditor/draftBeside";
 import { ChipLabel, LinkChip, type ChipDraft } from "../messageEditor/ChipLabel";
-import type { MessageField, MessageChange, MessageHandlers, NumberedPlace } from "../messageEditor/MessageField";
+import type { MessageChip, MessageField, MessageChange, MessageHandlers, NumberedPlace } from "../messageEditor/MessageField";
+import type { ComposerLink } from "@t3tools/client-runtime/composer-editor/links";
 import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
 import { cleanWords, inText, isGiven, isPicture, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, picturesMovedBy, matchPictures, presentWords, toSentMessage, toWireText, unnamedPictures, withMoves, withWords, type CutTakes } from "../../shared/pictureLabels";
 import { bridge } from "../bridge-client";
@@ -75,6 +76,7 @@ import { nextActiveSession } from "../../shared/sessionTree";
 import { groupsSessions } from "../../shared/projectGroups";
 import { useSessionSort } from "../sessionSortPreference";
 
+const NO_FILES: ReadonlyArray<DraftAttachment> = [];
 const isMac = navigator.userAgent.includes("Mac");
 /** Where a picked file's local path would land, and whether T3 Code's Full-access rule allows it there. */
 function localPathTarget(state: HostStateSnapshot) {
@@ -116,7 +118,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   /** Ctrl/Cmd+Shift+V pastes as is, as in T3: the next paste skips key detection. */
   const pasteAsTextUntil = useRef(0);
   const visibleContexts = contexts.map((context, index) => ({ context, index })).filter(({ context }) => contextIsReferenced(text, context));
-  const quoteNumbers = useMemo(() => assistantQuoteNumbers(text, contexts), [text, contexts]);
+  const quoteOrder = assistantQuoteNumbers(text, contexts).join(), quoteNumbers = useMemo(() => assistantQuoteNumbers(text, contexts), [contexts, quoteOrder]);
   const typedAt = useRef(-Infinity);
   const [caption, setCaption] = useState<{ readonly key: string; readonly start: number; readonly words: string; readonly anchor: DOMRect } | null>(null);
   /** Pictures whose description opens by itself, one after the other, because they were just added. */
@@ -858,7 +860,14 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     else if (chip.node.type.name === "composer-citation") openQuote(chip.node.attrs.citation as AssistantCitation);
     else activateInlineReference(at, event.ctrlKey || event.metaKey);
   };
-  const chipDraft: ChipDraft = { contexts, attachments: draft.attachments ?? [], quoteNumbers, place: `${draftKey}:${machinesKey}`, locked: busy, modelName: (instanceId, model) => modelNamed(models, instanceId, model), onComment: state.fork ? onEditCitation : undefined };
+  // A key press draws none of the chips anew: only what they show does.
+  const latest = useRef({ onEditCitation, run }); latest.current = { onEditCitation, run };
+  const chipFiles = draft.attachments ?? NO_FILES, hasFork = !!state.fork;
+  const drawChip = useMemo(() => {
+    const shown: ChipDraft = { contexts, attachments: chipFiles, quoteNumbers, place: `${draftKey}:${machinesKey}`, locked: busy, modelName: (instanceId, model) => modelNamed(models, instanceId, model), onComment: hasFork ? (quote) => latest.current.onEditCitation(quote) : undefined };
+    return (chip: MessageChip) => <ChipLabel chip={chip} draft={shown} />;
+  }, [contexts, chipFiles, quoteNumbers, draftKey, machinesKey, busy, models, hasFork]);
+  const drawLink = useCallback((link: ComposerLink, edit: () => void) => <LinkChip link={link} isMac={isMac} edit={edit} open={(href) => { void latest.current.run("openLink", { href }); }} />, []);
   const handlers: MessageHandlers = {
     listAssist: () => editingPreferences.listAssist,
     pictures: (edit) => picturesMovedBy(edit, readDraft(draftKey).attachments ?? [], cutTakes()),
@@ -937,7 +946,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       {pasteNote ? <div className="composer-note" role="status">{pasteNote}</div> : null}
       {attachmentError ? <div className="composer-attachment-error" role="alert">{attachmentError}</div> : null}
       <div className="composer-field" data-opening={opening || undefined} style={{ "--message-height": chosenHeight === null ? undefined : `${chosenHeight}px`, "--message-ceiling": `${AUTO_COMPOSER_CEILING}px` } as React.CSSProperties} onClick={openAt} onContextMenu={openTextMenu}>
-        <MessageEditor draftKey={draftKey} field={field} value={text} parts={parts} handlers={handlers} disabled={inputDisabled} readOnly={inFlight || restoring || picking} chip={(chip) => <ChipLabel chip={chip} draft={chipDraft} />} link={(link, edit) => <LinkChip link={link} isMac={isMac} edit={edit} open={(href) => { void run("openLink", { href }); }} />} attributes={{
+        <MessageEditor draftKey={draftKey} field={field} value={text} parts={parts} handlers={handlers} disabled={inputDisabled} readOnly={inFlight || restoring || picking} chip={drawChip} link={drawLink} attributes={{
           class: "message-text", role: "textbox", "aria-multiline": "true", "aria-label": "Message", title: shortcutHint, "aria-placeholder": running ? "Send a follow-up…" : "Ask anything, or describe a task…",
           "aria-readonly": inFlight || restoring || picking ? "true" : undefined, "aria-disabled": inputDisabled ? "true" : undefined,
           "aria-description": `${openModifier}+click a file reference to open its source, an image reference to describe it or a quote reference to edit its comment; Alt+Enter opens the reference at the cursor${hasTab() ? ", and elsewhere sends and closes the tab" : ""}.`,

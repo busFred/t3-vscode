@@ -10,8 +10,8 @@ export interface Incoming { readonly id: string; readonly name: string; readonly
 
 const show = (number: number, words: string) => words === "" ? `[Image ${number}]` : `[Image ${number}: ${words}]`;
 const blank = (text: string) => /^\s*$/.test(text);
-/** One line of at most 500 characters, words one plain space apart, no brackets and no backslash. */
-const canDescribe = (text: string) => text !== "" && text.length <= 500 && text.split(" ").every((word) => word !== "" && !/[\s[\]\\]/.test(word));
+/** One line of at most 4,000 characters, words one plain space apart, no brackets and no backslash. */
+const canDescribe = (text: string) => text !== "" && text.length <= 4_000 && text.split(" ").every((word) => word !== "" && !/[\s[\]\\]/.test(word));
 const calledByFile = (name: string) => name === "image.png" ? "" : name;
 
 export function labelsOf(draft: ModelDraft): Label[] {
