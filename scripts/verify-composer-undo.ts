@@ -110,7 +110,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
     await page.route("**/rpc*", async (route) => {
       const payload = route.request().postDataJSON() as { id: number; method: string };
       if (payload.method !== "takeUnsent") { await route.fallback(); return; }
-      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ id: payload.id, result: { revision: unsent.revision, draft } }) });
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ id: payload.id, result: { id: `taken-${unsent.revision}`, draft } }) });
     });
     await page.evaluate((data) => window.postMessage({ event: "stateChanged", data }, "*"), { ...host.snapshot(viewId), unsent: { ...unsent, since: "2026-12-28T17:34:00.000Z" } } as never);
     if (both !== undefined) await page.getByRole("button", { name: "Use both", exact: true }).click();

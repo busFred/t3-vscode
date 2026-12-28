@@ -29,12 +29,11 @@ const outsideCursor = new Map<string, number>();
 /** The highest picture number a draft gave out here. A removed picture's is not given again: an undo can bring its label back. */
 const pictureNumbers = new Map<string, number>();
 export function takePictureNumber(key: string): number { const number = nextPictureNumber(readDraft(key).attachments, pictureNumbers.get(key)); pictureNumbers.set(key, number); return number; }
-/** Drafts as another computer's text made them, until the extension has them: it knows by the revision that both are the same. */
-const filled = new Map<string, Filling & { readonly draft: ComposerDraft }>();
-interface Filling { readonly revision: number; /** Beside the own text, so the two together are new to all computers. */ readonly both: boolean }
-let filling: Filling | undefined;
-/** All changes that `change` makes put the text of that revision into the box. */
-export function fillFromElsewhere(revision: number, change: () => void, both = false): void { filling = { revision, both }; try { change(); } finally { filling = undefined; } }
+/** Drafts as another computer's text made them, until the extension has them: it knows by the id of what it gave that both are the same. */
+const filled = new Map<string, { readonly taken: string | undefined; readonly draft: ComposerDraft }>();
+let filling: { readonly taken: string | undefined } | undefined;
+/** All changes that `change` makes put the text that the extension gave under that id into the box. */
+export function fillFromElsewhere(taken: string | undefined, change: () => void): void { filling = { taken }; try { change(); } finally { filling = undefined; } }
 const listeners = new Map<string, Set<() => void>>();
 export const readDraft = (key: string): ComposerDraft => drafts.get(key) ?? EMPTY;
 export const readDraftSelection = (key: string): TextSelection | undefined => selections.get(key);
@@ -255,7 +254,7 @@ function persist(key: string): void {
   // Post immediately: closing a tab must not discard a renderer-side debounce timer.
   const draft = readDraft(key);
   const saved = { ...draft, attachments: (draft.attachments ?? []).map(file => { if (!file.attachment) return file; const { previewUrl: _preview, ...metadata } = file; return metadata; }) };
-  const version = (saveVersions.get(key) ?? 0) + 1, next = waitingDraft(key), from = filled.get(key), taken = from?.draft === draft ? { unsent: from.revision, ...(from.both ? { both: true } : {}) } : {}; saveVersions.set(key, version);
+  const version = (saveVersions.get(key) ?? 0) + 1, next = waitingDraft(key), from = filled.get(key), taken = from?.draft === draft && from.taken ? { taken: from.taken } : {}; saveVersions.set(key, version);
   const save = bridge.request("saveComposerDraft", { draftKey: key, draft: saved, selection: selections.get(key), ...(next ? { next } : {}), ...taken, ...(hasPendingKeys(key) ? { hasKeys: true } : {}) }).then(() => {
     if (from && filled.get(key) === from) filled.delete(key);
     if (saveVersions.get(key) !== version) return;

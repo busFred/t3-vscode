@@ -25,8 +25,8 @@ export interface SyncedUnsent {
 export interface UnsentOffer { readonly step: "take" | "empty" | "offer"; readonly revision: number; readonly since: string; readonly readable?: true }
 /** The other text to read, with the names of its files. */
 export interface OtherUnsent { readonly text: string; readonly files: ReadonlyArray<string> }
-/** What the box gets. `draft` is null for an empty one; `problem` says why it cannot be shown here. The extension keeps its files under `id` until the box has it or gives it back with `dropUnsent`. */
-export interface TakenUnsent { readonly id?: string; readonly revision: number; readonly draft: ViewDraft | null; readonly problem?: string }
+/** What the box gets. `draft` is null for an empty one; `problem` says why it cannot be shown here. The extension keeps what it gave under `id`, until the box says with that id that it has it, or gives it back with `dropUnsent`. */
+export interface TakenUnsent { readonly id?: string; readonly draft: ViewDraft | null; readonly problem?: string }
 
 /**
  * `take` fills the box, `empty` clears a text sent or deleted elsewhere, `adopt` keeps what was typed here after such a clearing, and `offer`

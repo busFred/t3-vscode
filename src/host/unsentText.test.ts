@@ -41,7 +41,7 @@ async function computer(t: TestContext, server = { unsent: undefined as SessionU
   await host.reconnect(); if (opens) { await host.selectThread("first"); await host.restoreComposerDraft("first"); } await pause(20);
   return { host, client, server, write, directory };
 }
-const type = (host: HostState, text: string, more: Partial<ViewDraft> = {}, extra?: { hasKeys?: boolean; unsent?: number }) => host.saveComposerDraft("first", { text, contexts: [], ...more }, undefined, undefined, undefined, extra);
+const type = (host: HostState, text: string, more: Partial<ViewDraft> = {}, extra?: { hasKeys?: boolean; taken?: string | undefined }) => host.saveComposerDraft("first", { text, contexts: [], ...more }, undefined, undefined, undefined, extra);
 const offer = (host: HostState) => host.snapshot().unsent;
 
 test("What is typed goes to the session's server, and a sent message is gone from there", async (t) => {
@@ -78,14 +78,14 @@ test("A message with a file comes from another computer, and the file goes back 
   const { host, client, server, write } = await computer(t);
   const file = { type: "file", id: "theirs-1", name: "notes.txt", mimeType: "text/plain", sizeBytes: 18 } as ChatAttachment, record = (attachmentId: string) => ({ version: 1, records: [{ version: 1, kind: "file", contextId: "file_1", label: "notes.txt", attachmentId, name: "notes.txt", mimeType: "text/plain", sizeBytes: 18 }] });
   write({ text: "Read [notes.txt](t3-context://v1/file/file_1)", context: record("theirs-1"), attachments: [file] }); await until(() => offer(host)?.step === "take", "The box is asked to take it");
-  const taken = (await host.takeUnsent("first"))!; assert.equal(taken.revision, 1); assert.equal(taken.draft!.attachments![0]!.name, "notes.txt"); assert.equal(server.reads, 1);
-  host.saveComposerDraft("first", taken.draft!, undefined, undefined, undefined, { unsent: taken.revision }); assert.equal(offer(host), undefined); await pause(1_200); assert.equal(server.saves.length, 0, "What came from there does not go back");
+  const taken = (await host.takeUnsent("first"))!; assert.equal(taken.draft!.attachments![0]!.name, "notes.txt"); assert.equal(server.reads, 1);
+  for (const more of [" and", ""]) host.saveComposerDraft("first", { ...taken.draft!, text: `${taken.draft!.text}${more}` }, undefined, undefined, undefined, { taken: taken.id }); assert.equal(offer(host), undefined); await pause(1_200); assert.equal(server.saves.length, 0, "What came from there does not go back");
   // Typed on: the file keeps the server's name for it.
   type(host, `${taken.draft!.text} please`, { attachments: taken.draft!.attachments! }); await until(() => server.saves.length === 1, "It is saved"); assert.equal(server.saves[0]!.attachments[0]!.id, "theirs-1"); assert.equal((server.saves[0]!.context as ReturnType<typeof record>).records[0]!.attachmentId, "theirs-1");
   // The other computer goes on with the text only: the file is not read again.
   write({ text: "Read this [notes.txt](t3-context://v1/file/file_1)", context: record("theirs-1"), attachments: [file] }); await until(() => offer(host)?.step === "take", "It comes back");
   const again = (await host.takeUnsent("first"))!; assert.equal(server.reads, 1); assert.equal(again.draft!.attachments![0]!.key, taken.draft!.attachments![0]!.key); assert.ok(client.deletedAttachments.includes("copy-2"), "The copy nobody needs is given back");
-  host.saveComposerDraft("first", again.draft!, undefined, undefined, undefined, { unsent: again.revision });
+  host.saveComposerDraft("first", again.draft!, undefined, undefined, undefined, { taken: again.id });
   // Another file under the same place in the box.
   const key = again.draft!.attachments![0]!.key, edited = await host.uploadAttachment("notes.txt", "text/plain", Buffer.from("other bytes, sized"), undefined, "first", key);
   await until(() => server.saves.length === 2, "The edited file is saved"); assert.equal(server.saves[1]!.attachments[0]!.id, edited.attachment!.id);
@@ -94,12 +94,12 @@ test("A message with a file comes from another computer, and the file goes back 
 test("Both texts: the other one can be read, a file both have stays one, and the two together go to all computers", async (t) => {
   const { host, client, server, write } = await computer(t), copy = (id: string, name: string) => ({ type: "file", id, name, mimeType: "text/plain", sizeBytes: 18 }) as ChatAttachment;
   const files = [copy("theirs-1", "notes.txt"), copy("theirs-2", "more.txt")], record = (count: number) => ({ version: 1, records: files.slice(0, count).map(({ id, name, mimeType, sizeBytes }, at) => ({ version: 1, kind: "file", contextId: `file_${at + 1}`, label: name, attachmentId: id, name, mimeType, sizeBytes })) });
-  write({ text: "Read [notes.txt](t3-context://v1/file/file_1)", context: record(1), attachments: files.slice(0, 1) }); await until(() => offer(host)?.step === "take", "It comes"); const taken = (await host.takeUnsent("first"))!; host.saveComposerDraft("first", taken.draft!, undefined, undefined, undefined, { unsent: taken.revision });
+  write({ text: "Read [notes.txt](t3-context://v1/file/file_1)", context: record(1), attachments: files.slice(0, 1) }); await until(() => offer(host)?.step === "take", "It comes"); const taken = (await host.takeUnsent("first"))!; host.saveComposerDraft("first", taken.draft!, undefined, undefined, undefined, { taken: taken.id });
   assert.equal(await host.takeUnsent("first", undefined, true), null, "There is only one text"); type(host, `${taken.draft!.text} now`, { attachments: taken.draft!.attachments! });
   write({ text: "Read [notes.txt](t3-context://v1/file/file_1) and [more.txt](t3-context://v1/file/file_2)", context: record(2), attachments: files }); await until(() => offer(host)?.readable === true, "It asks"); assert.deepEqual(host.readUnsent("first"), { text: "Read notes.txt and more.txt", files: ["notes.txt", "more.txt"] });
   assert.equal(await host.takeUnsent("first"), null, "Never by itself"); server.reads = 0; const both = (await host.takeUnsent("first", undefined, true))!; assert.equal(server.reads, 1, "Only the new file is fetched"); assert.equal(both.draft!.attachments![0]!.key, taken.draft!.attachments![0]!.key); assert.ok(client.deletedAttachments.length > 0);
-  host.saveComposerDraft("first", { text: `${taken.draft!.text} now\n\n${both.draft!.text}`, contexts: [], attachments: both.draft!.attachments! }, undefined, undefined, undefined, { unsent: both.revision, both: true });
-  assert.equal(offer(host), undefined); await until(() => server.saves.length === 1, "Both are saved"); assert.deepEqual(server.saves[0]!.attachments.map(({ id }) => id), ["theirs-1", "theirs-2"], "Under the names the server has for them"); assert.equal(server.saves[0]!.revision, both.revision);
+  host.saveComposerDraft("first", { text: `${taken.draft!.text} now\n\n${both.draft!.text}`, contexts: [], attachments: both.draft!.attachments! }, undefined, undefined, undefined, { taken: both.id });
+  assert.equal(offer(host), undefined); await until(() => server.saves.length === 1, "Both are saved"); assert.deepEqual(server.saves[0]!.attachments.map(({ id }) => id), ["theirs-1", "theirs-2"], "Under the names the server has for them"); assert.equal(server.saves[0]!.revision, 2);
 });
 
 test("Keep mine is for the text that was shown: a newer one that nobody has seen stays, and is asked about", async (t) => {
@@ -115,11 +115,26 @@ test("The files of a text the box did not take are let go, also when its tab clo
   write({ text: "Theirs", attachments: files }); await until(() => offer(host)?.step === "take", "It comes"); const taken = (await host.takeUnsent("first"))!; assert.equal(held.size, 1);
   host.dropUnsent("another one"); assert.equal(held.size, 1); host.dropUnsent(taken.id!); assert.equal(held.size, 0);
   // A save that belongs to an earlier text does not use up what the box is about to get.
-  const later = (await host.takeUnsent("first"))!; type(host, "", {}, { unsent: later.revision - 1 }); assert.equal(held.size, 1); await until(() => offer(host)?.step === "take", "It comes again");
+  await host.takeUnsent("first"); type(host, "", {}, { taken: taken.id }); assert.equal(held.size, 1); await until(() => offer(host)?.step === "take", "It comes again");
   await host.takeUnsent("first"); host.registerView("tab"); await host.selectThread("first", "tab"); await host.restoreComposerDraft("first", "tab"); await until(() => host.snapshot("tab").unsent?.step === "take", "It comes to a tab too"); await host.takeUnsent("first", "tab"); assert.equal(held.size, 2);
   await host.removeView("tab"); assert.equal(held.size, 1); await host.dispose(); assert.equal(held.size, 0);
 });
 
+test("No save covers a text that the box did not get: not without a download, nor with one that was given back, replaced or another tab's", async (t) => {
+  const { host, server, write } = await computer(t); host.registerView("tab"); await host.selectThread("first", "tab"); await host.restoreComposerDraft("first", "tab");
+  type(host, "Mine"); await until(() => server.content.text === "Mine", "saved"); write({ text: "Theirs", attachments: [] }); type(host, "Mine too"); await until(() => offer(host)?.readable === true, "It asks");
+  const refused = async (id: string | undefined, why: string) => { type(host, `Mine, ${why}`, {}, { taken: id }); await pause(1_200); assert.equal(server.content.text, "Theirs", why); assert.equal(offer(host)?.step, "offer", why); };
+  await refused("made up", "without a download"); const back = (await host.takeUnsent("first", undefined, true))!; host.dropUnsent(back.id!); await refused(back.id, "given back");
+  const replaced = (await host.takeUnsent("first", undefined, true))!, now = (await host.takeUnsent("first", undefined, true))!; await refused(replaced.id, "replaced");
+  await until(() => host.snapshot("tab").unsent?.step === "take", "It comes to the tab"); await refused((await host.takeUnsent("first", "tab"))!.id, "another tab's");
+  type(host, "Mine and Theirs", {}, { taken: now.id }); await until(() => server.content.text === "Mine and Theirs", "The two together go out"); assert.equal(offer(host), undefined);
+  write({ text: "Later", attachments: [] }); await until(() => offer(host)?.step === "take", "It comes"); type(host, "Mine again", {}, { taken: now.id }); await pause(1_200); assert.equal(server.content.text, "Later", "Said again after another text came"); assert.equal(offer(host)?.step, "offer");
+});
+test("A text sent on another computer empties the box here, which the server does not hear of as a change", async (t) => {
+  const { host, server, write } = await computer(t); type(host, "Mine"); await until(() => server.content.text === "Mine", "saved"); const saves = server.saves.length;
+  write({ text: "", attachments: [] }); await until(() => offer(host)?.step === "empty", "It is gone there"); const gone = (await host.takeUnsent("first"))!; assert.equal(gone.draft, null);
+  type(host, "", {}, { taken: gone.id }); assert.equal(offer(host), undefined); type(host, "Next"); await until(() => server.content.text === "Next", "What is typed then goes out"); assert.equal(server.saves.length, saves + 1);
+});
 test("Both texts: a file put in on both computers is one, a picture under any name, and nothing else is", async (t) => {
   const { host, client, write } = await computer(t), sized = (type: string, id: string, name: string, mimeType: string) => ({ type, id, name, mimeType, sizeBytes: 18 }) as ChatAttachment;
   const mine: DraftAttachment[] = []; for (const [name, mimeType, bytes] of [["notes.txt", "text/plain", "bytes of /notes.txt"], ["mine.png", "image/png", "bytes of /theirs.png"], ["copy.txt", "text/plain", "bytes of /more.txt"]] as const) mine.push(await host.uploadAttachment(name, mimeType, Buffer.from(bytes), undefined, "first"));

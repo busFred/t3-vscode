@@ -21,20 +21,20 @@ function giveBack(before: ViewDraft, { id, draft }: TakenUnsent): void {
 }
 
 /** One step of the box's undo, so what was typed here before can still be taken back. A text that was sent or deleted elsewhere leaves none, as after a send here: it must not come back. */
-function fill(draftKey: string, { draft, revision }: TakenUnsent): void {
+function fill(draftKey: string, { id, draft }: TakenUnsent): void {
   const before = readDraft(draftKey);
-  if (!draft) { fillFromElsewhere(revision, () => clearDraft(draftKey)); release(before.attachments ?? []); return; }
+  if (!draft) { fillFromElsewhere(id, () => clearDraft(draftKey)); release(before.attachments ?? []); return; }
   const shown = withOwnNumbers(draftKey, draft), files = shown.attachments ?? [], here = new Set(files.map(({ key }) => key));
-  fillFromElsewhere(revision, () => updateDraft(draftKey, (current) => ({ ...current, text: shown.text, contexts: shown.contexts,
+  fillFromElsewhere(id, () => updateDraft(draftKey, (current) => ({ ...current, text: shown.text, contexts: shown.contexts,
     // Those that are not in it any more wait aside, as an undo can bring them back.
     attachments: [...(current.attachments ?? []).filter(({ key }) => !here.has(key)).map((file) => ({ ...file, aside: true })), ...files.map(({ aside: _, ...file }) => file)] }), "borrow-focus"));
   if (files.some(isPicture) || before.attachments?.length) forgetReplaced(draftKey);
 }
 /** Puts it below the own text, as one step of the undo. Says when that is too much for one message. */
 function add(draftKey: string, taken: TakenUnsent): boolean | string {
-  const { draft, revision } = taken, before = readDraft(draftKey), both = joinUnsent(before, withOwnNumbers(draftKey, draft!));
+  const { id, draft } = taken, before = readDraft(draftKey), both = joinUnsent(before, withOwnNumbers(draftKey, draft!));
   if (liveAttachments(both.text, both.attachments).length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) { giveBack(before, taken); return `Both together have more files than the ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} one message can take.`; }
-  fillFromElsewhere(revision, () => updateDraft(draftKey, () => both, "borrow-focus"), true); return true;
+  fillFromElsewhere(id, () => updateDraft(draftKey, () => both, "borrow-focus")); return true;
 }
 /** False when the box, or what is beside it, changed on the way, or `wanted` says so. A problem is for the person to read. */
 async function take(draftKey: string, threadId: string, both = false, wanted = () => true): Promise<boolean | string> {

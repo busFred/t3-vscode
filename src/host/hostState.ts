@@ -327,7 +327,7 @@ export class HostState {
   /** Boxes beside which a pasted key waits. */
   private readonly keyedBoxes = new Set<string>();
   /** Files that came for a box, until it says that it has them. */
-  private readonly takenUnsent = new Map<string, { readonly id: string; readonly viewId: string; readonly revision: number; readonly files: NonNullable<SyncedUnsent["files"]>; readonly bytes: ReadonlyMap<string, Uint8Array> }>();
+  private readonly takenUnsent = new Map<string, { readonly id: string; readonly viewId: string; readonly revision: number; readonly both: boolean; readonly files: NonNullable<SyncedUnsent["files"]>; /** Null once the box has it. */ readonly bytes: ReadonlyMap<string, Uint8Array> | null }>();
   private readonly held: HeldAnswers<ChatAttachment>;
   private readonly draftUploads = new Set<string>();
   private readonly sessionSearches = new Map<string, SessionSearchJob>();
@@ -1176,8 +1176,8 @@ export class HostState {
     this.reconcileUnsent();
     return { draft: record.draft, selection: record.selection };
   }
-  /** `unsent`: the box shows what `takeUnsent` gave it at that revision, and with `both` its own text too, which the other computers do not have yet. `hasKeys`: a pasted key waits beside it, which must not leave this computer. */
-  saveComposerDraft(threadId: string, draft: ViewDraft, selection: TextSelection | undefined, viewId = SIDEBAR_VIEW_ID, next?: ViewDraft, { unsent, both = false, hasKeys = false }: { readonly unsent?: number | undefined; readonly both?: boolean; readonly hasKeys?: boolean } = {}): void {
+  /** `taken`: the box shows what `takeUnsent` gave it under that id, and with `both` its own text too, which the other computers do not have yet. Without it no save says what the server has, so a text nobody has seen is asked about. `hasKeys`: a pasted key waits beside it, which must not leave this computer. */
+  saveComposerDraft(threadId: string, draft: ViewDraft, selection: TextSelection | undefined, viewId = SIDEBAR_VIEW_ID, next?: ViewDraft, { taken: takenId, hasKeys = false }: { readonly taken?: string | undefined; readonly hasKeys?: boolean } = {}): void {
     this.requireView(viewId);
     const known = this.composerDrafts.owned(this.draftScope(), threadId, viewId);
     // Local durability must not depend on the server staying connected between input and save.
@@ -1210,9 +1210,11 @@ export class HostState {
     const { environmentId: _renderer, ...text } = draft, machine = threadId === "new" ? this.draftMachine(this.requireView(viewId)) : undefined;
     record.next = next;
     if (hasKeys) this.keyedBoxes.add(record.id); else this.keyedBoxes.delete(record.id);
-    const last = this.takenUnsent.get(record.id), taken = last?.revision === unsent ? last : undefined; if (taken) this.takenUnsent.delete(record.id);
-    if (taken) for (const { key } of attachments ?? []) { const bytes = taken.bytes.get(key); if (bytes) this.composerDrafts.keepFile(record, key, bytes); }
-    this.composerDrafts.save(record, { ...text, ...(attachments ? { attachments } : {}), ...(machine ? { environmentId: machine } : {}) }, selection, unsent === undefined ? undefined : { revision: unsent, ...(taken ? { files: taken.files } : {}), ...(both ? { content: "" } : {}) });
+    const last = this.takenUnsent.get(record.id), isThere = last !== undefined && (last.bytes !== null || record.unsent?.revision === last.revision);
+    // The box saves one change more than once, as its own field answers to it.
+    const taken = isThere && last.id === takenId && last.viewId === viewId ? last : undefined; if (taken) this.takenUnsent.set(record.id, { ...taken, bytes: null });
+    if (taken?.bytes) for (const { key } of attachments ?? []) { const bytes = taken.bytes.get(key); if (bytes) this.composerDrafts.keepFile(record, key, bytes); }
+    this.composerDrafts.save(record, { ...text, ...(attachments ? { attachments } : {}), ...(machine ? { environmentId: machine } : {}) }, selection, taken && { revision: taken.revision, files: taken.files, ...(taken.both ? { content: "" } : {}) });
   }
   private async completeDraftUpload(record: StoredComposerDraft, file: DraftAttachment, bytes: Uint8Array, viewId: string, threadId: string): Promise<DraftAttachment> {
     const key = `${record.id}:${file.key}`, environmentId = this.attachmentEnvironment(threadId, viewId)!, target = this.remoteTarget(environmentId);
@@ -2067,13 +2069,14 @@ export class HostState {
     this.requireView(viewId);
     const record = this.composerDrafts.owned(this.draftScope(), id, viewId), offer = record && this.unsentSyncs.get(record.id)?.sync.offer();
     if (!record || !offer || (offer.step === "offer") !== both) return null;
-    if (offer.step === "empty") return { revision: offer.revision, draft: null };
+    const give = (revision: number, draft: ViewDraft | null, files: NonNullable<SyncedUnsent["files"]> = {}, bytes: ReadonlyMap<string, Uint8Array> = new Map()): TakenUnsent => { const id = randomUUID(); this.takenUnsent.set(record.id, { id, viewId, revision, both, files, bytes }); return { id, draft }; };
+    if (offer.step === "empty") return give(offer.revision, null);
     const environmentId = this.attachmentEnvironment(id, viewId)!, target = this.remoteTarget(environmentId), opened = await this.client.sessionDrafts!(id).openUnsent(), { revision } = opened.unsent;
     const release = (copies: ReadonlyArray<ChatAttachment>) => { for (const copy of copies) void this.client.deleteAttachment(copy.id, target).catch(() => undefined); };
     try {
-      if (opened.unsent.isEmpty) return both ? null : { revision, draft: null };
+      if (opened.unsent.isEmpty) return both ? null : give(revision, null);
       const reopened = reopenMessage("unsent", opened);
-      if (!reopened) { release(opened.attachments); return { revision, draft: null, problem: "The other text holds something that only T3 Code's own message box can edit. Open the session there." }; }
+      if (!reopened) { release(opened.attachments); return { draft: null, problem: "The other text holds something that only T3 Code's own message box can edit. Open the session there." }; }
       // A file that is here already is not fetched again.
       const names = new Map(opened.attachments.map((attachment, index) => [attachment.id, opened.storedIds[index]!])), known = record.unsent?.files ?? {};
       const here = new Map((record.draft.attachments ?? []).flatMap((file) => { const stored = known[file.key]; return stored && file.attachment && !file.pending && this.composerDrafts.print(record, file.key) === stored.print ? [[stored.id, file] as const] : []; }));
@@ -2089,9 +2092,8 @@ export class HostState {
       }
       const attachments = reopened.files.map((file): DraftAttachment => { const own = held(file) ?? same.get(file.attachment.id); return own ? { ...own, contextId: file.contextId } : received.find(({ attachment }) => attachment!.id === file.attachment.id)!; });
       const files = Object.fromEntries(attachments.map((file, index) => [file.key, { id: names.get(reopened.files[index]!.attachment.id)!, print: prints.get(file.key) ?? this.composerDrafts.print(record, file.key) }]));
-      this.requireView(viewId); if (this.disposed) throw new Error("T3 extension is closed."); const takenId = randomUUID();
-      this.takenUnsent.set(record.id, { id: takenId, viewId, revision, files: both ? { ...known, ...files } : files, bytes });
-      return { id: takenId, revision, draft: { text: reopened.text, contexts: reopened.contexts, attachments } };
+      this.requireView(viewId); if (this.disposed) throw new Error("T3 extension is closed.");
+      return give(revision, { text: reopened.text, contexts: reopened.contexts, attachments }, both ? { ...known, ...files } : files, bytes);
     } catch (cause) { release(opened.attachments); throw cause; }
   }
   /** The words of the other text, which the box is asked about. */

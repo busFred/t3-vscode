@@ -425,7 +425,7 @@ export class BridgeHandler {
           const draft = parseDraftTransfer(params, key, true); if (!draft) throw new Error("Invalid draft.");
           const selection = params.selection;
           if (selection !== undefined && (!isObject(selection) || !Number.isSafeInteger(selection.start) || !Number.isSafeInteger(selection.end) || Number(selection.start) < 0 || Number(selection.end) < Number(selection.start))) throw new Error("Invalid draft cursor.");
-          this.hostState.saveComposerDraft(key, draft.draft, selection as { start: number; end: number } | undefined, viewId, parseDraftTransfer({ draftKey: key, draft: params.next }, key)?.draft, { hasKeys: params.hasKeys === true, both: params.both === true, unsent: Number.isSafeInteger(params.unsent) ? params.unsent as number : undefined });
+          this.hostState.saveComposerDraft(key, draft.draft, selection as { start: number; end: number } | undefined, viewId, parseDraftTransfer({ draftKey: key, draft: params.next }, key)?.draft, { hasKeys: params.hasKeys === true, taken: typeof params.taken === "string" ? params.taken : undefined });
           return { id: message.id, result: true };
         }
         case "composerState": {
