@@ -18,26 +18,26 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
 | [Conversation search](#conversation-search) | Searches native thread titles and message snippets. | v0.0.1 | v0.1.22 |
 | [Find in session](#find-in-session) | Progressive message-text and full-history occurrence search, persistent filters and collapsible Above/Side results. | v0.1.13 | v0.3.24 |
-| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers, and question cards with files, notes per option and a window of their own. | v0.0.1 | Unreleased |
+| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers, and question cards with files, notes per option and a window of their own. | v0.0.1 | v0.3.26 |
 | [Link requests](#link-requests) | Review or decline requests to link environments. | v0.3.7 | v0.3.7 |
 | [Message navigation rail](#message-navigation-rail) | Previews (with send time) and jumps between exchanges in the current conversation, centred in the whole conversation; earlier pages load at the top. | v0.0.8 | v0.3.24 |
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.24 |
 | [Subagent conversations](#subagent-conversations) | Nested local and remote child conversations in Sessions and Worktrees with a route back to the parent. | v0.0.1 | v0.3.25 |
 | [Untouched chat cleanup](#untouched-chat-cleanup) | Removes untouched root/worktree chats while retaining drafts and setup attempts for retry. | v0.0.8 | v0.2.0 |
-| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels and formatted Markdown inside the text. | v0.0.1 | Unreleased |
+| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels and formatted Markdown inside the text. | v0.0.1 | v0.3.26 |
 | [Context window meter](#context-window-meter) | Ring + percent after the model and mode showing live provider usage against the model's context window. | v0.2.2 | v0.3.24 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
-| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together. | v0.0.6 | Unreleased |
+| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together. | v0.0.6 | v0.3.26 |
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.22 |
-| [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description; cut and delete take pictures along. | v0.0.1 | Unreleased |
+| [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description; cut and delete take pictures along. | v0.0.1 | v0.3.26 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.24 |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.21 |
-| [Markdown and media](#markdown-and-media) | Formatted text, code in the theme's colors, underline, tables with a copy menu, images, video and audio. | v0.0.1 | Unreleased |
+| [Markdown and media](#markdown-and-media) | Formatted text, code in the theme's colors, underline, tables with a copy menu, images, video and audio. | v0.0.1 | v0.3.26 |
 | [Collapsed activity](#collapsed-activity) | Timed thought/tool groups; settled rounds fold behind one toggle, keeping steer replies and answers visible. | v0.0.1 | v0.1.13 |
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
 | [Interactive HTML graphics](#interactive-html-graphics) | Displays T3's inline HTML visualizations and mockups. | v0.0.8 | v0.0.8 |
-| [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors, an expanded preview and a switch to the source. | v0.0.8 | Unreleased |
+| [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors, an expanded preview and a switch to the source. | v0.0.8 | v0.3.26 |
 | [Two-column reading](#two-column-reading) | Optional message columns over one scroll position (fork features); an earlier version was removed in v0.1.10. | v0.0.9 | v0.3.23 |
 | [Workspaces](#workspaces) | T3 Code's workspaces as VS Code windows (fork features). | v0.3.23 | v0.3.23 |
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions. | v0.0.8 | v0.0.9 |
@@ -60,7 +60,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names; with the fork from 0.1.17-rev.4, T3 Code's own Machines page does. | v0.3.0 | v0.3.23 |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
-| [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | Unreleased |
+| [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.26 |
 | [Native themes and fonts](#native-themes-and-fonts) | Theme foregrounds and equal chat/search typography. | v0.0.1 | v0.1.13 |
 | [T3 VSCode branding](#t3-vscode-branding) | Extension identity, scannable README listing and a separate user guide for reference detail. | v0.0.7 | v0.1.19 |
 | [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and builds VSIX installers with dependency notices on Windows and Linux. | v0.0.1 | v0.3.21 |
@@ -713,7 +713,7 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation status and notifications
 
-#### Unreleased — how a question opens, and the buttons of its window
+#### v0.3.26 — how a question opens, and the buttons of its window
 
 - `t3-vscode.questionOpensAs` (**One line**, **Card**, **Window**; a card is the standard), with the words of T3 Code. As one line a question leaves the message
   box to the message, as one that was put away. T3 Code keeps it with a computer's own settings, so here it is a VS Code setting, like the others of the composer.
@@ -727,7 +727,7 @@ Session resources retain the current History selection for restoration. Opening 
   question comes with do not count.
 - Validation: `scripts/verify-question-window.mjs`, `questionPlaces.test.ts`.
 
-#### Unreleased — the question and the answer stand apart
+#### v0.3.26 — the question and the answer stand apart
 
 - The question is a box of its own with 12 px below it. One 2 px line goes round what is being written and its open tab only: yellow for the answer, the accent color for the own message. Two lines side by side looked like a mistake.
 - The question window has no **Answer** and **My message** tabs, no yellow line round its answer and a plain border: everything in it is the answer. What stays behind it in the chat is plain too.
@@ -1090,7 +1090,7 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Compact composer
 
-#### Unreleased — a link shows as its words
+#### v0.3.26 — a link shows as its words
 
 - A web address or a file written `[words](target)` stands in the message box as its words, in a label with a globe or a file. A click opens it: the web through
   VS Code, a file in an editor, at its line. Ctrl/Cmd+click puts the cursor into it, and while the cursor is there the Markdown shows. What leads nowhere can only be
@@ -1101,7 +1101,7 @@ Session resources retain the current History selection for restoration. Opening 
   link too and stays a label of its own. The Markdown behind the words has the font size 0, so the browser still finds places in it.
 - Validation: `scripts/verify-message-links.mjs`.
 
-#### Unreleased — T3 Code's own message box
+#### v0.3.26 — T3 Code's own message box
 
 - The message box is T3 Code's editor (Tiptap and the shared `client-runtime/composer-editor`), not a plain text field with colors painted behind it. Files,
   sessions, skills, quotes, replies and pictures are square labels inside the text, and Markdown is formatted while it is typed. The strip of chips above the text is gone.
@@ -1130,7 +1130,7 @@ Session resources retain the current History selection for restoration. Opening 
 - Validation: `verify-fork-message.mjs`, `verify-undo-belongings.mjs`, `messageDocument.test.ts`, and the undo and composer checks that were there before. `scripts/messageBox.mjs` gives those checks the
   field's `value` and selection.
 
-#### Unreleased — the up arrow brings back sent messages
+#### v0.3.26 — the up arrow brings back sent messages
 
 - As in T3 Code: Up in an empty message box brings back the last message the user sent in this chat, more presses go further back, Down goes forward again and
   empties the box after the newest. It goes on only while the text is unchanged and the cursor is on the first (or last) line, so a message that was edited is
@@ -1140,7 +1140,7 @@ Session resources retain the current History selection for restoration. Opening 
   (`fromOther`, worked out by the host); of an answered question only the user's own words count.
 - Each press is one undo step (`verify-fork-recall.mjs`, and `sent message brought back` in `verify-native-undo.mjs`).
 
-#### Unreleased — long pasted text becomes a file
+#### v0.3.26 — long pasted text becomes a file
 
 - As in T3 Code (the shared `text-paste`), pasted text of 32 KB or more, or less when the message has no room for it, is attached as `pasted-text.txt`, with its label
   at the cursor. A line above the box says so for eight seconds; Ctrl/Cmd+Shift+V keeps a paste as text.
@@ -1148,7 +1148,7 @@ Session resources retain the current History selection for restoration. Opening 
   upload has to be made again on another machine.
 - The answer fields of question cards keep long text as text.
 
-#### Unreleased — large pictures get smaller, HEIC photos work
+#### v0.3.26 — large pictures get smaller, HEIC photos work
 
 - As in T3 Code: a PNG or JPEG over 2,000 pixels on its longest side is made that long before it is uploaded, a picture over 10 MB is compressed, and a HEIC
   photo becomes a JPEG. It holds for pasted, dropped, cited and chosen pictures and for files in answers. The setting "Resize Image Attachments" keeps the size.
@@ -1157,7 +1157,7 @@ Session resources retain the current History selection for restoration. Opening 
 - The HEIC decoder (`heic-to`, LGPL-3.0, 3 MB, as in T3 Code) is `dist/heic.js`, which only the first HEIC photo loads.
 - A file that cannot be read as a picture keeps its label and says why, where T3 Code adds nothing.
 
-#### Unreleased — projects and models in the `@` menu
+#### v0.3.26 — projects and models in the `@` menu
 
 - As in T3 Code: `@` also finds the projects of the chat's machine and the models of its providers, after the sessions and before the files, and the filter row has "Projects"
   and "Models". Without a filter they only show for a query that names them. A chat without models or other projects has no such filter.
@@ -1168,7 +1168,7 @@ Session resources retain the current History selection for restoration. Opening 
 - Trap: one model name can belong to several providers, so a sent message looks for the name together with its provider. A pair the machine does not have stays as typed.
 - Validation: `verify-fork-mentions.mjs`, `composerSuggestions.test.ts`.
 
-#### Unreleased — Cite and describe pictures
+#### v0.3.26 — Cite and describe pictures
 
 - As in T3 Code: a picture of the conversation has "Cite" in its menu and in the large view (it was "Add to chat"). It goes into the message with its number, and the window for its
   description opens. Cited again, the same picture gets its label once more, with the words it has now, and no second upload. An open answer takes the picture without words, as before.
@@ -1179,7 +1179,7 @@ Session resources retain the current History selection for restoration. Opening 
 - Trap: the large view must give the focus back when it closes. Without that Escape no longer reached the description window below it.
 - Validation: `verify-fork-add-to-chat.mjs`, `verify-picture-labels.mjs`, and a picture cited once and again in `verify-native-undo.mjs`.
 
-#### Unreleased — permissions beside the model, always
+#### v0.3.26 — permissions beside the model, always
 
 - The permission mode was a browser list with its own font, arrow and spacing, and in a narrow box it hid in an overflow menu. It is now a button like the model's (`PermissionPicker`), with T3 Code's names, a hint and a menu that says what each mode does; a narrow box shows its icon. The overflow menu holds only the worktree.
 - The writing fields take the editor's background, as in T3 Code.
@@ -1350,7 +1350,7 @@ Typed composer text uses the editor foreground for stronger contrast, while plac
 
 ### Slash commands and file suggestions
 
-#### Unreleased — filters and files of other machines in the `@` menu (fork features)
+#### v0.3.26 — filters and files of other machines in the `@` menu (fork features)
 
 - A row above the `@` list narrows it: **All**, **Files** and **Sessions**. Only kinds the list really has are shown; Sessions are this chat's side chats, as the list never had other conversations, projects or models. `@:`, `@:file` and `@:session` do the same by typing, with the parser of T3 Code. The filter lives only in the text, so choosing in the row is one native undo step and there is no other state to keep.
 - At the right end of the row, or with `@:file{machine}`, the list searches the same project on another connected machine. It is the same project when both have the same repository; without a repository no other machine has it. Machines that are not connected are gray.
@@ -1413,7 +1413,7 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 
 ### Queue and steer
 
-#### Unreleased — editing a waiting message keeps it back; send several together (fork features)
+#### v0.3.26 — editing a waiting message keeps it back; send several together (fork features)
 
 - As in T3 Code: while a waiting message is edited, its server keeps it back (`queued-run.hold-for-edit`, capability `queuedRunEditHold`), and the user's own messages after it. Agents'
   messages go on. A row says "Being edited" when another window has it open, with "Stop editing", or "Waits for the edit above". Save, Cancel, another edit, leaving the chat and closing
@@ -1428,7 +1428,7 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - Trap: the host remembers which page holds which message, because a closed tab cannot say it itself any more.
 - Validation: `conversationActivity.test.ts`, `verify-fork-queue.mjs`.
 
-#### Unreleased — keep a message as a draft, or send it at a set time (fork features)
+#### v0.3.26 — keep a message as a draft, or send it at a set time (fork features)
 
 - As in T3 Code: the arrow beside Send has "Save as draft" and "Send at a time…", and the drafts of a session stand in a list above the message box, each with Send now, Edit, Set a time
   and Remove. They live on the server (capability `sessionDrafts`), so the app and other computers show the same ones, and a time is kept with VS Code closed. Two commands do the same
@@ -1472,7 +1472,7 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 
 ### Queue controls and task progress
 
-#### Unreleased — "To-do" and "Scheduled"
+#### v0.3.26 — "To-do" and "Scheduled"
 
 - The agent's own list is called **To-do** and the sidebar tab **Scheduled**, as both were called "Tasks".
 
@@ -1524,7 +1524,7 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 
 ### Attachment presentation
 
-#### Unreleased — cut and delete take pictures along
+#### v0.3.26 — cut and delete take pictures along
 
 - A picture leaves the message with the text that is cut or deleted: one with a label when its label goes, one without when everything goes (Ctrl+A, or all of it
   marked). Undo brings it back with exactly that step, and a cut label or whole text pasted into the same message brings it along. Before, a picture without a
@@ -1909,7 +1909,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Markdown and media
 
-#### Unreleased — colored code, and a table's copy button
+#### v0.3.26 — colored code, and a table's copy button
 
 - Code in a message, and in a quoted file, has the colors of the user's VS Code theme. A page is told the window's colors but not those of code, so the host finds the active theme by the id VS Code writes on the page, reads that theme's own file with those it includes, and adds the user's `editor.tokenColorCustomizations`.
 - Where the file cannot be read, code gets the colors of Light+, Dark+ or the high contrast theme of the same kind. That is so for themes in the old TextMate format, and in a remote window for a theme that is only installed on the user's own computer. An editor also colors by meaning (a constant unlike a variable); a message has no project to ask, so there it differs.
@@ -2070,7 +2070,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Mermaid diagrams
 
-#### Unreleased — a diagram's source
+#### v0.3.26 — a diagram's source
 
 - **Show code** above a diagram shows its source as a code block, and **Show diagram** goes back, with T3 Code's words and place; **Copy code** and **Expand diagram** stand beside it. The choice belongs to the diagram's text, so it survives scrolling.
 - Find in session counted words in the source that the page did not have, so a later hit in the same message was marked in the wrong place. The source is now in the page unseen, and going to a hit in it shows the source.
@@ -2636,7 +2636,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Assistant citations
 
-#### Unreleased — reply to an own message (fork features)
+#### v0.3.26 — reply to an own message (fork features)
 
 - **Reply** also stands below the user's own messages, from T3 Code fork 0.1.18-rev.3 on, whose server tells the agent whose message it is. The label keeps the words of pictures, which a citation leaves out.
 - In a fork it also goes to an own message that the fork took over. The host accepts it only as what it is: the user's as the user's, the agent's as the agent's.

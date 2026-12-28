@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.26 — Prerelease
 
-Works best with the T3 Code fork version after 0.1.18-rev.2. Older fork versions and official T3 Code work as they did with 0.3.25; what they lack stays hidden.
+Works best with T3 Code fork 0.1.18-rev.3. Older fork versions and official T3 Code work as they did with 0.3.25; what they lack stays hidden.
 
 Drafts, Send all, the filters of the **@** menu, files of other machines and the question window need **Fork Features** (Settings → Connection), which is off unless you turned it on. Everything else is for everyone.
 
@@ -46,6 +46,8 @@ Drafts, Send all, the filters of the **@** menu, files of other machines and the
 
 - Prompt suggestions start on every connected machine.
 - Undo no longer opens the description of a picture again.
+
+Bundled T3 Code fork client packages now come from v0.1.18-rev.3.
 
 ## 0.3.25 — Prerelease
 
