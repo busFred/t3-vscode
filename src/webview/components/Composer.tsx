@@ -6,10 +6,11 @@ import { ListNumberWindow } from "./ListNumberWindow";
 import { MessageEditor } from "../messageEditor/MessageEditor";
 import { besideChange, withBeside, withoutLostTime, type Beside } from "../messageEditor/draftBeside";
 import { ChipLabel, LinkChip, type ChipDraft } from "../messageEditor/ChipLabel";
+import { labelWordsOf } from "../messageEditor/LabelWords";
 import type { MessageChip, MessageField, MessageChange, MessageHandlers, NumberedPlace } from "../messageEditor/MessageField";
 import type { ComposerLink } from "@t3tools/client-runtime/composer-editor/links";
 import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
-import { cleanWords, inText, isGiven, isPicture, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, picturesMovedBy, matchPictures, presentWords, toSentMessage, toWireText, unnamedPictures, withMoves, withWords, type CutTakes } from "../../shared/pictureLabels";
+import { cleanWords, inText, isGiven, isPicture, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, picturesMovedBy, matchPictures, presentWords, toSentMessage, toWireText, unnamedPictures, withMoves, withNames, withWords, type CutTakes, type LabelName } from "../../shared/pictureLabels";
 import { bridge } from "../bridge-client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon, FolderIcon, XIcon, FileIcon, WandSparklesIcon, ZapIcon } from "lucide-react";
@@ -20,7 +21,7 @@ import { draftIdFor, finishDraftSaves, flushWaiting, forgetDraftId, holdDraft, r
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
 import { assistantQuoteNumbers, contextIsReferenced, sameContext, formatComposerMessage, insertFileReference, insertRecordReference, insertSideChatReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
-import type { AssistantCitation } from "../../shared/messageCitations.js";
+import { withAssistantCitationComment, type AssistantCitation } from "../../shared/messageCitations.js";
 import { applyClaudePromptEffortPrefix, getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
 import { effortDescriptor, effortOptionLabel, isPremiumSpeed, speedChoiceLabel, speedControl, steppedEffort, ultracodeOption } from "../../shared/modelOptions";
 import { ModelPicker } from "./ModelPicker";
@@ -99,7 +100,7 @@ const TAKES_ALL: CutTakes = { named: true, unnamed: true };
 const DESCRIBED = { useSelectedTextAsImageDescription: true };
 const holdsMessage = (draft: ViewDraft) => !!draft.text.trim() || draft.contexts.length > 0 || !!draft.attachments?.length;
 const modelNamed = (providers: HostStateSnapshot["providers"], instanceId: string, slug: string) => providers.find((provider) => provider.instanceId === instanceId)?.models.find((model) => model.slug === slug)?.name;
-export function Composer({ state, onEditCitation, onUsage, onSelectionChange: notifySelection }: { readonly state: HostStateSnapshot; readonly onEditCitation: (quote: AssistantQuoteContext) => void; readonly onUsage: () => void; readonly onSelectionChange: (selection: TextSelection) => void }) {
+export function Composer({ state, onEditCitation, onUsage, onSelectionChange: notifySelection }: { readonly state: HostStateSnapshot; readonly onEditCitation: (quote: AssistantQuoteContext, save?: (comment: string) => void) => void; readonly onUsage: () => void; readonly onSelectionChange: (selection: TextSelection) => void }) {
   const draftKey = state.activeThreadId ?? "new";
   const [editingPreferences, setEditingPreferences] = useComposerPreferences();
   const onSelectionChange = useCallback((selection: TextSelection) => { rememberDraftSelection(draftKey, selection); notifySelection(selection); }, [draftKey, notifySelection]);
@@ -131,7 +132,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (touched.current || !state.activeThreadId) return;
     touched.current = true; void bridge.request("composerState", { threadId: state.activeThreadId, touched: true }).catch(() => undefined);
   };
-  const setText = (value: string, edit: DraftTextEdit = "keep-focus", moves?: ReadonlyArray<DraftPictureMove>, beside?: Beside) => { if (value.length) markTouched(); updateDraft(draftKey, (draft) => ({ ...(beside ? withBeside(draft, beside) : draft), text: value, ...(moves?.length && draft.attachments ? { attachments: withMoves(draft.attachments, moves) } : {}) }), edit, true, moves !== undefined); };
+  const setText = (value: string, edit: DraftTextEdit = "keep-focus", moves?: ReadonlyArray<DraftPictureMove>, beside?: Beside, names?: ReadonlyArray<LabelName>) => { if (value.length) markTouched(); updateDraft(draftKey, (draft) => ({ ...(beside ? withBeside(draft, beside) : draft), text: value, ...(draft.attachments && (moves?.length || names) ? { attachments: withMoves(withNames(value, draft.attachments, names ?? []), moves ?? []) } : {}) }), edit, true, moves !== undefined); };
   const cutTakes = () => latestHostState()?.cutTakes ?? TAKES_ALL;
   useEffect(() => {
     const threadId = state.activeThreadId; if (!threadId) return;
@@ -295,7 +296,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     const protectedSelection = protectMarkdownSelection(text, inputSelection(), wholeRanges());
     applyEdit(formatMarkdown(text, protectedSelection, format));
   };
-  const trigger = detectComposerTrigger(text, cursor);
+  // What a label says is no command, also right behind it.
+  const typing = detectComposerTrigger(text, cursor), trigger = typing && wholeRanges().some(({ start, end }) => start < typing.rangeStart && typing.rangeStart < end) ? null : typing;
   const queryKind = trigger?.kind;
   const canSuggest = queryKind === "path" || queryKind === "slash-command" || queryKind === "skill";
   const keyOf = ({ kind, rangeStart, query }: NonNullable<typeof trigger>) => `${draftKey}:${state.draft.projectId ?? state.draft.workspaceRoot}:${selection?.instanceId}:${kind}:${rangeStart}:${query}`;
@@ -710,9 +712,11 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   // A whole-file reference has no position to carry, so it opens the file as-is.
   const openFileReference = (context: FileReference) => run("openLink", { href: context.range ? `${context.uri}:${context.range.start.line}:${context.range.start.column}` : context.uri });
   const activateInlineReference = (position: number, comment = true): boolean => {
-    const fileContext = fileReferenceOccurrences(text, contexts).find(ref => ref.start <= position && position <= ref.end)?.context;
+    // Two that touch meet at one place, which is the second one's.
+    const here = <Label extends TextSelection>(all: ReadonlyArray<Label>) => all.findLast(({ start, end }) => start <= position && position <= end);
+    const fileContext = here(fileReferenceOccurrences(text, contexts))?.context;
     if (fileContext) { void openFileReference(fileContext); return true; }
-    const reference = collectComposerContextReferences(text).find((ref) => ref.start <= position && position <= ref.end);
+    const reference = here(collectComposerContextReferences(text));
     if (reference?.kind === "thread") {
       const context = contexts.find(context => context.type === "thread" && context.record.contextId === reference.contextId);
       if (context?.type === "thread") { void run("openSessionTab", { threadId: context.record.threadId, environmentId: context.record.environmentId }); return true; }
@@ -725,7 +729,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       const context = contexts.find((context) => context.type === "assistant" && context.contextId === reference.contextId);
       if (context?.type === "assistant") { if (state.fork && !comment) openQuote(context.citation); else onEditCitation(context); return true; }
     }
-    const label = labels.find((label) => label.start <= position && position <= label.end);
+    const label = here(labels);
     return label ? openCaption(label.start) : false;
   };
   const openCaption = (start: number): boolean => {
@@ -852,31 +856,42 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     onAction={(draft, action, sendAt) => { void draftAction(draft.id, action, sendAt); }} onEdit={(draft) => { trackDraftOpening(editSavedDraft(draft.id)); }} /> : null;
   const otherUnsent = unsent.other === null ? null : <OtherUnsentText key={draftKey} threadId={state.activeThreadId!} other={unsent.other} onUseBoth={useBoth} blocked={asking ? "Answer the question first" : null} onUse={useOther} onKeepMine={unsent.keepMine} />;
   const activity = <ConversationActivity key={`activity:${draftKey}`} state={state} sendHeadNow={sendHeadNow} drafts={drafts || otherUnsent ? <>{otherUnsent}{drafts}</> : null} />;
-  /** A click on a label opens what it stands for, and Ctrl/Cmd+click on a quote its comment; elsewhere a click only places the cursor. */
+  /** The window with the big field, for what a label says. */
+  const openBox = (chip: MessageChip): void => {
+    const at = chip.range()?.start, { attrs, type } = chip.node; if (at === undefined || inputDisabled || inFlight || restoring || picking) return;
+    if (type.name === "composer-citation") onEditCitation({ type: "assistant", citation: attrs.citation as AssistantCitation }, (comment) => chip.edits.write(comment, true)); else activateInlineReference(at);
+  };
+  /** A click on a label opens what it stands for, and Ctrl/Cmd+click on a quote its comment. One on its words puts the cursor there, as anywhere in the text; a double click opens the window. */
   const openAt = (event: React.MouseEvent) => {
-    const input = field.current, dom = event.target instanceof Element ? event.target.closest(".message-chip") : null; if (!input || !dom || event.shiftKey || event.altKey) return;
+    const input = field.current, dom = event.target instanceof Element ? event.target.closest(".message-chip") : null; if (!input || !dom || event.shiftKey || event.altKey || !input.readOnly && !event.ctrlKey && !event.metaKey && labelWordsOf(event.target)) return;
     const chip = input.chipsShown().find((chip) => chip.dom === dom), at = chip?.range()?.start; if (!chip || at === undefined) return;
     if (chip.node.type.name === "composer-mention") void run("openLink", { href: String(chip.node.attrs.path) });
+    else if (event.target instanceof Element && event.target.closest(".label-said") || chip.node.type.name === "composer-citation" && (event.ctrlKey || event.metaKey)) openBox(chip);
     else if (chip.node.type.name === "composer-citation") openQuote(chip.node.attrs.citation as AssistantCitation);
     else activateInlineReference(at, event.ctrlKey || event.metaKey);
   };
+  const openBoxAt = (event: React.MouseEvent) => { const dom = event.target instanceof Element ? event.target.closest(".words-label")?.closest(".message-chip") : null, chip = dom && field.current?.chipsShown().find((chip) => chip.dom === dom); if (chip) openBox(chip); };
   // A key press draws none of the chips anew: only what they show does.
-  const latest = useRef({ onEditCitation, run }); latest.current = { onEditCitation, run };
-  const chipFiles = draft.attachments ?? NO_FILES, hasFork = !!state.fork;
+  const latest = useRef({ openBox, run }); latest.current = { openBox, run };
+  const chipFiles = draft.attachments ?? NO_FILES;
   const drawChip = useMemo(() => {
-    const shown: ChipDraft = { contexts, attachments: chipFiles, quoteNumbers, place: `${draftKey}:${machinesKey}`, locked: busy, modelName: (instanceId, model) => modelNamed(models, instanceId, model), onComment: hasFork ? (quote) => latest.current.onEditCitation(quote) : undefined };
+    const shown: ChipDraft = { contexts, attachments: chipFiles, quoteNumbers, place: `${draftKey}:${machinesKey}`, locked: busy, modelName: (instanceId, model) => modelNamed(models, instanceId, model), openBox: (chip) => latest.current.openBox(chip) };
     return (chip: MessageChip) => <ChipLabel chip={chip} draft={shown} />;
-  }, [contexts, chipFiles, quoteNumbers, draftKey, machinesKey, busy, models, hasFork]);
+  }, [contexts, chipFiles, quoteNumbers, draftKey, machinesKey, busy, models]);
   const drawLink = useCallback((link: ComposerLink, edit: () => void) => <LinkChip link={link} isMac={isMac} edit={edit} open={(href) => { void latest.current.run("openLink", { href }); }} />, []);
   const handlers: MessageHandlers = {
     listAssist: () => editingPreferences.listAssist,
     pictures: (edit) => picturesMovedBy(edit, readDraft(draftKey).attachments ?? [], cutTakes()),
     beside: (after) => { const draft = readDraft(draftKey); return besideChange(draft, withoutLostTime({ ...draft, text: after })); },
-    change: ({ value, start, end, textChanged, by, moves, beside }: MessageChange) => {
+    comment: (contextId, words) => {
+      const draft = readDraft(draftKey), at = draft.contexts.findIndex((context) => context.type === "assistant" && context.contextId === contextId), quote = draft.contexts[at];
+      return quote?.type === "assistant" ? besideChange(draft, { ...draft, contexts: draft.contexts.with(at, { ...quote, citation: withAssistantCitationComment(quote.citation, words) }) }) : null;
+    },
+    change: ({ value, start, end, textChanged, by, moves, beside, names }: MessageChange) => {
       setCursor(start); onSelectionChange({ start, end }); if (!textChanged && !moves?.length && !beside) return;
       if (by !== "program") typedAt.current = Date.now();
       if (by === "history") historyText.current = value;
-      setText(value, "keep-focus", moves, beside); setDismissedTrigger(null);
+      setText(value, "keep-focus", moves, beside, names); setDismissedTrigger(null);
     },
     copy: copySelection,
     paste: (event) => {
@@ -945,7 +960,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         <button className="icon-button remove-attachment" aria-label={`Remove ${file.name}`} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => { void removeDraftAttachment(draftKey, file.key).catch((cause) => setAttachmentError(String(cause))); }}><XIcon size={12} /></button></div>)}</div> : null}
       {pasteNote ? <div className="composer-note" role="status">{pasteNote}</div> : null}
       {attachmentError ? <div className="composer-attachment-error" role="alert">{attachmentError}</div> : null}
-      <div className="composer-field" data-opening={opening || undefined} style={{ "--message-height": chosenHeight === null ? undefined : `${chosenHeight}px`, "--message-ceiling": `${AUTO_COMPOSER_CEILING}px` } as React.CSSProperties} onClick={openAt} onContextMenu={openTextMenu}>
+      <div className="composer-field" data-opening={opening || undefined} style={{ "--message-height": chosenHeight === null ? undefined : `${chosenHeight}px`, "--message-ceiling": `${AUTO_COMPOSER_CEILING}px` } as React.CSSProperties} onClick={openAt} onDoubleClick={openBoxAt} onContextMenu={openTextMenu}>
         <MessageEditor draftKey={draftKey} field={field} value={text} parts={parts} handlers={handlers} disabled={inputDisabled} readOnly={inFlight || restoring || picking} chip={drawChip} link={drawLink} attributes={{
           class: "message-text", role: "textbox", "aria-multiline": "true", "aria-label": "Message", title: shortcutHint, "aria-placeholder": running ? "Send a follow-up…" : "Ask anything, or describe a task…",
           "aria-readonly": inFlight || restoring || picking ? "true" : undefined, "aria-disabled": inputDisabled ? "true" : undefined,

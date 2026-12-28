@@ -26,8 +26,10 @@ export async function removeLabel(page, label) {
   await label.evaluate((element) => { const field = element.closest('[aria-label="Message"]').messageField, { end } = field.chipsShown().find(({ dom }) => dom.contains(element)).range(); field.focus(); field.setSelectionRange(end, end); });
   await page.keyboard.press('Backspace');
 }
-/** The label's own window: the picture goes, its words stay as text. */
+/** The window of a picture's label. A click on words of the user's own would only put the cursor there. */
+export const openPicture = (label) => label.locator('.picture-number').click();
+/** There the picture goes, and its words stay as text. */
 export async function removePicture(page, name) {
-  await page.locator('.picture-mark', { hasText: name }).first().click();
+  await openPicture(page.locator('.picture-mark', { hasText: name }).first());
   await page.getByRole('dialog', { name: 'Picture description', exact: true }).getByRole('button', { name: 'Remove', exact: true }).click();
 }

@@ -29,7 +29,7 @@ export function HoverPreview() {
       if (event.pointerType === "touch" || event.buttons) { close(); return; }
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest(".hover-preview")) return;
-      const next = target?.closest(TARGET) ?? target?.closest(".picture-mark")?.querySelector("img") ?? null;
+      const next = target?.closest(TARGET) ?? (target?.closest("[data-label-words], .chip-comment") ? null : target?.closest(".picture-mark")?.querySelector("img")) ?? null;
       if (next === over) return;
       close(); over = next;
       if (next && !next.closest("dialog, .image-viewer")) timer = setTimeout(() => { if (next.isConnected) setPreview(previewOf(next)); }, REST_MS);

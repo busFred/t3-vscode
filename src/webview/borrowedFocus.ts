@@ -21,11 +21,11 @@ export function afterComposing(run: () => void): void {
 
 /** `run` moves the focus for an instant. It goes back to where it was, and nobody hears of it: an empty note would close, for one. */
 export function borrowFocus<T>(run: () => T): T {
-  const held = document.activeElement, quiet = (event: Event) => { if (event.target !== window) event.stopImmediatePropagation(); }, types = ["focus", "blur", "focusin", "focusout"];
+  const held = document.activeElement, marked = document.getSelection(), { anchorNode, anchorOffset = 0, focusNode, focusOffset = 0 } = held instanceof HTMLElement && held.isContentEditable && !held.messageField && marked || {}, quiet = (event: Event) => { if (event.target !== window) event.stopImmediatePropagation(); }, types = ["focus", "blur", "focusin", "focusout"];
   for (const type of types) window.addEventListener(type, quiet, true);
   try { return run(); }
   finally {
-    if (held instanceof HTMLElement && held !== document.body && held.isConnected) { if (held.messageField) held.messageField.focus(); else held.focus({ preventScroll: true }); }
+    if (held instanceof HTMLElement && held !== document.body && held.isConnected) { if (held.messageField) held.messageField.focus(); else held.focus({ preventScroll: true }); if (anchorNode && focusNode && held.contains(anchorNode) && held.contains(focusNode)) marked!.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset); }
     else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     for (const type of types) window.removeEventListener(type, quiet, true);
   }

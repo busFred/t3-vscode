@@ -73,7 +73,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   const [conversation, setConversation] = useState<HTMLElement | null>(null), columns = useChatColumns(conversation, state.fork?.columns, !!state.fork);
   const composerSelection = useRef<TextSelection | undefined>(undefined);
   const rememberSelection = useCallback((selection: TextSelection) => { composerSelection.current = selection; }, []);
-  const [commentTarget, setCommentTarget] = useState<{ citation: AssistantCitation; draftKey: string; quote?: AssistantQuoteContext; selection?: TextSelection; anchor?: AssistantCitationSourceAnchor } | null>(null);
+  const [commentTarget, setCommentTarget] = useState<{ citation: AssistantCitation; draftKey: string; quote?: AssistantQuoteContext; /** For a quote that keeps its comment in its own link. */ save?: (comment: string) => void; selection?: TextSelection; anchor?: AssistantCitationSourceAnchor } | null>(null);
   const [citationTarget, setCitationTarget] = useState<AssistantCitation | null>(null);
   useEffect(() => { setCommentTarget(null); setThreadMenu(null); composerSelection.current = undefined; }, [state.activeThreadId]);
   const run = useActions();
@@ -142,11 +142,12 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
       <TranscriptView state={state} onViewport={setViewport} citationTarget={citationTarget} searchTarget={findOpen ? searchTarget : null} searchOptions={findOpen ? searchOptions : null} onNavigate={() => { setCitationTarget(null); setSearchTarget(null); }} />
       <AssistantSelectionMenu key={`${state.environment?.environmentId}:${state.activeThreadId}`} viewport={viewport} onQuote={openComment} />
       <div className="composer-dock">{thread ? <GuestPendingMessages key={thread.id} thread={thread} /> : null}
-      <Composer key={state.activeThreadId ?? "draft"} state={state} onSelectionChange={rememberSelection} onUsage={() => { void run("showUsage"); }} onEditCitation={(quote) => setCommentTarget({ citation: quote.citation, quote, draftKey: state.activeThreadId ?? "new" })} /></div>
+      <Composer key={state.activeThreadId ?? "draft"} state={state} onSelectionChange={rememberSelection} onUsage={() => { void run("showUsage"); }} onEditCitation={(quote, save) => setCommentTarget({ citation: quote.citation, quote, draftKey: state.activeThreadId ?? "new", ...(save ? { save } : {}) })} /></div>
       {commentTarget ? <CitationCommentEditor key={`${commentTarget.citation.messageId}:${commentTarget.citation.start}:${commentTarget.quote ? commentTarget.quote.contextId : "new"}`} citation={commentTarget.citation} anchor={commentTarget.anchor} onClose={() => setCommentTarget(null)} onSave={(comment) => {
         const citation = withAssistantCitationComment(commentTarget.citation, comment), { quote } = commentTarget;
         let cursor: number | undefined;
-        if (!quote) cursor = insertQuote(citation, commentTarget.draftKey, commentTarget.selection);
+        if (commentTarget.save) commentTarget.save(comment);
+        else if (!quote) cursor = insertQuote(citation, commentTarget.draftKey, commentTarget.selection);
         else updateDraft(commentTarget.draftKey, (draft) => {
           // The edited comment is part of its token's label, so this rewrites it here rather than leaving it to the composer,
           // so that both are one step of its undo.

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openPicture } from './messageBox.mjs';
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 /** Labels of pictures in the message box: their colors, their window, drop and paperclip, and how a sent and a queued message show them. */
@@ -14,7 +15,7 @@ export async function verifyPictureLabels(page, evidence) {
   }, { type, name });
   const text = wanted => page.waitForFunction(wanted => document.querySelector('[aria-label="Message"]').value === wanted, wanted, { timeout: 4000 }).catch(async () => assert.equal(await value(), wanted));
   const labels = page.locator('.picture-mark'), panel = page.getByRole('dialog', { name: 'Picture description', exact: true }), chips = page.locator('.composer-attachment');
-  const press = async at => { const box = await labels.nth(at).boundingBox(); await page.mouse.click(box.x + Math.min(40, box.width / 2), box.y + box.height / 2); await panel.waitFor(); };
+  const press = async at => { await openPicture(labels.nth(at)); await panel.waitFor(); };
 
   // The words that were marked become the label, for a drop and for the paperclip as for a paste.
   await message.fill(''); await message.focus(); await message.pressSequentially('The gap next to the close button looks odd. **Same** in Limits.'); await select(20, 32); await bring('drop', 'image.png');
@@ -41,10 +42,11 @@ export async function verifyPictureLabels(page, evidence) {
     const off = await message.evaluate(field => {
       const box = field.getBoundingClientRect(), inner = box.left + field.clientWidth, wrong = [];
       for (const label of field.querySelectorAll('.picture-mark')) {
-        const { left, right, height } = label.getBoundingClientRect(), chip = label.closest('.message-chip'), line = parseFloat(getComputedStyle(field).lineHeight);
+        // One with words of the user's own runs on over lines, as the text around it.
+        const parts = label.matches('.words-label') ? [...label.getClientRects()] : [label.getBoundingClientRect()], left = Math.min(...parts.map(({ left }) => left)), right = Math.max(...parts.map(({ right }) => right)), height = Math.max(...parts.map(({ height }) => height)), chip = label.closest('.message-chip'), line = parseFloat(getComputedStyle(field).lineHeight);
         // The letters on both sides stay clear of it.
         const beside = (from, end) => { const range = document.createRange(), text = from; if (text?.nodeType !== Node.TEXT_NODE || !text.length) return null; range.setStart(text, end ? text.length - 1 : 0); range.setEnd(text, end ? text.length : 1); return range.getBoundingClientRect(); };
-        const own = label.getBoundingClientRect(), before = beside(chip.previousSibling, true), after = beside(chip.nextSibling, false), over = other => other && other.width && Math.min(own.right, other.right) - Math.max(own.left, other.left) > 1 && Math.min(own.bottom, other.bottom) - Math.max(own.top, other.top) > 4;
+        const before = beside(chip.previousSibling, true), after = beside(chip.nextSibling, false), over = other => other && other.width && parts.some(own => Math.min(own.right, other.right) - Math.max(own.left, other.left) > 1 && Math.min(own.bottom, other.bottom) - Math.max(own.top, other.top) > 4);
         if (left < box.left - 1 || right > inner + 1 || height > 1.6 * line || over(before) || over(after)) wrong.push([label.textContent, left, right, height, line]);
       }
       return { wrong, wide: field.scrollWidth - field.clientWidth };

@@ -47,7 +47,8 @@ const isHistoryKey = (event: KeyboardEvent): boolean => (event.ctrlKey || event.
 
 /** Undo and redo that come without a key go to the field in use too, and the browser's own never reach a field with an undo of its own. */
 export function installOwnUndo(page: Document): void {
-  const own = (target: unknown) => fields.get(target as HTMLElement), inUse = () => own(page.activeElement), native = page.execCommand;
+  // A part of the message box that is typed in, as a label, has the box's undo.
+  const own = (target: unknown) => { let field = target as HTMLElement | null; while (field && !fields.has(field)) field = field.parentElement; return field ? fields.get(field) : undefined; }, inUse = () => own(page.activeElement), native = page.execCommand;
   // The browser counts edits of these fields as steps too, before those of the others. It forgets them when the field leaves the page for a moment.
   const nativeStep = (command: string): boolean => {
     for (const field of fields.keys()) {

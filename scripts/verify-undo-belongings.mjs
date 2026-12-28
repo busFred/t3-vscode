@@ -65,7 +65,7 @@ export async function verifyUndoBelongings(page) {
     const both = `a ${label(1, 1)} b ${label(2, 2)} c`, one = `a  b ${label(1, 2)} c`;
     await draft(both, [quote(1), quote(2)]); await message.press('Control+End'); await message.pressSequentially('!'); await message.evaluate((field, at) => { field.focus(); field.setSelectionRange(at); }, `a ${label(1, 1)}`.length);
     await message.press('Backspace'); await text(`${one}!`); await message.press(undo); await text(`${both}!`); await message.press(redo); await text(`${one}!`); await message.press(undo); await text(`${both}!`); await message.press(undo); await text(both); for (let step = 0; step < 2; step++) await message.press(redo); await text(`${one}!`);
-    assert.deepEqual(await message.locator('.context-chip').allTextContents(), ['1 “Answer 2”']);
+    assert.deepEqual(await message.locator('.context-chip .context-label').allTextContents(), ['1 “Answer 2”']);
     await message.press(undo); await message.press('Control+a'); await message.press('Delete'); await text(''); await message.press(undo); await text(`${both}!`);
   });
 

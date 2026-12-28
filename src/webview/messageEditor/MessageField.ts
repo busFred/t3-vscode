@@ -10,12 +10,16 @@ import { composerLinkElements, composerLinkPosition, type ComposerLinkElements }
 import { inlineMarkdownLinks } from "@t3tools/shared/inlineLinks";
 import { collapseShownMarkdownSource } from "@t3tools/client-runtime/composer-editor/markdown-source";
 import { hasNewListNumbers, listNumberAt, markListsRebuilt, setListNumber, type ListNumberPlace } from "@t3tools/client-runtime/composer-editor/list-numbers";
+import { COMPOSER_UNDO_GROUP_DELAY, markChangeKind } from "@t3tools/client-runtime/composer-editor/undo-grouping";
 import { MARKDOWN_SOURCE_MARK } from "@t3tools/client-runtime/composer-editor/rich-text";
 import { flatToMarkdown, flatToPm, markdownToFlat, pmToFlat, serializedMarkdownOffset, serializeEditorDoc, skillChipReplacements, splitOrLiftListItem, stepCaretAcrossStyledEdge, surroundSelectionWithMark } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import { caretLineDirection } from "@t3tools/client-runtime/composer-editor/text-direction";
 import { buildMessage, ownReferences, REFERENCE_NODE, type MessageParts } from "../../shared/messageDocument";
 import type { TextSelection as TextRange } from "../../shared/composerAttachments";
 import { staleQuoteLabels } from "../../shared/composerContext";
+import { serializeAssistantCitation, withAssistantCitationComment, type AssistantCitation } from "../../shared/messageCitations";
+import { cleanWords, pictureLabel, type LabelName } from "../../shared/pictureLabels";
+import { focusLabelWords, labelWordsOf, type LabelEdits } from "./LabelWords";
 import "./fieldInPage";
 import { registerOwnUndo } from "../ownUndo";
 import { besideAfter, changeBeside, type Beside, type BesideChange } from "./draftBeside";
@@ -30,6 +34,8 @@ export interface MessageChange extends TextRange {
   readonly moves?: ReadonlyArray<DraftPictureMove>;
   /** What the labels stand for from now on, and the time, when that changed with this step. */
   readonly beside?: Beside | undefined;
+  /** What the labels of pictures say, when a key or a step changed that. */
+  readonly names?: ReadonlyArray<LabelName>;
 }
 export interface MessageHandlers {
   readonly change: (change: MessageChange) => void;
@@ -42,11 +48,18 @@ export interface MessageHandlers {
   /** What stands beside the text and changes with an edit of the user's. */
   readonly beside: (after: string) => BesideChange | null;
   readonly copy: (event: ClipboardEvent, cut: boolean, marked: TextRange) => boolean;
+  /** New words for the comment of a quote that the draft keeps beside its text. */
+  readonly comment: (contextId: string, words: string) => BesideChange | null;
   readonly listAssist: () => boolean;
 }
-export interface MessageChip { readonly dom: HTMLElement; readonly node: DocumentNode; /** Where it stands in the Markdown. */ readonly range: () => TextRange | null }
+export interface MessageChip { readonly dom: HTMLElement; readonly node: DocumentNode; /** Where it stands in the Markdown. */ readonly range: () => TextRange | null; /** Its words, edited where they stand. */ readonly edits: LabelEdits }
 /** A numbered item of the text as it is now. */
 export interface NumberedPlace extends ListNumberPlace { readonly doc: DocumentNode; readonly box: DOMRect }
+/** What a key in a label's words typed. */
+const NAMED = "message-label-named";
+/** Typing in a label without a pause is one step, as in T3 Code. The history joins changes that say they are one word of an input method. */
+interface LabelRun { readonly dom: HTMLElement; readonly id: number; readonly at: number }
+let labelRuns = 0;
 const CLOSERS: Record<string, string> = { "(": ")", "[": "]", "{": "}", "'": "'", '"': '"', "“": "”", "`": "`", "<": ">", "«": "»", "*": "*", _: "_", $: "$" };
 
 /**
@@ -68,6 +81,7 @@ export class MessageField {
   private written: { readonly doc: DocumentNode; readonly map: ReturnType<typeof serializeEditorDoc> } | undefined;
   /** Locked for the user only, as while the message is being sent. The cursor stays, and so does undo. */
   readOnly = false;
+  private labelRun: LabelRun | undefined;
 
   private handlers!: { readonly current: MessageHandlers };
 
@@ -244,11 +258,63 @@ export class MessageField {
   private chip({ node, getPos }: NodeViewRendererProps): NodeView {
     const dom = document.createElement("span"); dom.className = "message-chip"; dom.contentEditable = "false"; let present = node;
     const range = () => { const at = getPos(); if (at === undefined) return null; const run = this.map().runs.find((entry) => entry.pmPos === at && entry.kind === "token"); return run ? { start: run.mdStart + run.openLen, end: run.mdStart + run.mdLen - run.closeLen } : null; };
-    const note = () => { dom.dataset.source = String(present.attrs.source || `$${present.attrs.skillName}`); this.chips.set(dom, { dom, node: present, range }); this.noteChips(); };
+    const note = () => { dom.dataset.source = String(present.attrs.source || `$${present.attrs.skillName}`); this.chips.set(dom, { dom, node: present, range, edits }); this.noteChips(); };
+    const edits = this.labelEdits(dom, getPos);
     note();
-    return { dom, ignoreMutation: () => true, stopEvent: (event) => event.target instanceof Element && event.target.closest("button, a, input") !== null && !/^(drag|drop|copy|cut|paste)/.test(event.type),
+    return { dom, ignoreMutation: () => true, stopEvent: (event) => event.target instanceof Element && event.target.closest("button, a, input, [data-label-words]") !== null && !/^(drag|drop|copy|cut|paste)/.test(event.type),
       update: (next) => { if (next.type !== present.type) return false; if (next !== present) { present = next; note(); } return true; },
       destroy: () => { this.chips.delete(dom); this.noteChips(); } };
+  }
+
+  private labelEdits(dom: HTMLElement, getPos: () => number | undefined): LabelEdits {
+    const here = () => { const at = getPos(), node = at === undefined ? null : this.editor.state.doc.nodeAt(at); return node && isChip(node.type.name) ? { at: at!, node } : null; };
+    const put = (at: number) => { this.focus(); const { state } = this.editor; this.dispatch(state.tr.setSelection(TextSelection.create(state.doc, at)).scrollIntoView()); this.revealCaret(); };
+    const leave: LabelEdits["leave"] = (to, skipsSpace) => {
+      const chip = here(); if (!chip) { this.focus(); return; }
+      const { doc } = this.editor.state, end = chip.at + chip.node.nodeSize;
+      // The space that a new label brings along ends its line. One before another word stays behind the cursor, or that word would stick to what is typed.
+      put(to === "before" ? chip.at : skipsSpace && doc.resolve(end).end() === end + 1 && doc.textBetween(end, end + 1) === " " ? end + 1 : end);
+    };
+    return {
+      editable: () => !this.disabled && !this.readOnly, leave,
+      write: (words, isPaste) => { const chip = here(); if (chip && !this.disabled && !this.readOnly) this.nameLabel(dom, chip.at, chip.node, words, isPaste); },
+      enter: () => {
+        const chip = here(); if (!chip) return; const { tr } = this.editor.state, behind = TextSelection.create(tr.doc, chip.at + chip.node.nodeSize);
+        if (!tr.selection.eq(behind)) this.dispatch(tr.setSelection(behind));
+      },
+      leaveToLine: (x, y, otherwise) => {
+        const chip = here(), { top, bottom } = this.dom.getBoundingClientRect(), at = y > top && y < bottom ? this.editor.view.posAtCoords({ left: x, top: y }) : null;
+        if (at && !(chip && at.pos >= chip.at && at.pos <= chip.at + chip.node.nodeSize)) put(at.pos); else leave(otherwise);
+      },
+      pass: (event) => {
+        if (event.key !== "Enter" || !event.ctrlKey && !event.metaKey && !event.altKey) return false;
+        leave("behind"); this.handlers.current.key(event); return true;
+      },
+    };
+  }
+  /** The label's words are the user's from the first key on, so nothing in the draft is ever older than what is seen. */
+  private nameLabel(dom: HTMLElement, at: number, node: DocumentNode, words: string, isPaste: boolean): void {
+    const { tr } = this.editor.state, { attrs } = node, before = this.labelRun, now = Date.now(), goesOn = !isPaste && before?.dom === dom && now - before.at < COMPOSER_UNDO_GROUP_DELAY;
+    if (attrs.kind === "picture") {
+      const label = cleanWords(words), number = this.parts.attachments.find(({ key }) => key === attrs.contextId)?.number; if (label === attrs.label || number === undefined) return;
+      const name: LabelName = { key: String(attrs.contextId), words: label, ...(goesOn ? { over: String(attrs.label) } : {}) };
+      tr.setNodeMarkup(at, undefined, { ...attrs, label, source: pictureLabel(number, label) }, node.marks).setMeta(NAMED, [name]);
+    } else if (attrs.citation) {
+      const citation = withAssistantCitationComment(attrs.citation as AssistantCitation, words), source = serializeAssistantCitation(citation); if (source === attrs.source) return;
+      tr.setNodeMarkup(at, undefined, { ...attrs, citation, source }, node.marks);
+    } else {
+      const change = this.handlers.current.comment(String(attrs.contextId), words); if (!change) return;
+      // Before the step is made: it brings the quote's label along, which begins with the comment.
+      this.parts = { ...this.parts, contexts: change.after.contexts }; changeBeside(tr, change);
+    }
+    this.labelRun = isPaste ? undefined : { dom, id: goesOn ? before.id : labelRuns += 1, at: now };
+    this.dispatch(markChangeKind(tr, "label").setMeta("composition", this.labelRun?.id ?? (labelRuns += 1)).setMeta(SETTLED, true), true);
+  }
+  /** What a label says now, to see whether a step changed it. */
+  private wordsOf(chip: MessageChip | undefined): string | undefined {
+    if (!chip) return undefined; const { attrs } = chip.node; if (attrs.kind === "picture") return String(attrs.label);
+    const kept = this.parts.contexts.find((context) => context.type === "assistant" && context.contextId === attrs.contextId);
+    return (attrs.citation as AssistantCitation | null)?.comment ?? (kept?.type === "assistant" ? kept.citation.comment : undefined) ?? "";
   }
 
   /** The document as Markdown, with the places of both. One key asks for it several times. */
@@ -281,15 +347,19 @@ export class MessageField {
   private tell(transaction: Transaction): void {
     const { value } = this, start = this.selectionStart, end = this.selectionEnd, before = this.last, moves = draftPictureMoves(transaction), beside = besideAfter(transaction);
     if (value === before.value && start === before.start && end === before.end && !moves.length && !beside) return;
-    this.last = { value, start, end };
-    this.handlers.current.change({ ...this.last, textChanged: value !== before.value, by: isHistoryTransaction(transaction) ? "history" : this.program ? "program" : "user", moves, beside });
+    this.last = { value, start, end }; if (beside) this.parts = { ...this.parts, contexts: beside.contexts };
+    const back = isHistoryTransaction(transaction), names = back ? this.shown.flatMap(({ node: { attrs } }) => attrs.kind === "picture" ? [{ key: String(attrs.contextId), words: String(attrs.label) }] : []) : transaction.getMeta(NAMED) as LabelName[] | undefined;
+    this.handlers.current.change({ ...this.last, textChanged: value !== before.value, by: back ? "history" : this.program ? "program" : "user", moves, beside, ...(names?.length ? { names } : {}) });
   }
   /** Showing and hiding the characters of a style are steps of the document that change nothing in the text, so one press goes over them. One that changes what belongs to the text counts. */
   private step(forward: boolean): void {
     if (this.disabled || this.readOnly) return;
-    const { value } = this, { view } = this.editor; let made: Transaction | undefined;
+    const { value } = this, { view } = this.editor, used = labelWordsOf(this.dom.ownerDocument.activeElement), label = used && this.dom.contains(used) ? this.shown.find(({ dom }) => dom.contains(used)) : undefined, said = this.wordsOf(label); let made: Transaction | undefined;
+    this.labelRun = undefined;
     const move = () => (forward ? redo : undo)(this.editor.state, (tr) => { made = tr; view.dispatch(tr.scrollIntoView()); });
     while (this.value === value && !(made && (draftPictureMoves(made).length || besideAfter(made))) && move());
+    // The cursor stays in a label only while the steps are about its words.
+    if (used && said === this.wordsOf(label && this.shown.find(({ dom }) => dom === label.dom))) this.focus();
     if (!forward || !made || this.value === value) return;
     // The cursor stands where it was when this was taken back, but never before what came back.
     const { head } = view.state.selection, changed: Array<{ from: number; to: number }> = [];
@@ -350,6 +420,7 @@ export class MessageField {
     const edge = $from.pos === (back ? TextSelection.atStart(view.state.doc) : TextSelection.atEnd(view.state.doc)).from, step = beside || edge ? stepCaretAcrossStyledEdge(view.state, back ? -1 : 1) : null;
     if (step) { view.dispatch(step); return true; }
     const next = back ? $from.nodeBefore : $from.nodeAfter; if (!beside || !next || !isChip(next.type.name)) return false;
+    if (!this.readOnly && focusLabelWords(view.nodeDOM(back ? $from.pos - next.nodeSize : $from.pos), back ? "end" : "start")) return true;
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, $from.pos + (back ? -1 : 1) * next.nodeSize)).scrollIntoView()); return true;
   }
   /** Words that come at once, as from a dictation or another program, can hold lines and Markdown: they go in as pasted text does. */

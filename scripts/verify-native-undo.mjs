@@ -463,7 +463,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       await view.evaluate(`(() => { const input=document.querySelector('${message}'); input.messageField.setSelectionRange(7,16); const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}),c=>c.charCodeAt(0))],'undo-remove.png',{type:'image/png'})); input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
       await view.wait(`document.querySelector(".picture-mark") && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
       const labelled = await value(view); assert.match(labelled, /^Before \[Image \d+: insertion\] after\.$/);
-      await click(view, '.picture-mark'); await click(view, '[role="dialog"][aria-label="Picture description"] .image-caption-actions .btn:nth-child(2)'); await expected(view, baseline);
+      await click(view, '.picture-mark .picture-number'); await click(view, '[role="dialog"][aria-label="Picture description"] .image-caption-actions .btn:nth-child(2)'); await expected(view, baseline);
       await workbench.keyboard.press('Control+z'); await expected(view, labelled); await workbench.keyboard.press('Control+z'); await expected(view, baseline);
       await workbench.keyboard.press('Control+z'); const prior = await value(view); assert.ok(prior.length < baseline.length && baseline.startsWith(prior), `typing before it remains undoable: ${JSON.stringify(prior)}`);
       for (const text of [baseline, labelled, baseline]) { await workbench.keyboard.press('Control+y'); await expected(view, text); }

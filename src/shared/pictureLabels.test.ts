@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { attachmentMessageContext, insertAttachmentReferences, type DraftAttachment } from "./composerAttachments.js";
-import { cleanWords, editableText, fitsLabel, forgottenPictures, inPictureOrder, isGiven, liveAttachments, matchPictures, movesBetween, namedWords, pictureLabels, picturesMovedBy, readableText, renumberSent, sentPictures, toShortText, toSentMessage, toWireText, withoutPicture, withWords, withMoves } from "./pictureLabels.js";
+import { cleanWords, editableText, fitsLabel, forgottenPictures, inPictureOrder, isGiven, liveAttachments, matchPictures, movesBetween, namedWords, pictureLabels, picturesMovedBy, readableText, renumberSent, sentPictures, toSentMessage, toShortText, toWireText, withMoves, withNames, withoutPicture, withWords } from "./pictureLabels.js";
 import { parseDraftTransfer } from "./viewDraft.js";
 import { formatComposerMessage, type FileReference } from "./composerContext.js";
 import { findSessionMatches, searchableFields } from "./sessionSearch.js";
@@ -171,4 +171,15 @@ test("Cut and delete take pictures along: with their label, and without one only
   const back = [file("named", 1, true)]; assert.deepEqual(moved("[Image 1: named]!", "!", false, all, back), []); assert.deepEqual(moved("[Image 1: named]!", "!", false, { named: false, unnamed: false }, back), [{ pictureIds: ["named"], joins: true }]);
   const gone = withMoves(files, [{ pictureIds: ["loose"], joins: false }]); assert.deepEqual(gone.map(({ aside }) => !!aside), [false, true, false]); assert.deepEqual(withMoves(gone, [{ pictureIds: ["loose", "unknown"], joins: true }]), files);
   assert.deepEqual(movesBetween(files, [...gone, file("new", 3)]), [{ pictureIds: ["loose"], joins: false }, { pictureIds: ["new"], joins: true }]); assert.deepEqual(movesBetween(files, files.slice(1)), [], "one that was removed for good does not come back");
+});
+test("Words typed in a label are the picture's at once, what was typed over is not kept, and an undo teaches old words again", () => {
+  const file = { key: "a", contextId: "image_1_a", number: 1, words: ["a.png", "cat"], given: ["cat"], name: "a.png", mimeType: "image/png", sizeBytes: 1 };
+  const [typed] = withNames("[Image 1: cats]", [file], [{ key: "a", words: "cats" }]), [on] = withNames("[Image 1: cats!]", [typed!], [{ key: "a", words: "cats!", over: "cats" }]);
+  assert.deepEqual([on!.words, on!.given], [["a.png", "cat", "cats!"], ["cat", "cats!"]]);
+  assert.deepEqual(withNames("[Image 1: cats!] [Image 1: cats]", [typed!], [{ key: "a", words: "cats!", over: "cats" }])[0]!.words, ["a.png", "cat", "cats", "cats!"], "Another label says them");
+  assert.deepEqual(withNames("[Image 1: old]", [file], [{ key: "a", words: "old" }])[0]!.given, ["cat", "old"]); assert.equal(withNames("[Image 1: cat]", [file], [{ key: "a", words: "cat" }])[0], file);
+});
+test("A description at the limit comes back whole", () => {
+  const words = `${"a word ".repeat(600).slice(0, 3999)}z`, text = `See [Image 1: ${words}] now`, files = [{ key: "a", contextId: "image_1_a", number: 1, words: [words], given: [words], name: "a.png", mimeType: "image/png", sizeBytes: 1 }];
+  assert.equal(words.length, 4000); assert.equal(toShortText(toWireText(text, files), files).text, text);
 });

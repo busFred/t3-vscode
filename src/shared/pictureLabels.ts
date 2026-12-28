@@ -44,6 +44,13 @@ export function pictureLabels(text: string, attachments: ReadonlyArray<DraftAtta
 const lastly = (all: ReadonlyArray<string> | undefined, words: string) => [...(all ?? []).filter((entry) => entry !== words), words].slice(-KEPT_WORDS);
 /** `given`: the words are the user's. Once they were, they stay so. */
 export const withWords = (file: DraftAttachment, words: string, given = false): DraftAttachment => ({ ...file, words: lastly(file.words, words), ...(given && words ? { given: lastly(file.given, words) } : {}) });
+export interface LabelName { readonly key: string; readonly words: string; /** What this edit had there before this key. */ readonly over?: string }
+/** A label of the message box holds these words now, by typing in it or by an undo that is older than what the picture remembers. What a key typed over was never said, so it is not kept, unless another label says it. */
+export const withNames = (text: string, attachments: ReadonlyArray<DraftAttachment>, names: ReadonlyArray<LabelName>): ReadonlyArray<DraftAttachment> => names.reduce((files, { key, words, over }) => files.map((file) => {
+  if (file.key !== key || over === undefined && file.words?.includes(words)) return file;
+  const next = withWords(file, words, words !== namedWords(file.name)); if (over === undefined || over === words || text.includes(pictureLabel(file.number!, over))) return next;
+  const { given, ...rest } = next, kept = given?.filter((entry) => entry !== over); return { ...rest, words: next.words!.filter((entry) => entry !== over), ...(kept?.length ? { given: kept } : {}) };
+}), attachments);
 export const isGiven = (file: DraftAttachment, words: string): boolean => file.given?.includes(words) ?? false;
 /** The words a label has now; without a label, the last ones. */
 export const presentWords = (file: DraftAttachment, labels: ReadonlyArray<PictureLabel>): string => labels.find((label) => label.file.key === file.key)?.words ?? file.words?.at(-1) ?? "";
