@@ -1,6 +1,6 @@
 {
   "commit": "9d0dd459eab8bffee16e8a52a8b5c8b741301cec",
-  "base": "0.1.18-rev.3",
-  "released": false,
+  "version": "0.1.18-rev.4",
+  "released": true,
   "upstreamVersion": "0.1.18"
 }

@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.27 — Prerelease
 
-Works best with the T3 Code fork version after 0.1.18-rev.3. Older fork versions and official T3 Code work as they did with 0.3.26; what they lack stays hidden.
+Works best with T3 Code fork 0.1.18-rev.4. Older fork versions and official T3 Code work as they did with 0.3.26; what they lack stays hidden.
 
 **Unsent text on all your computers** and both points under **The @ menu** need **Fork Features** (Settings → Connection), which is off unless you turned it on. Everything else is for everyone.
 
