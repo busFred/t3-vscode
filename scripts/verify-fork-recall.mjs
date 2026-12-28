@@ -21,7 +21,9 @@ export async function verifyForkRecall(page) {
   await message.press('ArrowUp'); await text(read); await cursor('end'); assert.deepEqual(await message.locator('.message-chip').allTextContents(), ['src/a.ts']);
   // Only from the first line does Up go on.
   await message.press('ArrowUp'); await text(read); await message.press('ArrowUp'); await text(long); await cursor('end');
-  await message.press('ArrowUp'); await text(long); await message.press('Control+Home');
+  await message.press('ArrowUp'); await text(long);
+  // Also for one who clicks into the box and is quick.
+  await message.evaluate(field => { field.blur(); field.messageField.focus(); }); await message.press('Control+Home'); assert.equal(await message.evaluate(field => field.selectionStart), 0, 'The cursor stays at the start');
   const before = await loads(); await message.press('ArrowUp'); await text('the very first'); assert.equal(await loads(), before + 1, 'An older page is loaded');
   await message.press('ArrowUp'); await text('the very first');
   for (const wanted of [long, read, '/last', '']) { await message.press('Control+End'); await message.press('ArrowDown'); await text(wanted); }
