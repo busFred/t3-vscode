@@ -24,7 +24,9 @@ export const shownWords = (copied: string): string => assistantCitationsToPlainT
 /** The same for a text field of its own, whose undo goes on. */
 export function pasteShownWords(event: ClipboardEvent<HTMLTextAreaElement>): void {
   const text = event.clipboardData.getData("text/plain"), shown = shownWords(text); if (shown === text) return;
-  event.preventDefault(); event.currentTarget.ownerDocument.execCommand("insertText", false, shown);
+  const field = event.currentTarget; event.preventDefault();
+  // VS Code pastes through execCommand, which refuses another one inside it.
+  setTimeout(() => { if (!field.isConnected) return; field.focus(); field.ownerDocument.execCommand("insertText", false, shown); }, 0);
 }
 const ONE_LINE = /\s*[\r\n]+\s*/g, WORDS = "[data-label-words]", isMac = navigator.userAgent.includes("Mac");
 export const labelWordsOf = (target: EventTarget | null): HTMLElement | null => target instanceof Element ? target.closest<HTMLElement>(WORDS) : null;

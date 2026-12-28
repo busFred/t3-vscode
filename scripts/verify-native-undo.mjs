@@ -47,7 +47,7 @@ export async function verifyNativeUndo(options) {
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
 const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the window', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
-  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: text of another computer`, `${EXISTING}: both unsent texts`, `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: words of a label`, `${EXISTING}: table by the button`, `${EXISTING}: pasted table`, `${EXISTING}: right-click on a table`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, ...['time of a draft', 'lines of a file that changed', 'comment on a quote', 'numbers of quotes', 'reply to another message'].map((part) => `${EXISTING}: ${part}`), `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
+  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal', 'paste into the words of a label', 'picture by its number', 'picture named by right-click'].map((part) => `${view}: ${part}`)), `${EXISTING}: text of another computer`, `${EXISTING}: both unsent texts`, `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: words of a label`, `${EXISTING}: table by the button`, `${EXISTING}: pasted table`, `${EXISTING}: right-click on a table`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, ...['time of a draft', 'lines of a file that changed', 'comment on a quote', 'numbers of quotes', 'reply to another message'].map((part) => `${EXISTING}: ${part}`), `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
   try { await verifyParts(options, failures, pass); } catch (error) { failures.push(error); console.error(error.message); }
@@ -421,6 +421,34 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       pass(`${label}: words of a label`, ' are one undo step, and undo goes on over the picture into the typing');
     } catch (error) { failures.push(error); console.error(`${label}: words of a label: ${error.message}`); }
   };
+  /** The clipboard of the computer, pasted into a label's words in both places where they are written; and a picture that is put in once more. One step each. */
+  const labelled = async (view, label) => {
+    const png = (await readFile(join(home, 'clipboard-fixture.png'))).toString('base64'), words = '.picture-mark [data-label-words]', field = '[role="dialog"][aria-label="Picture description"] textarea', focus = async () => { await click(view, message); await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000); await workbench.keyboard.press('Control+End'); };
+    const part = async (name, run) => { try { await run(); pass(`${label}: ${name}`, ' is one undo step, with both redo shortcuts'); } catch (error) { failures.push(error); console.error(`${label}: ${name}: ${error.message}`); await workbench.keyboard.press('Escape'); } };
+    const step = async (before, after) => { await expected(view, after); for (const redo of ['Control+y', 'Control+Shift+z']) { await workbench.keyboard.press('Control+z'); await expected(view, before); await workbench.keyboard.press(redo); await expected(view, after); } };
+    // What the box copies names something, so the words get what it shows and not its address. The browser alone would paste the address.
+    await reset(view); await view.evaluate(`document.querySelector('${message}').messageField.replace(0, ${baseline.length}, ' the [big](t3-context://v1/thread/thread_gone) oak')`); await workbench.keyboard.press('Control+a'); await workbench.keyboard.press('Control+x'); await expected(view, '');
+    await reset(view); await view.evaluate(`(() => { const input=document.querySelector('${message}'); input.messageField.setSelectionRange(7,16); const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}),c=>c.charCodeAt(0))],'undo-label.png',{type:'image/png'})); input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
+    await view.wait(`document.querySelector('${words}') && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
+    const before = await value(view), after = before.replace('insertion]', 'insertion the big oak]'), again = (text) => view.wait(`(() => { const labels = document.querySelector('${message}').messageField.value.match(/\\[Image \\d+: insertion\\]/g); return labels?.length === 2 && labels[0] === labels[1]; })()`, 5_000).catch(async () => { throw new Error(`${text}: ${JSON.stringify(await value(view))}`); });
+    await part('paste into the words of a label', async () => {
+      await click(view, words); await view.wait(`document.activeElement === document.querySelector('${words}') && document.hasFocus()`, 5_000); await workbench.keyboard.press('End'); await workbench.keyboard.press('Control+v'); await step(before, after); await workbench.keyboard.press('Control+z'); await expected(view, before);
+      const holds = async (text) => { try { await view.wait(`document.querySelector('${field}')?.value === ${JSON.stringify(text)}`, 5_000); } catch { throw new Error(`the window: expected ${JSON.stringify(text)}, got ${JSON.stringify(await view.evaluate(`document.querySelector('${field}')?.value`))}`); } };
+      await click(view, '.picture-mark .picture-number'); await view.wait(`document.activeElement === document.querySelector('${field}') && document.hasFocus()`, 5_000); await workbench.keyboard.press('End'); await workbench.keyboard.press('Control+v'); await holds('insertion the big oak');
+      for (const redo of ['Control+y', 'Control+Shift+z']) { await workbench.keyboard.press('Control+z'); await holds('insertion'); await workbench.keyboard.press(redo); await holds('insertion the big oak'); }
+      await workbench.keyboard.press('Enter'); await view.wait(`!document.querySelector('${field}')`, 5_000); await step(before, after); await workbench.keyboard.press('Control+z'); await expected(view, before);
+    });
+    await part('picture by its number', async () => {
+      const number = /\[Image (\d+):/.exec(before)[1]; await focus(); await workbench.keyboard.type(` @${number}`, { delay: 60 }); const typed = `${before} @${number}`; await expected(view, typed);
+      await view.wait(`document.querySelector('[role="option"]')?.textContent.includes('Picture ${number}')`, 5_000); await workbench.keyboard.press('Enter'); await again('put in by its number'); await step(typed, await value(view)); await workbench.keyboard.press('Control+z'); await expected(view, typed); await workbench.keyboard.press('Control+z'); assert.ok(typed.startsWith(await value(view)), 'the typing before it goes back too');
+    });
+    await part('picture named by right-click', async () => {
+      await view.evaluate(`document.querySelector('${message}').messageField.replace(0, document.querySelector('${message}').messageField.value.length, ${JSON.stringify(before)})`); await expected(view, before); await focus();
+      await view.wait(`document.querySelector('.picture-mark .picture-number')`, 5_000); await click(view, '.picture-mark .picture-number', 'left', 'right'); await view.wait(`document.querySelector('[role="menuitem"]')?.textContent === 'Name it here in the text'`, 5_000); await click(view, '[role="menuitem"]'); await again('named here'); await step(before, await value(view));
+    });
+    // The parts after this one paste a picture of the computer's clipboard.
+    await focus(); await view.evaluate(`navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([Uint8Array.from(atob(${JSON.stringify(png)}), c => c.charCodeAt(0))], { type: 'image/png' }) })])`);
+  };
   const tables = async (view, label) => {
     const table = `${baseline}\n\n| a | b |\n| --- | --- |\n| c | d |\n`, cell = '.message-table tr:last-child > td';
     await scenario(view, `${label}: table by the button`, async () => { await click(view, '.composer-formatting button[aria-label="Table"]'); await expected(view, `${baseline}\n\n|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n`); });
@@ -622,7 +650,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
   await typeAndUndo(fresh, 'new chat tab');
   await refusedPicture(fresh, FRESH);
   await sendKeepsUndo(fresh, FRESH);
-  await insertions(fresh, FRESH);
+  await insertions(fresh, FRESH); await labelled(fresh, FRESH);
 
   // Close the plain panel so Sessions opens a distinct custom editor for the same fixture.
   const tab = await conversationTab(fresh);
@@ -636,7 +664,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
   await existing.wait(`document.querySelector('.chat-main')?.dataset.threadId === ${JSON.stringify(fixture.threadId)} && document.querySelector('${message}')`, 60_000);
   await new Promise((resolve) => setTimeout(resolve, 2000));
   await typeAndUndo(existing, 'existing session (preview tab)');
-  await insertions(existing, EXISTING);
+  await insertions(existing, EXISTING); await labelled(existing, EXISTING);
   await broughtBack(existing, EXISTING);
   await cutLabel(existing, EXISTING); await labelWords(existing, EXISTING); await tables(existing, EXISTING); await picturesLeave(existing, EXISTING);
   await draftBack(existing, EXISTING); await fromElsewhere(existing, EXISTING); await belongings(existing, EXISTING); await citedPicture(existing, EXISTING);
