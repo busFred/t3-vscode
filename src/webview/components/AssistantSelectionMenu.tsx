@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { useActions } from "../actions";
 import { ForkFeatures } from "../forkFeatures";
 import { assistantQuoteMenuItems, CITE_ACTION_LABEL, clampMenuPosition, QUOTE_TOO_LONG_LABEL, type AssistantQuoteMenuAction } from "../../shared/assistantQuoteMenu";
-import { selectionMarkdown } from "../selectionMarkdown";
+import { algorithmSelection, selectionMarkdown } from "../selectionMarkdown";
 import { quoteDisplayText } from "../../shared/assistantQuoteText";
 import { findAssistantCitationSourceAnchor, captureAssistantTextSelection, type AssistantCitationSourceAnchor } from "./t3/assistantTextSelection";
 
@@ -24,8 +24,8 @@ const ICONS = { copy: CopyIcon, markdown: CopyIcon, quote: QuoteIcon } as const;
 /** Keep the last valid selection, scoped to this session and its source message, after dismissal. */
 export function AssistantSelectionMenu({ viewport, onQuote }: { readonly viewport: HTMLElement | null; readonly onQuote: (citation: AssistantCitation, anchor: AssistantCitationSourceAnchor) => void }) {
   const run = useActions(), fork = useContext(ForkFeatures); const menu = useRef<HTMLDivElement>(null);
-  const remembered = useRef<{ citation: AssistantCitation; markdown: string } | null>(null);
-  const [target, setTarget] = useState<{ citation: AssistantCitation; markdown: string; anchor: AssistantCitationSourceAnchor; x: number; y: number } | null>(null);
+  const remembered = useRef<{ citation: AssistantCitation; markdown: string; algorithm: boolean } | null>(null);
+  const [target, setTarget] = useState<{ citation: AssistantCitation; markdown: string; algorithm: boolean; anchor: AssistantCitationSourceAnchor; x: number; y: number } | null>(null);
   const [location, setLocation] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (!viewport) return;
@@ -34,7 +34,7 @@ export function AssistantSelectionMenu({ viewport, onQuote }: { readonly viewpor
       const selection = window.getSelection();
       const captured = captureSelectedCitation(viewport, selection);
       if (selection && !selection.isCollapsed && !captured) remembered.current = null;
-      if (captured) remembered.current = { citation: captured.citation, markdown: selectionMarkdown(captured.range, captured.anchor.source) };
+      if (captured) remembered.current = { citation: captured.citation, markdown: selectionMarkdown(captured.range, captured.anchor.source), algorithm: algorithmSelection(captured.range, captured.anchor.source) !== null };
       return captured;
     };
     const recover = (source?: Element | null) => {
@@ -55,7 +55,7 @@ export function AssistantSelectionMenu({ viewport, onQuote }: { readonly viewpor
       // Without a citable selection the native menu stays: suppressing it would take the platform's copy with it.
       if (!captured) return;
       event.preventDefault(); event.stopPropagation();
-      setTarget({ citation: captured.citation, markdown: captured.markdown, anchor: captured.anchor, x: event.clientX, y: event.clientY });
+      setTarget({ citation: captured.citation, markdown: captured.markdown, algorithm: captured.algorithm, anchor: captured.anchor, x: event.clientX, y: event.clientY });
     };
     const keys = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
@@ -66,7 +66,7 @@ export function AssistantSelectionMenu({ viewport, onQuote }: { readonly viewpor
       if (!captured) return;
       event.preventDefault(); event.stopPropagation();
       const rect = captured.range.getBoundingClientRect();
-      setTarget({ citation: captured.citation, markdown: captured.markdown, anchor: captured.anchor, x: rect.left, y: rect.bottom + 4 });
+      setTarget({ citation: captured.citation, markdown: captured.markdown, algorithm: captured.algorithm, anchor: captured.anchor, x: rect.left, y: rect.bottom + 4 });
     };
     // A VS Code editor-tab webview panel does not forward Ctrl/Cmd+C to the OS clipboard the way the
     // sidebar view does, so a selection there copies nothing. Doing it ourselves works on both surfaces
@@ -78,7 +78,7 @@ export function AssistantSelectionMenu({ viewport, onQuote }: { readonly viewpor
       if (!selection || selection.rangeCount === 0) return;
       const range = selection.getRangeAt(0);
       if (range.collapsed || !viewport.contains(range.commonAncestorContainer)) return;
-      const text = selection.toString();
+      const text = algorithmSelection(range, viewport) ?? selection.toString();
       if (!text) return;
       event.preventDefault();
       void run("copyText", { text });
@@ -107,7 +107,7 @@ export function AssistantSelectionMenu({ viewport, onQuote }: { readonly viewpor
   if (!target) return null;
   const items = assistantQuoteMenuItems(target.citation.text.length, fork ? CITE_ACTION_LABEL : undefined);
   const choose = (action: AssistantQuoteMenuAction) => {
-    if (action === "copy") void run("copyText", { text: quoteDisplayText(target.citation.text, true) });
+    if (action === "copy") void run("copyText", { text: target.algorithm ? target.markdown : quoteDisplayText(target.citation.text, true) });
     else if (action === "markdown") void run("copyText", { text: target.markdown });
     else onQuote(target.citation, target.anchor);
     setTarget(null);

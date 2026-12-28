@@ -1,0 +1,32 @@
+/* LaTeX's font, for pseudocode. Only the chunk that draws pseudocode brings this file. */
+@font-face {
+  font-family: "Latin Modern Roman";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./LMRoman10-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Latin Modern Roman";
+  font-weight: 700;
+  font-display: swap;
+  src: url("./LMRoman10-Bold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Latin Modern Roman";
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+  src: url("./LMRoman10-Italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Latin Modern Roman";
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+  src: url("./LMRoman10-BoldItalic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Latin Modern Mono";
+  font-display: swap;
+  src: url("./LMMono10-Regular.woff2") format("woff2");
+}

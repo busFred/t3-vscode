@@ -1,7 +1,29 @@
 import { collapseBlankLines, escapeMarkdownText } from "../shared/selectionMarkdown.js";
 
+/** The drawn algorithm that holds the whole selection. */
+function algorithmAround(range: Range): HTMLElement | null {
+  const node = range.commonAncestorContainer; return (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>("[data-pseudocode]") ?? null;
+}
+const shownText = (node: Node): string => { const copy = document.createElement("div"); copy.append(node); for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove(); return copy.textContent ?? ""; };
+const holdsAll = (range: Range, algorithm: HTMLElement): boolean => shownText(range.cloneContents()).trim() === shownText(algorithm.cloneNode(true)).trim();
+/** A part of a drawn algorithm as its words, each formula as LaTeX, a line for each row. */
+function algorithmWords(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+  if (node instanceof Element) {
+    if (node.matches('[aria-hidden="true"],.katex-mathml')) return "";
+    if (node.matches(".katex")) return `\\(${node.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? node.textContent ?? ""}\\)`;
+    if (node.tagName === "BR") return "\n";
+  }
+  const words = [...node.childNodes].map(algorithmWords).join(""); return node instanceof Element && node.matches(".pseudocode-row,.pseudocode-title") ? `${words}\n` : words;
+}
+/** What Ctrl+C copies for a selection that touches a drawn algorithm, whose own text has every formula twice. */
+export function algorithmSelection(range: Range, root: Element): string | null {
+  const touched = algorithmAround(range) ?? [...root.querySelectorAll<HTMLElement>("[data-pseudocode]")].find((drawn) => range.intersectsNode(drawn));
+  return touched && root instanceof HTMLElement ? selectionMarkdown(range, root) : null;
+}
 /** Serialize only the selected rendered fragment; no hidden controls or unrelated message text. */
 export function selectionMarkdown(range: Range, source: HTMLElement): string {
+  const inside = algorithmAround(range); if (inside) return holdsAll(range, inside) ? inside.dataset.pseudocode!.trim() : algorithmWords(range.cloneContents()).trim();
   let fragment: Node = range.cloneContents();
   // Indentation typed at a line start only shows; copied, it would turn lines into code.
   for (const indentation of (fragment as DocumentFragment).querySelectorAll("[data-leading-whitespace]")) indentation.remove();
@@ -34,6 +56,9 @@ export function selectionMarkdown(range: Range, source: HTMLElement): string {
     }
     if (!(node instanceof Element)) return [...node.childNodes].map(text).join("");
     if (node.matches('button,input,textarea,select,svg,script,style,[hidden],[aria-hidden="true"],.katex-mathml')) return "";
+    // One the selection only starts or ends in is copied whole: half a LaTeX algorithm is none.
+    if (node instanceof HTMLElement && node.dataset.pseudocode !== undefined) return emit(`\n\n${node.dataset.pseudocode.trim()}\n\n`);
+    if (node.matches(".visual-tools")) return "";
     const contents = () => [...node.childNodes].map(text).join("");
     if (node.matches(".katex")) return emit(`$${node.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? node.textContent ?? ""}$`);
     const value = contents();

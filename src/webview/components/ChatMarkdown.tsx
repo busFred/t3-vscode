@@ -17,6 +17,8 @@ import { AssistantCitationLink, AssistantCitationNumbersContext, citationKey } f
 import { ChatMedia } from "./ChatMedia";
 import { MermaidVisual } from "./MermaidVisual";
 import { CodeBlock } from "./CodeBlock";
+import { PseudocodeContext, PseudocodeVisual } from "./PseudocodeVisual";
+import { fenceLatexAlgorithms, pseudocodeSource } from "../../../vendor/shared/src/latexAlgorithms.ts";
 import { MarkdownTable } from "./MarkdownTable";
 import { codeBlockLanguage, isClosedCodeFence } from "../../shared/codeBlock";
 import type { ChatAssetSource } from "../../shared/chatVisuals";
@@ -72,6 +74,9 @@ function remarkModelMentions() {
   };
   return (tree: MarkdownRoot) => { tree.children = tree.children.flatMap(labelled); };
 }
+function fencedCode(code: string, language: string): string {
+  const fence = "`".repeat(Math.max(2, ...[...code.matchAll(/`+/g)].map(([marks]) => marks.length)) + 1); return `${fence}${language}\n${code.replace(/\n$/, "")}\n${fence}`;
+}
 const components: Components = {
   span: ({ node: _node, className, children, ...props }) => className?.split(" ").includes("katex") ? <span {...props} className={className} tabIndex={0} role="math" aria-label="Preview equation" title="Click to preview; right-click to copy" onClick={(event) => previewEquation(event.currentTarget)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); previewEquation(event.currentTarget); } }}>{children}</span> : <span {...props} className={className}>{children}</span>,
   a: function MarkdownLink({ href, children }) {
@@ -92,7 +97,7 @@ const components: Components = {
   video: function MarkdownVideo({ src }) { const { threadId, assetSource } = useContext(MarkdownScopeContext); return src ? <ChatMedia src={src} alt="Video" kind="video" threadId={threadId} source={assetSource} /> : null; },
   audio: function MarkdownAudio({ src }) { const { threadId, assetSource } = useContext(MarkdownScopeContext); return src ? <ChatMedia src={src} alt="Audio" kind="audio" threadId={threadId} source={assetSource} /> : null; },
   pre: function MarkdownPre({ children, node }) {
-    const { streaming } = useContext(MarkdownScopeContext), blockText = useContext(BlockTextContext);
+    const { streaming } = useContext(MarkdownScopeContext), blockText = useContext(BlockTextContext), drawsPseudocode = useContext(PseudocodeContext);
     const code = node?.children[0];
     if (code?.type === "element" && code.tagName === "code" && Array.isArray(code.properties.className) && code.properties.className.includes("language-mermaid")) {
       const diagram = code.children.map((child) => child.type === "text" ? child.value : "").join("");
@@ -100,8 +105,10 @@ const components: Components = {
     }
     if (code?.type === "element" && code.tagName === "code") {
       const language = codeBlockLanguage(code.properties.className);
-      const source = code.children.map((child) => child.type === "text" ? child.value : "").join("");
-      return <CodeBlock code={source} finished={!streaming || isClosedCodeFence(node, blockText, source)} {...(language ? { language } : {})} />;
+      const source = code.children.map((child) => child.type === "text" ? child.value : "").join(""), finished = !streaming || isClosedCodeFence(node, blockText, source);
+      const algorithm = drawsPseudocode ? pseudocodeSource({ language: language ?? "", code: source, text: blockText, start: node?.position?.start.offset, isClosed: finished }) : null;
+      if (algorithm) return <PseudocodeVisual source={algorithm.latex} copy={algorithm.isFenced ? fencedCode(algorithm.latex, language!) : algorithm.latex} language={algorithm.isFenced ? language! : "latex"} finished={finished} />;
+      return <CodeBlock code={source} finished={finished} {...(language ? { language } : {})} />;
     }
     return <pre>{children}</pre>;
   },
@@ -123,7 +130,9 @@ export const ChatMarkdown = memo(function ChatMarkdown({ text, threadId, source,
     return attachment ? <InlineAttachment attachment={attachment} threadId={threadId} source={assetSource} {...(reference?.kind === "image" ? { number: pictures.get(reference.contextId)?.number, words: label ?? "", index: attachments.indexOf(attachment) } : {})} /> : null;
   }, [pictures, parsedContext, attachments, threadId, assetSource]);
   const scope = useMemo(() => ({ threadId, assetSource, streaming, inlineAttachment }), [threadId, assetSource, streaming, inlineAttachment]);
-  const blocks = useMemo(() => splitMarkdownBlocks(normalizeMathMarkdown(text)), [text]);
+  const drawsPseudocode = useContext(PseudocodeContext);
+  // Algorithms without a fence get one first: markdown would take their backslashes, and the reading of equations their `\\(`.
+  const blocks = useMemo(() => splitMarkdownBlocks(normalizeMathMarkdown(drawsPseudocode ? fenceLatexAlgorithms(text, streaming) : text)), [text, drawsPseudocode, streaming]);
   const liveTail = blocks[blocks.length - 1] ?? "";
   const shownTail = useThrottledTail(liveTail, streaming === true && liveTail.length > TAIL_THROTTLE_BYTES);
   return <MarkdownScopeContext.Provider value={scope}><AssistantCitationNumbersContext.Provider value={citationNumbers}><div className="markdown" tabIndex={source ? -1 : undefined} data-citation-author={source?.author} data-assistant-citation-source={source?.messageId} data-assistant-citation-environment={source?.environmentId} data-assistant-citation-thread={source?.threadId}>{blocks.map((block, index) => <Fragment key={index}>{index ? "\n" : null}<MarkdownBlock text={index === blocks.length - 1 ? shownTail : block} user={source?.author === "user"} /></Fragment>)}</div></AssistantCitationNumbersContext.Provider></MarkdownScopeContext.Provider>;

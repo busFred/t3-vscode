@@ -11,6 +11,7 @@
 !dist/webview.js
 !dist/mermaid.js
 !dist/heic.js
+!dist/pseudocode.js
 !dist/highlight/**
 !dist/math/**
 !dist/THIRD_PARTY_NOTICES.txt

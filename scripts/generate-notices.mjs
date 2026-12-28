@@ -53,6 +53,8 @@ for (const entry of packages) {
     sections.push(`${entry.name}@${manifest.version}\nLicense: ${entry.license}\n\n${texts.join("\n\n").trim()}`);
   }
 }
+const latinModern = join(root, "src/webview/fonts/latin-modern");
+sections.push(`Latin Modern fonts (GUST e-foundry)\nLicense: GUST Font License\n\n${(await Promise.all(["LICENSE", "LPPL-1.3c.txt"].map((file) => readFile(join(latinModern, file), "utf8")))).join("\n\n").trim()}`);
 await mkdir(join(root, "dist"), { recursive: true });
 await writeFile(join(root, "dist/THIRD_PARTY_NOTICES.txt"), `${sections.join("\n\n------------------------------------------------------------\n\n")}\n`);
 console.log(`Retained notices for ${packages.length} production dependencies.`);

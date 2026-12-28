@@ -40,7 +40,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors, an expanded preview and a switch to the source. | v0.0.8 | v0.3.26 |
 | [Two-column reading](#two-column-reading) | Optional message columns over one scroll position (fork features); an earlier version was removed in v0.1.10. | v0.0.9 | v0.3.23 |
 | [Workspaces](#workspaces) | T3 Code's workspaces as VS Code windows (fork features). | v0.3.23 | v0.3.23 |
-| [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions. | v0.0.8 | v0.0.9 |
+| [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions, and LaTeX algorithms as a paper prints them. | v0.0.8 | v0.3.27 |
 | [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | v0.3.22 |
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.22 |
 | [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.21 |
@@ -2102,6 +2102,15 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Load the diagram engine only when needed and defer unfinished streaming diagrams.
 
 ### Math rendering and copying
+
+#### v0.3.27 — LaTeX algorithms
+
+- An algorithm in LaTeX (a `pseudocode` or `algorithm` fence, or `\begin{algorithm}` without one) is drawn with a title between rules, numbered lines and bold keywords. Only while the T3 Code setting **Pseudocode** of the conversation's machine is on (`pseudocodeEnabled`): its agents are told by the same one. With an older server the setting does not exist and nothing changes. The extension has no setting of its own.
+- Reading and drawing rules are T3 Code's (`pseudocode.ts`, `latexAlgorithms.ts` in `vendor/shared`). `fenceLatexAlgorithms` runs before the reading of equations, which would take the `\(` out of an algorithm. A fence without any LaTeX command stays a code block, and so does an algorithm that is still being written.
+- **Show code** and back, as for a diagram. The number stays while the code is shown. A selection over an algorithm copies its LaTeX; one inside it copies its words, a line for each row, with formulas as `\(…\)`. Search counts what the source says, and a hit shows the source.
+- **Size.** The reader is a bundle of its own (`dist/pseudocode.js`, 25 KB), loaded at the first algorithm. The page hands it KaTeX. Trap: `katex` in `package.json` (for the stylesheet) and the one `rehype-katex` brings are two versions, and importing the first put a second KaTeX of 280 KB into `webview.js`; `vite.config.ts` points both to one. Latin Modern, the font of LaTeX, is 236 KB in `dist/math/fonts`, and a page fetches a file of it only when it shows a letter of it. Its license goes into the notices.
+- Different from T3 Code: no choice of font and size, and formulas in an algorithm take a click but no Tab stop, as an algorithm can have hundreds.
+- Validation: `verify-pseudocode.mjs`, `hostState.test.ts`.
 
 #### v0.0.8
 

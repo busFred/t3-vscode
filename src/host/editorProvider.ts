@@ -585,6 +585,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     const visualsUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "mermaid.js"));
     const heicUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "heic.js"));
     const highlightUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "highlight", "index.js"));
+    const pseudocodeUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "pseudocode.js"));
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "webview.js"));
     const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
     const csp = [
@@ -607,7 +608,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   <title>T3 VSCode</title>
   <link rel="stylesheet" href="${mathCssUri}" />
 </head>
-<body data-secondary-chat="${secondary}" data-surface="${surface}" data-mermaid-url="${visualsUri}" data-heic-url="${heicUri}" data-highlight-url="${highlightUri}">
+<body data-secondary-chat="${secondary}" data-surface="${surface}" data-mermaid-url="${visualsUri}" data-heic-url="${heicUri}" data-highlight-url="${highlightUri}" data-pseudocode-url="${pseudocodeUri}">
   <div id="root"></div>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>

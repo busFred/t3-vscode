@@ -4742,6 +4742,7 @@ export class HostState {
       connectionSetup: { ...this.setup, ...(this.options.startServer && !this.setup.startupHint ? { canStart: true, ...(this.starting ? { starting: true } : {}) } : {}), ...(this.connectionProblem ? { problem: this.connectionProblem } : {}) },
       ...(this.sessionSearches.get(viewId) ? { sessionSearch: this.sessionSearches.get(viewId)!.state } : {}),
       workspaceRoots: this.workspaceRoots(),
+      ...((activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.settings?.pseudocodeEnabled === true ? { pseudocode: true } : {}),
       ...((activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.pastedSecretFiles === true ? { pastedSecretFiles: true } : {}),
       ...this.clientDisplay(),
       ...(this.notice ? { notice: this.notice } : {}),

@@ -777,6 +777,11 @@ test("A stale archive request cannot overwrite the reconnected snapshot", async 
   assert.equal(host.snapshot().threads.some(thread => thread.id === "stale-archive"), false);
   assert.equal(host.snapshot().archiveLoaded, true);
 });
+test("Algorithms are drawn as the machine of the conversation is set", async (t) => {
+  const { host, client } = await harness(); t.after(() => host.dispose()); const settings = client.config!.settings!;
+  assert.equal(host.snapshot().pseudocode, undefined);
+  client.config = { ...client.config!, settings: { ...settings, pseudocodeEnabled: true } }; assert.equal(host.snapshot().pseudocode, true);
+});
 test("Pasted keys are stored on a T3 0.1.17 server under the conversation, or one stable id for a new chat", async (t) => {
   const { host, client } = await harness(); t.after(() => host.dispose());
   const stored: Array<[string, string, string | undefined]> = [];

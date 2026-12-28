@@ -365,6 +365,8 @@ export interface HostStateSnapshot {
   readonly messageNavigation?: MessageNavigationPlacement;
   /** The conversation's server keeps pasted API keys in files (`secrets.storePasted`, T3 0.1.17). */
   readonly pastedSecretFiles?: boolean;
+  /** The machine of the conversation has LaTeX algorithms drawn (`pseudocodeEnabled` in its T3 Code settings). */
+  readonly pseudocode?: boolean;
   /** `t3-vscode.broadcastMode` (beta): mask detected emails, IP addresses and keys on screen. */
   readonly broadcastMode?: boolean;
   /** `t3-vscode.resizeImageAttachments`: pictures are made at most 2000 pixels long. */

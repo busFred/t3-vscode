@@ -673,6 +673,11 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .visual-failure { color: var(--destructive); }
 .mermaid-visual { position: relative; margin: 12px 0; min-width: 0; }
 .mermaid-svg svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.markdown { counter-reset: algorithm; }.pseudocode-visual { counter-increment: algorithm; margin: 12px 0; min-width: 0; }.pseudocode-visual > .code-block { margin: 0; }
+.pseudocode-drawn { overflow-x: auto; overflow-y: hidden; font-family: "Latin Modern Roman", serif; font-size: 1.2em; line-height: 1.5; color: var(--foreground); }.pseudocode-drawn .katex { font-size: 1em; }
+.pseudocode-title { padding-block: 0.2em; border-top: 2px solid; border-bottom: 1px solid; }.pseudocode-count::before { content: counter(algorithm); }.pseudocode-rows { padding-block: 0.3em; border-bottom: 2px solid; }
+.pseudocode-row { position: relative; display: flex; align-items: baseline; }.pseudocode-number { flex: none; text-align: end; user-select: none; }.pseudocode-words { flex: 1; min-width: 0; min-height: 1lh; }
+.pseudocode-line { position: absolute; inset-block: 0; border-inline-start: 1px solid; }.pseudocode-line[data-foot] { width: 0.6em; border-bottom: 1px solid; }.pseudocode-caps { font-variant-caps: small-caps; }.pseudocode-mono { font-family: "Latin Modern Mono", monospace; }
 .visual-expanded { position: fixed; inset: 0; z-index: 100; background: #0009; display: flex; align-items: center; justify-content: center; padding: 14px; }
 .visual-expanded-content { position: relative; max-width: 100%; max-height: 100%; overflow: auto; background: var(--background); border: 1px solid var(--border); padding: 35px 10px 10px; }
 .visual-expanded-content > .icon-button { position: absolute; top: 3px; right: 3px; color: var(--foreground); }

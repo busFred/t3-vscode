@@ -12,5 +12,9 @@ css = css.replace(/src:([^;}]+)/g, (declaration, sources) => {
   return woff2 ? `src:${woff2}` : declaration;
 });
 for (const match of css.matchAll(/url\(fonts\/([^)]*\.woff2)\)/g)) await cp(join(dist, 'fonts', match[1]), new URL(`fonts/${match[1]}`, output));
+// LaTeX's own font, for drawn algorithms. A page fetches a font when it first shows a letter of it.
+const latinModern = new URL('../src/webview/fonts/latin-modern/', import.meta.url), faces = await readFile(new URL('latin-modern.css', latinModern), 'utf8');
+for (const [, name] of faces.matchAll(/url\("\.\/([^"]+\.woff2)"\)/g)) await cp(new URL(name, latinModern), new URL(`fonts/${name}`, output));
+css += faces.replace(/\/\*.*?\*\/\s*/gs, '').replaceAll('url("./', 'url("fonts/');
 await writeFile(new URL('katex.css', output), css);
-console.log('Bundled KaTeX CSS and WOFF2 fonts.');
+console.log('Bundled KaTeX CSS and WOFF2 fonts, and Latin Modern.');

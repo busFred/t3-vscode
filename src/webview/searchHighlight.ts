@@ -20,7 +20,7 @@ function fieldRanges(root: HTMLElement, field: string, options: SessionSearchOpt
   const ranges: Range[] = [];
   for (const container of containers) {
     const nodes: Array<{ node: Text; start: number }> = []; let text = "", previousBlock: Element | null = null;
-    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, { acceptNode: node => node.parentElement?.closest(labels ? '[aria-hidden=true]' : 'button,script,style,svg,.katex-mathml,[aria-hidden=true],.response-actions,.message-author,.work-status') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, { acceptNode: node => node.parentElement?.closest(labels ? '[aria-hidden=true]' : 'button,script,style,svg,.pseudocode-drawn,.katex-mathml,[aria-hidden=true],.response-actions,.message-author,.work-status') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
     while (walker.nextNode()) {
       const node = walker.currentNode as Text;
       const block = node.parentElement?.closest("p,pre,li,td,th,h1,h2,h3,h4,h5,h6,blockquote") ?? null;
