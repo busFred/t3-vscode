@@ -313,7 +313,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       await part('time of a draft', async () => {
         await view.wait(`document.querySelector('${more}')`, 10_000).catch(() => { throw new Error('the T3 Code server of this home keeps no drafts; use a newer one'); });
         const choose = async (name) => { await click(view, more); await view.wait(`document.querySelectorAll('[role=menuitem]').length === 3`, 5_000); const items = await view.evaluate(`JSON.stringify([...document.querySelectorAll('[role=menuitem]')].map(item => item.textContent))`); if (name) await view.evaluate(`[...document.querySelectorAll('[role=menuitem]')].find(item => item.textContent.startsWith(${JSON.stringify(name)})).click()`); else await workbench.keyboard.press('Escape'); await view.wait(`!document.querySelector('[role=menuitem]')`, 5_000); return JSON.parse(items)[1]; };
-        await reset(view, 'Release it'); await choose('Send at a time'); await view.wait(`document.activeElement?.closest('[role=dialog][aria-label="Send at"]')`, 5_000);
+        await reset(view, 'Release it'); await choose('Send at a time'); await view.wait(`document.activeElement?.closest('.send-time')`, 5_000);
         await workbench.keyboard.press('Control+a'); await workbench.keyboard.insertText('2099-01-02 09:00'); await workbench.keyboard.press('Enter'); await expected(view, ''); await view.wait(`document.querySelector('.drafts-section .activity-summary')`, 10_000);
         await reset(view); if (!await view.evaluate(`!!document.querySelector('.draft-list > li')`)) await click(view, '.drafts-section .activity-summary');
         await click(view, '.draft-list > li button[aria-label="Edit draft"]'); const both = `${baseline}\n\nRelease it`; await expected(view, both); await view.wait(`!document.querySelector('.drafts-section')`, 15_000);
@@ -326,7 +326,8 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
           await workbench.keyboard.press('Control+Home'); await workbench.keyboard.press('Shift+End'); await workbench.keyboard.press('Control+k');
         }, snapshots = "(context.type === 'file' ? context.text : undefined)", one = 'const undoReference = 1;', two = 'const undoReference = 2;';
         await reset(view); await add(one); await holds(snapshots, [one]); const once = await value(view); await add(two); await holds(snapshots, [two]); const twice = await value(view); assert.notEqual(twice, once);
-        await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000);
+        // VS Code hands the focus over more than once here; a key pressed in between reaches nobody.
+        await new Promise((done) => setTimeout(done, 1_000)); await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000);
         await press('Control+z', once); await holds(snapshots, [one]); await press('Control+y', twice); await holds(snapshots, [two]); await press('Control+z', once); await press('Control+z', baseline); await holds(snapshots, []);
       });
       const quote = (id) => ({ type: 'assistant', contextId: `quote_undo${id}`, citation: { version: 1, environmentId: 'undo', threadId: fixture.threadId, messageId: source.messageId, text: `Answer ${id}`, start: id, end: id + 8, prefix: '', suffix: '' } });
