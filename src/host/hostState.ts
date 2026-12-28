@@ -1846,7 +1846,6 @@ export class HostState {
     }, () => { if (this.threads.get(id) === state) state.promptSuggestionSubscription = null; });
   }
   // ---- Messages kept on a session for later (T3 Code's drafts) ----
-  /** Whether the chat's own server keeps drafts. With Fork Features off, or an older server, nothing of them shows. */
   /** Only with fork features, and only what the session's own server can do. */
   private queueAbilities(id: string): { readonly hold: boolean; readonly together: boolean } {
     const can = this.forkOn ? this.configForThread(id)?.environment?.capabilities : undefined;
@@ -1858,6 +1857,7 @@ export class HostState {
     this.queueEdits.delete(viewId);
     await this.client.dispatch({ type: "queued-run.hold-for-edit", commandId: randomUUID(), threadId: edit.threadId, runId: edit.runId, held: false });
   }
+  /** Whether the chat's own server keeps drafts. With Fork Features off, or an older server, nothing of them shows. */
   private keepsDrafts(id: string): boolean {
     const thread = this.findThread(id);
     return !!thread && !thread.archivedAt && this.forkOn && !!this.client.sessionDrafts && this.configForThread(id)?.environment?.capabilities?.sessionDrafts === true

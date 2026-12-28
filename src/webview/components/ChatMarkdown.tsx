@@ -22,7 +22,10 @@ import { codeBlockLanguage, isClosedCodeFence } from "../../shared/codeBlock";
 import type { ChatAssetSource } from "../../shared/chatVisuals";
 import { OrchestrationMessageContext, type ResponseContextRecord, type ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { type ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import { ReplyIcon, MessagesSquareIcon } from "lucide-react";
+import { CpuIcon, ReplyIcon, MessagesSquareIcon } from "lucide-react";
+import type { Root as MarkdownRoot, RootContent as MarkdownContent } from "mdast";
+import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
+import { useModelName } from "../modelNames";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import * as Schema from "effect/Schema";
 import { InlineAttachment } from "./InlineAttachment";
@@ -47,12 +50,35 @@ const MarkdownScopeContext = createContext<MarkdownScope>({ threadId: "", assetS
 // Element overrides must keep stable component identities. Recreating them on every
 // render remounts media/diagrams, whose brief loading placeholders were measured by
 // the virtualized transcript and left later rows drawn over the response.
+const MODEL_HREF = "t3-context:model:";
+/** A model named in a sent message, as the message box shows it. One this machine does not know stays as typed. */
+function ModelLabel({ source }: { source: string }) {
+  const [mention] = collectComposerModelMentions(source), name = useModelName()(mention?.model ?? "");
+  return mention && name ? <span className="text-chip" title={`${mention.instanceId}/${mention.model}`}><CpuIcon size={12} aria-hidden="true" />{name}</span> : <>{source}</>;
+}
+function remarkModelMentions() {
+  const labelled = (node: MarkdownContent): MarkdownContent[] => {
+    if (node.type === "link" || node.type === "linkReference") return [node];
+    if ("children" in node) { node.children = (node.children as MarkdownContent[]).flatMap(labelled) as typeof node.children; return [node]; }
+    if (node.type !== "text") return [node];
+    const parts: MarkdownContent[] = []; let at = 0;
+    for (const { source, start, end } of collectComposerModelMentions(node.value)) {
+      if (start > at) parts.push({ type: "text", value: node.value.slice(at, start) });
+      parts.push({ type: "link", url: `${MODEL_HREF}${source}`, children: [{ type: "text", value: source }] }); at = end;
+    }
+    if (!at) return [node];
+    if (at < node.value.length) parts.push({ type: "text", value: node.value.slice(at) });
+    return parts;
+  };
+  return (tree: MarkdownRoot) => { tree.children = tree.children.flatMap(labelled); };
+}
 const components: Components = {
   span: ({ node: _node, className, children, ...props }) => className?.split(" ").includes("katex") ? <span {...props} className={className} tabIndex={0} role="math" aria-label="Preview equation" title="Click to preview; right-click to copy" onClick={(event) => previewEquation(event.currentTarget)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); previewEquation(event.currentTarget); } }}>{children}</span> : <span {...props} className={className}>{children}</span>,
   a: function MarkdownLink({ href, children }) {
     const run = useActions(); const { threadId, inlineAttachment } = useContext(MarkdownScopeContext);
     const citation = href ? parseAssistantCitationHref(href) : null;
     if (citation) return <AssistantCitationLink citation={citation} />;
+    if (href?.startsWith(MODEL_HREF)) return <ModelLabel source={href.slice(MODEL_HREF.length)} />;
     if (href?.startsWith("t3-context:")) return inlineAttachment(href) ?? <span>{children}</span>;
     // Web links are left to the webview host, which prompts before opening. Calling openExternal as
     // well opened the browser immediately, racing that prompt and ignoring its answer.
@@ -166,7 +192,7 @@ function windowsFileLinks() {
 }
 
 // Sent messages keep the spaces typed at the start of a line (T3 0.1.11); replies keep CommonMark's reading.
-const USER_REMARK_PLUGINS = [remarkGfm, remarkKeepWindowsPaths, remarkEnableLeadingWhitespace, remarkKeepLeadingWhitespace, remarkMath];
+const USER_REMARK_PLUGINS = [remarkGfm, remarkKeepWindowsPaths, remarkEnableLeadingWhitespace, remarkKeepLeadingWhitespace, remarkMath, remarkModelMentions];
 const REPLY_REMARK_PLUGINS = [remarkGfm, remarkKeepWindowsPaths, remarkMath];
 const MarkdownBlock = memo(function MarkdownBlock({ text, user }: { text: string; user: boolean }) {
   return <BlockTextContext.Provider value={text}><ReactMarkdown remarkPlugins={user ? USER_REMARK_PLUGINS : REPLY_REMARK_PLUGINS} rehypePlugins={[rehypeRaw, windowsFileLinks, [rehypeSanitize, user ? userSanitizeSchema : sanitizeSchema], [rehypeKatex, { strict: "ignore", trust: false, throwOnError: false }]]}

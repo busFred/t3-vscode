@@ -49,6 +49,7 @@ class FakeClient {
     this.shellHandler = handler; return async () => { this.unsubscribes += 1; this.shellHandler = null; };
   }
   async subscribeThread(...args: unknown[]) { this.log("subscribeThread", ...args); return async () => {}; }
+  async subscribePromptSuggestion(...args: unknown[]) { this.log("subscribePromptSuggestion", ...args); return async () => {}; }
   async pullRequestRequest(...args: unknown[]) { this.log("pullRequestRequest", ...args); return { data: { from: this.name } }; }
   async createGuestShare(id: string) { this.log("createGuestShare", id); return { url: `https://${this.name}/guest#credential` }; }
   async getThreadProjection(id: string) { this.log("getThreadProjection", id); return { from: this.name }; }
@@ -227,6 +228,9 @@ test("Thread-scoped calls follow the owning environment", async () => {
   assert.equal(r.primary.callsNamed("subscribeThread").length, 0);
   await r.multi.subscribeThread("local-thread", () => {});
   assert.equal(r.primary.callsNamed("subscribeThread").length, 1);
+
+  await r.multi.subscribePromptSuggestion("t-b", () => {});
+  assert.equal(b.callsNamed("subscribePromptSuggestion").length, 1);
 
   assert.deepEqual(await r.multi.getThreadProjection("t-b"), { from: "b" });
   assert.deepEqual(await r.multi.getThreadProjection("local-thread"), { from: "primary" });

@@ -26,7 +26,7 @@ export interface RemoteEnvironmentStatus {
   readonly expiresAt: number | null; readonly ignoredStatus?: IgnorableEnvironmentStatus;
 }
 export interface ThreadEnvironment { readonly environmentId: string; readonly label: string }
-type RemoteClient = Partial<Pick<T3Client, "sessionDrafts" | "pathMetadata" | "mintPeerPairingCode" | "forceStopThread" | "listPeerLinks" | "updateSettings" | "threadHandoffOptions" | "threadHandoffStart" | "threadHandoffAdopt" | "storePastedSecret" | "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & Pick<T3Client, "pullRequestRequest" | "createGuestShare" | "connect" | "disconnect" | "connected" | "onClose" | "onConfig" | "config" | "snapshotShell" | "subscribeShell" | "subscribeThread"
+type RemoteClient = Partial<Pick<T3Client, "sessionDrafts" | "subscribePromptSuggestion" | "pathMetadata" | "mintPeerPairingCode" | "forceStopThread" | "listPeerLinks" | "updateSettings" | "threadHandoffOptions" | "threadHandoffStart" | "threadHandoffAdopt" | "storePastedSecret" | "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & Pick<T3Client, "pullRequestRequest" | "createGuestShare" | "connect" | "disconnect" | "connected" | "onClose" | "onConfig" | "config" | "snapshotShell" | "subscribeShell" | "subscribeThread"
   | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "answerLinkRequest" | "getHistory" | "getTurnItem" | "searchThreads" | "searchThreadStream" | "createAssetUrl" | "uploadAttachment"
   | "deleteAttachment" | "getTurnDiff" | "subscribeWorktreeSetup" | "cancelWorktreeSetup" | "launchThread" | "listRefs" | "searchPaths" | "refreshProviders"
   | "startProjectClone" | "cancelProjectClone" | "retryProjectClone" | "subscribeProjectClones" | "writeProjectFile" | "deleteProject">;
@@ -517,6 +517,11 @@ export class MultiEnvironmentClient {
 
   // ---- Thread-scoped calls follow the thread's environment ----
   async subscribeThread(...args: Parameters<T3Client["subscribeThread"]>) { return this.forThread(args[0]).subscribeThread(...args); }
+  async subscribePromptSuggestion(...args: Parameters<T3Client["subscribePromptSuggestion"]>) {
+    const client = this.forThread(args[0]);
+    if (!client.subscribePromptSuggestion) throw new Error("This machine offers no prompt suggestions.");
+    return client.subscribePromptSuggestion(...args);
+  }
   sessionDrafts(id: string): ReturnType<T3Client["sessionDrafts"]> {
     const client = this.forThread(id);
     if (!client.sessionDrafts) throw new Error("Update T3 Code on this machine to keep drafts.");
