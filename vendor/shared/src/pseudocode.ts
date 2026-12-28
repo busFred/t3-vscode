@@ -8,6 +8,13 @@ export const MAX_PSEUDOCODE_LINES = 5000;
 export const MAX_PSEUDOCODE_DEPTH = 32;
 /** Each formula is laid out on its own, on the page's thread. */
 export const MAX_PSEUDOCODE_FORMULAS = 5000;
+/** KaTeX's time grows with the square of one formula's length. */
+const MAX_FORMULA = 4096;
+/** A short formula can draw as thousands of elements, such as the cells of a matrix. */
+const MAX_FORMULA_ELEMENTS = 50_000;
+/** A command defined in a formula can double its text again and again. */
+const DEFINES_COMMAND =
+  /\\(?:[egx]?def|let|futurelet|(?:re)?newcommand|providecommand|global|long)(?![A-Za-z])/;
 /** Braces nested deeper than this in a line show as written: each level is a recursion. */
 const MAX_GROUP_DEPTH = 32;
 /** Commands a text defines can repeat their text. */
@@ -270,6 +277,8 @@ function trimmed(nodes: ReadonlyArray<PseudocodeInline>): Nodes {
 class PseudocodeReader {
   readonly rows: Array<Row> = [];
   caption: Nodes | null = null;
+  /** Whether a command made or ended a line. Without one it is some other text. */
+  hasLines = false;
   expanded = 0;
   verticals: "lined" | "vlined" | "none" = "lined";
 
@@ -311,9 +320,9 @@ class PseudocodeReader {
         this.position += 1;
         const name = this.commandName();
         const macro = this.macros.get(name);
-        if (macro !== undefined) {
-          if (!this.macroLine(macro)) this.textOntoRow(start);
-        } else if (!this.lineCommand(name) && !IGNORED.has(name) && !this.setting(name)) {
+        if (macro !== undefined ? this.macroLine(macro) : this.lineCommand(name)) {
+          this.hasLines = true;
+        } else if (macro !== undefined || (!IGNORED.has(name) && !this.setting(name))) {
           this.textOntoRow(start);
         }
       } else if (char === "%") {
@@ -473,7 +482,11 @@ class PseudocodeReader {
     const passed: Array<number> = [];
     for (let at = from; at < this.end && !unclosed.has(at); at += 1) {
       if (this.source.startsWith(close, at) && at + close.length <= this.end) {
-        out.push({ kind: "math", tex: this.source.slice(from, at).trim() });
+        const tex = this.source.slice(from, at).trim();
+        if (tex.length > MAX_FORMULA)
+          throw new Error(`a formula longer than ${MAX_FORMULA} letters`);
+        if (DEFINES_COMMAND.test(tex)) throw new Error("a formula that defines a command");
+        out.push({ kind: "math", tex });
         this.position = at + close.length;
         return;
       }
@@ -800,6 +813,8 @@ class PseudocodeReader {
         this.group();
         return true;
       case "caption":
+        // The short one in brackets is for a list of algorithms.
+        this.starAndOptions();
         this.caption = this.argument(0);
         return true;
       case "STATE":
@@ -1016,6 +1031,35 @@ class PseudocodeReader {
   }
 }
 
+/** The markup of each formula by its TeX. Throws when all of them together are too much to show. */
+export function drawPseudocodeFormulas(
+  { caption, rows }: Pseudocode,
+  draw: (tex: string) => string,
+): ReadonlyMap<string, string> {
+  const drawn = new Map<string, { readonly markup: string; readonly elements: number }>();
+  let elements = 0;
+  const visit = (nodes: ReadonlyArray<PseudocodeInline>) => {
+    for (const node of nodes) {
+      if (node.kind === "text" || node.kind === "break") continue;
+      if (node.kind !== "math") {
+        visit(node.children);
+        continue;
+      }
+      let formula = drawn.get(node.tex);
+      if (formula === undefined) {
+        const markup = draw(node.tex);
+        formula = { markup, elements: markup.split("</").length };
+        drawn.set(node.tex, formula);
+      }
+      elements += formula.elements;
+      if (elements > MAX_FORMULA_ELEMENTS) throw new Error("too many or too large formulas");
+    }
+  };
+  visit(caption);
+  for (const row of rows) visit(row.content);
+  return new Map(Array.from(drawn, ([tex, { markup }]) => [tex, markup] as const));
+}
+
 /** Throws when the source is over a limit or has no algorithm lines. */
 export function readPseudocode(source: string, options: { readonly math: boolean }): Pseudocode {
   if (
@@ -1026,7 +1070,7 @@ export function readPseudocode(source: string, options: { readonly math: boolean
   }
   const reader = new PseudocodeReader(source, options.math);
   reader.read();
-  if (reader.rows.length === 0 && reader.caption === null) {
+  if (!reader.hasLines || (reader.rows.length === 0 && reader.caption === null)) {
     throw new Error("no algorithm lines (\\STATE, \\IF, ...)");
   }
   if (reader.expanded > MAX_EXPANDED) {

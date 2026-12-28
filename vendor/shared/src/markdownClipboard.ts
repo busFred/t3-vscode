@@ -646,7 +646,7 @@ function trailingText(node: Node, inTableCell: boolean): string {
   if (element.hasAttribute("data-markdown-details")) return "\n";
   const markdownCopy = element.getAttribute("data-markdown-copy");
   if (markdownCopy !== null) {
-    return element.hasAttribute("data-markdown-mermaid") ? "\n" : markdownCopy;
+    return element.matches(DRAWN_CODE_SELECTOR) ? "\n" : markdownCopy;
   }
   const tag = element.tagName;
   if (
@@ -797,8 +797,8 @@ function serializeNode(
   }
   const markdownCopy = element.getAttribute("data-markdown-copy");
   if (markdownCopy !== null) {
-    // A diagram copies as its fenced source, which is code too.
-    if (element.hasAttribute("data-markdown-mermaid")) {
+    // A diagram or an algorithm copies as its source, which is code too.
+    if (element.matches(DRAWN_CODE_SELECTOR)) {
       return verbatimBlock(escapeTablePipes(markdownCopy.trimEnd(), inTableCell));
     }
     const copy = element.hasAttribute("data-markdown-math")
@@ -965,6 +965,8 @@ export function serializeTableElementToMarkdown(table: Element): string {
 // The wrapper wordsHast puts on every formula it renders. The sanitizer drops
 // the attribute from authored HTML.
 const MATH_SELECTOR = "[data-markdown-math]";
+/** Code that shows as what it draws. */
+const DRAWN_CODE_SELECTOR = "[data-markdown-mermaid], [data-markdown-pseudocode]";
 
 export function mathWrapperOf(element: Element | null): Element | null {
   return element?.closest(MATH_SELECTOR) ?? null;
@@ -1404,7 +1406,7 @@ export function serializeTableElementToHtml(table: Element): string {
   return lines.length > 0 ? [open, ...lines, "</table>"].join("\n") : "";
 }
 
-function mermaidSourceHtml(source: string) {
+function drawnSourceHtml(source: string) {
   const pre = document.createElement("pre");
   const code = document.createElement("code");
   code.textContent = source.trim();
@@ -1422,9 +1424,9 @@ function mathSourceElement(wrapper: Element): Element {
 }
 
 function sanitizedHtmlFrom(container: Element): string {
-  for (const diagram of container.querySelectorAll("[data-markdown-mermaid]")) {
+  for (const diagram of container.querySelectorAll(DRAWN_CODE_SELECTOR)) {
     const source = diagram.getAttribute("data-markdown-copy");
-    if (source !== null) diagram.replaceChildren(mermaidSourceHtml(source));
+    if (source !== null) diagram.replaceChildren(drawnSourceHtml(source));
   }
   for (const wrapper of container.querySelectorAll(MATH_SELECTOR)) {
     wrapper.replaceWith(mathSourceElement(wrapper));
@@ -1673,7 +1675,7 @@ export function chatMarkdownClipboardPayload(
       const text = diagramSource.trim();
       if (!text) continue;
       texts.push(text);
-      container.replaceChildren(mermaidSourceHtml(diagramSource));
+      container.replaceChildren(drawnSourceHtml(diagramSource));
       htmls.push(sanitizedHtmlFrom(container));
       continue;
     }

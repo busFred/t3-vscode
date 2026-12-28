@@ -7,11 +7,14 @@
 const FENCE = "~~~~~~~";
 const BEGIN =
   /^( {0,3})\\begin\{(algorithm\*?|algorithm2e|algorithmic)\}(?=\s*(?:\[[^\]]*\]\s*)?(?:$|[%\\]))/;
-const CODE_FENCE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t>]*(`{3,}(?![^`]*`)|~{3,})/;
+// The marks before it must not overlap: this runs on every line, and again while a reply streams.
+const CODE_FENCE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])(?=[ \t])[ \t>]*)*(`{3,}(?![^`]*`)|~{3,})/;
 const HTML_BLOCK = /^ {0,3}<[A-Za-z!?/]/;
 const MASKED_BEGIN = /~{7}(algorithm\*?|algorithm2e|algorithmic) ([^\r\n]*)/y;
 
 const isPseudocodeLanguage = (language: string) => /^(?:pseudocode|algorithm)$/i.test(language);
+/** Pseudocode in plain words is an ordinary code block. */
+const LATEX_COMMAND = /\\[A-Za-z;]/;
 
 /** The line with its `\end`, or the first line that cannot be in it. */
 function findEnd(lines: ReadonlyArray<string>, begin: number, indent: number, name: string) {
@@ -96,7 +99,9 @@ export function pseudocodeSource({
       return { latex: `\\begin{${name}}${rest.trimEnd()}\n${body}${end}`, isFenced: false };
     }
   }
-  return isPseudocodeLanguage(language) ? { latex: code, isFenced: true } : null;
+  return isPseudocodeLanguage(language) && LATEX_COMMAND.test(code)
+    ? { latex: code, isFenced: true }
+    : null;
 }
 
 const ALGORITHM_OPENING =
