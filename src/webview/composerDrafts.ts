@@ -177,8 +177,12 @@ export function draftIdFor(key: string, { text, attachments = [] }: ComposerDraf
   savedIds.set(key, { id, text, files }); return id;
 }
 export const forgetDraftId = (key: string): void => { savedIds.delete(key); };
+const opening = new Set<Promise<void>>();
+/** Until a saved message is in the box and off the list, the side bar does not go to another chat. */
+export function trackDraftOpening(work: Promise<void>): void { opening.add(work); void work.finally(() => opening.delete(work)); }
 /** A saved message comes back to be edited, below what is written by now. Its pictures get numbers of this draft. Resolves once the host keeps it, false when that failed. */
 export async function reopenDraft(key: string, saved: ViewDraft): Promise<boolean> {
+  const scope = generation;
   const ids = new Map<string, string>(), attachments = (saved.attachments ?? []).map((file) => {
     if (!isPicture(file)) return file;
     const number = takePictureNumber(key), contextId = pictureId(number); ids.set(file.contextId!, contextId); return { ...file, number, contextId };
@@ -192,7 +196,7 @@ export async function reopenDraft(key: string, saved: ViewDraft): Promise<boolea
     return { ...joined, attachments: [...(current.attachments ?? []), ...(shown.attachments ?? [])] };
   }, "take-focus");
   await Promise.all([...saving]);
-  return !failedSaves.has(key);
+  return scope === generation && draftReady(key) && !failedSaves.has(key);
 }
 export function clearDraft(key: string): void { selections.delete(key); outsideCursor.delete(key); pictureNumbers.delete(key); updateDraft(key, () => EMPTY, undefined, true); }
 interface DraftRecovery { readonly ready: boolean; readonly recovered: boolean; readonly error?: string }
@@ -210,6 +214,7 @@ const saving = new Set<Promise<void>>();
 let generation = 0;
 export async function finishDraftSaves(): Promise<void> {
   if (beingSent.size) throw new Error("Wait for the message to send before changing tabs.");
+  await Promise.allSettled([...opening]);
   await Promise.all([...restores.values()]);
   await Promise.all([...saving]);
   // What waits in a restored draft is saved with it.

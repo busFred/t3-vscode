@@ -14,7 +14,7 @@ import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon
 import { Events, type ComposerSuggestion, type HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests, type QuestionTurns } from "./PendingRequests";
-import { draftIdFor, flushWaiting, forgetDraftId, holdDraft, reopenDraft, useDraftIsBeingSent, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
+import { draftIdFor, flushWaiting, forgetDraftId, holdDraft, reopenDraft, trackDraftOpening, useDraftIsBeingSent, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
 import { assistantQuoteNumbers, contextIsReferenced, sameContext, formatComposerMessage, insertFileReference, insertRecordReference, insertSideChatReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
@@ -559,7 +559,11 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     if (disabled || hasPendingAttachmentWork(draftKey) || attachments.some((file) => file.pending)) { setAttachmentError("Wait for attachments to finish preparing, then try again."); return; }
     setDraftBusy(true); setAttachmentError(null);
     try {
-      const threadId = thread!.id, { draft: saved, revision } = await bridge.request<{ draft: ViewDraft; revision: number }>("openSessionDraft", { threadId, draftId: id }, 6 * 60_000);
+      const chat = bridge.chatId, threadId = thread!.id, { draft: saved, revision } = await bridge.request<{ draft: ViewDraft; revision: number }>("openSessionDraft", { threadId, draftId: id }, 6 * 60_000);
+      if (bridge.chatId !== chat || !draftReady(draftKey)) {
+        if (isAhead(saved.sendAt, new Date())) await bridge.request("draftAction", { threadId, draftId: id, action: "time", sendAt: saved.sendAt });
+        throw new Error("Another chat was opened meanwhile, so it stays on the list.");
+      }
       markTouched(); const kept = await reopenDraft(draftKey, saved); focusCursor(readDraft(draftKey).text.length);
       // It leaves the list only once this computer keeps all of it.
       if (!kept) showError("The draft is in the message box and still on the list, as this computer could not store all of it yet.");
@@ -789,7 +793,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     {escapeStops ? <span className="harm-hint" role="status">Press Escape again to stop</span> : null}</span> : null;
   const requests = <PendingRequests key="requests" state={state} writing={recovery.ready ? !!(text.trim() || attachments.length || visibleContexts.length || keys.length) || Date.now() - typedAt.current < JUST_TYPED_MS : undefined} focusMessage={() => { if (asking) focusWhenBack.current = true; else field.current?.focus(); }} turns={questions} onAsking={setAsking} stop={stopButton} />;
   const drafts = keepsDrafts && state.drafts?.length ? <DraftsSection drafts={state.drafts} open={draftsOpen} onOpen={setDraftsOpen} busy={draftBusy || !!disabled} editBlocked={asking ? "Answer the question to edit a draft" : null}
-    onAction={(draft, action, sendAt) => { void draftAction(draft.id, action, sendAt); }} onEdit={(draft) => { void editSavedDraft(draft.id); }} /> : null;
+    onAction={(draft, action, sendAt) => { void draftAction(draft.id, action, sendAt); }} onEdit={(draft) => { trackDraftOpening(editSavedDraft(draft.id)); }} /> : null;
   const activity = <ConversationActivity key={`activity:${draftKey}`} state={state} sendHeadNow={sendHeadNow} drafts={drafts} />;
   /** A click on a label opens what it stands for, and Ctrl/Cmd+click on a quote its comment; elsewhere a click only places the cursor. */
   const openAt = (event: React.MouseEvent) => {
