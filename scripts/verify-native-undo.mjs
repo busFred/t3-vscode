@@ -251,6 +251,8 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
         console.log(`${label}: retry sidebar setup click ${attempt}: sidebar ${await sidebar.evaluate(state)} composer ${await view.evaluate(state)}`);
       }
     }
+    // VS Code looks only every 250 ms whether a webview has the focus. After a shorter visit it can forget this one, and then sends it no cut or paste.
+    await new Promise((resolve) => setTimeout(resolve, 400));
     await click(view, message);
     try { await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000); }
     catch { throw new Error(`${label}: composer focus after sidebar: ${await view.evaluate(`JSON.stringify({active:document.activeElement?.outerHTML.slice(0,300),focus:document.hasFocus(),sameTextarea:document.querySelector('${message}')?.dataset.roundTrip === '1',log:window.__undoLog?.slice(-15)})`)}`); }
