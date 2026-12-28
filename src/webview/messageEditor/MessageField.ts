@@ -478,6 +478,8 @@ export class MessageField {
     if (event.keyCode === 229) return false;
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "a") {
       const { doc, tr } = this.editor.state, table = doc.firstChild?.type.name === "table"; event.preventDefault();
+      // VS Code answers a key it hears of with a Select All of its own, late enough to mark the letter typed next.
+      event.stopPropagation();
       // One that begins in a cell would be taken back to that cell.
       this.editor.view.dispatch(tr.setSelection(table ? new AllSelection(doc) : TextSelection.create(doc, TextSelection.atStart(doc).from, TextSelection.atEnd(doc).to))); this.everything = this.value === "" ? this.editor.state : undefined; return true;
     }
