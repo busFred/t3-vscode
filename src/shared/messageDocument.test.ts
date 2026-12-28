@@ -26,8 +26,18 @@ test("Whatever a message holds, what is stored and sent stays the same letter by
   let seed = 7; const next = (below: number) => { seed = seed * 48271 % 2147483647; return seed % below; };
   for (let round = 0; round < 4000; round += 1) {
     const text = Array.from({ length: 1 + next(14) }, () => pieces[next(pieces.length)]).join("");
-    assert.equal(written(text), text, JSON.stringify(text));
+    const back = written(text); if (back === text) continue;
+    // Only a table is written anew, once and for all: no letter goes or comes, only its bars, its dashes and the space around them.
+    const letters = (text: string) => text.replace(/^\s*\|(?:[ \t]*-*[ \t]*\|)+[ \t]*$/gm, "").replace(/[\s|]/g, "");
+    assert.ok(text.includes("|a|b|\n|-|-|\n"), JSON.stringify(text)); assert.equal(letters(back), letters(text), JSON.stringify(text)); assert.equal(written(back), back, JSON.stringify(text));
   }
+});
+test("A table is written in one way, with everything a cell can hold", () => {
+  const inside = (text: string) => { let found = false; buildMessage(schema, text, parts).descendants((node) => { found ||= node.type.name === "table"; return !found; }); return found; };
+  assert.equal(written("Look\n|a|b|\n|:-|-:|\n| `x\\|y` |**b** <br/> c|\nplain"), "Look\n\n| a | b |\n| :--- | ---: |\n| `x\\|y` | **b** <br> c |\n| plain |  |\n");
+  for (const text of ["| [Image 1: close button] | @src/a b.ts:4-9 |\n| --- | --- |\n| [log](t3-context://v1/environment/environment_x) | $review |\n", "- a\n\n| a |\n| --- |\n\n1. b"]) { assert.equal(written(text), text); assert.ok(inside(text)); }
+  assert.deepEqual(chips("| [Image 1: close button] | @src/a b.ts:4-9 |\n| --- | --- |\n"), ["picture:[Image 1: close button]", "editor-file:@src/a b.ts:4-9"]);
+  for (const text of ["```\n| a |\n| --- |\n```", "a | b\nc | d"]) { assert.equal(written(text), text); assert.ok(!inside(text), text); }
 });
 test("A picture leaves the message with its label and comes back with it", () => {
   const label = "See [Image 1: close button].", gone = asideWithLabel([picture], label, "See .");

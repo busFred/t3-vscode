@@ -27,7 +27,7 @@ import { EnvironmentCatalog } from "./host/environmentCatalog.js";
 import { createSharedMachineList, machinesManagedInT3Code } from "./host/sharedMachineList.js";
 import { registerEnvironmentCommands } from "./host/environmentCommands.js";
 import { getWorkspaceContext } from "./host/workspaceContext.js";
-import { Events, type ProjectSelection, type ProjectSummary } from "./shared/bridge.js";
+import { Events, TABLE_COMMANDS, type ProjectSelection, type ProjectSummary } from "./shared/bridge.js";
 import { resolveMessageNavigation } from "./shared/messageNavigation.js";
 import { FONT_SIZE_KEYS, resolveAppearance, type AppearanceSettings } from "./shared/appearance.js";
 import { editorReference, fileReference } from "./host/editorReference.js";
@@ -283,6 +283,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("t3-vscode.saveDraft", () => registry.postWhenReady(registry.focusedViewId, Events.keepMessage, "save")),
     vscode.commands.registerCommand("t3-vscode.sendAtTime", () => registry.postWhenReady(registry.focusedViewId, Events.keepMessage, "time")),
     // Rows of the right-click menu on a numbered list in the message box.
+    ...TABLE_COMMANDS.map((action) => vscode.commands.registerCommand(`t3-vscode.table.${action}`, () => registry.postWhenReady(registry.focusedViewId, Events.changeTable, action))),
     vscode.commands.registerCommand("t3-vscode.continueList", () => registry.postWhenReady(registry.focusedViewId, Events.listNumber, "continue")),
     vscode.commands.registerCommand("t3-vscode.restartList", () => registry.postWhenReady(registry.focusedViewId, Events.listNumber, "restart")),
     vscode.commands.registerCommand("t3-vscode.numberList", () => registry.postWhenReady(registry.focusedViewId, Events.listNumber, "ask")),

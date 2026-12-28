@@ -8,10 +8,12 @@ import { ComposerLinkExtension } from "@t3tools/client-runtime/composer-editor/l
 import { ComposerListNumbersExtension, hasNewListNumbers } from "@t3tools/client-runtime/composer-editor/list-numbers";
 import { ComposerMarkdownSourceExtension } from "@t3tools/client-runtime/composer-editor/markdown-source";
 import { ComposerBlockExtensions, ComposerBoldExtension, ComposerCodeBlockExtension, ComposerCodeExtension, ComposerItalicExtension, ComposerListExtensions, ComposerStrikeExtension, ComposerTaskItemExtension, ComposerTaskListExtension, convertBulletItemToTask, joinCompatibleLists } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
+import { ComposerTableExtensions } from "@t3tools/client-runtime/composer-editor/tables";
 import { ComposerTextDirectionExtension } from "@t3tools/client-runtime/composer-editor/text-direction";
 import { groupUndoByChangeKind, markAsCompositionReplace, type ComposerChangeKind } from "@t3tools/client-runtime/composer-editor/undo-grouping";
 import { REFERENCE_NODE } from "../../shared/messageDocument";
 import { codeBlock } from "./codeBlock";
+import { tableView } from "./table";
 
 /** Things that stand for something else and work only whole. */
 const CHIPS: Record<string, Record<string, unknown>> = {
@@ -133,6 +135,9 @@ export const messageExtensions = (view: NodeViewRenderer, join: (transaction: Tr
   // A fence becomes a block with Enter; the rule of its own would nest one in a list, which cannot be written.
   ComposerCodeBlockExtension.extend({ addInputRules: () => [], addNodeView: () => codeBlock }),
   ...[...ComposerBlockExtensions, ...ComposerListExtensions].map((extension) => extension.extend({ addProseMirrorPlugins() { return (this.parent?.() ?? []).map(leaveExact); }, ...(extension.name in RULES ? { addInputRules: RULES[extension.name]! } : {}) })),
+  // Only the cells of a table have breaks; elsewhere a line is a paragraph.
+  Node.create({ name: "hardBreak", group: "inline", inline: true, selectable: false, renderHTML: () => ["br"], renderText: () => "\n" }),
+  ...ComposerTableExtensions.map((extension) => extension.name === "table" ? extension.extend({ addNodeView: () => tableView }) : extension),
   ComposerListNumbersExtension.extend({ addProseMirrorPlugins() { return (this.parent?.() ?? []).map(forUserOnly); } }),
   ComposerTaskListExtension, ComposerTaskItemExtension.extend({ addInputRules() { return [taskRule(this.type), bulletToTask]; } }),
 ];

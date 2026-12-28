@@ -128,6 +128,41 @@
         "category": "T3 VSCode"
       },
       {
+        "command": "t3-vscode.table.addRowAbove",
+        "title": "Add row above",
+        "category": "T3 VSCode"
+      },
+      {
+        "command": "t3-vscode.table.addRowBelow",
+        "title": "Add row below",
+        "category": "T3 VSCode"
+      },
+      {
+        "command": "t3-vscode.table.addColumnLeft",
+        "title": "Add column left",
+        "category": "T3 VSCode"
+      },
+      {
+        "command": "t3-vscode.table.addColumnRight",
+        "title": "Add column right",
+        "category": "T3 VSCode"
+      },
+      {
+        "command": "t3-vscode.table.removeRow",
+        "title": "Remove row",
+        "category": "T3 VSCode"
+      },
+      {
+        "command": "t3-vscode.table.removeColumn",
+        "title": "Remove column",
+        "category": "T3 VSCode"
+      },
+      {
+        "command": "t3-vscode.table.removeTable",
+        "title": "Remove table",
+        "category": "T3 VSCode"
+      },
+      {
         "command": "t3-vscode.continueList",
         "title": "Continue the list above",
         "category": "T3 VSCode"
@@ -291,6 +326,13 @@
         { "command": "t3-vscode.addToChat", "when": "config.t3-vscode.forkFeatures.enabled" },
         { "command": "t3-vscode.saveDraft", "when": "t3-vscode.keepsDrafts" },
         { "command": "t3-vscode.sendAtTime", "when": "t3-vscode.keepsDrafts" },
+        { "command": "t3-vscode.table.addRowAbove", "when": "false" },
+        { "command": "t3-vscode.table.addRowBelow", "when": "false" },
+        { "command": "t3-vscode.table.addColumnLeft", "when": "false" },
+        { "command": "t3-vscode.table.addColumnRight", "when": "false" },
+        { "command": "t3-vscode.table.removeRow", "when": "false" },
+        { "command": "t3-vscode.table.removeColumn", "when": "false" },
+        { "command": "t3-vscode.table.removeTable", "when": "false" },
         { "command": "t3-vscode.continueList", "when": "false" },
         { "command": "t3-vscode.restartList", "when": "false" },
         { "command": "t3-vscode.numberList", "when": "false" },
@@ -330,7 +372,14 @@
       "webview/context": [
         { "command": "t3-vscode.continueList", "when": "t3ListContinue", "group": "t3@1" },
         { "command": "t3-vscode.restartList", "when": "t3ListRestart", "group": "t3@2" },
-        { "command": "t3-vscode.numberList", "when": "t3List", "group": "t3@3" }
+        { "command": "t3-vscode.numberList", "when": "t3List", "group": "t3@3" },
+        { "command": "t3-vscode.table.addRowAbove", "when": "t3Table", "group": "t3@1" },
+        { "command": "t3-vscode.table.addRowBelow", "when": "t3Table", "group": "t3@2" },
+        { "command": "t3-vscode.table.addColumnLeft", "when": "t3Table", "group": "t3@3" },
+        { "command": "t3-vscode.table.addColumnRight", "when": "t3Table", "group": "t3@4" },
+        { "command": "t3-vscode.table.removeRow", "when": "t3Table", "group": "t3_remove@1" },
+        { "command": "t3-vscode.table.removeColumn", "when": "t3Table", "group": "t3_remove@2" },
+        { "command": "t3-vscode.table.removeTable", "when": "t3Table", "group": "t3_remove@3" }
       ],
       "explorer/context": [
         {

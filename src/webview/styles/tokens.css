@@ -305,6 +305,12 @@ select, input { color: inherit; background: var(--card); }
 .message-text ul[data-type="taskList"] { padding-inline-start: 0; list-style: none; } .message-text ul[data-type="taskList"] > li { display: flex; gap: 6px; } .message-text ul[data-type="taskList"] > li > label { flex: none; } .message-text ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
 /* The characters of a style, shown where the cursor is. */
 .message-text .composer-rich-marker { color: var(--muted-foreground); font-weight: 400; font-style: normal; }
+/* A table in the message box: wide ones scroll by themselves, and the strips are there while the cursor is in it. */
+.message-table { display: grid; grid-template-columns: fit-content(calc(100% - 18px)) 16px; gap: 2px; margin-block: 4px; } .message-table-scroll { min-width: 0; overflow-x: auto; }
+.message-table table { border-collapse: collapse; } .message-table td { position: relative; min-width: 80px; max-width: 340px; padding: 3px 8px; border: 1px solid var(--input); text-align: start; vertical-align: top; }
+.message-table tr:first-child > td { background: color-mix(in srgb, var(--foreground) 9%, transparent); font-weight: 600; } .message-table .selectedCell::after { content: ""; position: absolute; inset: 0; background: Highlight; opacity: .3; pointer-events: none; }
+.message-table > button { display: flex; visibility: hidden; align-items: center; justify-content: center; min-height: 16px; padding: 0; border: 1px solid var(--input); border-radius: 0; background: none; color: var(--muted-foreground); cursor: pointer; user-select: none; }
+.message-text[contenteditable="true"] .message-table[data-current-table] > button { visibility: visible; } .message-table > button:hover { background: color-mix(in srgb, var(--foreground) 12%, transparent); color: var(--foreground); }
 /* What stands in the text for a file, a picture, a quote and so on. */
 .message-chip { display: inline; cursor: default; }
 .text-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 1.5em; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--foreground) 34%, transparent); border-radius: 0; background: color-mix(in srgb, var(--foreground) 7%, transparent); color: var(--foreground); font-size: .92em; font-weight: 400; font-style: normal; line-height: 1.4; text-align: start; vertical-align: text-bottom; white-space: nowrap; }

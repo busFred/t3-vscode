@@ -7,7 +7,7 @@ import { MessageEditor } from "../messageEditor/MessageEditor";
 import { besideChange, withBeside, withoutLostTime, type Beside } from "../messageEditor/draftBeside";
 import { ChipLabel, LinkChip, type ChipDraft } from "../messageEditor/ChipLabel";
 import { labelWordsOf } from "../messageEditor/LabelWords";
-import type { MessageChip, MessageField, MessageChange, MessageHandlers, NumberedPlace } from "../messageEditor/MessageField";
+import type { MessageChip, MessageField, MessageChange, MessageHandlers, NumberedPlace, TablePlace } from "../messageEditor/MessageField";
 import type { ComposerLink } from "@t3tools/client-runtime/composer-editor/links";
 import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
 import { cleanWords, inText, isGiven, isPicture, liveAttachments, namedWords, pictureId, pictureLabel, pictureLabels, picturesMovedBy, matchPictures, presentWords, toSentMessage, toWireText, unnamedPictures, withMoves, withNames, withWords, type CutTakes, type LabelName } from "../../shared/pictureLabels";
@@ -56,7 +56,7 @@ import type { ViewDraft } from "../../shared/viewDraft";
 import { idleStop, isStopDisabled, reconcileStop, STOP_PENDING_MAX_MS, stopClicked, stopKey, stopLabel, stopTimedOut } from "../../shared/stopPending";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import { addDraftAttachments, citeHeldPicture, compareHeldPictures, nameDraftPicture, cutPictures, noteCut, undescribed, hasPendingAttachmentWork, pasteAttachments, pickAttachments, pasteComposerClipboard, removeDraftAttachment, settleDraftAttachmentsWithin, trackAttachmentWork } from "../composerAttachments";
-import { buildComposerClipboard, parseComposerClipboardHtml, type ComposerClipboardPayload } from "../../shared/composerClipboard";
+import { buildComposerClipboard, planComposerPaste, parseComposerClipboardHtml, type ComposerClipboardPayload } from "../../shared/composerClipboard";
 import { writeComposerClipboard } from "../composerClipboard";
 import { canInsertLocalFilePaths, type AttachmentInsertionOptions, type DraftAttachment, type TextSelection } from "../../shared/composerAttachments";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
@@ -272,7 +272,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     const input = field.current;
     if (!edit || !input || disabled || picking) return;
     if (!isAway(input.dom)) input.focus();
-    input.replace(edit.start, edit.end, edit.text, edit.selection); setDismissedTrigger(null);
+    const fitting = input.fit(edit.start, edit.end, edit.text);
+    input.replace(edit.start, edit.end, fitting, fitting === edit.text ? edit.selection : undefined); setDismissedTrigger(null);
   };
   // Every change of ours goes into the field as an edit, a step of its undo. It needs no focus, so nobody's cursor moves for it.
   const editText: DraftTextEditor = useCallback((previous, next, mode, moves, beside) => {
@@ -282,7 +283,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     const draft = readDraft(draftKey), edit = textReplacement(previous, next);
     input.setParts({ ...known.current, contexts: draft.contexts, attachments: draft.attachments ?? [] });
     // Text that comes in by itself while the user is writing leaves the cursor where they write.
-    input.replace(edit.start, edit.end, edit.text, mode === "borrow-focus" || previous === next ? "keep" : undefined, moves, true, beside);
+    input.replace(edit.start, edit.end, input.fit(edit.start, edit.end, edit.text), mode === "borrow-focus" || previous === next ? "keep" : undefined, moves, true, beside);
   }, [draftKey]);
   // Draft recovery can finish before React commits the restored value and clears readOnly.
   // Advertise an editor only after that commit, while the field can record native edits.
@@ -665,15 +666,21 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const pasteClipboard = (payload: ComposerClipboardPayload, pictures: ReadonlyArray<string>) => {
     if (disabled) return;
     markTouched(); setAttachmentError(null);
-    void pasteComposerClipboard(draftKey, payload, inputSelection(), (cursor) => {
+    const input = field.current;
+    if (input?.table) {
+      const { value } = input, draft = readDraft(draftKey), plan = planComposerPaste(payload, { ...draft, text: value }, { start: value.length, end: value.length }, () => crypto.randomUUID());
+      if (input.pasteInTable(plan.text.slice(value.length), pictures, besideChange(draft, { ...draft, contexts: plan.contexts }))) return;
+    }
+    const room = input?.apart(payload.text, inputSelection());
+    void pasteComposerClipboard(draftKey, room ? { ...payload, text: room.text } : payload, room ?? inputSelection(), (cursor) => {
       setCursor(cursor); placeCursor(cursor);
     }, pictures).catch((cause) => setAttachmentError(cause instanceof Error ? cause.message : String(cause)));
   };
   // What is marked is copied with what backs its references.
-  const copySelection = (event: ClipboardEvent, cut: boolean, marked: TextSelection): boolean => {
+  const copySelection = (event: ClipboardEvent, cut: boolean, marked: TextSelection, said?: string): boolean => {
     // A cut text that is pasted back brings the pictures along that it took.
     if (cut && marked.start === 0 && marked.end === text.length) noteCut(draftKey, text, cutTakes().unnamed ? unnamedPictures(text, draft.attachments) : []);
-    const clip = buildComposerClipboard({ text: field.current?.value ?? text, contexts }, marked, state.clipboardNonce);
+    const clip = buildComposerClipboard({ text: said ?? field.current?.value ?? text, contexts }, said === undefined ? marked : { start: 0, end: said.length }, state.clipboardNonce);
     return !!clip && writeComposerClipboard(event, clip);
   };
   const pickFiles = () => {
@@ -791,13 +798,16 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       ...(file.previewUrl && !file.pending ? [{ label: "Copy picture", run: () => { void copyImage(file.previewUrl!).catch((cause: unknown) => setAttachmentError(cause instanceof Error ? cause.message : String(cause))); } }] : []),
     ] });
   };
-  /** VS Code draws the menu of the text, with its Cut, Copy and Paste. The rows for a list's numbers are commands that this names for it. */
-  const listPlace = useRef<NumberedPlace | null>(null), [askedNumber, setAskedNumber] = useState<NumberedPlace | null>(null), closeNumber = useCallback(() => { setAskedNumber(null); if (!writesElsewhere(field.current?.dom ?? null)) field.current?.focus(); }, []);
+  /** VS Code draws the menu of the text, with its Cut, Copy and Paste. The rows for a list's numbers and for a table are commands that this names for it. */
+  const listPlace = useRef<NumberedPlace | null>(null), tablePlace = useRef<TablePlace | null>(null), [askedNumber, setAskedNumber] = useState<NumberedPlace | null>(null), closeNumber = useCallback(() => { setAskedNumber(null); if (!writesElsewhere(field.current?.dom ?? null)) field.current?.focus(); }, []);
+  const inTable = field.current?.table ?? null;
   const openTextMenu = (event: React.MouseEvent<HTMLElement>) => {
     openPictureMenu(event); if (event.defaultPrevented) return;
     const place = listPlace.current = disabled || picking ? null : field.current?.numberAt(event.target, event.clientY, event.button !== 2) ?? null;
-    if (place) event.currentTarget.dataset.vscodeContext = JSON.stringify({ t3List: true, t3ListContinue: place.nextNumber !== null && place.nextNumber !== place.number, t3ListRestart: place.number !== 1 }); else delete event.currentTarget.dataset.vscodeContext;
+    tablePlace.current = disabled || picking ? null : field.current?.cellAt(event.target, event.button !== 2) ?? null;
+    if (tablePlace.current) event.currentTarget.dataset.vscodeContext = JSON.stringify({ t3Table: true }); else if (place) event.currentTarget.dataset.vscodeContext = JSON.stringify({ t3List: true, t3ListContinue: place.nextNumber !== null && place.nextNumber !== place.number, t3ListRestart: place.number !== 1 }); else delete event.currentTarget.dataset.vscodeContext;
   };
+  useEffect(() => bridge.on(Events.changeTable, (action) => { if (tablePlace.current) field.current?.changeTable(tablePlace.current, String(action)); }), []);
   useEffect(() => bridge.on(Events.listNumber, (what) => {
     const place = listPlace.current; if (!place) return;
     if (what === "ask") setAskedNumber(place); else if (what === "restart") field.current?.setNumber(place, 1); else if (place.nextNumber !== null) field.current?.setNumber(place, place.nextNumber);
@@ -895,7 +905,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     },
     copy: copySelection,
     paste: (event) => {
-      const data = event.clipboardData; if (!data) return false;
+      const data = event.clipboardData; if (!data) return { pictures: [], asText: true };
       // Our own HTML carries quotes, replies and files.
       const html = data.types.includes("text/html") ? data.getData("text/html") : "";
       const payload = html.includes("data-t3-composer=") ? parseComposerClipboardHtml(html, state.clipboardNonce) : undefined;
@@ -906,7 +916,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
       const pasted = !asText && !disabled && !picking ? pastedKeyEdit(data.getData("text/plain"), inputSelection()) : null;
       // T3 0.1.17: one key alone fills an open secret request's empty field; the draft is untouched.
       if (pasted && thread && pasted.keys.length === 1 && !pasted.rest && fillPendingSecretRequest(thread.id, pasted.keys[0]!.value)) return true;
-      if (!pasted || !state.pastedSecretFiles) return !asText && foldPaste(data.getData("text/plain").replace(/\r\n?/g, "\n")) || cutPictures(draftKey, data.getData("text/plain"));
+      if (!pasted || !state.pastedSecretFiles) return !asText && foldPaste(data.getData("text/plain").replace(/\r\n?/g, "\n")) || { pictures: cutPictures(draftKey, data.getData("text/plain")), asText };
       // Otherwise detected keys become chips and only the rest is pasted, as one step.
       markTouched(); setAttachmentError(null); addPendingKeys(draftKey, pasted.keys); if (pasted.edit) applyEdit(pasted.edit);
       return true;
@@ -923,6 +933,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
         // With nothing to pick, the key keeps its usual meaning, as in T3 Code's composer.
         if (items[highlighted] && ((event.key === "Enter" && !event.shiftKey && (intent === "send" || intent === "newline")) || (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey))) { chooseSuggestion(items[highlighted]); return true; }
       }
+      if (field.current?.tableKey(event)) return true;
       if ((event.key === "ArrowUp" || event.key === "ArrowDown") && thread && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { const back = event.key === "ArrowUp"; if (canRecall() && field.current?.onEdgeLine(back ? "first" : "last") && recall(thread.id, back)) return true; }
       if (event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) { const edit = indentMarkdown(text, at, event.shiftKey); if (edit) applyEdit(edit); return !!edit; }
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && ["b", "i"].includes(event.key.toLowerCase())) { applyFormat(event.key.toLowerCase() === "b" ? "bold" : "italic"); return true; }
@@ -944,7 +955,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     {state.fork ? requests : null}
     <div className="composer-box" hidden={asking} data-away={asking || undefined} data-outlined={waits ? "message" : undefined} onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }} onDrop={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); addFiles([...event.dataTransfer.files]); } }}>
       <ComposerResize height={chosenHeight} measure={() => field.current?.dom.offsetHeight ?? MIN_COMPOSER_HEIGHT} onLive={setLiveHeight} onCommit={(height) => { setEditingPreferences({ height }); setLiveHeight(undefined); }} />
-      <ComposerFormatting disabled={disabled || picking} listAssist={editingPreferences.listAssist} onListAssist={() => setEditingPreferences({ listAssist: !editingPreferences.listAssist })} onAttach={pickFiles} onFormat={applyFormat} onIndent={(outdent) => applyEdit(indentMarkdown(text, inputSelection(), outdent, true))} assistIcon={Boolean(state.fork)} tabs={waits ? <AnswerTabs open="message" onOpen={() => questions.current?.open()} /> : undefined} />
+      <ComposerFormatting disabled={disabled || picking} listAssist={editingPreferences.listAssist} onListAssist={() => setEditingPreferences({ listAssist: !editingPreferences.listAssist })} onAttach={pickFiles} onTable={() => field.current?.insertTable()} table={inTable} onFormat={applyFormat} onIndent={(outdent) => applyEdit(indentMarkdown(text, inputSelection(), outdent, true))} assistIcon={Boolean(state.fork)} tabs={waits ? <AnswerTabs open="message" onOpen={() => questions.current?.open()} /> : undefined} />
       {promptSuggestion ? <div className="prompt-suggestion"><button type="button" className="prompt-suggestion-apply" title="Use this prompt" aria-label={`Use suggested prompt: ${promptSuggestion.text}`} onClick={() => {
         // Through applyEdit, so the insertion is a step of the message box's undo.
         applyEdit({ start: 0, end: text.length, text: promptSuggestion.text, selection: { start: promptSuggestion.text.length, end: promptSuggestion.text.length } });

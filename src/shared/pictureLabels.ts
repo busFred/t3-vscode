@@ -11,6 +11,7 @@ import { collectComposerContextReferences, formatComposerContextReference, isIns
 import type { DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
 import type { DraftAttachment } from "./composerAttachments.js";
 import { assistantCitationsToPlainText, collectAssistantCitations } from "./messageCitations.js";
+import { escapeBars, inTableRow, unescapeBars } from "./tableText.js";
 
 const LABEL = /\[Image (\d{1,3})(?:: ([^[\]\n]+))?\]/g, KEPT_WORDS = 20, KEPT_ASIDE = 10;
 /** A saved draft with more files than this is refused. */
@@ -37,7 +38,7 @@ export interface PictureLabel { readonly start: number; readonly end: number; re
 export function pictureLabels(text: string, attachments: ReadonlyArray<DraftAttachment> = []): PictureLabel[] {
   if (!text.includes("[Image ")) return [];
   return [...text.matchAll(LABEL)].flatMap((match) => {
-    const words = match[2] ?? "", file = attachments.find((entry) => entry.number === Number(match[1]) && entry.words?.includes(words));
+    const written = match[2] ?? "", words = written.includes("\\|") && inTableRow(text, match.index) ? unescapeBars(written) : written, file = attachments.find((entry) => entry.number === Number(match[1]) && entry.words?.includes(words));
     return file && !isInsideMarkdownCode(text, match.index + 1) ? [{ start: match.index, end: match.index + match[0].length, file, words }] : [];
   });
 }
@@ -115,7 +116,8 @@ export function toWireText(text: string, attachments: ReadonlyArray<DraftAttachm
   let result = "", at = 0;
   for (const { start, end, file: own, words } of pictureLabels(text, attachments)) {
     const file = sentAs(own); if (!file.contextId) continue;
-    result += text.slice(at, start) + formatComposerContextReference({ kind: "image", contextId: ComposerContextId.make(file.contextId), label: words || NO_WORDS }); at = end;
+    const link = formatComposerContextReference({ kind: "image", contextId: ComposerContextId.make(file.contextId), label: words || NO_WORDS });
+    result += text.slice(at, start) + (words.includes("|") && inTableRow(text, start) ? escapeBars(link) : link); at = end;
   }
   return result + text.slice(at);
 }
@@ -126,19 +128,21 @@ export function toSentMessage(text: string, attachments: ReadonlyArray<DraftAtta
   return { text: toWireText(text, attachments, (file) => sent.get(file.key) ?? file), attachments: [...sent.values(), ...attachments.filter(({ key }) => !sent.has(key))] };
 }
 /** The text once a picture is gone: words the user gave it stay as text; its file's name goes with it. */
-export const withoutPicture = (text: string, file: DraftAttachment): string => pictureLabels(text, [file]).reverse().reduce((rest, { start, end, words }) => rest.slice(0, start) + (isGiven(file, words) ? words : "") + rest.slice(end), text);
+export const withoutPicture = (text: string, file: DraftAttachment): string => pictureLabels(text, [file]).reverse().reduce((rest, { start, end, words }) => rest.slice(0, start) + (!isGiven(file, words) ? "" : words.includes("|") && inTableRow(rest, start) ? escapeBars(words) : words) + rest.slice(end), text);
 /** A draft from an earlier version: its pictures get numbers and their labels. */
 export function toShortText(text: string, attachments: ReadonlyArray<DraftAttachment> = [], used = 0): { readonly text: string; readonly attachments: ReadonlyArray<DraftAttachment> } {
   let files = attachments;
   const update = (key: string, change: (file: DraftAttachment) => DraftAttachment) => { files = files.map((file) => file.key === key ? change(file) : file); };
-  const short = replaceComposerContextReferences(text, (reference) => {
+  const short = replaceComposerContextReferences(text, (found) => {
+    // A bar in the words is written with a backslash in a table, which no label can hold.
+    const bars = found.kind === "image" && found.source.includes("\\|") && inTableRow(text, found.start), reference = bars ? { ...found, label: unescapeBars(found.source.slice(2, found.source.lastIndexOf("]("))) } : found;
     const file = reference.kind === "image" ? files.find((entry) => entry.contextId === reference.contextId) : undefined;
     // Its picture was not kept: the words stay.
     if (!file) return reference.kind === "image" ? reference.label : reference.source;
     // Ours are only the file's name, and what we send for a picture without words.
     const none = reference.label === NO_WORDS && !!file.words?.includes(""), given = isGiven(file, reference.label) || reference.label !== file.name && !none, words = given ? reference.label : none ? "" : namedWords(file.name), number = file.number ?? pictureNumber(file.contextId) ?? nextPictureNumber(files, used);
     update(file.key, (entry) => withWords({ ...entry, number }, words, given));
-    return pictureLabel(number, words);
+    const label = pictureLabel(number, words); return bars ? escapeBars(label) : label;
   });
   // One that only stands in the strip has a number too, for a label put there later.
   for (const file of files) if (isPicture(file) && file.number === undefined) update(file.key, (entry) => withWords({ ...entry, number: pictureNumber(entry.contextId) ?? nextPictureNumber(files, used) }, namedWords(file.name)));

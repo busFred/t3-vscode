@@ -2,7 +2,9 @@ import { Editor, type NodeViewRendererProps } from "@tiptap/core";
 import { newlineInCode, splitBlockKeepMarks } from "@tiptap/pm/commands";
 import { closeHistory, isHistoryTransaction, redo, redoDepth, undo, undoDepth } from "@tiptap/pm/history";
 import type { Node as DocumentNode } from "@tiptap/pm/model";
-import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { Fragment, Slice } from "@tiptap/pm/model";
+import { AllSelection, EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { CellSelection } from "@tiptap/pm/tables";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
 import { convertCodeFenceOnEnter, exitCodeBlockOnClosingFence, exitCodeBlockOnTrailingBlankLines, indentedNewlineInCodeBlock, selectionInOneCodeBlock } from "@t3tools/client-runtime/composer-editor/code-block";
 import { draftPictureMoves, moveDraftPictures, type DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
@@ -14,7 +16,9 @@ import { COMPOSER_UNDO_GROUP_DELAY, markChangeKind } from "@t3tools/client-runti
 import { MARKDOWN_SOURCE_MARK } from "@t3tools/client-runtime/composer-editor/rich-text";
 import { flatToMarkdown, flatToPm, markdownToFlat, pmToFlat, serializedMarkdownOffset, serializeEditorDoc, skillChipReplacements, splitOrLiftListItem, stepCaretAcrossStyledEdge, surroundSelectionWithMark } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import { caretLineDirection } from "@t3tools/client-runtime/composer-editor/text-direction";
-import { buildMessage, ownReferences, REFERENCE_NODE, type MessageParts } from "../../shared/messageDocument";
+import { convertTypedTable, handleTableKey, insertTable, pasteTableCells, serializeTableCells, tableCellAt, type TableCellPlace } from "@t3tools/client-runtime/composer-editor/tables";
+import { buildBlocks, buildCellContent, buildMessage, ownReferences, REFERENCE_NODE, type MessageParts } from "../../shared/messageDocument";
+import { cellMarkdown, unescapeBars } from "../../shared/tableText";
 import type { TextSelection as TextRange } from "../../shared/composerAttachments";
 import { staleQuoteLabels } from "../../shared/composerContext";
 import { serializeAssistantCitation, withAssistantCitationComment, type AssistantCitation } from "../../shared/messageCitations";
@@ -22,8 +26,10 @@ import { cleanWords, pictureLabel, type LabelName } from "../../shared/pictureLa
 import { focusLabelWords, labelWordsOf, type LabelEdits } from "./LabelWords";
 import "./fieldInPage";
 import { registerOwnUndo } from "../ownUndo";
+import { pastedTableMarkdown } from "../pastedTable";
 import { besideAfter, changeBeside, type Beside, type BesideChange } from "./draftBeside";
 import { EXACT, isChip, messageExtensions, SETTLED, WRITTEN_OVER } from "./extensions";
+import { TABLE_ACTIONS } from "./table";
 
 export interface MessageChange extends TextRange {
   readonly value: string;
@@ -41,13 +47,14 @@ export interface MessageHandlers {
   readonly change: (change: MessageChange) => void;
   /** True when the key is dealt with. */
   readonly key: (event: KeyboardEvent) => boolean;
-  /** True when it is dealt with, else the pictures that come back with the text. */
-  readonly paste: (event: ClipboardEvent) => boolean | ReadonlyArray<string>;
+  /** True when it is dealt with, else the pictures that come back with the text, and whether that is to stay as it is. */
+  readonly paste: (event: ClipboardEvent) => true | { readonly pictures: ReadonlyArray<string>; readonly asText: boolean };
   /** Which pictures an edit takes along. */
   readonly pictures: (edit: { readonly before: string; readonly after: string; readonly everything: boolean }) => ReadonlyArray<DraftPictureMove>;
   /** What stands beside the text and changes with an edit of the user's. */
   readonly beside: (after: string) => BesideChange | null;
-  readonly copy: (event: ClipboardEvent, cut: boolean, marked: TextRange) => boolean;
+  /** `said`: what is marked in a table, which is not a piece of the text. */
+  readonly copy: (event: ClipboardEvent, cut: boolean, marked: TextRange, said?: string) => boolean;
   /** New words for the comment of a quote that the draft keeps beside its text. */
   readonly comment: (contextId: string, words: string) => BesideChange | null;
   readonly listAssist: () => boolean;
@@ -60,6 +67,8 @@ const NAMED = "message-label-named";
 /** Typing in a label without a pause is one step, as in T3 Code. The history joins changes that say they are one word of an input method. */
 interface LabelRun { readonly dom: HTMLElement; readonly id: number; readonly at: number }
 let labelRuns = 0;
+/** A cell of a table in the text as it is now. */
+export interface TablePlace extends TableCellPlace { readonly doc: DocumentNode }
 const CLOSERS: Record<string, string> = { "(": ")", "[": "]", "{": "}", "'": "'", '"': '"', "“": "”", "`": "`", "<": ">", "«": "»", "*": "*", _: "_", $: "$" };
 
 /**
@@ -100,7 +109,7 @@ export class MessageField {
           if (event.dataTransfer?.files.length) return true;
           const text = moved || view.dragging ? "" : plainText(event.dataTransfer), at = view.posAtCoords({ left: event.clientX, top: event.clientY });
           if (!text || !at || this.readOnly) return false;
-          const start = this.toMarkdown(at.pos); this.replace(start, start, this.roomed(text, at.pos)); view.focus(); return true;
+          const start = this.toMarkdown(at.pos); this.replace(start, start, this.fit(start, start, this.roomed(text, at.pos))); view.focus(); return true;
         },
         handleDOMEvents: { beforeinput: (_view, event) => this.insertWords(event), keydown: (_view, event) => { this.catchUp(); this.trustKeys(); return this.shortcut(event); }, paste: () => { this.catchUp(); return false; }, copy: (_view, event) => { this.catchUp(); return this.copy(event, false); }, cut: (_view, event) => { this.catchUp(); return this.copy(event, true); } },
       },
@@ -160,7 +169,16 @@ export class MessageField {
    * pictures that go with it, `beside`: what else does; `settled` when those are all.
    */
   replace(start: number, end: number, text: string, selection?: TextRange | "keep", moves: ReadonlyArray<DraftPictureMove> = [], settled = false, beside: BesideChange | null = null): void {
-    const before = this.value, next = before.slice(0, start) + text + before.slice(end), old = this.editor.state, from = selection === "keep" ? null : selection?.start ?? start + text.length;
+    const before = this.value, next = before.slice(0, start) + text + before.slice(end), old = this.editor.state, from = selection === "keep" ? null : selection?.start ?? start + text.length, cell = /\n|(?<!\\)\|/.test(text) ? null : this.cellOf(start, end);
+    if (cell) {
+      const tr = this.writeInCell(cell, buildCellContent(old.schema, text, this.parts), selection === "keep");
+      for (const move of moves) moveDraftPictures(tr, move);
+      if (beside) changeBeside(tr, beside);
+      if (settled) tr.setMeta(SETTLED, true);
+      this.run(() => this.dispatch(closeHistory(tr).scrollIntoView(), true)); if (from === null) return;
+      if (typeof selection === "object" && (selection.start !== selection.end || from !== start + text.length)) this.setSelectionRange(selection.start, selection.end);
+      this.revealCaret(); return;
+    }
     this.run(() => {
       let tr = old.tr; const doc = buildMessage(old.schema, next, this.parts), first = old.doc.content.findDiffStart(doc.content);
       if (first !== null) {
@@ -178,7 +196,7 @@ export class MessageField {
       if (before !== next || tr.docChanged) this.dispatch(closeHistory(tr).scrollIntoView(), true);
     });
     if (from === null) return;
-    const to = selection === "keep" ? from : selection?.end ?? from, placed = hasNewListNumbers(this.editor.state) ? (at: number) => sameInLine(next, this.value, at) : (at: number) => at;
+    const to = selection === "keep" ? from : selection?.end ?? from, placed = this.value === next ? (at: number) => at : hasNewListNumbers(this.editor.state) ? (at: number) => sameInLine(next, this.value, at) : (at: number) => this.toMarkdown(this.toDocument(next, at));
     this.setSelectionRange(placed(from), placed(to)); this.revealCaret();
   }
   /** Another text altogether, as of another draft. There is nothing to undo then. */
@@ -189,7 +207,8 @@ export class MessageField {
       this.editor.view.updateState(EditorState.create({ doc, plugins: [...plugins], selection: TextSelection.atEnd(doc) }));
       this.last = { value: this.value, start: this.selectionStart, end: this.selectionEnd };
     });
-    if (tell) this.handlers.current.change({ ...this.last, textChanged: true, by: "program" });
+    // A table is written anew in the one way that all know.
+    if (tell || this.value !== text) this.handlers.current.change({ ...this.last, textChanged: true, by: "program", moves: [] });
   }
   /** Marks what came to life while typing: a picture's label, a file's name or a skill written out by hand. */
   settle(): void {
@@ -223,6 +242,8 @@ export class MessageField {
   newLine(): boolean {
     const { editor } = this, { view } = editor, { state } = view, send = (tr: Transaction) => view.dispatch(tr.scrollIntoView());
     if (this.readOnly) return true;
+    if (tableCellAt(state.selection.$from)) { if (state.selection instanceof TextSelection) send(state.tr.replaceSelectionWith(state.schema.nodes.hardBreak!.create(), false)); return true; }
+    const typed = convertTypedTable(state, (markdown) => buildBlocks(markdown, this.parts)); if (typed) { send(typed); return true; }
     if (selectionInOneCodeBlock(state)) return exitCodeBlockOnClosingFence(state, send) || exitCodeBlockOnTrailingBlankLines(view) || indentedNewlineInCodeBlock(state, send) || newlineInCode(state, send);
     if (convertCodeFenceOnEnter(state, (tr) => view.dispatch(tr))) return true;
     if (editor.isActive("taskItem") || editor.isActive("listItem")) {
@@ -251,6 +272,56 @@ export class MessageField {
   setNumber({ itemPos, doc }: NumberedPlace, number: number): void {
     const { state } = this.editor; if (this.disabled || this.readOnly || state.doc !== doc) return;
     this.focus(); this.dispatch(closeHistory(setListNumber(state, itemPos, number)), true);
+  }
+  /** `cell`: the cursor is in one, `wider`: more of a table is marked. Lists, code and the like cannot stand in a table. */
+  get table(): "cell" | "wider" | null {
+    const { doc, selection: { $from, $to, from, to } } = this.editor.state, one = tableCellAt($from), other = tableCellAt($to);
+    if (one && other && one.tablePos === other.tablePos && one.row === other.row && one.column === other.column) return "cell";
+    let holds = !!one || !!other; if (!holds && from !== to) doc.nodesBetween(from, to, (node) => { if (node.type.name === "table") holds = true; return false; }); return holds ? "wider" : null;
+  }
+  /** Three columns and two rows, on the line of the cursor or below it. */
+  insertTable(): void { if (this.disabled || this.readOnly || this.table) return; this.focus(); this.dispatch(insertTable(this.editor.state), true); this.revealCaret(); }
+  /** What a key does in a table and nowhere else. */
+  tableKey(event: KeyboardEvent): boolean {
+    if (this.disabled || !tableCellAt(this.editor.state.selection.$from) || this.readOnly && (event.key === "Enter" || event.key === "Tab")) return false;
+    return handleTableKey(this.editor, event);
+  }
+  /** The cell under a right-click, or at the cursor for the menu key. */
+  cellAt(target: EventTarget | null, byKey: boolean): TablePlace | null {
+    const { view, state } = this.editor, cell = target instanceof Element ? target.closest("td") : null; if (this.disabled || this.readOnly) return null;
+    const at = byKey ? state.selection.from : cell && this.dom.contains(cell) ? view.posAtDOM(cell, 0) : null, place = at === null ? null : tableCellAt(state.doc.resolve(at)); return place && { ...place, doc: state.doc };
+  }
+  /** Adds or removes a row or a column there, unless the text changed since it was asked. */
+  changeTable({ doc, ...place }: TablePlace, action: string): void {
+    const { state } = this.editor, act = TABLE_ACTIONS[action as keyof typeof TABLE_ACTIONS]; if (!act || this.disabled || this.readOnly || state.doc !== doc) return;
+    this.focus(); this.dispatch(act(state.tr, place), true);
+  }
+  /** Text that goes into the cell that holds this range, else the text as it is. */
+  fit(start: number, end: number, text: string): string { return /[\n|]/.test(text) && this.cellOf(start, end) ? cellMarkdown(text) : text; }
+  /** A text with a table at an edge, written as the box writes it, on lines of its own. Null for any other. */
+  apart(text: string, { start, end }: TextRange): (TextRange & { readonly text: string }) | null {
+    const body = text.replace(/^\n+|\s+$/g, ""), blocks = body.includes("|") ? buildBlocks(body, this.parts) : [], isTable = (block: typeof blocks[number] | undefined) => block?.type === "table"; if (!isTable(blocks[0]) && !isTable(blocks.at(-1))) return null;
+    const before = this.value.slice(0, start), rest = this.value.slice(end), own = serializeEditorDoc(buildMessage(this.editor.schema, body, this.parts)).value.trimEnd(), lines = isTable(blocks.at(-1)) ? /^\n{0,2}/.exec(rest)![0].length : 0;
+    return { start, end: end + lines, text: (isTable(blocks[0]) && before ? "\n".repeat(2 - /\n{0,2}$/.exec(before)![0].length) : "") + own + (!isTable(blocks.at(-1)) ? "" : rest.length > lines ? "\n\n" : "\n") };
+  }
+  /** Text or a table over what is marked in a table, as one step. False outside one. */
+  pasteInTable(text: string, pictures: ReadonlyArray<string> = [], beside: BesideChange | null = null): boolean {
+    const { state } = this.editor, { selection, schema } = state, cells = selection instanceof CellSelection; if (!cells && this.table !== "cell") return false;
+    if (beside) this.parts = { ...this.parts, contexts: beside.after.contexts };
+    const [only, ...rest] = buildBlocks(text.trim(), this.parts), content = only?.type === "table" && !rest.length ? null : buildCellContent(schema, cellMarkdown(text), this.parts);
+    const tr = !content ? pasteTableCells(state, schema.nodeFromJSON(only)) : cells ? state.tr.replaceSelection(new Slice(Fragment.from(content), 0, 0)) : this.writeInCell(selection, content);
+    if (pictures.length) moveDraftPictures(tr, { pictureIds: pictures, joins: true });
+    if (beside) changeBeside(tr, beside);
+    this.dispatch(closeHistory(tr).scrollIntoView(), true); this.revealCaret(); return true;
+  }
+  /** Where a range of the text stands in the document, when it is in one cell. */
+  private cellOf(start: number, end: number): { readonly from: number; readonly to: number } | null {
+    const { doc } = this.editor.state; if (!this.value.includes("|")) return null;
+    const from = this.toDocument(this.value, start), to = start === end ? from : this.toDocument(this.value, end), one = tableCellAt(doc.resolve(from)), other = tableCellAt(doc.resolve(to));
+    return one && other && one.tablePos === other.tablePos && one.row === other.row && one.column === other.column && this.toMarkdown(from) === start && this.toMarkdown(to) === end ? { from, to } : null;
+  }
+  private writeInCell({ from, to }: { readonly from: number; readonly to: number }, content: ReadonlyArray<DocumentNode>, keep = false): Transaction {
+    const tr = this.editor.state.tr.replaceWith(from, to, content); return keep ? tr : tr.setSelection(TextSelection.create(tr.doc, from + content.reduce((sum, { nodeSize }) => sum + nodeSize, 0)));
   }
   /** The chips to draw. */
   chipsShown = (): ReadonlyArray<MessageChip> => this.shown;
@@ -287,6 +358,7 @@ export class MessageField {
         if (at && !(chip && at.pos >= chip.at && at.pos <= chip.at + chip.node.nodeSize)) put(at.pos); else leave(otherwise);
       },
       pass: (event) => {
+        if (event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey && this.table) { this.focus(); return this.tableKey(event); }
         if (event.key !== "Enter" || !event.ctrlKey && !event.metaKey && !event.altKey) return false;
         leave("behind"); this.handlers.current.key(event); return true;
       },
@@ -376,7 +448,10 @@ export class MessageField {
   }
   private paste(event: ClipboardEvent): boolean {
     const along = this.readOnly || this.handlers.current.paste(event); if (along === true) return true;
-    const text = plainText(event.clipboardData), { start, end } = this.marked(); if (text) this.replace(start, end, this.roomed(text), undefined, along && along.length ? [{ pictureIds: along, joins: true }] : []);
+    const plain = plainText(event.clipboardData), code = this.editor.state.selection.$from.parent.type.spec.code, table = along.asText || code ? null : pastedTableMarkdown(plain, event.clipboardData?.getData("text/html") ?? ""), text = table ?? plain; if (!text) return true;
+    if (this.pasteInTable(table ?? this.roomed(text), along.pictures)) return true;
+    const at = this.marked(), room = code ? null : this.apart(text, at), { start, end } = room ?? at;
+    this.replace(start, end, room?.text ?? this.roomed(text), undefined, along.pictures.length ? [{ pictureIds: along.pictures, joins: true }] : []);
     return true;
   }
   /** As in T3 Code, a link at the end of what is pasted gets a space after it: it is drawn as its words at once, and typing goes on behind it. */
@@ -384,10 +459,12 @@ export class MessageField {
     return text.endsWith(")") && !this.editor.state.doc.resolve(at).parent.type.spec.code && inlineMarkdownLinks(text).at(-1)?.end === text.length ? `${text} ` : text;
   }
   private copy(event: ClipboardEvent, cut: boolean): boolean {
-    const { start, end } = this.marked(); if (start === end || !event.clipboardData) return false;
+    const { start, end } = this.marked(), { selection, tr } = this.editor.state; if (start === end || !event.clipboardData) return false;
     event.preventDefault();
-    if (!this.handlers.current.copy(event, cut, { start, end })) event.clipboardData.setData("text/plain", this.value.slice(start, end));
-    if (cut && !this.readOnly && !this.disabled) this.replace(start, end, "");
+    // Out of one cell comes its text, out of several a table of their own.
+    const said = selection instanceof CellSelection ? serializeTableCells(selection) : this.table === "cell" ? unescapeBars(this.value.slice(start, end)).replaceAll("<br>", "\n") : undefined;
+    if (!this.handlers.current.copy(event, cut, { start, end }, said)) event.clipboardData.setData("text/plain", said ?? this.value.slice(start, end));
+    if (cut && !this.readOnly && !this.disabled) { if (said === undefined) this.replace(start, end, ""); else this.dispatch(tr.deleteSelection().scrollIntoView(), true); }
     return true;
   }
   /**
@@ -399,8 +476,9 @@ export class MessageField {
     if (event.isComposing) return true;
     if (event.keyCode === 229) return false;
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "a") {
-      const { doc, tr } = this.editor.state; event.preventDefault();
-      this.editor.view.dispatch(tr.setSelection(TextSelection.create(doc, TextSelection.atStart(doc).from, TextSelection.atEnd(doc).to))); this.everything = this.value === "" ? this.editor.state : undefined; return true;
+      const { doc, tr } = this.editor.state, table = doc.firstChild?.type.name === "table"; event.preventDefault();
+      // One that begins in a cell would be taken back to that cell.
+      this.editor.view.dispatch(tr.setSelection(table ? new AllSelection(doc) : TextSelection.create(doc, TextSelection.atStart(doc).from, TextSelection.atEnd(doc).to))); this.everything = this.value === "" ? this.editor.state : undefined; return true;
     }
     const chord = (event.ctrlKey || event.metaKey) && event.key.length === 1;
     if (!chord && event.key !== "Escape") return false;
@@ -431,7 +509,7 @@ export class MessageField {
     const marked = this.dom.ownerDocument.getSelection(), [target] = event.getTargetRanges(), { view } = this.editor, range = marked?.rangeCount && !marked.isCollapsed ? marked.getRangeAt(0) : target, place = (node: globalThis.Node, offset: number) => this.dom.contains(node) ? view.posAtDOM(node, offset) : null;
     const from = range ? place(range.startContainer, range.startOffset) : null, to = range ? place(range.endContainer, range.endOffset) : null;
     const { start, end } = from === null || to === null ? this.marked() : this.marked(from, to);
-    this.replace(start, end, event.data.replace(/\r\n?/g, "\n")); return true;
+    this.replace(start, end, this.fit(start, end, event.data.replace(/\r\n?/g, "\n"))); return true;
   }
   /** What is marked. From the first letter to the last it is the whole message, with the list or the heading it begins with. */
   private marked(from = this.editor.state.selection.from, to = this.editor.state.selection.to): TextRange {

@@ -131,7 +131,8 @@ export function assistantQuoteLabel(citation: AssistantCitation, number: number)
   // a comment is the user's own voice, the fallback is the assistant's words.
   const comment = quotePreview(citation.comment ?? "");
   const preview = comment || (quotePreview(citation.text) && `“${quotePreview(citation.text)}”`);
-  return sanitizeComposerContextLabel(`❝${number}${preview ? ` ${preview}` : ""}`, "assistant-quote");
+  // The label can stand in a table, where a bar would begin another cell.
+  return sanitizeComposerContextLabel(`❝${number}${preview ? ` ${preview.replaceAll("|", " ")}` : ""}`, "assistant-quote");
 }
 /** Must match `citationKey` in AssistantCitationLink: the transcript numbers quotes by this identity, comment excluded. */
 const citationIdentity = (citation: AssistantCitation) => [citation.environmentId, citation.threadId, citation.messageId, citation.start, citation.end, citation.text].join("\u0000");
