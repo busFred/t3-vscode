@@ -41,7 +41,7 @@ export function createUnsentSync(box: UnsentBox, server: UnsentServer, onOffer: 
     if (now?.step === offer?.step && now?.revision === offer?.revision && now?.readable === offer?.readable) return;
     offer = now; onOffer();
   };
-  const later = (delay = SAVE_AFTER_MS) => { clearTimeout(timer); timer = setTimeout(() => { timer = undefined; sync(); }, delay); };
+  const later = (delay = SAVE_AFTER_MS) => { clearTimeout(timer); timer = setTimeout(() => { timer = undefined; sync(true); }, delay); };
   const save = async (): Promise<boolean> => {
     const at = synced(), content = box.content();
     if (box.isUnfinished()) return true;
@@ -59,14 +59,18 @@ export function createUnsentSync(box: UnsentBox, server: UnsentServer, onOffer: 
     }
     return false;
   };
-  function sync(): void {
+  /** `again`: also what could not be fetched before. */
+  function sync(again = false): void {
     if (work) { missed = true; return; }
     clearTimeout(timer); timer = undefined;
     const step = next();
     if (step === "adopt") { box.note({ revision: remote!.revision, content: "" }); publish("none"); if (next() === "save") later(); return; }
     publish(step);
-    const compare = shown && step === "offer" && compared !== remote!.revision && !box.isUnfinished();
-    if (step !== "save" && !compare) return;
+    const compare = shown && step === "offer" && (compared !== remote!.revision || again && content === null) && !box.isUnfinished();
+    if (step !== "save" && !compare) {
+      if (shown && step === "offer" && content === null && !box.isUnfinished() && retries < MAX_RETRIES) { retries += 1; later(RETRY_AFTER_MS); }
+      return;
+    }
     work = (async () => {
       let done = true; const held = box.content();
       if (compare) {
@@ -75,8 +79,8 @@ export function createUnsentSync(box: UnsentBox, server: UnsentServer, onOffer: 
         missed = true;
       } else done = await save();
       work = undefined;
-      const again = missed; missed = false;
-      if (again && (shown || done)) sync();
+      const more = missed; missed = false;
+      if (more && (shown || done)) sync();
       else if (!done && shown && retries < MAX_RETRIES) { retries += 1; later(RETRY_AFTER_MS); }
     })();
   }
@@ -97,8 +101,8 @@ export function createUnsentSync(box: UnsentBox, server: UnsentServer, onOffer: 
       last = now; retries = 0;
       if (work) missed = true; else if (next() === "save") { publish("none"); later(); } else sync();
     },
-    /** The next save replaces the other computer's text of that revision. False when another one came: the person has not seen it. */
-    keepMine: (revision: number): boolean => { if (remote?.revision !== revision) return false; box.note({ revision, content: "" }); compared = 0; sync(); return true; },
+    /** The next save replaces the other computer's text of that revision. False when the person cannot have seen it: another one came, or it could not be fetched yet. */
+    keepMine: (revision: number): boolean => { if (remote?.revision !== revision || compared !== revision || content === null) return false; box.note({ revision, content: "" }); compared = 0; sync(); return true; },
     /** The tab goes. What it has goes to the server at once. */
     hide: async (): Promise<void> => {
       if (!shown) return;

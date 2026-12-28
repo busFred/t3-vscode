@@ -59,6 +59,8 @@ test("Both texts together go to all computers, and one that could not be fetched
   const { state, write, box, later } = session(t), a = box();
   a.type("Mine"); const theirs = write("Theirs"); await later(); a.record.synced = { revision: theirs!.revision, content: "" }; a.type("Mine\n\nTheirs"); assert.equal(a.sync.offer(), null); await later(); assert.equal(state.text, "Mine\n\nTheirs"); assert.equal(a.sync.offer(), null);
   state.losesAnswer = true; a.type("Mine again"); write("Another one"); await later(); assert.deepEqual([a.sync.offer()?.step, a.sync.offer()?.readable, a.sync.other()], ["offer", undefined, null]);
+  // Nobody has read it, so nothing replaces it. It is fetched again, and then it can.
+  assert.equal(a.sync.keepMine(a.sync.offer()!.revision), false); a.type("Mine again!"); await later(); assert.equal(state.text, "Another one"); state.losesAnswer = false; await later(RETRY_AFTER_MS); assert.equal(a.sync.offer()?.readable, true); assert.equal(a.sync.keepMine(a.sync.offer()!.revision), true); await later(); assert.equal(state.text, "Mine again!");
 });
 
 test("The same words on both sides are nothing to ask about", async (t) => {
