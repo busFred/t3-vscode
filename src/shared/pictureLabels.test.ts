@@ -27,8 +27,8 @@ test("A label finds its picture after any undo, but not once its words were type
   assert.equal(liveAttachments("[Image 1: los]", renamed).length, 1);
 });
 test("A description has T3 Code's length, and the record of the picture the shorter one of the contract", () => {
-  const long = "a word ".repeat(71).trim(), { text, files } = insertAttachmentReferences(long, [picture(1)], { start: 0, end: long.length }, described);
-  assert.equal(long.length, 496); assert.equal(fitsLabel(long), true); assert.equal(fitsLabel(`${long} more`), false); assert.equal(toWireText(text, files), link(1, long));
+  const long = "a word ".repeat(571).trim(), { text, files } = insertAttachmentReferences(long, [picture(1)], { start: 0, end: long.length }, described);
+  assert.equal(long.length, 3996); assert.equal(fitsLabel(long), true); assert.equal(fitsLabel(`${long} more`), false); assert.equal(toWireText(text, files), link(1, long));
   const [record] = attachmentMessageContext(toWireText(text, files), [{ id: "up", type: "image", name: "image.png", mimeType: "image/png", sizeBytes: 67 }] as never, [{ contextId: "image_1_a", attachmentId: "up" }])!.records; assert.ok(record!.label.length <= 200 && long.startsWith(record!.label));
 });
 test("Behind @ a picture is found by number, description and file name, its very number first", () => {
@@ -113,7 +113,7 @@ test("Words that only look like ours stay the user's, also in a draft from an ea
   }
 });
 test("Marked text that no label can hold stays as it is, with the picture after it", () => {
-  for (const marked of ["a".repeat(501), "two\nlines", "foo[1]\\bar", "two  spaces"]) {
+  for (const marked of ["a".repeat(4001), "two\nlines", "foo[1]\\bar", "two  spaces"]) {
     assert.equal(fitsLabel(marked), false); const { text } = insertAttachmentReferences(`x ${marked} y`, [picture(1)], { start: 2, end: 2 + marked.length }, described);
     assert.equal(text, `x ${marked} [Image 1] y`);
   }

@@ -104,7 +104,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const draft = useComposerDraft(draftKey), { text, contexts } = draft;
   const labels = useMemo(() => pictureLabels(text, draft.attachments), [text, draft.attachments]);
   const attachments = useMemo(() => liveAttachments(text, draft.attachments), [text, draft.attachments]);
-  const looseFiles = useMemo(() => { const named = inText(text, attachments); return attachments.filter(({ key }) => !named.has(key)); }, [text, attachments]);
+  const looseFiles = useMemo(() => { const named = inText(text, attachments); return attachments.filter(({ key }) => !named.has(key)).sort((a, b) => (a.number ?? Infinity) === (b.number ?? Infinity) ? 0 : (a.number ?? Infinity) - (b.number ?? Infinity)); }, [text, attachments]);
   const message = () => formatComposerMessage(toWireText(text, attachments), contexts);
   /** What an edit takes whole: a label of any kind. */
   const wholeRanges = () => references(text, contexts, draft.attachments);
@@ -745,6 +745,11 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     const next = pictureLabel(label.file.number!, words), end = label.start + next.length;
     applyEdit({ start: label.start, end: label.end, text: next, selection: { start: end, end } });
   };
+  /** To write on behind the picture. A space that ends its line is there for that; before a word, the cursor stays in front of the space. */
+  const standBehind = (start: number): void => {
+    const input = field.current, end = input && pictureLabels(input.value, readDraft(draftKey).attachments).find((label) => label.start === start)?.end; if (!input || !end) return;
+    input.setSelectionRange(/^ (?:\n|$)/.test(input.value.slice(end, end + 2)) ? end + 1 : end); input.revealCaret();
+  };
   /** The label stays as it is, so there is nothing in the text to undo; words that were only the old file's name go with it. */
   const replacePicture = async (at: NonNullable<typeof caption>, value: string): Promise<void> => {
     setAttachmentError(null);
@@ -948,7 +953,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
     {state.fork ? <ComposerRow state={state} disabled={busy || state.sending} locked={thread?.providerNativeSubagent === true}><ColumnsControl /></ComposerRow> : null}
     {pictureMenu ? <RowMenu {...pictureMenu} onClose={closePictureMenu} /> : null}
     {caption && captionFile ? <ImageCaptionEditor words={caption.words} name={captionFile.name} src={captionFile.previewUrl} anchor={caption.anchor} onClose={() => closeCaption(true)}
-      onSave={(words) => { renamePicture(caption, words); closeCaption(); }} onReplace={(words) => replacePicture(caption, words)}
+      onSave={(words) => { renamePicture(caption, words); closeCaption(); standBehind(caption.start); }} onReplace={(words) => replacePicture(caption, words)}
       onRemove={() => { closeCaption(); void removeDraftAttachment(draftKey, caption.key).catch((cause) => setAttachmentError(String(cause))); }} /> : null}
   </div></div>;
 }

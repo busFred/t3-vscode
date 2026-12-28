@@ -9,6 +9,7 @@ export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace
   onSave: (words: string) => void; onReplace: (words: string) => Promise<void>; onRemove: () => void; onClose: () => void;
 }) {
   const [caption, setCaption] = useState(words), [replacing, setReplacing] = useState(false), fits = !caption.trim() || fitsLabel(caption.trim());
+  const used = caption.length / PICTURE_WORDS_MAX_CHARS;
   const input = useRef<HTMLTextAreaElement>(null), panel = useRef<HTMLDivElement>(null);
   useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
   // Another picture may bring other words with it.
@@ -36,6 +37,7 @@ export function ImageCaptionEditor({ words, name, src, anchor, onSave, onReplace
       {src ? <button className="image-caption-preview" aria-label="Preview image" title={name} onClick={() => openVisual({ title: caption || name, src, draft: true })}><img src={src} alt="" /></button> : null}
       <div className="image-caption-fields">
         <label>Description<textarea ref={input} rows={2} value={caption} maxLength={PICTURE_WORDS_MAX_CHARS} onChange={event => setCaption(event.target.value.replace(/\s*\n\s*/g, " "))} aria-invalid={!fits || undefined} aria-describedby={fits ? undefined : "image-caption-error"} /></label>
+        {used >= 0.8 ? <span className="image-caption-count" data-level={used >= 1 ? "full" : used >= 0.9 ? "near" : undefined}>{caption.length.toLocaleString("en-US")} / {PICTURE_WORDS_MAX_CHARS.toLocaleString("en-US")}</span> : null}
         {fits ? null : <p id="image-caption-error" className="image-caption-error" role="alert">A description can't have brackets, backslashes or double spaces.</p>}
         <div className="image-caption-actions">
           <button className="btn" disabled={replacing} title="You can also mark the label in the text and paste another picture over it; the words stay." onClick={() => { setReplacing(true); void onReplace(caption).finally(() => { setReplacing(false); input.current?.focus(); }); }}>Replace picture…</button>

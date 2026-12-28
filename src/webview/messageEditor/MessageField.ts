@@ -133,6 +133,8 @@ export class MessageField {
     return Math.abs(at.top + at.bottom - end.top - end.bottom) < at.bottom - at.top;
   }
   scrollToCaret(): void { this.dispatch(this.editor.state.tr.scrollIntoView()); }
+  /** A chip gets its size once it is drawn, and the cursor its place with it. */
+  revealCaret(): void { requestAnimationFrame(() => { if (this.isConnected) this.scrollToCaret(); }); }
 
   /** The browser tells of a moved cursor a moment later, and a key can come before that. The observer is the editor's own, only its type is missing. */
   private catchUp(): void { const { view } = this.editor; if (!view.composing) (view as unknown as { readonly domObserver: { flush(): void } }).domObserver.flush(); }
@@ -160,7 +162,7 @@ export class MessageField {
       if (settled) tr.setMeta(SETTLED, true);
       if (before !== next || tr.docChanged) this.dispatch(closeHistory(tr).scrollIntoView(), true);
     });
-    if (from !== null) this.setSelectionRange(from, selection === "keep" ? from : selection?.end ?? from);
+    if (from !== null) { this.setSelectionRange(from, selection === "keep" ? from : selection?.end ?? from); this.revealCaret(); }
   }
   /** Another text altogether, as of another draft. There is nothing to undo then. */
   load(text: string, tell = false): void {
