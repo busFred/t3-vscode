@@ -55,5 +55,10 @@ test("A saved message comes back whole, unless it holds what this message box ca
   assert.match(away.text, /in \[Laptop - a\.ts\]\(t3-context:\/\/v1\/file\/file_3\)/); assert.deepEqual(away.files.map(({ attachment }) => attachment.id), ["up-1", "up-2", "up-3"]); assert.deepEqual(away.contexts.map(({ type }) => type), ["response"]);
   // It is the user's own text, whatever it begins or ends with.
   for (const text of ["PLEASE IMPLEMENT THIS PLAN:\nstep\nstep2", "Ultrathink:\nGo on", "  indented\n\n", "Fix it\n\n<terminal_context>\n- zsh line 3:\n  3 | error\n</terminal_context>", "Look at @src/a.ts"]) assert.equal(reopenMessage("d", { text, attachments: [] })!.text, text);
+  // What is typed right behind a last label must not take the unsaved code of the file along with it.
+  for (const path of ["app.ts", "my notes (old).md"]) {
+    const { text, contexts } = insertFileReference("fix ", [], file(path, 1, "unsaved"), { start: 4, end: 4 }), saved = formatComposerMessage(text, contexts);
+    for (const draft of [reopenMessage("d", { text: saved, attachments: [] })!, recallMessage("d", saved)]) assert.equal(formatComposerMessage(`${draft.text}please`, draft.contexts), formatComposerMessage(`${text.trimEnd()} please`, contexts));
+  }
   assert.equal(reopenMessage("d", { text: "[zsh](t3-context://v1/terminal/terminal_1)", context: { version: 1, records: [{ version: 1, kind: "terminal", contextId: "terminal_1", label: "zsh" }] } as never, attachments: [] }), null);
 });

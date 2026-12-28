@@ -226,7 +226,7 @@ export function fileReferenceLink(context: FileReference): string {
   const title = `@${fileReferenceLabel(context).replace(/[\\[\]]/g, "\\$&")}`;
   const lastLine = context.range && (context.range.end.column === 1 && context.range.end.line > context.range.start.line ? context.range.end.line - 1 : context.range.end.line);
   const range = context.range && lastLine ? `#L${context.range.start.line}${lastLine > context.range.start.line ? `-L${lastLine}` : ""}` : "";
-  return `[${title}](${(context.uri + range).replace(/[()]/g, character => encodeURIComponent(character))})`;
+  return `[${title}](${(context.uri + range).replace(/[()]/g, character => character === "(" ? "%28" : "%29")})`;
 }
 export function formatComposerMessage(text: string, contexts: ReadonlyArray<ComposerContext>): string {
   const usedFiles = new Set<FileReference>();

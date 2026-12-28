@@ -11,6 +11,7 @@ import { assistantQuoteLabel, fileReferenceLabel, fileReferenceLink, fileReferen
 import type { MachineFileRecord } from "./machineFiles.js";
 import { collectAssistantCitations } from "./messageCitations.js";
 import { sentFileReferences, splitMessageReferences } from "./messageReferences.js";
+import { fileReferenceOccurrences } from "./references.js";
 
 /** A sent message as the message box can hold it. */
 export interface RecalledMessage { readonly text: string; readonly contexts: ReadonlyArray<ComposerContext> }
@@ -50,7 +51,7 @@ function withoutLegacyContext(text: string): string {
   return result;
 }
 
-/** The inverse of `formatComposerMessage`: sending the result again gives the same text. As in T3 Code, files, pictures and replies do not come back, but for those whose id is `kept`. With those it was never sent: the user's own text, which stays as it is. */
+/** The inverse of `formatComposerMessage`: sending the result again gives the same text. As in T3 Code, files, pictures and replies do not come back, but for those whose id is `kept`. With those it was never sent: the user's own text, which stays as it is, with the space behind a last label that sending or saving cut off: the next word would undo the label. */
 export function recallMessage(id: string, sent: string, records: ReadonlyArray<unknown> = [], kept?: ReadonlySet<string>): RecalledMessage {
   const text = kept ? sent : trimMessageText(sent), files = sentFileReferences(text), found: Array<{ readonly start: number; readonly context: ComposerContext }> = [];
   let body = stripRenderedAssistantQuotes(splitMessageReferences(text).text);
@@ -87,7 +88,8 @@ export function recallMessage(id: string, sent: string, records: ReadonlyArray<u
   // In this order the formatter writes what it puts below the text.
   const contexts = found.sort((a, b) => a.start - b.start).map(({ context }) => context);
   body = syncAssistantQuoteLabels(body, contexts)?.text ?? body;
-  return { text: kept ? body : restoreTrailingTokenSpace(body, collectComposerInlineTokens), contexts };
+  const labels = (value: string) => [...collectComposerInlineTokens(value), ...fileReferenceOccurrences(value, contexts).filter(({ end }) => /\s/.test(value[end] ?? ""))];
+  return { text: restoreTrailingTokenSpace(body, labels), contexts };
 }
 /** A file of a saved message, and the id its label in the text has. */
 export interface KeptFile { readonly attachment: ChatAttachment; readonly contextId: string }
