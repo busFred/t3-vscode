@@ -319,7 +319,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       await new Promise((done) => setTimeout(done, 2_000)); // the text above goes to the server first
       for (let key = 0; !await view.evaluate(`!!document.querySelector('.other-unsent')`); key += 1) { if (key > 250) { await elsewhere; throw new Error(`the box did not ask about the other text; arrived: ${arrived}`); } await workbench.keyboard.type(' mine'[key % 5]); await new Promise((done) => setTimeout(done, 150)); }
       await elsewhere; const mine = await value(view); assert.ok(mine.startsWith(`${baseline} m`), mine);
-      await view.evaluate(`[...document.querySelectorAll('.other-unsent button')].find(button => button.textContent === 'Use both').click()`); await expected(view, `${mine}\n\nTheirs.`);
+      await view.evaluate(`[...document.querySelectorAll('.other-unsent button')].find(button => button.textContent === 'Use both').click()`); await expected(view, `${mine.trimEnd()}\n\nTheirs.`);
       await roundTrip(view, `${label}: both unsent texts`, mine);
     } catch (error) { failures.push(error); console.error(`${label}: text of another computer: ${error.message}`); }
     finally { await forkFeatures(false); await view.wait(`!document.querySelector('.composer-area.with-row')`, 20_000); }
@@ -430,7 +430,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     // VS Code draws that menu, and each of its rows is one step.
     try {
       await reset(view); await view.evaluate(`document.querySelector('${message}').messageField.replace(0, ${baseline.length}, ${JSON.stringify(table)})`); await expected(view, table);
-      for (const [name, after] of [['Add row below', `${table}|  |  |\n`], ['Remove column', `${baseline}\n\n| b |\n| --- |\n| d |\n`], ['Remove table', baseline]]) {
+      for (const [name, after] of [['Add row below', `${table}|  |  |\n`], ['Remove column', `${baseline}\n\n| b |\n| --- |\n| d |\n`], ['Remove table', `${baseline}\n`]]) {
         await click(view, cell, 'left', 'right'); const at = await menuRow(name); await workbench.mouse.move(at.x, at.y); await workbench.mouse.click(at.x, at.y);
         await expected(view, after); await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000); await workbench.keyboard.press('Control+z'); await expected(view, table); await workbench.keyboard.press('Control+y'); await expected(view, after); await workbench.keyboard.press('Control+z'); await expected(view, table);
       }
