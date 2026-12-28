@@ -14,7 +14,7 @@ export function OtherUnsentText({ threadId, other: { since, revision, readable }
       : <div className="other-unsent-title"><PencilLineIcon size={14} aria-hidden="true" /><span title={title}>{title}</span></div>}
     {choice("Use both", "Adds the other text below yours. What both start with stays once.", onUseBoth)}
     {choice("Use the other", "Your text here moves to the drafts of this session", onUse)}
-    <button type="button" className="btn" title={readable ? "Your other computers then show the text of this box" : "Possible once the other text is here to read"} disabled={busy || !readable} onClick={onKeepMine}>Keep mine</button>
+    <button type="button" className="btn" title={readable ? "Your other computers then show the text of this box" : "The other text is not here yet"} disabled={busy || !readable} onClick={onKeepMine}>Keep mine</button>
     {open ? <div id={id} className="other-unsent-text" tabIndex={0} role="region" aria-label="The other unsent text">{data ? <>{data.text}{data.files.length ? <small>{data.files.join(", ")}</small> : null}</> : pending ? "Loading…" : "The other text could not be fetched. Try again."}</div> : null}
   </section>;
 }

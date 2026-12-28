@@ -44,7 +44,7 @@ async function take(draftKey: string, threadId: string, both = false, wanted = (
   // Asked for both, it goes in as soon as nothing else is being written. By itself it comes again.
   do { if (both) await fieldsClosed(); await new Promise<void>(afterComposing); } while (both && fieldIsOpen());
   if (wanted() && !fieldIsOpen() && bridge.chatId === chat && readDraft(draftKey) === before && !draftIsBeingSent(draftKey) && !hasPendingKeys(draftKey) && !hasPendingAttachmentWork(draftKey) && draftTextEditor(draftKey)) { if (both) return add(draftKey, taken); fill(draftKey, taken); return true; }
-  giveBack(before, taken); return false;
+  giveBack(before, taken); return both ? "Your text changed meanwhile. Try again." : false;
 }
 /** `ready`: the box can take a text now, which nothing else holds. Tells of another text when the box has one of its own. */
 export function useUnsentText({ unsent, draftKey, threadId, ready, hasKeys, onProblem }: { readonly unsent: UnsentOffer | undefined; readonly draftKey: string; readonly threadId: string | undefined; readonly ready: boolean; readonly hasKeys: boolean; readonly onProblem: (message: string) => void }) {
