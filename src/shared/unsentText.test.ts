@@ -7,6 +7,7 @@ import type { ViewDraft } from "./viewDraft.js";
 
 test("What both start with stands once, and nothing else is lost", () => {
   assert.equal(joinUnsentTexts("Plan\n\nOne. Two.", "Plan\n\nOne. Three.\n\nFour"), "Plan\n\nOne. Two.\n\nThree.\n\nFour"); assert.equal(joinUnsentTexts("make it red", "make it blue"), "make it red\n\nmake it blue"); assert.equal(joinUnsentTexts("Half a sen", "Half a sentence."), "Half a sentence.");
+  assert.equal(joinUnsentTexts("Half a sen", "Half a sentence.", "“Done”"), "Half a sen\n\n“Done”\n\nHalf a sentence."); assert.equal(joinUnsentTexts("One.", "One. Two.", "“Done”"), "One.\n\n“Done”\n\nTwo."); assert.equal(joinUnsentTexts("One. Two.", "One.", "“Done”"), "One. Two.\n\n“Done”");
   const code = (last: string) => `\`\`\`\na. b\n\n${last}\n\`\`\``; assert.equal(joinUnsentTexts(code("one"), code("two")), `${code("one")}\n\n${code("two")}`); assert.equal(joinUnsentTexts("| a |\n| 1 |", "| a |\n| 2 |"), "| a |\n| 1 |\n\n| a |\n| 2 |"); assert.equal(joinUnsentTexts("[Mr. A](x) one", "[Mr. A](x) two"), "[Mr. A](x) one\n\n[Mr. A](x) two");
 });
 const file = (key: string, more: Partial<DraftAttachment> = {}): DraftAttachment => ({ key, contextId: `file_${key}`, name: `${key}.txt`, mimeType: "text/plain", sizeBytes: 1, ...more }), link = (id: string, name: string) => `[${name}.txt](t3-context://v1/file/file_${id})`;

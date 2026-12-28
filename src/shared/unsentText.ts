@@ -114,7 +114,9 @@ const sharedLength = (one: string, other: string) => {
 /** The end of a paragraph from its first sentence that the other one does not start with. */
 function withoutSharedSentences(paragraph: string, other: string): string {
   if (FENCE.test(paragraph) || paragraph.startsWith("|")) return paragraph;
-  const shared = sharedLength(paragraph, other);
+  let shared = sharedLength(paragraph, other);
+  // The space behind the last sentence they share.
+  if (shared === other.length) shared += paragraph.slice(shared).search(/\S|$/);
   const open = { "[": 0, "(": 0, "`": 0, "**": 0 };
   let read = 0;
   let end = 0;
@@ -147,7 +149,6 @@ export function joinUnsentTexts(first: string, second: string, replyQuote = ""):
   const parts = (rest: ReadonlyArray<string>) =>
     [first.trimEnd(), replyQuote, ...rest].filter((part) => part !== "").join("\n\n");
   if (one.startsWith(two)) return parts([]);
-  if (two.startsWith(one)) return parts([two.slice(one.length).trim()]);
   const ours = paragraphsOf(one);
   const theirs = paragraphsOf(two);
   const shared = theirs.findIndex((paragraph, index) => paragraph !== ours[index]);
