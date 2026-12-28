@@ -209,7 +209,7 @@ export class MessageField {
       this.last = { value: this.value, start: this.selectionStart, end: this.selectionEnd };
     });
     // A table is written anew in the one way that all know.
-    if (tell || this.value !== text) this.handlers.current.change({ ...this.last, textChanged: true, by: "program", moves: [] });
+    if (tell || this.value !== text) this.handlers.current.change({ ...this.last, textChanged: true, by: "program" });
   }
   /** Marks what came to life while typing: a picture's label, a file's name or a skill written out by hand. */
   settle(): void {
