@@ -1342,6 +1342,8 @@ Typed composer text uses the editor foreground for stronger contrast, while plac
 - The chosen file is a chip with its name and its machine: an `environment` context record with `file`, written as T3 Code writes it, so a message reads the same in both. The host takes the copy when the message is sent, over this computer's own connection to that machine and only with a pairing that may read files, and uploads it to the chat's machine as an ordinary attachment. The chat's machine never gets access to the other one.
 - A folder, an empty file and one over the attachment limit go as machine and path only, which the chip says before. When the machine is not connected or the file cannot be read, nothing is sent and the message stays.
 - Offered from T3 Code fork 0.1.18-rev.3 on: an older server drops the machine and the path without an error.
+- The host refuses such a search where the message could not carry the file, whatever the page asks. A closed menu searches nothing, and turning fork features off or on asks again, so no found
+  file stays that Send would refuse.
 - A waiting message keeps the copy it was sent with, also after an edit. T3 Code takes a new one then.
 
 #### v0.3.14 — upstream slash detection

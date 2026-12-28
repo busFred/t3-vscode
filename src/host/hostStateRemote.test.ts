@@ -108,7 +108,7 @@ class RemoteTransport extends FakeTransport {
 }
 
 interface Fixture { host: HostState; client: RemoteTransport; repo: string; cleanup(): Promise<void> }
-async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string; origin?: string | null; withWorktrees?: boolean; localWorktree?: boolean; fork?: boolean; localIdentity?: boolean } = {}): Promise<Fixture> {
+async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string; origin?: string | null; withWorktrees?: boolean; localWorktree?: boolean; fork?: boolean | (() => boolean); localIdentity?: boolean } = {}): Promise<Fixture> {
   const base = await mkdtemp(join(tmpdir(), "t3-remote-host-"));
   const root = await realpath(base), repo = join(root, "repo");
   await mkdir(repo);
@@ -137,7 +137,7 @@ async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string
   client.threadOwners.set("remote-thread", REMOTE); client.threadOwners.set("other-thread", REMOTE_OTHER);
   client.statuses = [{ ...REMOTE, httpBaseUrl: "https://studio.example", enabled: true, state: "connected", expiresAt: null }];
   const host = new HostState({ home: "/tmp/fake-t3-remote-test", credentials, discover: async () => ({ ok: true, server }), reconnectDelayMs: 0,
-    workspaceRoots: () => [repo], workspaceRoot: () => repo, forkFeaturesEnabled: () => options.fork === true,
+    workspaceRoots: () => [repo], workspaceRoot: () => repo, forkFeaturesEnabled: () => typeof options.fork === "function" ? options.fork() : options.fork === true,
     ...(options.withWorktrees ? { worktreeStorageRoot: join(root, "worktree-storage") } : {}) }, client);
   await host.start();
   return { host, client, repo, cleanup: async () => {
@@ -792,8 +792,8 @@ test("side chat capability and fork, first message, and reference use the parent
   assert.equal(host.sideChatContext(SIDEBAR_VIEW_ID, id).record.environmentId, "studio");
 });
 
-async function machineFixture(t: { after(run: () => unknown): void }, serverVersion = "0.1.18-rev.3") {
-  const f = await fixture({ fork: true, localIdentity: true }); t.after(f.cleanup);
+async function machineFixture(t: { after(run: () => unknown): void }, serverVersion = "0.1.18-rev.3", fork: boolean | (() => boolean) = true) {
+  const f = await fixture({ fork, localIdentity: true }); t.after(f.cleanup);
   f.client.config = { ...f.client.config, environment: { ...f.client.config.environment, serverVersion, capabilities: { repositoryIdentity: true, fileAttachments: { maxUploadBytes: 100 } } } as never };
   const contents: Record<string, string> = { "/src/app.ts": "const app = 1;" };
   const web = createServer((request, response) => { const body = contents[request.url!]; response.writeHead(body === undefined ? 404 : 200, { "content-type": "text/plain; charset=utf-8" }); response.end(body); });
@@ -823,6 +823,14 @@ test("An older T3 Code would lose the file, so its chats offer no other machine"
   const f = await fixture({ fork: true, localIdentity: true }); t.after(f.cleanup); await f.host.selectThread("local-thread");
   f.client.config = { ...f.client.config, environment: { ...f.client.config.environment, serverVersion: "0.1.18-rev.2", capabilities: {} } as never };
   assert.deepEqual(f.host.mentionScope().machines, []); assert.deepEqual(f.host.mentionScope().kinds.slice(0, 1), ["file"]);
+});
+test("With fork features off, or for an older T3 Code, a search on another machine is refused whatever the page asks", async (t) => {
+  let fork = true;
+  const f = await machineFixture(t, "0.1.18-rev.3", () => fork), asked = () => f.client.remoteSearches.length, before = asked();
+  fork = false;
+  assert.deepEqual(f.host.mentionScope().machines, []); await assert.rejects(f.host.composerSuggestions("path", ":file{Studio Mac} app", false), /No machine is called Studio Mac/); assert.equal(asked(), before);
+  fork = true; f.client.config = { ...f.client.config, environment: { ...f.client.config.environment, serverVersion: "0.1.18-rev.2" } as never };
+  await assert.rejects(f.host.composerSuggestions("path", ":file{Studio Mac} app", false), /No machine is called Studio Mac/); assert.equal(asked(), before);
 });
 test("A message takes a copy of the file as it is now, and names machine and folder", async (t) => {
   const f = await machineFixture(t); await f.send(f.text);

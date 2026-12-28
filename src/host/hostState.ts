@@ -3849,9 +3849,11 @@ export class HostState {
     else state.projection = mergeOlderHistoryIntoProjection(state.projection, job.historyPages.get(match!.rowKey) ?? [row]);
     this.emit();
   }
-  /** The machines whose files the `@` menu of a view can search. `cwd`: the chat's project there, or null when that machine does not have it. */
+  /** The machines whose files the `@` menu of a view can search, none where a message could not carry one. `cwd`: the chat's project there, or null when that machine does not have it. */
   private fileMachines(viewId: string) {
-    const view = this.requireView(viewId), here = this.attachmentEnvironment(view.activeThreadId, viewId), local = this.server?.descriptor.environmentId;
+    const view = this.requireView(viewId), config = view.activeThreadId ? this.configForThread(view.activeThreadId) : this.draftConfig(view);
+    if (!forkFeatureEnabled("filesOfMachines", this.forkOn, config?.environment?.serverVersion)) return [];
+    const here = this.attachmentEnvironment(view.activeThreadId, viewId), local = this.server?.descriptor.environmentId;
     if (!here || !local) return [];
     const thread = this.findThread(view.activeThreadId), draft = this.conversationDraft(view), projectId = thread?.projectId ?? draft.projectId;
     const all = this.projectsOnMachines(), root = projectId || !draft.workspaceRoot ? undefined : this.pathIdentity(draft.workspaceRoot);
@@ -3868,7 +3870,7 @@ export class HostState {
     const view = this.requireView(viewId), thread = this.findThread(view.activeThreadId), draft = this.conversationDraft(view);
     const inProject = !!(thread?.projectId ?? draft.projectId ?? draft.workspaceRoot);
     const config = thread ? this.configForThread(thread.id) : this.draftConfig(view);
-    const machines = inProject && forkFeatureEnabled("filesOfMachines", this.forkOn, config?.environment?.serverVersion) ? this.fileMachines(viewId) : [];
+    const machines = inProject ? this.fileMachines(viewId) : [];
     return { kinds: [...(inProject ? ["file" as const] : []), ...(thread && !thread.archivedAt && this.sideChatReason(thread) === null ? ["session" as const] : []),
       ...(this.projectsBeside(viewId, "", true).length ? ["project" as const] : []), ...(hasMentionableModels(config?.providers ?? []) ? ["model" as const] : [])],
       machines: machines.length > 1 ? machines.map(({ cwd: _cwd, ...machine }) => machine) : [] };

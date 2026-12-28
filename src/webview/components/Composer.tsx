@@ -292,15 +292,15 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const suggestionsOpen = triggerKey !== null && triggerKey !== dismissedTrigger && !disabled && !asking;
   // What stands behind `@` is the menu's whole state: the filter row and the keys both only write it there.
   const mention = trigger?.kind === "path" ? parseMentionFilter(trigger.query) : null;
-  /** Which machines are there, and which one runs the chat. */
-  const machinesKey = `${state.draft.environmentId}:${state.phase}:${state.environments?.rows.map(({ environmentId, label, status }) => `${environmentId}:${label}:${status}`).join()}`;
+  /** Whether a message can carry another machine's file; which machines are there, and which one runs the chat. */
+  const filesKey = `${!!state.fork}:${state.conversationServerVersion}`, machinesKey = `${filesKey}:${state.draft.environmentId}:${state.phase}:${state.environments?.rows.map(({ environmentId, label, status }) => `${environmentId}:${label}:${status}`).join()}`;
   const scopeQuery = useBridgeQuery<MentionScope>("mentionScope", {}, mention && suggestionsOpen ? `${draftKey}:${state.draft.projectId ?? state.draft.workspaceRoot}:${machinesKey}` : null, 0);
   const lastScope = useRef<MentionScope | undefined>(undefined); if (scopeQuery.data) lastScope.current = scopeQuery.data; else if (!mention) lastScope.current = undefined;
   const scope = scopeQuery.data ?? (scopeQuery.pending ? lastScope.current : undefined);
   const filters = mention && scope ? filterSuggestions(mention, scope) : undefined, filterBlock = mention && scope && !filters?.length ? mentionBlock(mention, scope) : undefined;
   // An unfiltered search waits for nothing.
   const scopePending = !!mention && !scope && scopeQuery.pending && (mention.stage !== "search" || mention.kind !== null);
-  const suggestions = useBridgeQuery<ReadonlyArray<ComposerSuggestion>>("composerSuggestions", { kind: queryKind, query: trigger?.query ?? "", atPromptStart: trigger !== null && trigger.rangeStart === promptStart(text) }, filters || filterBlock || scopePending ? null : triggerKey);
+  const suggestions = useBridgeQuery<ReadonlyArray<ComposerSuggestion>>("composerSuggestions", { kind: queryKind, query: trigger?.query ?? "", atPromptStart: trigger !== null && trigger.rangeStart === promptStart(text) }, !suggestionsOpen || filters || filterBlock || scopePending ? null : `${triggerKey}:${filesKey}`);
   const items = filters ?? suggestions.data ?? [];
   // Wherever the focus is: Shift+Tab goes from the text into the list, and on from there.
   useEscapeCloses(suggestionsOpen ? () => { if (document.activeElement?.closest(".composer-menu")) field.current?.focus(); setDismissedTrigger(triggerKey); } : null);
