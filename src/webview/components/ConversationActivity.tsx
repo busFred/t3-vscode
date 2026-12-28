@@ -3,6 +3,7 @@ import { CheckIcon, ChevronDownIcon, BotIcon, CircleDotIcon, CircleIcon, CornerU
 import { waitingSummary } from "../../shared/sessionTree";
 import type { ConversationQueue, HostStateSnapshot, QueuedEntry, QueuedSendChoice } from "../../shared/bridge";
 import { bridge } from "../bridge-client";
+import { latestHostState } from "../latestHostState";
 import { RowMenu } from "./RowMenu";
 import { useActions } from "../actions";
 import { HarmButton } from "../secondClick";
@@ -40,7 +41,7 @@ function SendTogether({ together, busy, onSend }: { readonly together: NonNullab
 export function ConversationActivity({ state, sendHeadNow: composerSendHead, drafts }: { /** The list of saved messages, behind the queue. */ readonly drafts?: ReactNode; readonly state: HostStateSnapshot; readonly sendHeadNow?: MutableRefObject<((repeat: boolean) => void) | null> }) {
   const run = useActions(); const { dateTime } = useDateTimeFormat();
   /** `held`: the server keeps the message back meanwhile; `seen`: its state said so already, which comes a moment later. */
-  const [editing, setEditing] = useState<{ id: string; text: string; restore: (edited: string) => string; held?: boolean; seen?: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string; restore: (edited: string) => string; writtenAt?: string | undefined; held?: boolean; seen?: boolean } | null>(null);
   /** An edit that ended here, which the state still shows as open for a moment. */
   const [ended, setEnded] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -70,9 +71,13 @@ export function ConversationActivity({ state, sendHeadNow: composerSendHead, dra
   const edited = editing && queue?.entries.find(({ runId }) => runId === editing.id), holdOf = (entry: QueuedEntry) => entry.editHold === "edited" && ended === `${entry.runId}:${entry.editingSince}` ? undefined : entry.editHold;
   if (editing?.held && !editing.seen && edited?.editHold === "edited") setEditing({ ...editing, seen: true });
   const beginEdit = (entry: QueuedEntry) => {
-    const open = { id: entry.runId, ...editableText(entry.text) };
-    if (!queue?.holdsEdits) { setEditing(open); return; }
-    void action("hold", entry.runId).then((held) => { if (!held) return; if (mounted.current) { setEnded(null); setEditing({ ...open, held: true }); } else release(entry.runId); });
+    if (!queue?.holdsEdits) { setEditing({ id: entry.runId, ...editableText(entry.text) }); return; }
+    void action("hold", entry.runId).then((held) => {
+      if (!held) return;
+      // Another window can have changed it until the server held it back.
+      const { activeThreadId, queue } = latestHostState() ?? {}, now = activeThreadId === threadId ? queue?.entries.find(({ runId }) => runId === entry.runId) : undefined;
+      if (mounted.current && now) { setEnded(null); setEditing({ id: now.runId, ...editableText(now.text), writtenAt: now.writtenAt, held: true }); } else release(entry.runId);
+    });
   };
   const endEdit = () => {
     if (editing?.held) { if (edited) setEnded(`${edited.runId}:${edited.editingSince}`); void action("release", editing.id); }
@@ -116,7 +121,7 @@ export function ConversationActivity({ state, sendHeadNow: composerSendHead, dra
             if (event.key === "ArrowDown" && index < queue.entries.length - 1) { event.preventDefault(); void action("reorder", entry.runId, { beforeRunId: queue.entries[index + 2]?.runId ?? null }); }
           }}><GripVerticalIcon size={13} /></button>}
           {entry.author ? <QueuedAuthor author={entry.author} /> : null}
-          {editing?.id === entry.runId ? <div className="queue-editor"><textarea aria-label="Edit queued message" value={editing.text} disabled={busy === entry.runId} onChange={(event) => setEditing({ ...editing, text: event.target.value })} />{editing.seen && entry.editHold !== "edited" ? <p role="status">Editing, but it can be sent before you save</p> : null}<div><button className="btn" onClick={endEdit}>Cancel</button><button className="btn primary" disabled={busy !== null || !editing.text.trim()} onClick={() => { void action("edit", entry.runId, { text: editing.restore(editing.text) }).then((ok) => { if (ok) setEditing(null); }); }}>Save queued message</button></div></div>
+          {editing?.id === entry.runId ? <div className="queue-editor"><textarea aria-label="Edit queued message" value={editing.text} disabled={busy === entry.runId} onChange={(event) => setEditing({ ...editing, text: event.target.value })} />{editing.seen && entry.editHold !== "edited" ? <p role="status">Editing, but it can be sent before you save</p> : null}<div><button className="btn" onClick={endEdit}>Cancel</button><button className="btn primary" disabled={busy !== null || !editing.text.trim()} onClick={() => { void action("edit", entry.runId, { text: editing.restore(editing.text), ...(editing.writtenAt ? { writtenAt: editing.writtenAt } : {}) }).then((ok) => { if (ok) setEditing(null); }); }}>Save queued message</button></div></div>
             : <><span className="queued-preview" title={`${readableText(entry.text)}${entry.attachmentNames.length ? `\n${entry.attachmentNames.join(", ")}` : ""}`}>{entry.attachmentNames.length ? <small>{entry.attachmentNames.length} attachment{entry.attachmentNames.length > 1 ? "s" : ""} · </small> : null}{readableText(entry.text)}</span>
               {hold === "edited" ? <><span className="queue-note">Being edited</span><button className="text-button" title="Edited in another window or device. Stop to send it as it reads here" disabled={busy !== null} onClick={() => { void action("release", entry.runId); }}>Stop editing</button></> : <>
               {hold === "behind" ? <span className="queue-note">Waits for the edit above</span> : null}

@@ -90,12 +90,13 @@ test("A message that is edited waits on its server, and is let go when the edit 
     client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 21, projection: { ...projection, runs: projection.runs.map((entry) => entry.id === run.id ? { ...entry, editingSince: opened } : entry), messages: projection.messages.map((message) => message.id === run.userMessageId ? { ...message, updatedAt: written } : message) } }); };
   publish(opened); await host.queueAction("first", "hold", "queued-first-1", undefined, undefined, "tab");
   const [edited, behind] = host.snapshot("tab").queue!.entries; assert.equal(edited!.editHold, "edited"); assert.equal(edited!.editingSince, "2026-12-27T10:00:00.000Z"); assert.equal(behind!.editHold, "behind");
-  await host.queueAction("first", "edit", "queued-first-1", "Edited follow-up", undefined, "tab");
+  assert.equal(edited!.writtenAt, "2026-12-27T10:00:00.000Z");
+  await host.queueAction("first", "edit", "queued-first-1", "Edited follow-up", undefined, "tab", undefined, edited!.writtenAt);
   const edit = client.commands.find((command) => command.type === "queued-run.edit"); assert.ok(edit?.type === "queued-run.edit" && edit.openedMessageUpdatedAt && DateTime.Equivalence(edit.openedMessageUpdatedAt, opened));
   // Written elsewhere meanwhile: it says so instead of overwriting.
-  publish(opened); await host.queueAction("first", "hold", "queued-first-1", undefined, undefined, "tab"); publish(DateTime.makeUnsafe("2026-12-27T11:00:00Z"));
-  const dispatch = client.dispatch.bind(client); client.dispatch = (async (command: { type: string }) => { if (command.type === "queued-run.edit") throw new Error("Conflict"); return dispatch(command as never); }) as typeof client.dispatch;
-  await assert.rejects(host.queueAction("first", "edit", "queued-first-1", "Mine", undefined, "tab"), /changed in another window or device/);
+  publish(opened); const { writtenAt } = host.snapshot("tab").queue!.entries[0]!; publish(DateTime.makeUnsafe("2026-12-27T11:00:00Z")); await host.queueAction("first", "hold", "queued-first-1", undefined, undefined, "tab");
+  const dispatch = client.dispatch.bind(client); client.dispatch = (async (command: { type: string }) => { if (command.type === "queued-run.edit") { const { openedMessageUpdatedAt: version } = command as { openedMessageUpdatedAt?: DateTime.Utc }; assert.ok(version && DateTime.Equivalence(version, opened), "The version of the text the user saw"); throw new Error("Conflict"); } return dispatch(command as never); }) as typeof client.dispatch;
+  await assert.rejects(host.queueAction("first", "edit", "queued-first-1", "Mine", undefined, "tab", undefined, writtenAt), /changed in another window or device/);
   await host.queueAction("first", "release", "queued-first-1", undefined, undefined, "tab"); assert.deepEqual(holds(), [["queued-first-1", true], ["queued-first-1", true], ["queued-first-1", false]]);
   await host.queueAction("first", "hold", "queued-first-1", undefined, undefined, "tab"); await host.queueAction("first", "hold", "queued-first-2", undefined, undefined, "tab"); assert.deepEqual(holds().slice(3), [["queued-first-1", true], ["queued-first-1", false], ["queued-first-2", true]]);
   await host.removeView("tab"); assert.deepEqual(holds().at(-1), ["queued-first-2", false]);

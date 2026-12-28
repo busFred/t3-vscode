@@ -372,7 +372,7 @@ export class HostState {
   /** Sessions expanded in each view's Sessions list: their transcripts carry their provider subagents' live status. */
   private readonly watchedSessions = new Map<string, ReadonlySet<string>>();
   /** The waiting message each page is editing, which its server keeps back meanwhile. `opened`: when it was last written then. */
-  private readonly queueEdits = new Map<string, { readonly threadId: string; readonly runId: RunId; readonly opened: DateTime.Utc | undefined }>();
+  private readonly queueEdits = new Map<string, { readonly threadId: string; readonly runId: RunId }>();
 
   private readonly options: HostStateOptions;
   private readonly client: HostTransport;
@@ -4077,7 +4077,7 @@ export class HostState {
       }
     });
   }
-  queueAction(id: string, action: string, runId: string | undefined, text: string | undefined, beforeRunId: string | null | undefined, viewId = SIDEBAR_VIEW_ID, choice?: string): Promise<void> {
+  queueAction(id: string, action: string, runId: string | undefined, text: string | undefined, beforeRunId: string | null | undefined, viewId = SIDEBAR_VIEW_ID, choice?: string, /** The version of the text that was opened to be edited. */ writtenAt?: string): Promise<void> {
     return this.enqueue(async () => {
       this.requireView(viewId); this.requireThread(id);
       if (action === "release") {
@@ -4103,7 +4103,7 @@ export class HostState {
         // One message at a time in a page: opening another lets the first one go.
         const other = this.queueEdits.get(viewId); if (other && other.runId !== entry.run.id) await this.endQueueEdit(viewId).catch(() => undefined);
         await this.client.dispatch({ ...command, type: "queued-run.hold-for-edit", runId: entry.run.id, held: true });
-        this.queueEdits.set(viewId, { threadId: id, runId: entry.run.id, opened: entry.message?.updatedAt }); return;
+        this.queueEdits.set(viewId, { threadId: id, runId: entry.run.id }); return;
       }
       if (action === "start") {
         if (!workflow.canSendNow) throw new Error("Wait for the current turn to finish before starting a queued message.");
@@ -4118,7 +4118,7 @@ export class HostState {
         const kept = entry.context && withoutRemovedMachineFiles(text, entry.context, entry.attachments);
         const edited = kept ? renumberSent(text, kept.context) : { text };
         const files = kept && "context" in edited ? inPictureOrder(kept.attachments, edited.context) : entry.attachments;
-        const own = this.queueEdits.get(viewId), opened = own?.runId === entry.run.id ? own.opened : undefined;
+        const own = this.queueEdits.get(viewId), opened = own?.runId === entry.run.id && writtenAt ? DateTime.makeUnsafe(writtenAt) : undefined;
         try { await this.client.dispatch({ ...command, type: "queued-run.edit", runId: entry.run.id, ...(opened ? { openedMessageUpdatedAt: opened } : {}), ...edited, ...(files.length !== entry.attachments.length || files.some((file, index) => file !== entry.attachments[index]) ? { attachments: files } : {}) }); }
         catch (cause) {
           const written = this.boundThread(id)?.projection?.messages.find((message) => message.id === entry.run.userMessageId)?.updatedAt;

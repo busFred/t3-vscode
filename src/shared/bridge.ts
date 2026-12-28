@@ -273,6 +273,8 @@ export interface QueuedEntry {
   readonly author?: "you" | "guest" | "agent" | "automation" | "t3code";
   /** Not sent while someone edits it, or while an earlier message is being edited. */
   readonly editHold?: "edited" | "behind"; readonly editingSince?: string;
+  /** Which version this text is, from a server that holds edits back. */
+  readonly writtenAt?: string;
 }
 /** A message that is kept on the session for later. */
 export type SavedDraft = import("@t3tools/contracts/sessionDrafts").SessionDraft;

@@ -42,6 +42,11 @@ export async function verifyForkQueue(page, evidence) {
   // Leaving the chat in the middle lets the message go too.
   await show(mine, { holdsEdits: true, together: both }); await pencil(2).click(); await edit.waitFor(); await last(6); const other = await page.evaluate(() => window.__state.threads.find(thread => thread.id !== window.__state.activeThreadId).id), here = original.activeThreadId;
   await page.evaluate(other => window.__replace({ activeThreadId: other }), other); assert.deepEqual(await last(7), { action: 'release', runId: 'c' }); await page.evaluate(here => window.__replace({ activeThreadId: here }), here);
+  // Another window changed it just before the server held it back: what opens is the new text, and saving names that version.
+  await show([entry('a', 'Then the tests', { author: 'you', writtenAt: '2026-12-27T10:00:00.000Z' }), mine[1]], { holdsEdits: true, together: both }); const before = (await calls()).length;
+  await page.evaluate(() => { window.__mentionAnswers = ({ method, params }) => { if (method !== 'queueAction' || params.action !== 'hold') return undefined; const { queue } = window.__state; window.__replace({ queue: { ...queue, entries: queue.entries.map(entry => entry.runId === params.runId ? { ...entry, text: 'Changed elsewhere', writtenAt: '2026-12-27T10:01:00.000Z' } : entry) } }); return true; }; });
+  await pencil(0).click(); await edit.waitFor(); assert.equal(await edit.inputValue(), 'Changed elsewhere'); await edit.fill('Changed twice'); await page.getByRole('button', { name: 'Save queued message' }).click(); assert.deepEqual(await last(before + 2), { action: 'edit', runId: 'a', text: 'Changed twice', writtenAt: '2026-12-27T10:01:00.000Z' });
+  await page.evaluate(() => { delete window.__mentionAnswers; });
   await page.evaluate(([original, [name, css]]) => { document.body.className = name; document.documentElement.style.cssText = css; window.__replace({ ...original, fork: original.fork, queue: original.queue, tasks: original.tasks, drafts: original.drafts }); }, [original, body]); await page.setViewportSize(viewport);
   console.log('PASS: an edited message waits on its server and is let go again, several go out together, and each row says who wrote it; an older server keeps the plain list.');
 }
