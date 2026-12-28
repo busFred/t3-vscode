@@ -49,7 +49,11 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { sectionTagChanges } from "@t3tools/contracts/threadTags";
+import {
+  longWaitTagChanges,
+  sectionTagChanges,
+  type ThreadLongWait,
+} from "@t3tools/contracts/threadTags";
 import { translatableMessage } from "../errors/translatable.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import {
@@ -639,16 +643,13 @@ function simpleThreadCommand(
   );
 }
 
-export interface LeaveThreadSectionInput extends ThreadCommandInput {
-  readonly tags: ReadonlyArray<string> | undefined;
-}
-/** Takes a thread out of the section it is listed in, or ends the sections it owns. */
-export const leaveThreadSection = Effect.fn("EnvironmentCommands.leaveThreadSection")(function* (
-  input: LeaveThreadSectionInput,
+const changeThreadTags = Effect.fn("EnvironmentCommands.changeThreadTags")(function* (
+  input: ThreadCommandInput,
+  changes: ReturnType<typeof sectionTagChanges>,
 ) {
   const commandId = yield* allocateCommandId(input);
   let result = { sequence: 0 };
-  for (const [index, change] of sectionTagChanges(input.tags, null).entries()) {
+  for (const [index, change] of changes.entries()) {
     result = yield* dispatch({
       type: "thread.tag.set",
       commandId: CommandId.make(`${commandId}:${index}`),
@@ -657,6 +658,27 @@ export const leaveThreadSection = Effect.fn("EnvironmentCommands.leaveThreadSect
     });
   }
   return result;
+});
+
+export interface LeaveThreadSectionInput extends ThreadCommandInput {
+  readonly tags: ReadonlyArray<string> | undefined;
+}
+/** Takes a thread out of the section it is listed in, or ends the sections it owns. */
+export const leaveThreadSection = Effect.fn("EnvironmentCommands.leaveThreadSection")(function* (
+  input: LeaveThreadSectionInput,
+) {
+  return yield* changeThreadTags(input, sectionTagChanges(input.tags, null));
+});
+
+export interface SetThreadLongWaitInput extends ThreadCommandInput {
+  readonly tags: ReadonlyArray<string> | undefined;
+  readonly limit: ThreadLongWait | null;
+}
+/** Sets how long this thread may wait for the user before it turns red. */
+export const setThreadLongWait = Effect.fn("EnvironmentCommands.setThreadLongWait")(function* (
+  input: SetThreadLongWaitInput,
+) {
+  return yield* changeThreadTags(input, longWaitTagChanges(input.tags, input.limit));
 });
 
 export const deleteThread = Effect.fn("EnvironmentCommands.deleteThread")(function* (

@@ -1,6 +1,8 @@
 import type { ComposerContextId, ComposerContextKind } from "@t3tools/contracts/composerContext";
+import { mapAssistantCitationComments } from "@t3tools/shared/assistantCitations";
 import {
   collectComposerContextReferences,
+  collectNamedContextReferences,
   formatComposerContextReference,
   isInsideMarkdownCode,
   replaceComposerContextReferences,
@@ -31,7 +33,7 @@ export function formatInlineContextReference(reference: ComposerContextReference
 
 export function collectInlineContextIds(prompt: string): string[] {
   return Array.from(
-    new Set(collectComposerContextReferences(prompt).map((occurrence) => occurrence.contextId)),
+    new Set(collectNamedContextReferences(prompt).map((occurrence) => occurrence.contextId)),
   );
 }
 
@@ -117,9 +119,15 @@ export function appendInlineContextReference(
 }
 
 export function removeInlineContextReference(
-  prompt: string,
+  promptInput: string,
   contextId: string,
 ): { prompt: string; cursor: number } {
+  const prompt = promptInput.includes(`%2F${contextId}`)
+    ? mapAssistantCitationComments(
+        promptInput,
+        (comment) => removeInlineContextReference(comment, contextId).prompt,
+      )
+    : promptInput;
   const occurrences = collectComposerContextReferences(prompt).filter(
     (candidate) => candidate.contextId === contextId,
   );

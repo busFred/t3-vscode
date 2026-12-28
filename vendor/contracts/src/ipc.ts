@@ -52,6 +52,20 @@ export const ThreadPopoutBounds = Schema.Struct({
 });
 export type ThreadPopoutBounds = typeof ThreadPopoutBounds.Type;
 
+export const ThreadPopoutCloseQuestion = Schema.Struct({
+  name: Schema.String,
+  tabs: Schema.Number,
+  /** The tabs belong to a workspace's window, not to the main one. */
+  ofWorkspace: Schema.Boolean,
+});
+export type ThreadPopoutCloseQuestion = typeof ThreadPopoutCloseQuestion.Type;
+
+export const ThreadPopoutCloseAnswer = Schema.Struct({
+  choice: Schema.Literals(["close", "return", "cancel"]),
+  remember: Schema.Boolean,
+});
+export type ThreadPopoutCloseAnswer = typeof ThreadPopoutCloseAnswer.Type;
+
 const WorkspaceMarkId = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9-]{1,64}$/));
 
 /** What the taskbar shows for a workspace: its name, and one square picture for each size. */
@@ -1340,6 +1354,14 @@ export interface DesktopBridge {
    */
   setThreadPopoutWorkspace?: (name: string, workspace: WorkspaceTaskbarMark) => Promise<void>;
   revealThreadPopout: (name: string) => Promise<void>;
+  /**
+   * While it is held, closing a pop-out only tells `onThreadPopoutClosing`. Letting go closes it.
+   * Each time it is told, the page has to hold the window again, or closing it once more works.
+   */
+  holdThreadPopout?: (name: string, held: boolean) => Promise<void>;
+  onThreadPopoutClosing?: (listener: (name: string) => void) => () => void;
+  /** Asks in a dialog of the system what becomes of the tabs of a pop-out. */
+  askThreadPopoutClose?: (question: ThreadPopoutCloseQuestion) => Promise<ThreadPopoutCloseAnswer>;
   /** Tells what the tray icon and its menu show. Missing in older versions and on macOS. */
   setTrayMark?: (mark: TrayMark) => Promise<void>;
   /** In the tray window: its state now, and each time it changes. */

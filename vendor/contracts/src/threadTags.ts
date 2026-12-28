@@ -58,6 +58,37 @@ export function threadSectionOf(tags: ReadonlyArray<string> | undefined): Thread
   return name === undefined ? { key } : { key, name };
 }
 
+const LONG_WAIT_TAG_PREFIX = "long-wait:";
+
+/** Minutes this session may wait for the user before it turns red, or "never". */
+export type ThreadLongWait = number | "never";
+
+/** The thread's own limit. Null follows the setting. */
+export function threadLongWaitOf(tags: ReadonlyArray<string> | undefined): ThreadLongWait | null {
+  const value = tags
+    ?.findLast((tag) => tag.startsWith(LONG_WAIT_TAG_PREFIX))
+    ?.slice(LONG_WAIT_TAG_PREFIX.length);
+  if (value === undefined) return null;
+  if (value === "never") return value;
+  const minutes = Number(value);
+  return Number.isSafeInteger(minutes) && minutes > 0 ? minutes : null;
+}
+
+/** The tag changes, in order, that give a thread this limit alone. */
+export function longWaitTagChanges(
+  tags: ReadonlyArray<string> | undefined,
+  limit: ThreadLongWait | null,
+): ReadonlyArray<{ readonly tag: ThreadTag; readonly tagged: boolean }> {
+  const next = limit === null ? null : (`${LONG_WAIT_TAG_PREFIX}${limit}` as ThreadTag);
+  const old = (tags ?? []).filter(
+    (tag) => tag.startsWith(LONG_WAIT_TAG_PREFIX) && tag !== next,
+  ) as ThreadTag[];
+  return [
+    ...(next === null ? [] : [{ tag: next, tagged: true }]),
+    ...old.map((tag) => ({ tag, tagged: false })),
+  ];
+}
+
 /** Tags without section labels: what a fork keeps, and what a list of tags may show. */
 export const withoutSectionTags = (tags: ReadonlyArray<string>): ReadonlyArray<string> =>
   tags.filter((tag) => !isSectionTag(tag));

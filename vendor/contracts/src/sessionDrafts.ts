@@ -17,6 +17,7 @@ import {
 import { OrchestrationMessageContext } from "./composerContext.ts";
 
 export const SESSION_DRAFTS_MAX = 100;
+export const SESSION_PINS_MAX = 200;
 
 /** The app makes the id, so a save repeated after a lost connection adds no second draft. */
 export const SessionDraftId = TrimmedNonEmptyString.check(
@@ -56,8 +57,21 @@ export const SessionUnsent = Schema.Struct({
 });
 export type SessionUnsent = typeof SessionUnsent.Type;
 
+/** A message a person pinned, with what their list of pins shows of it. */
+export const SessionPin = Schema.Struct({
+  messageId: MessageId,
+  /** The person's own message, not one of an agent. */
+  isOwn: Schema.Boolean,
+  /** Its first words, without formatting. */
+  preview: Schema.String.check(Schema.isMaxLength(300)),
+  sentAt: IsoDateTime,
+});
+export type SessionPin = typeof SessionPin.Type;
+
 export const SessionDraftListResult = Schema.Struct({
   drafts: Schema.Array(SessionDraft),
+  /** In the order of the chat. Absent while there are none. */
+  pins: Schema.optionalKey(Schema.Array(SessionPin)),
   /** Absent until something was typed. */
   unsent: Schema.optionalKey(SessionUnsent),
 });
@@ -136,6 +150,16 @@ export const SessionUnsentOpenResult = Schema.Struct({
   attachments: Schema.Array(ChatAttachment),
 });
 export type SessionUnsentOpenResult = typeof SessionUnsentOpenResult.Type;
+
+export const SessionPinSetInput = Schema.Struct({
+  threadId: ThreadId,
+  pin: SessionPin,
+  isPinned: Schema.Boolean,
+});
+export type SessionPinSetInput = typeof SessionPinSetInput.Type;
+
+export const SessionPinSetResult = Schema.Struct({ isPinned: Schema.Boolean });
+export type SessionPinSetResult = typeof SessionPinSetResult.Type;
 
 export class SessionDraftError extends Schema.TaggedError<SessionDraftError>()(
   "SessionDraftError",

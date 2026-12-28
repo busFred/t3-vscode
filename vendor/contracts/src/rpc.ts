@@ -552,6 +552,8 @@ import {
   SessionUnsentOpenInput,
   SessionUnsentOpenResult,
   SessionUnsentSaveInput,
+  SessionPinSetInput,
+  SessionPinSetResult,
 } from "./sessionDrafts.ts";
 import {
   SecretRequestAnswerInput,
@@ -804,6 +806,7 @@ export const WS_METHODS = {
   sessionDraftsRemove: "sessionDrafts.remove",
   sessionDraftsSaveUnsent: "sessionDrafts.saveUnsent",
   sessionDraftsOpenUnsent: "sessionDrafts.openUnsent",
+  sessionDraftsSetPin: "sessionDrafts.setPin",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
   scheduledTasksDelete: "scheduledTasks.delete",
@@ -3021,6 +3024,12 @@ const WsSessionDraftsOpenUnsentRpc = Rpc.make(WS_METHODS.sessionDraftsOpenUnsent
   error: SessionDraftRpcError,
 });
 
+const WsSessionDraftsSetPinRpc = Rpc.make(WS_METHODS.sessionDraftsSetPin, {
+  payload: SessionPinSetInput,
+  success: SessionPinSetResult,
+  error: SessionDraftRpcError,
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -3214,6 +3223,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSessionDraftsRemoveRpc,
   WsSessionDraftsSaveUnsentRpc,
   WsSessionDraftsOpenUnsentRpc,
+  WsSessionDraftsSetPinRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
   WsScheduledTasksDeleteRpc,

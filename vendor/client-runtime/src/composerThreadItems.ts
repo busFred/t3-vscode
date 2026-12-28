@@ -25,22 +25,28 @@ export function matchComposerProjectItems(input: {
   query: string;
   /** Only projects are listed, so they show before anything is typed, and more of them. */
   isFiltered?: boolean;
+  /** Other machines whose projects are offered too, by name. */
+  machines?: ReadonlyMap<EnvironmentId, string>;
 }) {
   const query = foldSearchQuery(input.query);
   if (query.length === 0 && !input.isFiltered) return [];
   const exact: ComposerProjectCandidate[] = [];
   const partial: ComposerProjectCandidate[] = [];
   for (const project of input.projects) {
-    if (project.environmentId !== input.environmentId || project.archivedAt || project.isScratch)
-      continue;
+    const isOffered =
+      project.environmentId === input.environmentId || input.machines?.has(project.environmentId);
+    if (!isOffered || project.archivedAt || project.isScratch) continue;
     const title = foldSearchQuery(project.title);
     // Match the project's own folder; its parent folders are shared with every other project.
     const folder = foldSearchQuery(fileBasename(project.workspaceRoot));
     if (title === query || folder === query) exact.push(project);
     else if (title.includes(query) || folder.includes(query)) partial.push(project);
   }
-  return exact
-    .concat(partial)
+  const hereFirst = (found: ReadonlyArray<ComposerProjectCandidate>) => [
+    ...found.filter((project) => project.environmentId === input.environmentId),
+    ...found.filter((project) => project.environmentId !== input.environmentId),
+  ];
+  return [...hereFirst(exact), ...hereFirst(partial)]
     .slice(0, input.isFiltered ? FILTERED_RESULT_LIMIT : MIXED_RESULT_LIMIT)
     .map((project) => ({
       id: `project:${project.environmentId}:${project.id}`,
@@ -48,7 +54,17 @@ export function matchComposerProjectItems(input: {
       path: project.workspaceRoot,
       label: project.title,
       description: project.workspaceRoot,
+      ...(project.environmentId === input.environmentId
+        ? {}
+        : { onMachine: machineFolder(project, input.machines?.get(project.environmentId) ?? "") }),
     }));
+}
+
+function machineFolder(project: ComposerProjectCandidate, label: string) {
+  const { environmentId, workspaceRoot } = project;
+  const name = fileBasename(workspaceRoot);
+  const end = workspaceRoot.lastIndexOf(name);
+  return { environmentId, cwd: workspaceRoot.slice(0, end), name, label };
 }
 
 export type ComposerThreadCandidate = ThreadSearchShell &

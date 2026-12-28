@@ -169,9 +169,19 @@ function plainTextThreadFindSegments(markdown: string, preserveBreaks: boolean):
   return segments;
 }
 
-function markdownThreadFindText(
-  markdown: string,
-  {
+interface MarkdownThreadFindOptions {
+  readonly userMessage?: boolean;
+  readonly cwd: string | undefined;
+  readonly skills?: readonly InlineSkill[];
+  readonly lineBreaks?: boolean;
+  readonly renderInsights?: boolean;
+  readonly theme: "dark" | "light" | undefined;
+  readonly windowsDrivePaths: boolean | undefined;
+  readonly homeDirectory: string | undefined;
+}
+
+function markdownThreadFindText(markdown: string, options: MarkdownThreadFindOptions): string[] {
+  const {
     userMessage = false,
     cwd,
     skills = [],
@@ -180,17 +190,7 @@ function markdownThreadFindText(
     theme,
     windowsDrivePaths,
     homeDirectory,
-  }: {
-    userMessage?: boolean;
-    cwd: string | undefined;
-    skills?: readonly InlineSkill[];
-    lineBreaks?: boolean;
-    renderInsights?: boolean;
-    theme: "dark" | "light" | undefined;
-    windowsDrivePaths: boolean | undefined;
-    homeDirectory: string | undefined;
-  },
-): string[] {
+  } = options;
   const fast = plainTextThreadFindSegments(markdown, userMessage || lineBreaks);
   if (fast !== null) return fast;
   const renderer = renderInsights
@@ -254,9 +254,9 @@ function markdownThreadFindText(
     const citation =
       node.tagName === "a" && typeof href === "string" ? parseAssistantCitationHref(href) : null;
     if (citation) {
-      // The quote card is not searched, and it splits the text before it from its comment.
+      // The quote card is not searched; its comment stands below it in blocks of its own.
       flush();
-      text += (citation.comment ?? "").replace(/\r?\n/g, " ");
+      segments.push(...markdownThreadFindText(citation.comment ?? "", options));
       return;
     }
     {

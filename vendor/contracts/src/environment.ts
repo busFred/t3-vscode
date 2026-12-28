@@ -241,6 +241,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   sessionDrafts: Schema.optionalKey(Schema.Boolean),
   /** Keeps a session's unsent text for the person's other computers (`sessionDrafts.*Unsent`). */
   unsentText: Schema.optionalKey(Schema.Boolean),
+  /** Keeps the messages a person pinned in a session (`sessionDrafts.setPin`). */
+  messagePins: Schema.optionalKey(Schema.Boolean),
   /** Takes `queued-run.hold-for-edit`, so a queued message waits while it is edited.
       A fork capability: upstream never sets it. */
   queuedRunEditHold: Schema.optionalKey(Schema.Boolean),

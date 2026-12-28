@@ -1651,6 +1651,17 @@ function cloneWithListMarkers(range: Range, container: Element): void {
   }
 }
 
+/** Justified text has elements of its own around words and at the ends of lines. */
+function unwrapJustifiedText(container: Element): void {
+  const parts = container.querySelectorAll("[data-justify-text], [data-justify-part]");
+  for (const part of parts) part.replaceWith(...part.childNodes);
+  for (const block of container.querySelectorAll("[data-justify]")) {
+    block.removeAttribute("data-justify");
+    block.removeAttribute("data-justified");
+  }
+  if (parts.length > 0) container.normalize();
+}
+
 export function chatMarkdownClipboardPayload(
   selection: Selection,
 ): MarkdownClipboardPayload | null {
@@ -1661,6 +1672,7 @@ export function chatMarkdownClipboardPayload(
     if (range.collapsed) continue;
     const container = document.createElement("div");
     cloneWithListMarkers(range, container);
+    unwrapJustifiedText(container);
     // The indentation typed at a line start only shows; pasted, it would turn lines into code.
     for (const indentation of container.querySelectorAll("[data-leading-whitespace]")) {
       indentation.remove();
@@ -1678,6 +1690,10 @@ export function chatMarkdownClipboardPayload(
       container.replaceChildren(drawnSourceHtml(diagramSource));
       htmls.push(sanitizedHtmlFrom(container));
       continue;
+    }
+    const algorithm = ancestorElement?.closest("[data-markdown-pseudocode]");
+    if (algorithm && range.toString().trim() === algorithm.textContent?.trim()) {
+      container.replaceChildren(algorithm.cloneNode(true));
     }
     // A range inside a formula would clone only KaTeX's glyphs, not the wrapper holding the TeX.
     const math = mathWrapperOf(ancestorElement);

@@ -43,5 +43,9 @@ export function createSessionDraftEnvironmentAtoms<R, E>(
       label: "environment-command:session-drafts:open-unsent",
       tag: WS_METHODS.sessionDraftsOpenUnsent,
     }),
+    setPin: createEnvironmentRpcCommand(runtime, {
+      label: "environment-command:session-drafts:set-pin",
+      tag: WS_METHODS.sessionDraftsSetPin,
+    }),
   };
 }

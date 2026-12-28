@@ -105,8 +105,24 @@ export function parseAssistantCitationHref(href: string): AssistantCitation | nu
   }
 }
 
+const COMMENT_LINK = /!?\[((?:\\.|[^[\]\\\n])*)\]\((?:<[^<>\n]*>|(?:[^()\s]|\([^()\s]*\))+)\)/g;
+const COMMENT_MARKS = /(?<![\w*~])(\*{1,3}|~~)(?=\S)([^*~\n]*[^*~\s])\1(?![\w*~])/g;
+
+/** A comment as people read it where no chips stand: each link is its words, without bold marks. */
+export function assistantCitationCommentText(comment: string): string {
+  return comment
+    .replace(COMMENT_LINK, (_source, label: string) =>
+      label
+        .replace(/\\(\W)/g, "$1")
+        .replaceAll("&#91;", "[")
+        .replaceAll("&#93;", "]"),
+    )
+    .replace(COMMENT_MARKS, "$2");
+}
+
 export function assistantCitationLabel(citation: AssistantCitation): string {
-  const preview = (citation.comment?.trim() || citation.text).replace(/\s+/g, " ");
+  const comment = assistantCitationCommentText(citation.comment ?? "").trim();
+  const preview = (comment || citation.text).replace(/\s+/g, " ");
   if (preview.length <= 64) return preview;
   return `${preview.slice(0, splitsSurrogatePair(preview, 64) ? 63 : 64)}…`;
 }
@@ -131,13 +147,38 @@ export function collectAssistantCitations(text: string) {
   return citations;
 }
 
+/** The citation's link with another comment, or as it is when a citation cannot hold that one. */
+export function rewriteAssistantCitationComment(
+  { citation, source }: { readonly citation: AssistantCitation; readonly source: string },
+  rewrite: (comment: string) => string,
+): string {
+  if (citation.comment === undefined) return source;
+  const comment = rewrite(citation.comment);
+  return comment === citation.comment || comment.length > ASSISTANT_CITATION_MAX_COMMENT_LENGTH
+    ? source
+    : serializeAssistantCitation(withAssistantCitationComment(citation, comment));
+}
+
+export function mapAssistantCitationComments(
+  text: string,
+  rewrite: (comment: string) => string,
+): string {
+  let result = "";
+  let cursor = 0;
+  for (const match of collectAssistantCitations(text)) {
+    result += text.slice(cursor, match.start) + rewriteAssistantCitationComment(match, rewrite);
+    cursor = match.end;
+  }
+  return result + text.slice(cursor);
+}
+
 export function assistantCitationsToPlainText(prompt: string): string {
   return prompt.replace(CITATION_LINK, (source: string, href: string) => {
     const citation = parseAssistantCitationHref(href);
     if (!citation) return source;
     return citation.comment === undefined
       ? citation.text
-      : `${citation.text}\nComment: ${citation.comment}`;
+      : `${citation.text}\nComment: ${assistantCitationCommentText(citation.comment)}`;
   });
 }
 

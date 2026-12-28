@@ -178,6 +178,7 @@ export const CLIENT_SETTING_TRAVEL = {
   chatWidth: "shared",
   chatColumns: "shared",
   chatColumnsFit: "shared",
+  chatColumnsFill: "shared",
   chatColumnsWhenNarrow: "shared",
   chatColumnsButtonScope: "shared",
   projectColorMode: "shared",
@@ -200,6 +201,8 @@ export const CLIENT_SETTING_TRAVEL = {
   browserCustomSearchUrl: "power",
   browserAutoShowFloatingPreview: "shared",
   confirmQuit: "shared",
+  pulledOutWindowClose: "shared",
+  longWaitMinutes: "shared",
   closeTabOnSettle: "shared",
   closeTabOnSnooze: "shared",
   confirmThreadArchive: "shared",
@@ -281,6 +284,7 @@ export const CLIENT_SETTING_TRAVEL = {
   // Hides emails and keys on screen.
   broadcastMode: "power",
   mathRenderingEnabled: "shared",
+  justifiedText: "shared",
   // Kept in the app's storage, not in its settings file.
   theme: "shared",
   appearanceMode: "shared",

@@ -17,7 +17,9 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 
 import {
+  collectAssistantCitations,
   expandAssistantCitationsForProvider,
+  rewriteAssistantCitationComment,
   type AssistantCitationCommentAuthor,
 } from "./assistantCitations.ts";
 import { fileBasename, joinedPath } from "./path.ts";
@@ -28,14 +30,14 @@ const CONTEXT_PROTOCOL = "t3-context:";
 const COMPOSER_CONTEXT_HREF_PREFIX = `${CONTEXT_PROTOCOL}//v1/`;
 const CONTEXT_KIND_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
 const CONTEXT_ID_PATTERN = /^[a-z0-9_-]{1,128}$/i;
-const MAX_LINK_LABEL_LENGTH = 512;
 /**
- * A picture's words stand only in the message text, where older apps read up to 512 characters.
- * A record's own label has the shorter limit of the contract.
+ * A picture's words stand only in the message text. A record's own label has the shorter limit of
+ * the contract. Apps from before this limit was raised read a label of up to 512 characters, and
+ * take a longer one for ordinary text.
  */
-export const PICTURE_WORDS_MAX_CHARS = 500;
+export const PICTURE_WORDS_MAX_CHARS = 4_000;
 const CONTEXT_LINK = new RegExp(
-  String.raw`(!?)\[([^[\]\n]{0,${MAX_LINK_LABEL_LENGTH}})\]\((${COMPOSER_CONTEXT_HREF_PREFIX}[^\s)]{1,200})\)`,
+  String.raw`(!?)\[([^[\]\n]{0,${PICTURE_WORDS_MAX_CHARS}})\]\((${COMPOSER_CONTEXT_HREF_PREFIX}[^\s)]{1,200})\)`,
   "g",
 );
 
@@ -368,6 +370,23 @@ export function collectComposerContextReferences(
   return occurrences;
 }
 
+// A citation carries its comment percent-encoded, out of reach for the link pattern.
+const holdsReferencesInComments = (text: string) => text.includes("t3-context%3A");
+
+/** Also the references in citation comments, in reading order, each at the place of its citation. */
+export function collectNamedContextReferences(text: string): ComposerContextReferenceOccurrence[] {
+  const direct = collectComposerContextReferences(text);
+  if (!holdsReferencesInComments(text)) return direct;
+  const inComments = collectAssistantCitations(text).flatMap(({ citation, start, end }) =>
+    collectComposerContextReferences(citation.comment ?? "").map((occurrence) => ({
+      ...occurrence,
+      start,
+      end,
+    })),
+  );
+  return [...direct, ...inComments].sort((left, right) => left.start - right.start);
+}
+
 export const ATTACHMENT_ONLY_BOOTSTRAP_PROMPT =
   "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]";
 
@@ -406,12 +425,30 @@ export function isImageReferencesOnly(text: string): boolean {
 export function replaceComposerContextReferences(
   text: string,
   replace: (occurrence: ComposerContextReferenceOccurrence) => string,
+  /** Off for a caller that needs the rest of the text to keep its length. */
+  inComments = true,
 ): string {
+  const parts = collectComposerContextReferences(text).map((occurrence) => ({
+    ...occurrence,
+    rewrite: () => replace(occurrence),
+  }));
+  const commented =
+    inComments && holdsReferencesInComments(text)
+      ? collectAssistantCitations(text).map((match) => ({
+          ...match,
+          rewrite: () =>
+            rewriteAssistantCitationComment(match, (comment) =>
+              replaceComposerContextReferences(comment, (occurrence) =>
+                replace({ ...occurrence, start: match.start, end: match.end }),
+              ),
+            ),
+        }))
+      : [];
   let result = "";
   let cursor = 0;
-  for (const occurrence of collectComposerContextReferences(text)) {
-    result += text.slice(cursor, occurrence.start) + replace(occurrence);
-    cursor = occurrence.end;
+  for (const part of [...parts, ...commented].sort((left, right) => left.start - right.start)) {
+    result += text.slice(cursor, part.start) + part.rewrite();
+    cursor = part.end;
   }
   return result + text.slice(cursor);
 }
@@ -613,7 +650,7 @@ function pictureContextIds(
   const images = new Set(
     records.flatMap((record) => (record.kind === "image" ? [record.contextId] : [])),
   );
-  const named = collectComposerContextReferences(text).map(({ contextId }) => contextId);
+  const named = collectNamedContextReferences(text).map(({ contextId }) => contextId);
   return [...new Set([...named.filter((id) => images.has(id)), ...images])];
 }
 
@@ -651,7 +688,7 @@ export function projectComposerContextForProvider(input: {
   records: ReadonlyArray<ComposerContextRecord>;
   citationCommentAuthor?: AssistantCitationCommentAuthor;
 }): string {
-  const occurrences = collectComposerContextReferences(input.text);
+  const occurrences = collectNamedContextReferences(input.text);
   if (occurrences.length === 0)
     return expandAssistantCitationsForProvider(input.text, input.citationCommentAuthor);
   const recordsById = new Map<ComposerContextId, ComposerContextRecord | undefined>();
@@ -737,7 +774,7 @@ export function threadContextsOutsideEnvironment(input: {
   linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
 }): ThreadContextRecord[] {
   const referenced = new Set(
-    collectComposerContextReferences(input.text).map((occurrence) => occurrence.contextId),
+    collectNamedContextReferences(input.text).map((occurrence) => occurrence.contextId),
   );
   return input.records.filter(
     (record): record is ThreadContextRecord =>
