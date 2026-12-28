@@ -12,6 +12,7 @@ import { verifyForkRecall } from "./verify-fork-recall.mjs";
 import { verifyForkLongPaste } from "./verify-fork-long-paste.mjs";
 import { verifyForkShrink } from "./verify-fork-shrink.mjs";
 import { verifyForkDrafts } from "./verify-fork-drafts.mjs";
+import { verifyForkQueue } from "./verify-fork-queue.mjs";
 import { verifyPictureLabels } from "./verify-picture-labels.mjs";
 import { verifyQuestionWhileWriting } from "./verify-question-while-writing.mjs";
 import { verifyForkQuestion } from "./verify-fork-question.mjs";
@@ -806,7 +807,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Compare here then explain.');
   await page.getByRole('textbox', { name: 'Message', exact: true }).evaluate(element => { element.focus(); element.setSelectionRange(12, 12); });
   // Paste the same image bytes a browser supplies for a system screenshot.
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a53sAAAAASUVORK5CYII=';
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
   await page.getByRole('textbox', { name: 'Message', exact: true }).evaluate((element, bytes) => {
     const transfer = new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(bytes), c => c.charCodeAt(0))], 'clipboard.png', { type: 'image/png' }));
     element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
@@ -1318,6 +1319,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await verifyForkLongPaste(main, evidence);
   await verifyForkShrink(main);
   await verifyForkDrafts(main, evidence);
+  await verifyForkQueue(main, evidence);
   await main.evaluate((surface) => { if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; window.__replace({}); }, surface);
   await verifyForkSessions(main, evidence);
   assert.deepEqual(errors, []);

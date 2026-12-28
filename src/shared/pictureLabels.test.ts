@@ -8,7 +8,7 @@ import { findSessionMatches, searchableFields } from "./sessionSearch.js";
 import { messageExchanges } from "./messageNavigation.js";
 import type { TranscriptItem } from "./bridge.js";
 
-const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a53sAAAAASUVORK5CYII=";
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const picture = (number: number, name = "image.png", extra: Partial<DraftAttachment> = {}): DraftAttachment => ({ key: `key${number}`, contextId: `image_${number}_a`, number, name, mimeType: "image/png", sizeBytes: 67, previewUrl: PNG, ...extra });
 const link = (number: number, words: string) => `![${words}](t3-context://v1/image/image_${number}_a)`;
 const described = { useSelectedTextAsImageDescription: true };

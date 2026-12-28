@@ -428,6 +428,10 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .send-time .btn { padding: 4px 10px; border-radius: 3px; }
 .queue-steer { display: flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--foreground); font-size: 0.6875rem; }.queue-keys { display: inline-flex; gap: 2px; }.queue-keys kbd { min-width: 1.5em; padding: 0 3px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted-foreground); font: inherit; font-size: 0.625rem; line-height: 1.4; text-align: center; }
 .queue-grip { width: 18px; cursor: grab; }
+.queue-head { display: flex; align-items: center; } .queue-head > .activity-summary { flex: 1; min-width: 0; }
+.queue-together { display: flex; flex: none; margin-right: 34px; } .queue-together .btn { border-radius: 3px; padding: 1px 7px; font-size: 0.6875rem; } .queue-together .queue-choose { margin-left: -1px; padding: 0 3px; }
+.queue-author { display: grid; flex: none; place-items: center; width: 18px; color: var(--muted-foreground); } .queue-note { flex: none; padding: 0 4px; color: var(--muted-foreground); }
+.queue-editor > p { margin: 2px 0 4px; color: var(--muted-foreground); }
 .queue-resume { display: flex; align-items: center; gap: 4px; margin: 0 9px 6px; }
 .queue-editor { flex: 1; padding: 4px; min-width: 0; }
 .queue-editor textarea { width: 100%; min-height: 60px; resize: vertical; border: 1px solid var(--input); border-radius: 4px; padding: 5px; background: var(--background); color: var(--foreground); font-size: var(--font-size-prompt, 14px); line-height: 1.6; }

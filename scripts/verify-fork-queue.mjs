@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+
+/** What a real VS Code gives in a light, a dark and a gray theme, for the pictures. */
+const THEMES = {
+  light: ['vscode-light', { foreground: '#3b3b3b', descriptionForeground: '#616161', 'editor-foreground': '#3b3b3b', 'editor-background': '#ffffff', 'editorWidget-background': '#f8f8f8', 'sideBar-background': '#f8f8f8', 'sideBarTitle-background': '#f8f8f8', 'sideBarTitle-foreground': '#3b3b3b', 'input-background': '#ffffff', 'input-foreground': '#3b3b3b', 'input-border': '#cecece', 'widget-border': '#e5e5e5', 'tab-activeBackground': '#ffffff', 'tab-activeForeground': '#3b3b3b', 'panel-border': '#e5e5e5', 'list-activeSelectionBackground': '#e8e8e8', 'list-inactiveSelectionBackground': '#e4e6f1', 'list-hoverBackground': '#f2f2f2', 'tab-activeBorderTop': '#005fb8' }],
+  dark: ['vscode-dark', { foreground: '#cccccc', descriptionForeground: '#9d9d9d', 'editor-foreground': '#cccccc', 'editor-background': '#1f1f1f', 'editorWidget-background': '#202020', 'sideBar-background': '#181818', 'sideBarTitle-background': '#181818', 'sideBarTitle-foreground': '#cccccc', 'input-background': '#313131', 'input-foreground': '#cccccc', 'input-border': '#3c3c3c', 'widget-border': '#313131', 'tab-activeBackground': '#1f1f1f', 'tab-activeForeground': '#ffffff', 'panel-border': '#2b2b2b', 'list-activeSelectionBackground': '#04395e', 'list-inactiveSelectionBackground': '#37373d', 'list-hoverBackground': '#2a2d2e', 'tab-activeBorderTop': '#0078d4' }],
+  gray: ['vscode-light', { foreground: '#202020', descriptionForeground: '#505050', 'editor-foreground': '#202020', 'editor-background': '#f0f0f0', 'editorWidget-background': '#e6e6e6', 'sideBar-background': '#dbdbdb', 'sideBarTitle-background': '#cfcfcf', 'sideBarTitle-foreground': '#202020', 'input-background': '#fafafa', 'input-foreground': '#202020', 'input-border': '#a8a8a8', 'widget-border': '#b4b4b4', 'tab-activeBackground': '#f0f0f0', 'tab-activeForeground': '#202020', 'panel-border': '#b4b4b4', 'list-activeSelectionBackground': '#c4cfda', 'list-inactiveSelectionBackground': '#cbcbcb', 'list-hoverBackground': '#d2d2d2', 'tab-activeBorderTop': '#3c6e9f' }],
+};
+/** A waiting message that is edited stays with its server, several go out as one, and each row says who wrote it. */
+export async function verifyForkQueue(page, evidence) {
+  const original = await page.evaluate(() => window.__state), viewport = page.viewportSize(), body = await page.evaluate(() => [document.body.className, document.documentElement.style.cssText]);
+  const calls = () => page.evaluate(() => window.__requests.filter(request => request.method === 'queueAction').map(({ params: { threadId, ...params } }) => params));
+  const last = async count => { await page.waitForFunction(count => window.__requests.filter(request => request.method === 'queueAction').length >= count, count, { timeout: 10_000 }); const all = await calls(); assert.equal(all.length, count); return all.at(-1); };
+  const entry = (runId, text, more = {}) => ({ runId, text, attachmentNames: [], ...more }), show = (entries, more = {}) => page.evaluate(([entries, more]) => window.__replace({ queue: { activeRunId: 'run', canSteer: true, canSendNow: false, canReorder: entries.length > 1, held: false, entries, ...more } }), [entries, more]);
+  const rows = page.locator('.queued-message'), all = page.getByRole('button', { name: 'Send all', exact: true }), arrow = page.getByRole('button', { name: 'Choose whose' }), edit = page.getByRole('textbox', { name: 'Edit queued message' }), pencil = at => rows.nth(at).getByRole('button', { name: 'Edit queued message' });
+  await page.setViewportSize({ width: 760, height: 620 }); await page.evaluate(() => { window.__requests = []; window.__replace({ fork: { window: 'one', groups: [] }, tasks: undefined, drafts: undefined, pending: { approvals: [], userInputs: [], secrets: [] } }); });
+  // An older server: the plain list, and an edit asks nobody.
+  await show([entry('a', 'Then the tests'), entry('b', 'And the docs')]); await rows.nth(1).waitFor(); assert.equal(await page.locator('.queue-author, .queue-together, .queue-note').count(), 0);
+  await pencil(0).click(); await edit.waitFor(); await page.getByRole('button', { name: 'Cancel', exact: true }).click(); assert.deepEqual(await calls(), []);
+  // Who wrote what stands beside the grip, and an edit waits for the server's word.
+  const both = { choices: ['all', 'mine', 'agents'], now: 'steer' }, mine = [entry('a', 'Then the tests', { author: 'you' }), entry('b', 'The build is green', { author: 'agent' }), entry('c', 'And the docs', { author: 'you' })];
+  await show(mine, { holdsEdits: true, together: both }); assert.deepEqual(await page.locator('.queue-author').evaluateAll(marks => marks.map(mark => [mark.getAttribute('aria-label'), mark.previousElementSibling.className.includes('queue-grip')])), [['Written by you', true], ['Written by an agent', true], ['Written by you', true]]);
+  await pencil(0).click(); await edit.waitFor(); assert.deepEqual(await last(1), { action: 'hold', runId: 'a' });
+  const since = '2026-12-27T10:00:00.000Z', held = [{ ...mine[0], editHold: 'edited', editingSince: since }, mine[1], { ...mine[2], editHold: 'behind' }];
+  await show(held, { holdsEdits: true, together: both }); assert.equal(await rows.nth(0).locator('.queue-grip').count(), 0); assert.equal(await rows.nth(0).getByText('Being edited').count(), 0, 'It is edited here'); await rows.nth(2).getByText('Waits for the edit above').waitFor(); assert.equal(await rows.nth(1).locator('.queue-note').count(), 0, 'Agents go on');
+  if (evidence) await page.screenshot({ path: `${evidence}/queue-editing.png` });
+  await show([mine[0], mine[1], mine[2]], { holdsEdits: true, together: both }); await rows.nth(0).getByText('Editing, but it can be sent before you save').waitFor(); await show(held, { holdsEdits: true, together: both });
+  // Cancel lets it go, and the row is itself again before the state says so.
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click(); assert.deepEqual(await last(2), { action: 'release', runId: 'a' }); assert.equal(await rows.nth(0).getByText('Being edited').count(), 0); await pencil(0).waitFor();
+  // Open in another window: stopping it is possible from here.
+  await show([{ ...held[0], editingSince: '2026-12-27T10:05:00.000Z' }, held[1], held[2]], { holdsEdits: true, together: both }); await rows.nth(0).getByText('Being edited').waitFor(); assert.equal(await pencil(0).count(), 0); assert.equal(await rows.nth(0).getByRole('button', { name: 'Send queued message now' }).count(), 0);
+  if (evidence) for (const [name, [kind, colors]] of Object.entries(THEMES)) {
+    await page.evaluate(([kind, colors]) => { document.body.classList.remove('vscode-light', 'vscode-dark'); document.body.classList.add(kind); for (const [color, value] of Object.entries(colors)) document.documentElement.style.setProperty(`--vscode-${color}`, value); }, [kind, colors]);
+    await arrow.click(); await page.screenshot({ path: `${evidence}/queue-together-${name}.png` }); await page.keyboard.press('Escape');
+  }
+  const input = page.getByRole('textbox', { name: 'Message', exact: true }); await input.fill(''); await input.press('Control+Enter'); await page.waitForTimeout(150); assert.equal((await calls()).length, 2, 'What is edited does not go out by the shortcut');
+  await rows.nth(0).getByRole('button', { name: 'Stop editing' }).click(); assert.deepEqual(await last(3), { action: 'release', runId: 'a' });
+  // Together: all, or one author's behind the arrow, which is there only when both have some.
+  await show(mine, { holdsEdits: true, together: both }); assert.equal(await all.getAttribute('title'), 'Send these messages into the current turn'); await all.click(); assert.deepEqual(await last(4), { action: 'together', choice: 'all' });
+  await arrow.click(); assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Send all', 'Send mine', "Send agents'"]); await page.getByRole('menuitem', { name: "Send agents'" }).click(); assert.deepEqual(await last(5), { action: 'together', choice: 'agents' });
+  await show([mine[0], mine[2]], { holdsEdits: true, together: { choices: ['all'], now: null } }); assert.equal(await arrow.count(), 0); assert.equal(await all.isDisabled(), true); assert.equal(await all.getAttribute('title'), "Can't be sent right now");
+  // Leaving the chat in the middle lets the message go too.
+  await show(mine, { holdsEdits: true, together: both }); await pencil(2).click(); await edit.waitFor(); await last(6); const other = await page.evaluate(() => window.__state.threads.find(thread => thread.id !== window.__state.activeThreadId).id), here = original.activeThreadId;
+  await page.evaluate(other => window.__replace({ activeThreadId: other }), other); assert.deepEqual(await last(7), { action: 'release', runId: 'c' }); await page.evaluate(here => window.__replace({ activeThreadId: here }), here);
+  await page.evaluate(([original, [name, css]]) => { document.body.className = name; document.documentElement.style.cssText = css; window.__replace({ ...original, fork: original.fork, queue: original.queue, tasks: original.tasks, drafts: original.drafts }); }, [original, body]); await page.setViewportSize(viewport);
+  console.log('PASS: an edited message waits on its server and is let go again, several go out together, and each row says who wrote it; an older server keeps the plain list.');
+}

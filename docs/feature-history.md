@@ -27,7 +27,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels and formatted Markdown inside the text. | v0.0.1 | Unreleased |
 | [Context window meter](#context-window-meter) | Ring + percent after the model and mode showing live provider usage against the model's context window. | v0.2.2 | v0.3.24 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths. | v0.0.6 | v0.3.14 |
-| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; a message can wait as a draft or go out at a set time. | v0.0.6 | Unreleased |
+| [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together. | v0.0.6 | Unreleased |
 | [Send shortcut](#send-shortcut) | Chooses whether Enter or Ctrl/Cmd+Enter sends, as T3 Code's send shortcut setting does. | v0.3.17 | v0.3.17 |
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.22 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description. | v0.0.1 | v0.3.25 |
@@ -1372,6 +1372,19 @@ Typed composer text uses the editor foreground for stronger contrast, while plac
 The archived [read-only file-reference investigation](archive/file-reference-investigation.md) explains directory-search limits as they stood in v0.1.16 and a proposed Tab/Enter split; those proposals are not implemented, and the cited line numbers may have drifted since.
 
 ### Queue and steer
+
+#### Unreleased — editing a waiting message keeps it back; send several together (fork features)
+
+- As in T3 Code: while a waiting message is edited, its server keeps it back (`queued-run.hold-for-edit`, capability `queuedRunEditHold`), and the user's own messages after it. Agents'
+  messages go on. A row says "Being edited" when another window has it open, with "Stop editing", or "Waits for the edit above". Save, Cancel, another edit, leaving the chat and closing
+  the tab let it go. After a crash "Stop editing" does. A save does not overwrite what another window wrote meanwhile; it says so.
+- "Send all" sends the waiting messages as one (`queue.send-together`, capability `queueSendTogether`); with messages of the user and of agents, an arrow has "Send mine" and "Send agents'".
+  A person or an agent stands beside each row's grip. With an older server the queue is what it was (`queueFor`).
+- Trap: the state shows a hold a moment after it began or ended here. `seen` and `ended` in `ConversationActivity` bridge that, so the row never reads as someone else's edit.
+- Trap: `OPEN` in `stops.tsx` lists what is open over the page, for which Escape does not stop the agent. The queue and drafts lists are parts of the page, so their headings are named
+  there; a new list needs the same.
+- Trap: the host remembers which page holds which message, because a closed tab cannot say it itself any more.
+- Validation: `conversationActivity.test.ts`, `verify-fork-queue.mjs`.
 
 #### Unreleased — keep a message as a draft, or send it at a set time (fork features)
 

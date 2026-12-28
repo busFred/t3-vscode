@@ -572,7 +572,7 @@ export class BridgeHandler {
         case "queueAction": {
           if (params.beforeRunId !== undefined && params.beforeRunId !== null && typeof params.beforeRunId !== "string") throw new Error("Invalid queue destination.");
           await this.hostState.queueAction(id(), stringParam(params, "action"), typeof params.runId === "string" ? params.runId : undefined, typeof params.text === "string" ? params.text : undefined,
-            params.beforeRunId as string | null | undefined, viewId); break;
+            params.beforeRunId as string | null | undefined, viewId, typeof params.choice === "string" ? params.choice : undefined); break;
         }
         case "reconnect": await this.hostState.reconnect(); break;
         case "startServer": await this.hostState.startServer(); break;

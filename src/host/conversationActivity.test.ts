@@ -78,3 +78,35 @@ test("Messages an idle session keeps for later say until when, and are not a pau
   assert.equal(queue?.heldUntil, "2026-12-24T18:00:00.000Z"); assert.equal(queue?.held, false);
   assert.equal(conversationActivity(projection).queue?.heldUntil, undefined);
 });
+test("A message that is edited waits on its server, and is let go when the edit or its page ends", async (t) => {
+  const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => true }); t.after(() => host.dispose()); host.registerView("tab"); await host.selectThread("first", "tab"); publishActivity(client, "first");
+  // An older server shows and does what it always did.
+  assert.deepEqual(Object.keys(host.snapshot("tab").queue!.entries[0]!), ["runId", "text", "attachmentNames"]); assert.equal(host.snapshot("tab").queue!.holdsEdits, undefined); assert.equal(host.snapshot("tab").queue!.together, undefined);
+  await assert.rejects(host.queueAction("first", "together", undefined, undefined, undefined, "tab", "all"), /together/);
+  client.config = { ...client.config, environment: { ...client.config?.environment, capabilities: { ...client.config?.environment?.capabilities, queuedRunEditHold: true, queueSendTogether: true } } as never };
+  assert.equal(host.snapshot("tab").queue!.holdsEdits, true);
+  const holds = () => client.commands.flatMap((command) => command.type === "queued-run.hold-for-edit" ? [[command.runId, command.held]] : []);
+  const opened = DateTime.makeUnsafe("2026-12-27T10:00:00Z"), publish = (written: DateTime.Utc) => { const projection = activityFixture("first"), run = projection.runs.find(({ id }) => id === "queued-first-1")!;
+    client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 21, projection: { ...projection, runs: projection.runs.map((entry) => entry.id === run.id ? { ...entry, editingSince: opened } : entry), messages: projection.messages.map((message) => message.id === run.userMessageId ? { ...message, updatedAt: written } : message) } }); };
+  publish(opened); await host.queueAction("first", "hold", "queued-first-1", undefined, undefined, "tab");
+  const [edited, behind] = host.snapshot("tab").queue!.entries; assert.equal(edited!.editHold, "edited"); assert.equal(edited!.editingSince, "2026-12-27T10:00:00.000Z"); assert.equal(behind!.editHold, "behind");
+  await host.queueAction("first", "edit", "queued-first-1", "Edited follow-up", undefined, "tab");
+  const edit = client.commands.find((command) => command.type === "queued-run.edit"); assert.ok(edit?.type === "queued-run.edit" && edit.openedMessageUpdatedAt && DateTime.Equivalence(edit.openedMessageUpdatedAt, opened));
+  // Written elsewhere meanwhile: it says so instead of overwriting.
+  publish(opened); await host.queueAction("first", "hold", "queued-first-1", undefined, undefined, "tab"); publish(DateTime.makeUnsafe("2026-12-27T11:00:00Z"));
+  const dispatch = client.dispatch.bind(client); client.dispatch = (async (command: { type: string }) => { if (command.type === "queued-run.edit") throw new Error("Conflict"); return dispatch(command as never); }) as typeof client.dispatch;
+  await assert.rejects(host.queueAction("first", "edit", "queued-first-1", "Mine", undefined, "tab"), /changed in another window or device/);
+  await host.queueAction("first", "release", "queued-first-1", undefined, undefined, "tab"); assert.deepEqual(holds(), [["queued-first-1", true], ["queued-first-1", true], ["queued-first-1", false]]);
+  await host.queueAction("first", "hold", "queued-first-1", undefined, undefined, "tab"); await host.queueAction("first", "hold", "queued-first-2", undefined, undefined, "tab"); assert.deepEqual(holds().slice(3), [["queued-first-1", true], ["queued-first-1", false], ["queued-first-2", true]]);
+  await host.removeView("tab"); assert.deepEqual(holds().at(-1), ["queued-first-2", false]);
+});
+test("Waiting messages go out together, all or one author's", async (t) => {
+  const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => true }); t.after(() => host.dispose()); await host.selectThread("first");
+  client.config = { ...client.config, environment: { ...client.config?.environment, capabilities: { ...client.config?.environment?.capabilities, queueSendTogether: true } } as never };
+  const projection = activityFixture("first"), second = projection.runs.find(({ id }) => id === "queued-first-2")!;
+  const publish = (createdBy: "user" | "agent") => client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 21, projection: { ...projection, messages: projection.messages.map((message) => message.id === second.userMessageId ? { ...message, createdBy } : message) } });
+  publish("user"); assert.deepEqual(host.snapshot().queue!.together, { choices: ["all"], now: "steer" });
+  publish("agent"); const queue = host.snapshot().queue!; assert.deepEqual(queue.together!.choices, ["all", "mine", "agents"]); assert.deepEqual(queue.entries.map(({ author }) => author), ["you", "agent"]); assert.equal(queue.holdsEdits, undefined);
+  await host.queueAction("first", "together", undefined, undefined, undefined, undefined, "agents"); const command = client.commands.at(-1)!; assert.ok(command.type === "queue.send-together" && command.choice === "agents");
+  await assert.rejects(host.queueAction("first", "together", undefined, undefined, undefined, undefined, "theirs"), /together/);
+});

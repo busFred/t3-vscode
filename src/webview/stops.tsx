@@ -26,7 +26,7 @@ export function StopButton({ stop, onStop, ...props }: Omit<ComponentProps<typeo
 
 const ESCAPE_CONFIRM_MS = 2_000;
 /** What is open in the header or on the message box, but for the parts of the page itself; and what waits there or in the chat for the user: whatever PendingRequests draws, but for a question, and a request to link a machine. */
-const OPEN = `:is(.chat-header, .composer-dock) :is([aria-expanded="true"]:not(.queue-section > *, .tasks-section > *, .formatting-more), details[open]),
+const OPEN = `:is(.chat-header, .composer-dock) :is([aria-expanded="true"]:not(.queue-section > *, .queue-head > .activity-summary, .drafts-section > *, .tasks-section > *, .formatting-more), details[open]),
   #root [role="dialog"], .session-find, .pending-requests > :not(.question-card:not(.secret-card)), section[data-v2-item-type="link_request"], .queue-editor, .revert-confirm, .restore-preview`;
 /** The only place where Escape can mean the agent: the user writes, and nothing else is there that it could be meant for. */
 const onlyWriting = (): boolean => !!document.activeElement?.closest('.composer-field, .answer-box, .question-note-box') && !document.getElementById("root")?.inert && !document.querySelector(OPEN)

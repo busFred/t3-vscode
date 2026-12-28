@@ -68,7 +68,7 @@ import { derivePendingSecretRequests } from "./pendingSecrets.js";
 import { unansweredUserInputIds } from "./unansweredRequests.js";
 import { derivePendingThreadRequests, createQuestionHistoryProjector } from "@t3tools/client-runtime/state/thread-requests";
 import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
-import { canForkProjectedAssistantItem, deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
+import { canForkProjectedAssistantItem, deriveThreadQueueWorkflowState, queuedSendChoices } from "@t3tools/client-runtime/state/thread-workflows";
 import { mergeOlderHistoryIntoProjection, EMPTY_THREAD_HISTORY_META, applyHistoryPageMeta, type ThreadHistoryMeta } from "@t3tools/client-runtime/state/thread-history-merge";
 import { resolveWorkEntryToolPresentation } from "@t3tools/client-runtime/work-log/presentation";
 import { turnItemNeedsDetailFetch, turnItemOutputImages, turnItemOutputText } from "@t3tools/client-runtime/work-log/item-detail";
@@ -89,7 +89,7 @@ import { indexBy } from "./projectionIndex.js";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import { turnCheckpointRange, turnDiffFiles, turnDiffFileRequest, type TurnDiff, type TurnDiffFile } from "./turnDiff.js";
 import { attachMergesToTurns, extractFilePatch, type MergeRecord } from "./mergeRecords.js";
-import { conversationActivity } from "./conversationActivity.js";
+import { conversationActivity, queueFor } from "./conversationActivity.js";
 import { latestContextUsage } from "../shared/contextUsage.js";
 import { taskEditVersion, supportedSchedule, type TaskOrigin, type ScheduledTaskEditorRequest } from "../shared/scheduledTasks.js";
 import { sessionActivityAt } from "./sessionActivity.js";
@@ -107,7 +107,7 @@ import type { CredentialStore } from "./sessionStore.js";
 import type { T3Client, Subscription } from "./t3Client.js";
 import type { MultiEnvironmentClient } from "./multiEnvironmentClient.js";
 import { DEFAULT_APPEARANCE, resolveAppearance, type AppearanceSettings } from "../shared/appearance.js";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
 import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import { canSnooze, effectiveSnoozed, threadWokeAt, isThreadWokeUnseen } from "@t3tools/client-runtime/state/thread-settled";
@@ -369,6 +369,8 @@ export class HostState {
   private readonly restoreResults = new Map<string, RestoreResult>();
   /** Sessions expanded in each view's Sessions list: their transcripts carry their provider subagents' live status. */
   private readonly watchedSessions = new Map<string, ReadonlySet<string>>();
+  /** The waiting message each page is editing, which its server keeps back meanwhile. `opened`: when it was last written then. */
+  private readonly queueEdits = new Map<string, { readonly threadId: string; readonly runId: RunId; readonly opened: DateTime.Utc | undefined }>();
 
   private readonly options: HostStateOptions;
   private readonly client: HostTransport;
@@ -510,6 +512,7 @@ export class HostState {
     return this.enqueue(async () => { await this.syncThreadSubscriptions(); this.emit(); });
   }
   removeView(viewId: string): Promise<void> {
+    void this.endQueueEdit(viewId).catch(() => undefined);
     this.cancelSessionSearch(viewId);
     this.pastedSecretThreads.delete(viewId);
     this.visibleViews.delete(viewId);
@@ -1844,6 +1847,17 @@ export class HostState {
   }
   // ---- Messages kept on a session for later (T3 Code's drafts) ----
   /** Whether the chat's own server keeps drafts. With Fork Features off, or an older server, nothing of them shows. */
+  /** Only with fork features, and only what the session's own server can do. */
+  private queueAbilities(id: string): { readonly hold: boolean; readonly together: boolean } {
+    const can = this.forkOn ? this.configForThread(id)?.environment?.capabilities : undefined;
+    return { hold: can?.queuedRunEditHold === true, together: can?.queueSendTogether === true };
+  }
+  /** Lets go of the message a page was editing, when that page goes. */
+  private async endQueueEdit(viewId: string): Promise<void> {
+    const edit = this.queueEdits.get(viewId); if (!edit) return;
+    this.queueEdits.delete(viewId);
+    await this.client.dispatch({ type: "queued-run.hold-for-edit", commandId: randomUUID(), threadId: edit.threadId, runId: edit.runId, held: false });
+  }
   private keepsDrafts(id: string): boolean {
     const thread = this.findThread(id);
     return !!thread && !thread.archivedAt && this.forkOn && !!this.client.sessionDrafts && this.configForThread(id)?.environment?.capabilities?.sessionDrafts === true
@@ -4055,9 +4069,13 @@ export class HostState {
       }
     });
   }
-  queueAction(id: string, action: string, runId: string | undefined, text: string | undefined, beforeRunId: string | null | undefined, viewId = SIDEBAR_VIEW_ID): Promise<void> {
+  queueAction(id: string, action: string, runId: string | undefined, text: string | undefined, beforeRunId: string | null | undefined, viewId = SIDEBAR_VIEW_ID, choice?: string): Promise<void> {
     return this.enqueue(async () => {
       this.requireView(viewId); this.requireThread(id);
+      if (action === "release") {
+        const own = this.queueEdits.get(viewId); if (own?.threadId === id && own.runId === runId) this.queueEdits.delete(viewId);
+        if (runId) await this.client.dispatch({ type: "queued-run.hold-for-edit", commandId: randomUUID(), threadId: id, runId, held: false }); return;
+      }
       const projection = this.boundThread(id)?.projection;
       if (!projection) throw new Error("This conversation's queue is not available.");
       const workflow = deriveThreadQueueWorkflowState(projection);
@@ -4066,8 +4084,19 @@ export class HostState {
         if (!workflow.isHeld) throw new Error("This queue is not paused.");
         await this.client.dispatch({ ...command, type: "queue.resume" }); return;
       }
+      if (action === "together") {
+        const known = queuedSendChoices(workflow.queuedRuns).find((entry) => entry === choice);
+        if (!known || !this.queueAbilities(id).together) throw new Error("These messages can't be sent together any more.");
+        await this.client.dispatch({ ...command, type: "queue.send-together", choice: known }); return;
+      }
       const entry = workflow.queuedRuns.find((entry) => entry.run.id === runId);
       if (!entry) throw new Error("This message is no longer queued.");
+      if (action === "hold") {
+        // One message at a time in a page: opening another lets the first one go.
+        const other = this.queueEdits.get(viewId); if (other && other.runId !== entry.run.id) await this.endQueueEdit(viewId).catch(() => undefined);
+        await this.client.dispatch({ ...command, type: "queued-run.hold-for-edit", runId: entry.run.id, held: true });
+        this.queueEdits.set(viewId, { threadId: id, runId: entry.run.id, opened: entry.message?.updatedAt }); return;
+      }
       if (action === "start") {
         if (!workflow.canSendNow) throw new Error("Wait for the current turn to finish before starting a queued message.");
         await this.client.dispatch({ ...command, type: "queued-run.start", runId: entry.run.id });
@@ -4081,7 +4110,15 @@ export class HostState {
         const kept = entry.context && withoutRemovedMachineFiles(text, entry.context, entry.attachments);
         const edited = kept ? renumberSent(text, kept.context) : { text };
         const files = kept && "context" in edited ? inPictureOrder(kept.attachments, edited.context) : entry.attachments;
-        await this.client.dispatch({ ...command, type: "queued-run.edit", runId: entry.run.id, ...edited, ...(files.length !== entry.attachments.length || files.some((file, index) => file !== entry.attachments[index]) ? { attachments: files } : {}) });
+        const own = this.queueEdits.get(viewId), opened = own?.runId === entry.run.id ? own.opened : undefined;
+        try { await this.client.dispatch({ ...command, type: "queued-run.edit", runId: entry.run.id, ...(opened ? { openedMessageUpdatedAt: opened } : {}), ...edited, ...(files.length !== entry.attachments.length || files.some((file, index) => file !== entry.attachments[index]) ? { attachments: files } : {}) }); }
+        catch (cause) {
+          const written = this.boundThread(id)?.projection?.messages.find((message) => message.id === entry.run.userMessageId)?.updatedAt;
+          if (opened && written && !DateTime.Equivalence(written, opened)) throw new Error("This message was changed in another window or device. Copy what you want to keep, cancel, and edit it again.");
+          throw cause;
+        }
+        // Saving ends the hold.
+        if (own?.runId === entry.run.id) this.queueEdits.delete(viewId);
       } else if (action === "reorder") {
         if (workflow.queuedRuns.length < 2) throw new Error("This provider cannot reorder queued messages.");
         if (beforeRunId !== null && !workflow.queuedRuns.some((entry) => entry.run.id === beforeRunId)) throw new Error("The destination message is no longer queued.");
@@ -4599,7 +4636,7 @@ export class HostState {
       draft: { ...this.conversationDraft(view), ...this.cloneDraftFields(view) },
       ...(activeThreadId ? { activeThreadId } : {}),
       ...(activeThreadId ? this.revertState(activeThreadId, projection) : {}),
-      ...details,
+      ...details, ...(activeThreadId && details.queue ? { queue: queueFor(details.queue, this.queueAbilities(activeThreadId)) } : {}),
       ...(activeThreadId && details.pending.userInputs.length && this.answersByLabel(activeThreadId) ? { answersByLabel: true as const } : {}),
       // Sessions only needs the usage meter and selected-row highlight.
       transcript: presentation && !sessionsOnly ? this.transcript(presentation, threadById) : [],

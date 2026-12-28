@@ -258,7 +258,19 @@ export interface ConversationQueue {
   readonly held: boolean;
   /** An idle session keeps these messages until then, unless something starts it first (fork 0.1.17-rev.4). */
   readonly heldUntil?: string;
-  readonly entries: ReadonlyArray<{ readonly runId: string; readonly text: string; readonly attachmentNames: ReadonlyArray<string> }>;
+  readonly entries: ReadonlyArray<QueuedEntry>;
+  /** The server keeps a message back while someone edits it. */
+  readonly holdsEdits?: boolean;
+  /** Ways to send several as one; missing while fewer than two can go. `now` is null when the turn takes none. */
+  readonly together?: { readonly choices: ReadonlyArray<QueuedSendChoice>; readonly now: "start" | "steer" | "skip-compaction" | null };
+}
+export type QueuedSendChoice = import("@t3tools/contracts/orchestrationV2").QueuedSendChoice;
+export interface QueuedEntry {
+  readonly runId: string; readonly text: string; readonly attachmentNames: ReadonlyArray<string>;
+  /** Who wrote it, and only from a server that sends one author's messages together. */
+  readonly author?: "you" | "guest" | "agent" | "automation" | "t3code";
+  /** Not sent while someone edits it, or while an earlier message is being edited. */
+  readonly editHold?: "edited" | "behind"; readonly editingSince?: string;
 }
 /** A message that is kept on the session for later. */
 export type SavedDraft = import("@t3tools/contracts/sessionDrafts").SessionDraft;
