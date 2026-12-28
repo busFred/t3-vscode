@@ -28,8 +28,9 @@ test("~/ links on a remote machine's thread are not expanded against this machin
 });
 
 test("A path of a machine with other paths keeps its own way, from its address and back", () => {
-  for (const [path, url] of [["D:\\work\\a b\\x.ts", "file:///D:/work/a%20b/x.ts"], ["/work/a b/x.ts", "file:///work/a%20b/x.ts"]] as const) {
+  for (const [path, url] of [["D:\\work\\a b\\x.ts", "file:///D:/work/a%20b/x.ts"], ["\\\\nas\\dept\\a b\\x.ts", "file://nas/dept/a%20b/x.ts"], ["/work/a b/x.ts", "file:///work/a%20b/x.ts"]] as const) {
     assert.equal(fileUrlOf(path), url); assert.deepEqual(resolveChatFileLink(`${url}#L3`, null), { path, line: 3 });
   }
   assert.equal(resolveChatFileLink("src/x.ts", "D:\\work", null).path, "D:\\work\\src\\x.ts");
+  assert.equal(resolveChatFileLink("src/x.ts", "\\\\nas\\dept", null).path, "\\\\nas\\dept\\src\\x.ts");
 });

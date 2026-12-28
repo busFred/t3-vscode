@@ -4,16 +4,16 @@ import { isAbsolute, join, posix, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { normalizeMarkdownLinkDestination, safeDecodeURIComponent, splitMarkdownLinkSearchAndHash } from "@t3tools/shared/markdownLinks";
 import { splitFilePathPosition } from "@t3tools/shared/fileLinks";
-import { isWindowsAbsolutePath, isWindowsDrivePath } from "@t3tools/shared/path";
+import { isWindowsAbsolutePath } from "@t3tools/shared/path";
 
 // A path can be another machine's, written that machine's way. Read this computer's way, it would come to lie below this process's own folder.
 export const pathsLike = (root: string) => isWindowsAbsolutePath(root) ? win32 : posix;
 export const fileUrlOf = (path: string): string => pathToFileURL(path, { windows: isWindowsAbsolutePath(path) }).href;
 function pathOfFileUrl(href: string): string {
   const { hostname, pathname } = new URL(href);
-  return /^\/[a-z]:(?:\/|$)/i.test(pathname) ? fileURLToPath(href, { windows: true }) : fileURLToPath(href, hostname ? {} : { windows: false });
+  return fileURLToPath(href, { windows: hostname !== "" || /^\/[a-z]:(?:\/|$)/i.test(pathname) });
 }
-const isAbsoluteSomewhere = (path: string): boolean => isAbsolute(path) || isWindowsDrivePath(path);
+const isAbsoluteSomewhere = (path: string): boolean => isAbsolute(path) || isWindowsAbsolutePath(path);
 
 export interface ChatFileLink {
   readonly path: string;
