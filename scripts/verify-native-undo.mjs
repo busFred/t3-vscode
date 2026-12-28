@@ -219,6 +219,9 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     await expected(view, before);
     await view.evaluate(`document.querySelector('${message}').messageField.setSelectionRange(${before.length},${before.length})`);
   };
+  // VS Code looks only every 250 ms whether a webview has the focus, and sends a cut or a paste only to the one it knows of. So a visit and
+  // the return from it last as long as with a person. Undo needs no such wait: the box does it itself.
+  const noticed = () => new Promise((resolve) => setTimeout(resolve, 400));
   const roundTrip = async (view, label, baseline) => {
     const inserted = await value(view);
     assert.notEqual(inserted, baseline, `${label}: insertion happened`);
@@ -251,8 +254,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
         console.log(`${label}: retry sidebar setup click ${attempt}: sidebar ${await sidebar.evaluate(state)} composer ${await view.evaluate(state)}`);
       }
     }
-    // VS Code looks only every 250 ms whether a webview has the focus. After a shorter visit it can forget this one, and then sends it no cut or paste.
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await noticed();
     await click(view, message);
     try { await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000); }
     catch { throw new Error(`${label}: composer focus after sidebar: ${await view.evaluate(`JSON.stringify({active:document.activeElement?.outerHTML.slice(0,300),focus:document.hasFocus(),sameTextarea:document.querySelector('${message}')?.dataset.roundTrip === '1',log:window.__undoLog?.slice(-15)})`)}`); }
@@ -269,6 +271,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     assert.ok(prior.length < baseline.length && baseline.startsWith(prior), `${label}: earlier typing remains undoable: ${JSON.stringify(prior)}`);
     await workbench.keyboard.press('Control+y'); await expected(view, baseline);
     await workbench.keyboard.press('Control+y'); await expected(view, inserted);
+    await noticed();
     pass(label, `; one insertion step, both redo shortcuts, earlier typing and sidebar focus round-trip`);
     return inserted;
   };
