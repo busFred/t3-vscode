@@ -57,6 +57,14 @@ import {
   collectComposerContextReferences,
   type ComposerContextReferenceOccurrence,
 } from "@t3tools/shared/composerContextReferences";
+import {
+  type ColumnAlign,
+  escapeTablePipes,
+  readTableHead,
+  splitTableRow,
+  tableDelimiter,
+  unescapeTablePipes,
+} from "./tableMarkdown.ts";
 import { composerMathRanges } from "@t3tools/shared/composerInlineTokens";
 import { markdownMathRanges } from "./markdownMath.ts";
 
@@ -944,6 +952,63 @@ function textJsonForSpan(text: string, marks: RichTextMark[]): Record<string, un
   return json;
 }
 
+const withoutEscapedPipes = (atom: InlineJson): InlineJson => {
+  const unescape = (value: unknown) =>
+    typeof value === "string" ? unescapeTablePipes(value) : value;
+  if (atom.type === "text") return { ...atom, text: unescape(atom.text) };
+  const attrs = Object.entries(atom.attrs as Record<string, unknown>);
+  return {
+    ...atom,
+    attrs: Object.fromEntries(attrs.map(([name, value]) => [name, unescape(value)])),
+  };
+};
+
+/** GitHub ends a table at an empty line or at the start of another block. */
+const isTableBodyLine = (line: string) =>
+  line.trim() !== "" &&
+  !line.startsWith(">") &&
+  !/^#{1,6}[ \t]/.test(line) &&
+  !RULE_LINE.test(line) &&
+  !parseListPrefix(line) &&
+  !parseOpeningFence(line);
+
+interface TableLines {
+  readonly rows: string[][];
+  readonly aligns: ColumnAlign[];
+}
+
+/** The table that starts with this line. It has one line more than rows. */
+export function readTableLines(lines: readonly string[], index: number): TableLines | null {
+  const head = isTableBodyLine(lines[index]!)
+    ? readTableHead(lines[index]!, lines[index + 1])
+    : null;
+  if (!head) return null;
+  const rows = [head.cells];
+  for (let next = index + 2; next < lines.length && isTableBodyLine(lines[next]!); next += 1) {
+    rows.push(splitTableRow(lines[next]!));
+  }
+  return { rows, aligns: head.aligns };
+}
+
+/** Rows can have more cells than the head, which GitHub hides. Here they widen the table. */
+function tableJson(
+  { rows, aligns }: TableLines,
+  buildCell: (content: string) => InlineJson[],
+): InlineJson {
+  const columns = Math.max(...rows.map((row) => row.length));
+  return {
+    type: "table",
+    content: rows.map((row) => ({
+      type: "tableRow",
+      content: Array.from({ length: columns }, (_, column) => ({
+        type: "tableCell",
+        attrs: { align: aligns[column] ?? null },
+        content: [{ type: "paragraph", content: buildCell(row[column] ?? "") }],
+      })),
+    })),
+  };
+}
+
 /** Keeps literalLength leading characters unstyled so path queries reach file search unchanged. */
 export function buildTiptapContent(
   value: string,
@@ -1009,14 +1074,15 @@ export function buildTiptapContent(
     })
     .join("");
   let atomIndex = 0;
-  const buildInline = (content: string): InlineJson[] => {
+  const buildInline = (content: string, inCell = false): InlineJson[] => {
     // The composer writes emphasis with `*`, so `_` stays text: pasted `__init__` must not become `**init**`.
     const spans = styling ? parseInlineMarkdown(content, false) : [{ text: content, marks: [] }];
     const inline: InlineJson[] = [];
     for (const span of spans) {
       span.text.split(sentinel).forEach((piece, index) => {
         if (index > 0) {
-          const atom = atoms[atomIndex++]!;
+          const written = atoms[atomIndex++]!;
+          const atom = inCell ? withoutEscapedPipes(written) : written;
           inline.push({ ...atom, marks: textJsonForSpan("", span.marks).marks });
         }
         if (piece) inline.push(textJsonForSpan(piece, span.marks));
@@ -1024,6 +1090,13 @@ export function buildTiptapContent(
     }
     return inline;
   };
+  const buildCell = (content: string): InlineJson[] =>
+    unescapeTablePipes(content)
+      .split(/<br[ \t]*\/?>/i)
+      .flatMap((line, index) => [
+        ...(index > 0 ? [{ type: "hardBreak" }] : []),
+        ...buildInline(line, true),
+      ]);
   const buildDocLine = (line: string): DocLine => {
     const parsed = blockSyntax ? parseListPrefix(line) : null;
     const content = parsed ? line.slice(parsed.markerLength) : line;
@@ -1036,6 +1109,7 @@ export function buildTiptapContent(
     | { rule: string }
     | { heading: { level: number; space: string; inline: InlineJson[] } }
     | { quote: { prefix: string; inline: InlineJson[] } }
+    | { table: InlineJson }
     | { line: DocLine }
   )[] = [];
   const restoreSources = (line: string) =>
@@ -1071,8 +1145,17 @@ export function buildTiptapContent(
         continue;
       }
       const quote = blockSyntax ? /^(>[ \t]*)([^\n]*)$/.exec(line) : null;
-      if (quote) entries.push({ quote: { prefix: quote[1]!, inline: buildInline(quote[2]!) } });
-      else entries.push({ line: buildDocLine(line) });
+      if (quote) {
+        entries.push({ quote: { prefix: quote[1]!, inline: buildInline(quote[2]!) } });
+        continue;
+      }
+      const table = blockSyntax ? readTableLines(sourceLines, index) : null;
+      if (!table) {
+        entries.push({ line: buildDocLine(line) });
+        continue;
+      }
+      entries.push({ table: tableJson(table, buildCell) });
+      index += table.rows.length;
       continue;
     }
     const language = restoreSources(opening.language);
@@ -1128,7 +1211,21 @@ export function buildTiptapContent(
     "line" in entry &&
     !entry.line.list &&
     (entry.line.inline.length === 0) === empty;
+  // The one blank line that keeps a table apart from the text around it is not an empty paragraph.
+  const separatesTable = (index: number) => {
+    const previous = entries[index - 1];
+    if (!previous || isProseLine(previous, true) || !isProseLine(entries[index], true))
+      return false;
+    let next = index + 1;
+    while (isProseLine(entries[next], true)) next += 1;
+    return next < entries.length && ("table" in previous || "table" in entries[next]!);
+  };
   for (const [entryIndex, entry] of entries.entries()) {
+    if (separatesTable(entryIndex)) {
+      flushQuote();
+      flushLists();
+      continue;
+    }
     if ("quote" in entry) {
       flushLists();
       if (openQuote && openQuote.prefix !== entry.quote.prefix) flushQuote();
@@ -1163,6 +1260,11 @@ export function buildTiptapContent(
     if ("code" in entry) {
       flushLists();
       blocks.push(entry.code);
+      continue;
+    }
+    if ("table" in entry) {
+      flushLists();
+      blocks.push(entry.table);
       continue;
     }
     if ("rule" in entry) {
@@ -1231,7 +1333,8 @@ export function buildDocJson(
   options?: { styling?: boolean; literalText?: boolean; isKnownModel?: IsKnownModel },
 ) {
   const content = buildTiptapContent(value, skillLabelFor, options);
-  if (content.at(-1)?.type === "horizontalRule") content.push({ type: "paragraph" });
+  const last = content.at(-1)?.type;
+  if (last === "horizontalRule" || last === "table") content.push({ type: "paragraph" });
   return { type: "doc", content };
 }
 
@@ -1284,22 +1387,23 @@ interface RichAccumulator {
   md: number;
 }
 
-function pushBreakRun(acc: RichAccumulator, position?: number): void {
+/** One place of the caret between two lines or cells, whatever the Markdown writes there. */
+function pushBreakRun(acc: RichAccumulator, position?: number, source = "\n"): void {
   const previous = acc.runs[acc.runs.length - 1];
   const pmPos = position ?? (previous ? previous.pmPos + previous.docLen : 1);
   acc.runs.push({
     kind: "break",
     flatStart: acc.flat,
     docLen: 1,
-    mdLen: 1,
+    mdLen: source.length,
     openLen: 0,
     closeLen: 0,
     pmPos,
     mdStart: acc.md,
   });
-  acc.value += "\n";
+  acc.value += source;
   acc.flat += 1;
-  acc.md += 1;
+  acc.md += source.length;
 }
 
 function horizontalRuleSource(block: ProseMirrorNode): string {
@@ -1314,6 +1418,12 @@ function needsBlankLineBetween(blocks: readonly ProseMirrorNode[], index: number
   const block = blocks[index]!;
   const isEmptyParagraph = (node: ProseMirrorNode | undefined) =>
     node?.type.name === "paragraph" && node.content.size === 0;
+  if (!isEmptyParagraph(previous)) {
+    let next = index;
+    while (isEmptyParagraph(blocks[next])) next += 1;
+    const following = blocks[next]?.type.name;
+    if (following && (previous.type.name === "table" || following === "table")) return true;
+  }
   if (LIST_NODE_NAMES.has(previous.type.name)) {
     let next = index;
     while (isEmptyParagraph(blocks[next])) next += 1;
@@ -1452,10 +1562,38 @@ function normalizeInlineContent(content: Fragment) {
   return { children, orderedMarks };
 }
 
+function pushInlineRun(
+  acc: RichAccumulator,
+  node: ProseMirrorNode,
+  pmPos: number,
+  source: string,
+  open: string,
+  close: string,
+  isWhole = !node.isText,
+): void {
+  const docLen = isWhole ? 1 : source.length;
+  const mdText = open + source + close;
+  acc.runs.push({
+    kind: isWhole ? "token" : "text",
+    flatStart: acc.flat,
+    docLen,
+    mdLen: mdText.length,
+    openLen: open.length,
+    closeLen: close.length,
+    pmPos,
+    mdStart: acc.md,
+    ...(node.isText ? {} : { nodeName: node.type.name }),
+  });
+  acc.value += mdText;
+  acc.flat += docLen;
+  acc.md += mdText.length;
+}
+
 function appendInlineRuns(
   container: ProseMirrorNode,
   contentStart: number,
   acc: RichAccumulator,
+  inCell = false,
 ): void {
   const content = container.content;
   const cacheable = content.childCount > 1 || Boolean(content.firstChild?.marks.length);
@@ -1473,7 +1611,7 @@ function appendInlineRuns(
     const pmPos = contentStart + inlineOffset;
     inlineOffset += child.nodeSize;
     if (child.type.name === "hardBreak") {
-      pushBreakRun(acc, pmPos);
+      pushBreakRun(acc, pmPos, inCell ? "<br>" : undefined);
       return;
     }
     const marks = orderedMarks[index]!;
@@ -1487,22 +1625,31 @@ function appendInlineRuns(
       .map((mark) => RICH_TEXT_DELIMITERS[mark])
       .join("");
     const source = child.isText ? child.text! : readAtomSource(child);
-    const docLen = child.isText ? source.length : 1;
-    const mdText = open + source + close;
-    acc.runs.push({
-      kind: child.isText ? "text" : "token",
-      flatStart: acc.flat,
-      docLen,
-      mdLen: mdText.length,
-      openLen: open.length,
-      closeLen: close.length,
-      pmPos,
-      mdStart: acc.md,
-      ...(child.isText ? {} : { nodeName: child.type.name }),
+    if (!inCell || !source.includes("|")) {
+      pushInlineRun(acc, child, pmPos, source, open, close);
+      return;
+    }
+    if (!child.isText) {
+      pushInlineRun(acc, child, pmPos, escapeTablePipes(source), open, close);
+      return;
+    }
+    // A `\|` is one character of the text and two of the Markdown, so it is a run of its own.
+    let offset = 0;
+    const pieces = source.split(/(?=\|)|(?<=\|)/);
+    pieces.forEach((piece, pieceIndex) => {
+      const isPipe = piece === "|";
+      const backslashes = isPipe ? /\\*$/.exec(pieces[pieceIndex - 1] ?? "")![0] : "";
+      pushInlineRun(
+        acc,
+        child,
+        pmPos + offset,
+        isPipe ? escapeTablePipes(`${backslashes}|`).slice(backslashes.length) : piece,
+        pieceIndex === 0 ? open : "",
+        pieceIndex === pieces.length - 1 ? close : "",
+        isPipe,
+      );
+      offset += piece.length;
     });
-    acc.value += mdText;
-    acc.flat += docLen;
-    acc.md += mdText.length;
   });
   if (children.length === 0) {
     acc.runs.push({
@@ -1880,6 +2027,43 @@ function walkBlockquote(quote: ProseMirrorNode, quoteStart: number, acc: RichAcc
   });
 }
 
+const isTable = (block: ProseMirrorNode | undefined) => block?.type.name === "table";
+
+const delimiterOf = (table: ProseMirrorNode) =>
+  tableDelimiter((table.firstChild?.children ?? []).map((cell) => cell.attrs.align as ColumnAlign));
+
+/** What stands behind the last cell. It belongs to the line end after the table. */
+const tableEnd = (table: ProseMirrorNode) =>
+  table.childCount === 1 ? ` |\n${delimiterOf(table)}` : " |";
+
+function walkTable(table: ProseMirrorNode, tableStart: number, acc: RichAccumulator): void {
+  acc.runs.push({
+    kind: "prefix",
+    flatStart: acc.flat,
+    docLen: 0,
+    mdLen: 2,
+    openLen: 0,
+    closeLen: 0,
+    pmPos: tableStart + 4,
+    mdStart: acc.md,
+  });
+  acc.value += "| ";
+  acc.md += 2;
+  let cellPos = tableStart + 2;
+  table.forEach((row, _, rowIndex) => {
+    if (rowIndex > 0) {
+      const delimiter = rowIndex === 1 ? `${delimiterOf(table)}\n` : "";
+      pushBreakRun(acc, undefined, ` |\n${delimiter}| `);
+    }
+    row.forEach((cell, _cellOffset, column) => {
+      if (column > 0) pushBreakRun(acc, undefined, " | ");
+      if (cell.firstChild) appendInlineRuns(cell.firstChild, cellPos + 2, acc, true);
+      cellPos += cell.nodeSize;
+    });
+    cellPos += 2;
+  });
+}
+
 /** Restores list and quote markers omitted by slices that contain only shared-block content. */
 export function serializeSelection(doc: ProseMirrorNode, from: number, to: number): string {
   const slice = doc.slice(from, to);
@@ -1892,7 +2076,7 @@ export function serializeSelection(doc: ProseMirrorNode, from: number, to: numbe
     while (depth > 0) {
       const shared = $from.node(depth);
       content = shared.copy(Fragment.from(content));
-      if (!LIST_ITEM_NODE_NAMES.has(shared.type.name)) break;
+      if (!LIST_ITEM_NODE_NAMES.has(shared.type.name) && shared.type.name !== "tableRow") break;
       depth -= 1;
     }
   }
@@ -1921,7 +2105,10 @@ function serializeDoc(doc: ProseMirrorNode): RichDocMap {
 
   let pmBlockStart = 0;
   blocks.forEach((block, blockIndex) => {
-    if (blockIndex > 0 && !isTrailingLineAfterRule(doc, blockIndex)) pushBreakRun(acc);
+    const above = blocks[blockIndex - 1];
+    if (above && !isTrailingLineAfterRule(doc, blockIndex)) {
+      pushBreakRun(acc, undefined, isTable(above) ? `${tableEnd(above)}\n` : undefined);
+    }
     if (blockIndex > 0 && needsBlankLineBetween(blocks, blockIndex)) {
       pushBlankLineRun(acc, pmBlockStart + 1);
     }
@@ -1963,11 +2150,29 @@ function serializeDoc(doc: ProseMirrorNode): RichDocMap {
       });
       acc.value += source;
       acc.md += source.length;
+    } else if (isTable(block)) {
+      walkTable(block, pmBlockStart, acc);
     } else if (block.type.name === "paragraph") {
       appendInlineRuns(block, pmBlockStart + 1, acc);
     }
     pmBlockStart += block.nodeSize;
   });
+  const last = blocks.at(-1);
+  if (last && isTable(last)) {
+    const end = tableEnd(last);
+    acc.runs.push({
+      kind: "prefix",
+      flatStart: acc.flat,
+      docLen: 0,
+      mdLen: end.length,
+      openLen: 0,
+      closeLen: 0,
+      pmPos: doc.content.size - 4,
+      mdStart: acc.md,
+    });
+    acc.value += end;
+    acc.md += end.length;
+  }
 
   const contextReferences = collectComposerContextReferences(acc.value);
   return {
@@ -2085,7 +2290,7 @@ export function markdownToFlat(map: RichDocMap, markdownOffset: number): number 
         }
         return run.flatStart + (within - run.openLen);
       }
-      return run.flatStart + (markdownOffset - run.mdStart);
+      return run.flatStart + Math.min(run.docLen, markdownOffset - run.mdStart);
     }
   }
   return map.docLength;

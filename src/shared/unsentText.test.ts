@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { DraftAttachment } from "./composerAttachments.js";
 import { responseContextRecord, type ComposerContext } from "./composerContext.js";
-import { joinUnsent, joinUnsentTexts } from "./unsentText.js";
+import { joinUnsentTexts } from "@t3tools/shared/unsentTexts";
+import { joinUnsent } from "./unsentText.js";
 import type { ViewDraft } from "./viewDraft.js";
 
 test("What both start with stands once, and nothing else is lost", () => {
