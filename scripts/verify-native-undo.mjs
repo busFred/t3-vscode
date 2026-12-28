@@ -47,7 +47,7 @@ export async function verifyNativeUndo(options) {
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
 const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the window', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
-  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: text of another computer`, `${EXISTING}: both unsent texts`, `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, ...['time of a draft', 'lines of a file that changed', 'comment on a quote', 'numbers of quotes', 'reply to another message'].map((part) => `${EXISTING}: ${part}`), `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
+  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: text of another computer`, `${EXISTING}: both unsent texts`, `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: words of a label`, `${EXISTING}: table by the button`, `${EXISTING}: pasted table`, `${EXISTING}: right-click on a table`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, ...['time of a draft', 'lines of a file that changed', 'comment on a quote', 'numbers of quotes', 'reply to another message'].map((part) => `${EXISTING}: ${part}`), `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
   try { await verifyParts(options, failures, pass); } catch (error) { failures.push(error); console.error(error.message); }
@@ -67,7 +67,7 @@ const showReferenceFile = async ({ home, workbench, runCommand }) => {
   }
   await workbench.locator('.editor-instance .view-lines').filter({ visible: true }).first().click();
 };
-const clicker = (workbench) => async (view, selector, group = "left") => {
+const clicker = (workbench) => async (view, selector, group = "left", button = "left") => {
   await workbench.bringToFront();
   await view.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'nearest',inline:'nearest'})`);
   // Revealing an Electron webview updates its compositor hit-test region asynchronously.
@@ -81,7 +81,7 @@ const clicker = (workbench) => async (view, selector, group = "left") => {
   }).map(element => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
   const candidates = frames.filter(box => Math.abs(box.width - inner.w) < 2 && Math.abs(box.height - inner.h) < 2).sort((a, b) => a.x - b.x);
   const frame = group === "right" ? candidates.at(-1) : candidates[0]; assert.ok(frame, `webview frame for ${selector}`);
-  await workbench.mouse.click(frame.x + inner.x, frame.y + inner.y);
+  await workbench.mouse.click(frame.x + inner.x, frame.y + inner.y, { button });
 };
 async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, forkFeatures }, failures, pass) {
   await sidebar.wait('document.querySelector(".dedicated-sessions")', 60_000);
@@ -408,6 +408,41 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       pass(`${label}: cut label`, ' and paste it: one undo step each and the same picture');
     } catch (error) { failures.push(error); console.error(`${label}: cut and paste of a label: ${error.message}`); }
   };
+  /** Typed in the label itself, which is a field in the field: VS Code's own undo must not come on top of the box's. */
+  const labelWords = async (view, label) => {
+    try {
+      const png = (await readFile(join(home, 'clipboard-fixture.png'))).toString('base64'), words = '.picture-mark [data-label-words]', settle = () => new Promise((done) => setTimeout(done, 800)); await reset(view);
+      await view.evaluate(`(() => { const input=document.querySelector('${message}'); input.messageField.setSelectionRange(7,16); const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}),c=>c.charCodeAt(0))],'undo-words.png',{type:'image/png'})); input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
+      await view.wait(`document.querySelector('${words}') && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000); const labelled = await value(view);
+      await click(view, words); await view.wait(`document.activeElement === document.querySelector('${words}') && document.hasFocus()`, 5_000); await workbench.keyboard.press('End'); await workbench.keyboard.type(' mark', { delay: 30 }); const renamed = labelled.replace('insertion]', 'insertion mark]'); await expected(view, renamed);
+      for (const redo of ['Control+y', 'Control+Shift+z']) { await workbench.keyboard.press('Control+z'); await settle(); await expected(view, labelled); await workbench.keyboard.press(redo); await settle(); await expected(view, renamed); }
+      for (const text of [labelled, baseline]) { await workbench.keyboard.press('Control+z'); await expected(view, text); }
+      for (const text of [labelled, renamed]) { await workbench.keyboard.press('Control+y'); await expected(view, text); }
+      pass(`${label}: words of a label`, ' are one undo step, and undo goes on over the picture into the typing');
+    } catch (error) { failures.push(error); console.error(`${label}: words of a label: ${error.message}`); }
+  };
+  const tables = async (view, label) => {
+    const table = `${baseline}\n\n| a | b |\n| --- | --- |\n| c | d |\n`, cell = '.message-table tr:last-child > td';
+    await scenario(view, `${label}: table by the button`, async () => { await click(view, '.composer-formatting button[aria-label="Table"]'); await expected(view, `${baseline}\n\n|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n`); });
+    await scenario(view, `${label}: pasted table`, async () => {
+      await view.evaluate(`(() => { const transfer=new DataTransfer(); transfer.setData('text/plain','a\\tb\\nc\\td\\n'); document.querySelector('${message}').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`); await expected(view, table);
+    });
+    // VS Code draws that menu, and each of its rows is one step.
+    try {
+      await reset(view); await view.evaluate(`document.querySelector('${message}').messageField.replace(0, ${baseline.length}, ${JSON.stringify(table)})`); await expected(view, table);
+      for (const [name, after] of [['Add row below', `${table}|  |  |\n`], ['Remove column', `${baseline}\n\n| b |\n| --- |\n| d |\n`], ['Remove table', baseline]]) {
+        await click(view, cell, 'left', 'right'); const at = await menuRow(name); await workbench.mouse.move(at.x, at.y); await workbench.mouse.click(at.x, at.y);
+        await expected(view, after); await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000); await workbench.keyboard.press('Control+z'); await expected(view, table); await workbench.keyboard.press('Control+y'); await expected(view, after); await workbench.keyboard.press('Control+z'); await expected(view, table);
+      }
+      pass(`${label}: right-click on a table`, "; each row of VS Code's menu is one undo step");
+    } catch (error) { failures.push(error); console.error(`${label}: right-click on a table: ${error.message}`); }
+  };
+  /** Where a row of the menu that VS Code draws stands. */
+  const menuRow = async (name) => {
+    const find = () => workbench.evaluate((name) => { const look = (root) => { for (const node of root.querySelectorAll('*')) { if (node.classList?.contains('action-label') && node.closest('.monaco-menu') && node.textContent === name) { const box = node.getBoundingClientRect(); return { x: box.x + 12, y: box.y + box.height / 2 }; } const inside = node.shadowRoot && look(node.shadowRoot); if (inside) return inside; } return null; }; return look(document); }, name);
+    for (const until = Date.now() + 5_000; Date.now() < until;) { const at = await find(); if (at) return at; await new Promise((done) => setTimeout(done, 100)); }
+    throw new Error(`no row ${name} in the menu`);
+  };
   /** Everything cut or deleted takes the pictures along, those without a label too; the undo of exactly that step brings them back, and the undo of a paste takes its picture. */
   const picturesLeave = async (view, label) => {
     try {
@@ -603,7 +638,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
   await typeAndUndo(existing, 'existing session (preview tab)');
   await insertions(existing, EXISTING);
   await broughtBack(existing, EXISTING);
-  await cutLabel(existing, EXISTING); await picturesLeave(existing, EXISTING);
+  await cutLabel(existing, EXISTING); await labelWords(existing, EXISTING); await tables(existing, EXISTING); await picturesLeave(existing, EXISTING);
   await draftBack(existing, EXISTING); await fromElsewhere(existing, EXISTING); await belongings(existing, EXISTING); await citedPicture(existing, EXISTING);
   // Its decoder is a file of the extension that VS Code has to let the page load.
   await scenario(existing, `${EXISTING}: HEIC photo`, async () => {

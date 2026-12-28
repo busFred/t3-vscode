@@ -390,6 +390,23 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await removeLabel(page, page.locator(".context-chip").first());
   await page.waitForFunction(() => !document.querySelector(".context-chip"));
 
+  // A table from its button, one that is pasted, a row more and one less are one step each, and so is a quote that comes into a cell.
+  const emptyTable = "|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n", sized = "Sizes: \n\n| a | b |\n| --- | --- |\n| c | d |\n";
+  const oneStep = async (before: string, after: string) => { await focused(); await expected(after); for (const redo of ["Control+y", "Control+Shift+z"]) { await message.press("Control+z"); await expected(before); await message.press(redo); await expected(after); } };
+  await reset(""); await message.focus(); await message.pressSequentially("Sizes:"); await page.getByRole("button", { name: "Table", exact: true }).click(); await oneStep("Sizes:", `Sizes:\n\n${emptyTable}`);
+  await message.press("Control+z"); await message.press("Control+z"); await expected("Sizes"); await message.press("Control+y"); await message.pressSequentially(" ");
+  await message.evaluate((element) => { const transfer = new DataTransfer(); transfer.setData("text/plain", "a\tb\nc\td\n"); element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true })); });
+  await oneStep("Sizes: ", sized);
+  await page.locator(".message-table td").last().click(); await page.locator(".message-table").getByRole("button", { name: "Add row", exact: true }).click(); await oneStep(sized, `${sized}|  |  |\n`); await message.press("Control+z"); await expected(sized);
+  await page.locator(".message-table td").last().click({ button: "right" }); await page.evaluate(() => window.postMessage({ event: "changeTable", data: "removeRow" }, "*")); await oneStep(sized, sized.replace("| c | d |\n", "")); await message.press("Control+z"); await expected(sized);
+  await message.evaluate((element: HTMLTextAreaElement) => { const at = element.value.indexOf("| d |") + 3; element.setSelectionRange(at, at); }); await selectAssistantText(page, "reply in first conversation"); await page.keyboard.press("Shift+F10"); await page.getByRole("menuitem", { name: "Quote", exact: true }).click();
+  await page.getByRole("textbox", { name: "Comment on selected text" }).fill("see"); await page.getByRole("button", { name: "Save", exact: true }).click(); await page.locator(".message-table .context-chip").waitFor(); const inCell = await message.inputValue(); assert.match(inCell, /\| c \| d\[❝1 see\]\([^)|]+\) \|\n$/); await oneStep(sized, inCell);
+  // The words of its label are typed as one step, and undo goes on across the label's border.
+  const said = page.locator(".message-table [data-label-words]"); await said.click(); await page.keyboard.press("End"); await page.keyboard.type(" it"); await page.waitForFunction(() => (document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement).value.includes("see it]")); const reworded = await message.inputValue();
+  await page.keyboard.press("Control+z"); await expected(inCell); assert.equal(await said.textContent(), "see"); await page.keyboard.press("Control+y"); await expected(reworded); assert.equal(await said.textContent(), "see it"); await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z"); await expected(sized);
+  console.log("PASS: a table by its button or pasted, its rows, a quote in a cell and the words of its label are one undo step each.");
+  await reset("");
+
   // Reply to a response (T3 0.1.10) is offered only by a server known to keep its record: hidden for an unknown
   // version and for 0.1.9, shown for a 0.1.10 preview. Inserting it is one native edit, like a quote.
   const replyButton = page.getByRole("button", { name: "Reply to this response", exact: true });
