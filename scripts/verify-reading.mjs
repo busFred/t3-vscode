@@ -92,6 +92,12 @@ export async function verifyReading(page, evidence) {
   await show('Now:\n\n```ts\nconst first = 1;\n```\n\n- item\n\n  ```ts\n  const second = 2;\n  ```\n\n  More', true); await page.waitForFunction(() => document.querySelectorAll('.code-block')[1]?.querySelector('.code-block-text > span'));
   await show('Now:\n\n```ts\nconst first = 1;\n```\n\n- item\n\n  ```ts\n  const second = 2;\n  ```\n\n  More text.'); await page.getByText('More text.').waitFor(); assert.equal(await page.evaluate(() => window.__lost), 0, 'A finished block is not drawn again');
 
+  // A chat that was left is not colored to its end: the next one's code does not wait for it. One pause is one piece of that work.
+  await page.evaluate(() => { const Channel = window.MessageChannel; window.__channel = Channel; window.__pieces = 0; window.MessageChannel = class extends Channel { constructor() { super(); window.__pieces++; } }; });
+  await show(`\`\`\`ts\n${Array.from({ length: 5000 }, (_, line) => `const n${line} = f("${line}");`).join('\n')}\n\`\`\``); await page.waitForFunction(() => window.__pieces > 3);
+  await show('Next:\n\n```ts\nconst next = 1;\n```'); await page.evaluate(() => { window.__pieces = 0; }); await page.waitForFunction(() => document.querySelector('.code-block .code-block-text > span') && document.querySelectorAll('.code-block').length === 1);
+  const pieces2 = await page.evaluate(() => { window.MessageChannel = window.__channel; return window.__pieces; }); assert.ok(pieces2 < 8, `The next chat waited for ${pieces2} pieces of the one before`);
+
   // The table's menu.
   await show(TEXT); const table = page.locator('.markdown-table'), button = table.getByRole('button', { name: 'Copy table' }), menu = page.getByRole('menu', { name: 'Copy table' }); await button.waitFor();
   const choose = async name => { await forget(); await button.click(); await menu.getByRole('menuitem', { name, exact: true }).click(); await menu.waitFor({ state: 'detached' }); await table.getByRole('button', { name: 'Copied' }).waitFor(); await button.waitFor(); };

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveChatFileLink } from "./fileLinks.js";
+import { fileUrlOf, resolveChatFileLink } from "./fileLinks.js";
 import { join } from "node:path";
 
 test("Chat file links resolve workspace files and precise single-line or range locations", () => {
@@ -25,4 +25,11 @@ test("~/ and ~\\ links open from the home folder, not the thread folder", () => 
 test("~/ links on a remote machine's thread are not expanded against this machine's home", () => {
   assert.equal(resolveChatFileLink("~/a.md", "/srv/work", null).path, "/srv/work/~/a.md");
   assert.throws(() => resolveChatFileLink("~/a.md", null, null));
+});
+
+test("A path of a machine with other paths keeps its own way, from its address and back", () => {
+  for (const [path, url] of [["D:\\work\\a b\\x.ts", "file:///D:/work/a%20b/x.ts"], ["/work/a b/x.ts", "file:///work/a%20b/x.ts"]] as const) {
+    assert.equal(fileUrlOf(path), url); assert.deepEqual(resolveChatFileLink(`${url}#L3`, null), { path, line: 3 });
+  }
+  assert.equal(resolveChatFileLink("src/x.ts", "D:\\work", null).path, "D:\\work\\src\\x.ts");
 });

@@ -723,6 +723,8 @@ Session resources retain the current History selection for restoration. Opening 
 - At the upper right of the window stand only **Back to the card** and **Fold to one line**, as on any window. **Dismiss** has a row of its own over the message
   box. A question without a text beside it gives the whole window to the answers.
 - Trap: only a check in the page tells who has the keyboard, and `focus` comes before or after the press that brings it. So the view waits a moment and looks for one.
+- What is written in the card itself counts as well: a note that is open, or words of the user's own, keep the card when the setting changes to a window meanwhile. The words that a
+  question comes with do not count.
 - Validation: `scripts/verify-question-window.mjs`, `questionPlaces.test.ts`.
 
 #### Unreleased — the question and the answer stand apart
@@ -1159,8 +1161,11 @@ Session resources retain the current History selection for restoration. Opening 
 
 - As in T3 Code: `@` also finds the projects of the chat's machine and the models of its providers, after the sessions and before the files, and the filter row has "Projects"
   and "Models". Without a filter they only show for a query that names them. A chat without models or other projects has no such filter.
+- Trap: a project's path is written its own machine's way. Its address is made that way too (`fileUrlOf`), as Node would put `D:\work` below the extension's own folder on Linux, and a
+  link to a file of a machine with other paths still opens the local copy (`localPathForThread`).
 - A model goes into the text as `model:<provider>/<model>` and shows its name on the label; a name the machine no longer has stays plain text. A project goes in as a link to its
   folder with the whole path, as every folder outside the chat's checkout does; with a shorter path the label would be written again, which made a second undo step.
+- Trap: one model name can belong to several providers, so a sent message looks for the name together with its provider. A pair the machine does not have stays as typed.
 - Validation: `verify-fork-mentions.mjs`, `composerSuggestions.test.ts`.
 
 #### Unreleased — Cite and describe pictures
@@ -1178,6 +1183,8 @@ Session resources retain the current History selection for restoration. Opening 
 
 - The permission mode was a browser list with its own font, arrow and spacing, and in a narrow box it hid in an overflow menu. It is now a button like the model's (`PermissionPicker`), with T3 Code's names, a hint and a menu that says what each mode does; a narrow box shows its icon. The overflow menu holds only the worktree.
 - The writing fields take the editor's background, as in T3 Code.
+- A menu of the message box closes when the box is put away for a question (`useClosesWithAnchor`): it is drawn above the page and kept the keyboard, so the next Enter chose a mode.
+  The keyboard is then nowhere, not in the answer: a key meant for the menu must not send one.
 
 #### v0.3.25 — List assist is a picture (fork features)
 
@@ -1350,6 +1357,8 @@ Typed composer text uses the editor foreground for stronger contrast, while plac
 - The chosen file is a chip with its name and its machine: an `environment` context record with `file`, written as T3 Code writes it, so a message reads the same in both. The host takes the copy when the message is sent, over this computer's own connection to that machine and only with a pairing that may read files, and uploads it to the chat's machine as an ordinary attachment. The chat's machine never gets access to the other one.
 - A folder, an empty file and one over the attachment limit go as machine and path only, which the chip says before. When the machine is not connected or the file cannot be read, nothing is sent and the message stays.
 - Offered from T3 Code fork 0.1.18-rev.3 on: an older server drops the machine and the path without an error.
+- The host refuses such a search where the message could not carry the file, whatever the page asks. A closed menu searches nothing, and turning fork features off or on asks again, so no found
+  file stays that Send would refuse.
 - A waiting message keeps the copy it was sent with, also after an edit. T3 Code takes a new one then.
 
 #### v0.3.14 — upstream slash detection
@@ -1906,6 +1915,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Where the file cannot be read, code gets the colors of Light+, Dark+ or the high contrast theme of the same kind. That is so for themes in the old TextMate format, and in a remote window for a theme that is only installed on the user's own computer. An editor also colors by meaning (a constant unlike a variable); a message has no project to ask, so there it differs.
 - The highlighter is the one T3 Code uses. It is a bundle of its own with a file per language, so a chat loads it at the first block with a known language, and then only that language. An unknown language, code over 200,000 characters and a grammar that fails stay plain.
 - While a reply is written, a block gets its colors once, when its closing line is there. Blocks are colored one after the other, a long one in parts, and the result is kept so that scrolling back shows it at once. The first lines of a language are the slow ones, as its rules are prepared while they are read, so parts start at one line and grow while they stay short; read whole, the first block of a reply stopped the page for about half a second.
+- A block that is no longer shown ends its work at the next part, and nothing of it is kept, so the code of the next chat does not wait for a long one of the last.
 - Colors split a line into pieces. Trap 1: broadcast mode looked for secrets in each piece alone and would have shown one that the colors cut in two, so a line is now read whole. Trap 2: replacing the text would drop a selection or the mark of a cited passage in it, so `keepRanges` puts both back on the same characters. Trap 3: VS Code's page style gives every `code` element the text color of its inline badges, white in the light high contrast theme, so a block's plain text was unreadable there; a block now has the editor's text color.
 - A table has T3 Code's **Copy table** button with its choices: Markdown, CSV, HTML, for chat apps and PNG. Markdown and CSV go through VS Code's clipboard. That one takes only plain text, so the others go through the page's own; where the page may not write, HTML and the chat form arrive as plain text and the picture says why not.
 - The copy code is T3 Code's. It expects a formula to name its source and a picture not to be a button, so the table is copied in that form first.
@@ -2629,6 +2639,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 #### Unreleased — reply to an own message (fork features)
 
 - **Reply** also stands below the user's own messages, from T3 Code fork 0.1.18-rev.3 on, whose server tells the agent whose message it is. The label keeps the words of pictures, which a citation leaves out.
+- In a fork it also goes to an own message that the fork took over. The host accepts it only as what it is: the user's as the user's, the agent's as the agent's.
 
 #### v0.3.25 — Cite at once, and back to the source (fork features)
 

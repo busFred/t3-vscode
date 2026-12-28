@@ -167,7 +167,9 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     if (document.body.dataset.secondaryChat === "true") { const wanted = untilNextChoice(); void answer.settle().then(() => wanted() && run("openInTab", { question: { threadId, requestId } }), () => undefined); }
     else setLarge(true);
   };
-  useOpensLarge(fork && (open || large) && state.questionOpensAs === "window", large, { machine, threadId, requestId }, () => writesElsewhere(null) && !document.activeElement?.closest(".composer-box") && !root.current?.contains(document.activeElement), enlarge);
+  /** A note or words of the user's own in this card. The field counts also while the keyboard is out of the window, as when the setting is changed. */
+  const writesHere = () => { const used = usedAnswerField(); return !!used && !!root.current?.contains(used) && (used.matches(".question-note") || used.value !== (seeds[question.id]?.customAnswer ?? "")); };
+  useOpensLarge(fork && (open || large) && state.questionOpensAs === "window", large, { machine, threadId, requestId }, () => writesHere() || writesElsewhere(null) && !document.activeElement?.closest(".composer-box") && !root.current?.contains(document.activeElement), enlarge);
   const tabs = <div className="question-tabs" role="tablist" aria-label="Questions" onKeyDown={(event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault(); const next = (index + (event.key === "ArrowRight" ? 1 : questions.length - 1)) % questions.length;

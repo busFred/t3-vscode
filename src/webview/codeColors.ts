@@ -47,8 +47,11 @@ function requestColors(code: string, language: string, of: CodeTheme, wanted: ()
     let lines: CodeLines | null = null;
     // An unknown language, or a grammar that fails, stays plain; a highlighter that did not load is tried again by the next block.
     const loaded = await loadEngine().catch(() => null);
+    if (!wanted()) return undefined;
     if (!loaded) return null;
-    try { lines = await loaded.color(code, language, of, pause); } catch { lines = null; }
+    // A chat that was left ends the work at its next piece, so what is shown now comes to its turn.
+    const goOn = async () => { await pause(); if (!wanted()) throw new Error("No longer wanted."); };
+    try { lines = await loaded.color(code, language, of, goOn); } catch { if (!wanted()) return undefined; lines = null; }
     map.set(key, lines); if (map.size > KEPT) map.delete(map.keys().next().value!);
     await pause();
     return lines;

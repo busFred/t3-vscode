@@ -49,6 +49,8 @@ import { readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
+import { workspaceRelativeFilePath } from "@t3tools/shared/path";
+import { fileUrlOf, pathsLike } from "./fileLinks.js";
 import { ScheduledTaskUpsertInput, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { OrchestrationV2TurnItemJson, isProviderNativeSubagentThread, type OrchestrationV2ShellSnapshot, type OrchestrationV2ShellStreamItem, type OrchestrationV2ThreadProjection, type OrchestrationV2ThreadStreamItem, type OrchestrationV2TurnItem, type OrchestrationV2ThreadShell, type OrchestrationV2Checkpoint, type OrchestrationV2ArchivedShellSnapshot } from "@t3tools/contracts/orchestrationV2";
 import { ModelSelection as ModelSelectionSchema } from "@t3tools/contracts/modelSelection";
@@ -1612,8 +1614,8 @@ export class HostState {
     const thread = this.findThread(threadId), project = this.visibleProjects().find(item => item.id === thread?.projectId);
     const remoteRoot = thread?.worktreePath ?? project?.workspaceRoot, localRoot = project && this.repositoryRoot(project);
     if (!remoteRoot || !localRoot) return path;
-    const inside = relative(remoteRoot, path);
-    return inside === "" ? localRoot : !inside.startsWith("..") && !isAbsolute(inside) ? join(localRoot, inside) : path;
+    const inside = workspaceRelativeFilePath(path, remoteRoot);
+    return inside === null ? path : inside === "." ? localRoot : join(localRoot, inside);
   }
   private visibleProjects() {
     return this.memo("visibleProjects", [this.shell, this.archive, this.workspaceRemoteKeys, ...this.workspaceRoots()],
@@ -2281,7 +2283,7 @@ export class HostState {
     // conversation's when its own transcript holds it, not only when the ids match.
     const rows = this.boundThread(id)?.projection?.visibleTurnItems ?? [];
     const inConversation = (record: ResponseContextRecord) => record.citation.threadId === id
-      || rows.some((row) => row.sourceThreadId === record.citation.threadId && row.item.type === "assistant_message" && row.item.messageId === record.citation.messageId);
+      || rows.some((row) => row.sourceThreadId === record.citation.threadId && row.item.type === (record.from === "user" ? "user_message" : "assistant_message") && row.item.messageId === record.citation.messageId);
     const refused = responseRecords.find((record) => sentReplies.has(record.contextId) && (!inConversation(record) || !ownEnvironments.has(record.citation.environmentId) || record.citation.text.length > RESPONSE_OPENING_MAX_CHARS));
     if (refused) {
       // A saved draft can reply to a carried-over response on a history page that is not loaded since a reload.
@@ -3849,9 +3851,11 @@ export class HostState {
     else state.projection = mergeOlderHistoryIntoProjection(state.projection, job.historyPages.get(match!.rowKey) ?? [row]);
     this.emit();
   }
-  /** The machines whose files the `@` menu of a view can search. `cwd`: the chat's project there, or null when that machine does not have it. */
+  /** The machines whose files the `@` menu of a view can search, none where a message could not carry one. `cwd`: the chat's project there, or null when that machine does not have it. */
   private fileMachines(viewId: string) {
-    const view = this.requireView(viewId), here = this.attachmentEnvironment(view.activeThreadId, viewId), local = this.server?.descriptor.environmentId;
+    const view = this.requireView(viewId), config = view.activeThreadId ? this.configForThread(view.activeThreadId) : this.draftConfig(view);
+    if (!forkFeatureEnabled("filesOfMachines", this.forkOn, config?.environment?.serverVersion)) return [];
+    const here = this.attachmentEnvironment(view.activeThreadId, viewId), local = this.server?.descriptor.environmentId;
     if (!here || !local) return [];
     const thread = this.findThread(view.activeThreadId), draft = this.conversationDraft(view), projectId = thread?.projectId ?? draft.projectId;
     const all = this.projectsOnMachines(), root = projectId || !draft.workspaceRoot ? undefined : this.pathIdentity(draft.workspaceRoot);
@@ -3868,14 +3872,14 @@ export class HostState {
     const view = this.requireView(viewId), thread = this.findThread(view.activeThreadId), draft = this.conversationDraft(view);
     const inProject = !!(thread?.projectId ?? draft.projectId ?? draft.workspaceRoot);
     const config = thread ? this.configForThread(thread.id) : this.draftConfig(view);
-    const machines = inProject && forkFeatureEnabled("filesOfMachines", this.forkOn, config?.environment?.serverVersion) ? this.fileMachines(viewId) : [];
+    const machines = inProject ? this.fileMachines(viewId) : [];
     return { kinds: [...(inProject ? ["file" as const] : []), ...(thread && !thread.archivedAt && this.sideChatReason(thread) === null ? ["session" as const] : []),
       ...(this.projectsBeside(viewId, "", true).length ? ["project" as const] : []), ...(hasMentionableModels(config?.providers ?? []) ? ["model" as const] : [])],
       machines: machines.length > 1 ? machines.map(({ cwd: _cwd, ...machine }) => machine) : [] };
   }
   private projectsBeside(viewId: string, query: string, only: boolean): ComposerSuggestion[] {
     const here = this.attachmentEnvironment(this.requireView(viewId).activeThreadId, viewId);
-    return here ? projectSuggestions(this.projectsOnMachines(), here, query, only, (path) => pathToFileURL(path).toString()) : [];
+    return here ? projectSuggestions(this.projectsOnMachines(), here, query, only, fileUrlOf) : [];
   }
   private fileCalls(environmentId: string): FileCalls | undefined {
     return environmentId === this.server?.descriptor.environmentId ? this.client.localCalls?.() : this.client.environmentCalls?.(environmentId);
@@ -3982,7 +3986,7 @@ export class HostState {
       this.requireView(viewId);
       // Repository-relative paths mean the same file on that machine; links still open the local copy when there is one.
       return [...named, ...result.entries.map(entry => {
-        const path = resolve(cwd, entry.path), uri = pathToFileURL(path).toString(), value = entry.path.replaceAll("\\", "/");
+        const path = pathsLike(cwd).resolve(cwd, entry.path), uri = fileUrlOf(path), value = entry.path.replaceAll("\\", "/");
         return { id: `path:${entry.kind}:${machine}:${path}`, kind: entry.kind, value, uri, label: basename(entry.path), description: value.includes("/") ? value.slice(0, value.lastIndexOf("/")) : "" };
       })].slice(0, 100);
     }

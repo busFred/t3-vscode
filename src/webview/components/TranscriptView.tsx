@@ -23,7 +23,7 @@ import type { HostStateSnapshot, TranscriptItem, WireTurnItem } from "../../shar
 import { RestorePreview } from "./RestorePreview";
 import { RemoteSessionContext, useRemoteSession } from "../remoteSession";
 import { useActions } from "../actions";
-import { ModelNamesContext, useModelName } from "../modelNames";
+import { ModelNamesContext, modelNameKey, useModelName } from "../modelNames";
 import { describeModelSwitch } from "../../shared/modelSwitch";
 import { toolOutputImages } from "@t3tools/shared/toolOutput";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -361,7 +361,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   // Slug to display name for recorded model switches, rebuilt only when the catalog itself changes.
   const modelNames = useMemo(() => {
     const names = new Map<string, string>();
-    for (const provider of state.providers) for (const model of provider.models) if (model.name) names.set(model.slug, model.name);
+    for (const provider of state.providers) for (const model of provider.models) if (model.name) names.set(model.slug, model.name).set(modelNameKey(model.slug, provider.instanceId), model.name);
     return names;
   }, [state.providers]);
   const thread = state.threads.find(thread => thread.id === id);

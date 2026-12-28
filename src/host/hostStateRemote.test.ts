@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveChatFileLink } from "./fileLinks.js";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { promisify } from "node:util";
@@ -108,7 +109,7 @@ class RemoteTransport extends FakeTransport {
 }
 
 interface Fixture { host: HostState; client: RemoteTransport; repo: string; cleanup(): Promise<void> }
-async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string; origin?: string | null; withWorktrees?: boolean; localWorktree?: boolean; fork?: boolean; localIdentity?: boolean } = {}): Promise<Fixture> {
+async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string; origin?: string | null; withWorktrees?: boolean; localWorktree?: boolean; fork?: boolean | (() => boolean); localIdentity?: boolean } = {}): Promise<Fixture> {
   const base = await mkdtemp(join(tmpdir(), "t3-remote-host-"));
   const root = await realpath(base), repo = join(root, "repo");
   await mkdir(repo);
@@ -137,7 +138,7 @@ async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string
   client.threadOwners.set("remote-thread", REMOTE); client.threadOwners.set("other-thread", REMOTE_OTHER);
   client.statuses = [{ ...REMOTE, httpBaseUrl: "https://studio.example", enabled: true, state: "connected", expiresAt: null }];
   const host = new HostState({ home: "/tmp/fake-t3-remote-test", credentials, discover: async () => ({ ok: true, server }), reconnectDelayMs: 0,
-    workspaceRoots: () => [repo], workspaceRoot: () => repo, forkFeaturesEnabled: () => options.fork === true,
+    workspaceRoots: () => [repo], workspaceRoot: () => repo, forkFeaturesEnabled: () => typeof options.fork === "function" ? options.fork() : options.fork === true,
     ...(options.withWorktrees ? { worktreeStorageRoot: join(root, "worktree-storage") } : {}) }, client);
   await host.start();
   return { host, client, repo, cleanup: async () => {
@@ -792,8 +793,8 @@ test("side chat capability and fork, first message, and reference use the parent
   assert.equal(host.sideChatContext(SIDEBAR_VIEW_ID, id).record.environmentId, "studio");
 });
 
-async function machineFixture(t: { after(run: () => unknown): void }, serverVersion = "0.1.18-rev.3") {
-  const f = await fixture({ fork: true, localIdentity: true }); t.after(f.cleanup);
+async function machineFixture(t: { after(run: () => unknown): void }, serverVersion = "0.1.18-rev.3", fork: boolean | (() => boolean) = true) {
+  const f = await fixture({ fork, localIdentity: true }); t.after(f.cleanup);
   f.client.config = { ...f.client.config, environment: { ...f.client.config.environment, serverVersion, capabilities: { repositoryIdentity: true, fileAttachments: { maxUploadBytes: 100 } } } as never };
   const contents: Record<string, string> = { "/src/app.ts": "const app = 1;" };
   const web = createServer((request, response) => { const body = contents[request.url!]; response.writeHead(body === undefined ? 404 : 200, { "content-type": "text/plain; charset=utf-8" }); response.end(body); });
@@ -823,6 +824,14 @@ test("An older T3 Code would lose the file, so its chats offer no other machine"
   const f = await fixture({ fork: true, localIdentity: true }); t.after(f.cleanup); await f.host.selectThread("local-thread");
   f.client.config = { ...f.client.config, environment: { ...f.client.config.environment, serverVersion: "0.1.18-rev.2", capabilities: {} } as never };
   assert.deepEqual(f.host.mentionScope().machines, []); assert.deepEqual(f.host.mentionScope().kinds.slice(0, 1), ["file"]);
+});
+test("With fork features off, or for an older T3 Code, a search on another machine is refused whatever the page asks", async (t) => {
+  let fork = true;
+  const f = await machineFixture(t, "0.1.18-rev.3", () => fork), asked = () => f.client.remoteSearches.length, before = asked();
+  fork = false;
+  assert.deepEqual(f.host.mentionScope().machines, []); await assert.rejects(f.host.composerSuggestions("path", ":file{Studio Mac} app", false), /No machine is called Studio Mac/); assert.equal(asked(), before);
+  fork = true; f.client.config = { ...f.client.config, environment: { ...f.client.config.environment, serverVersion: "0.1.18-rev.2" } as never };
+  await assert.rejects(f.host.composerSuggestions("path", ":file{Studio Mac} app", false), /No machine is called Studio Mac/); assert.equal(asked(), before);
 });
 test("A message takes a copy of the file as it is now, and names machine and folder", async (t) => {
   const f = await machineFixture(t); await f.send(f.text);
@@ -857,4 +866,12 @@ test("Nothing is sent, and no copy is left, when the file cannot be had", async 
 test("A copy goes again when its message could not be sent", async (t) => {
   const f = await machineFixture(t); f.client.failNextDispatch = "refused"; await assert.rejects(f.send(f.text), /refused/);
   assert.equal(f.client.remoteUploads.length, 1); assert.equal(f.client.remoteDeletes.length, 1);
+});
+test("Links to projects and files of a Windows machine keep its own paths, and open the local copy", async (t) => {
+  const f = await fixture({ remoteWorkspaceRoot: () => "D:\\work\\my widget" }); t.after(f.cleanup); await f.host.selectThread("remote-thread");
+  const [project] = await f.host.composerSuggestions("path", ":project widget", false), file = (await f.host.composerSuggestions("path", "app", false)).find(({ kind }) => kind === "file");
+  assert.deepEqual([project!.value, project!.uri], ["D:/work/my widget/", "file:///D:/work/my%20widget/"]);
+  assert.equal(file!.uri, "file:///D:/work/my%20widget/src/app.ts");
+  const opens = (href: string) => f.host.localPathForThread("remote-thread", resolveChatFileLink(href, f.host.workspaceForThread("remote-thread") ?? null, null).path);
+  assert.deepEqual([project!.uri!, file!.uri!, "d:/Work/my widget/src/app.ts", "src/app.ts", "file:///D:/work/elsewhere/a.ts"].map(opens), [f.repo, join(f.repo, "src/app.ts"), join(f.repo, "src/app.ts"), join(f.repo, "src/app.ts"), "D:\\work\\elsewhere\\a.ts"]);
 });

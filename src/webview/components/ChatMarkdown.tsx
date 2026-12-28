@@ -53,7 +53,7 @@ const MarkdownScopeContext = createContext<MarkdownScope>({ threadId: "", assetS
 const MODEL_HREF = "t3-context:model:";
 /** A model named in a sent message, as the message box shows it. One this machine does not know stays as typed. */
 function ModelLabel({ source }: { source: string }) {
-  const [mention] = collectComposerModelMentions(source), name = useModelName()(mention?.model ?? "");
+  const [mention] = collectComposerModelMentions(source), nameOf = useModelName(), name = mention && nameOf(mention.model, mention.instanceId);
   return mention && name ? <span className="text-chip" title={`${mention.instanceId}/${mention.model}`}><CpuIcon size={12} aria-hidden="true" />{name}</span> : <>{source}</>;
 }
 function remarkModelMentions() {

@@ -44,6 +44,16 @@ export async function verifyForkComposer(page, evidence) {
   assert.match(await mode.getAttribute('title'), /^Permissions: .+\. .+/); await mode.click(); const now = page.getByRole('menuitemradio', { checked: true }); await now.waitFor(); assert.ok(await now.evaluate(node => node === document.activeElement));
   if (evidence) await page.screenshot({ path: `${evidence}/permissions.png` });
   await page.getByRole('menuitemradio', { name: /^Full access/ }).click(); await page.waitForFunction(() => window.__requests.some(({ method, params }) => method === 'setModes' && params.runtimeMode === 'full-access')); assert.ok(await mode.evaluate(node => node === document.activeElement));
+  // A menu of the box goes with the box: a question that comes over it gets no choice meant for the menu.
+  const asked = await page.evaluate(() => ({ fork: window.__state.fork, answering: window.__state.answering, pending: window.__state.pending })), modes = () => page.evaluate(() => window.__requests.filter(({ method }) => method === 'setModes').length), before = await modes();
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill(''); await page.waitForTimeout(1600);
+  for (const [name, open, menu] of [['permissions', () => mode.click(), page.getByRole('menu', { name: 'Permissions' })], ['models', () => model.click(), page.locator('.model-picker')]]) {
+    await open(); await menu.waitFor();
+    await page.evaluate(name => window.__replace({ fork: { window: 'one', groups: [] }, answering: { machine: 'far', files: true, held: {} }, pending: { approvals: [], secrets: [], userInputs: [{ requestId: `over-${name}`, createdAt: new Date().toISOString(), responseCapability: 'live', dismissible: true, questions: [{ id: 'one', header: 'Over', question: 'Now?', options: [{ label: 'Yes', description: '' }, { label: 'No', description: '' }] }] }] } }), name);
+    await page.locator('.question-card.asks').waitFor(); await page.waitForTimeout(80); assert.equal(await menu.count(), 0, `The menu of ${name} went with the message box`); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await page.waitForTimeout(80); assert.equal(await modes(), before, name);
+    await page.evaluate(() => window.__replace({ pending: { approvals: [], secrets: [], userInputs: [] } })); await page.locator('.question-card').waitFor({ state: 'detached' });
+  }
+  await page.evaluate(state => window.__replace({ fork: undefined, answering: undefined, ...state }), asked);
   await page.evaluate(used => window.__replace({ contextUsage: used }), used); await page.setViewportSize(size);
   console.log('PASS: machine, checkout and branch in one low row below the message box, wide and narrow, with their controls.');
 }
