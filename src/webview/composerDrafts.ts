@@ -28,10 +28,11 @@ const outsideCursor = new Map<string, number>();
 const pictureNumbers = new Map<string, number>();
 export function takePictureNumber(key: string): number { const number = nextPictureNumber(readDraft(key).attachments, pictureNumbers.get(key)); pictureNumbers.set(key, number); return number; }
 /** Drafts as another computer's text made them, until the extension has them: it knows by the revision that both are the same. */
-const filled = new Map<string, { readonly revision: number; readonly draft: ComposerDraft }>();
-let filling: number | undefined;
+const filled = new Map<string, Filling & { readonly draft: ComposerDraft }>();
+interface Filling { readonly revision: number; /** Beside the own text, so the two together are new to all computers. */ readonly both: boolean }
+let filling: Filling | undefined;
 /** All changes that `change` makes put the text of that revision into the box. */
-export function fillFromElsewhere(revision: number, change: () => void): void { filling = revision; try { change(); } finally { filling = undefined; } }
+export function fillFromElsewhere(revision: number, change: () => void, both = false): void { filling = { revision, both }; try { change(); } finally { filling = undefined; } }
 const listeners = new Map<string, Set<() => void>>();
 export const readDraft = (key: string): ComposerDraft => drafts.get(key) ?? EMPTY;
 export const readDraftSelection = (key: string): TextSelection | undefined => selections.get(key);
@@ -150,7 +151,7 @@ export function updateDraft(key: string, update: DraftChange, edit?: DraftTextEd
   const previous = readDraft(key), changed = update(previous);
   const next: ComposerDraft = withoutLostTime(changed.attachments?.length && changed.text !== previous.text ? { ...changed, attachments: asideWithLabel(changed.attachments, previous.text, changed.text, !fromBox) } : changed);
   // Store first: replaying the change into the input notifies React, which must already see the text it will read back.
-  drafts.set(key, next); if (filling !== undefined) filled.set(key, { revision: filling, draft: next });
+  drafts.set(key, next); if (filling !== undefined) filled.set(key, { ...filling, draft: next });
   if (edit && !fromBox) {
     const moves = movesBetween(previous.attachments, next.attachments), beside = besideChange(previous, next);
     if (next.text !== previous.text || moves.length || beside) editors.get(key)?.(previous.text, next.text, edit, moves, beside);
@@ -250,8 +251,8 @@ function persist(key: string): void {
   // Post immediately: closing a tab must not discard a renderer-side debounce timer.
   const draft = readDraft(key);
   const saved = { ...draft, attachments: (draft.attachments ?? []).map(file => { if (!file.attachment) return file; const { previewUrl: _preview, ...metadata } = file; return metadata; }) };
-  const version = (saveVersions.get(key) ?? 0) + 1, next = waitingDraft(key), from = filled.get(key), unsent = from?.draft === draft ? from.revision : undefined; saveVersions.set(key, version);
-  const save = bridge.request("saveComposerDraft", { draftKey: key, draft: saved, selection: selections.get(key), ...(next ? { next } : {}), ...(unsent === undefined ? {} : { unsent }), ...(hasPendingKeys(key) ? { hasKeys: true } : {}) }).then(() => {
+  const version = (saveVersions.get(key) ?? 0) + 1, next = waitingDraft(key), from = filled.get(key), taken = from?.draft === draft ? { unsent: from.revision, ...(from.both ? { both: true } : {}) } : {}; saveVersions.set(key, version);
+  const save = bridge.request("saveComposerDraft", { draftKey: key, draft: saved, selection: selections.get(key), ...(next ? { next } : {}), ...taken, ...(hasPendingKeys(key) ? { hasKeys: true } : {}) }).then(() => {
     if (from && filled.get(key) === from) filled.delete(key);
     if (saveVersions.get(key) !== version) return;
     failedSaves.delete(key);

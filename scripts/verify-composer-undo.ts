@@ -106,14 +106,15 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   assert.equal(await message.inputValue(), "", "undo must not resurrect a message that was already sent");
 
   // The text of another computer comes in by itself: one step, below it the typing from before, and the cursor stays with whoever has it.
-  const fromElsewhere = async (unsent: { step: "take" | "empty"; revision: number }, draft: { text: string; contexts: never[] } | null) => {
+  const fromElsewhere = async (unsent: { step: "take" | "empty" | "offer"; revision: number }, draft: { text: string; contexts: never[] } | null, both?: string) => {
     await page.route("**/rpc*", async (route) => {
       const payload = route.request().postDataJSON() as { id: number; method: string };
       if (payload.method !== "takeUnsent") { await route.fallback(); return; }
       await route.fulfill({ contentType: "application/json", body: JSON.stringify({ id: payload.id, result: { revision: unsent.revision, draft } }) });
     });
     await page.evaluate((data) => window.postMessage({ event: "stateChanged", data }, "*"), { ...host.snapshot(viewId), unsent: { ...unsent, since: "2026-12-28T17:34:00.000Z" } } as never);
-    await expected(draft?.text ?? ""); await page.unroute("**/rpc*");
+    if (both !== undefined) await page.getByRole("button", { name: "Use both", exact: true }).click();
+    await expected(both ?? draft?.text ?? ""); await page.unroute("**/rpc*");
     await page.evaluate((data) => window.postMessage({ event: "stateChanged", data }, "*"), host.snapshot(viewId) as never);
   };
   await reset(""); await message.focus();
@@ -128,6 +129,12 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await fromElsewhere({ step: "take", revision: 2 }, { text: "from the other computer", contexts: [] });
   assert.equal(await message.evaluate((field) => document.activeElement === field), false, "a text that comes in by itself must not take the cursor");
   await message.focus(); await message.press("Control+z"); await expected("typed here"); await message.press("Control+y"); await expected("from the other computer");
+  // Both texts: the other one comes below the one here, as one step between the typing before and after it.
+  await reset(""); await message.focus(); await message.pressSequentially("Same start. Mine"); await expected("Same start. Mine");
+  const both = "Same start. Mine\n\nTheirs"; await fromElsewhere({ step: "offer", revision: 2 }, { text: "Same start. Theirs", contexts: [] }, both); await focused();
+  await message.press("Control+End"); await message.pressSequentially("!"); await expected(`${both}!`); await message.press("Control+z"); await expected(both);
+  await message.press("Control+z"); await expected("Same start. Mine"); await message.press("Control+z"); assert.ok((await message.inputValue()).length < "Same start. Mine".length, "the typing before both texts were joined still undoes");
+  await message.press("Control+y"); await expected("Same start. Mine"); await message.press("Control+y"); await expected(both);
   // Sent there: like a message sent here, it must not come back.
   await fromElsewhere({ step: "empty", revision: 3 }, null); await message.press("Control+z");
   assert.equal(await message.inputValue(), "", "undo must not resurrect a message that was sent on another computer");

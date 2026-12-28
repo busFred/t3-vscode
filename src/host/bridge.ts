@@ -425,7 +425,7 @@ export class BridgeHandler {
           const draft = parseDraftTransfer(params, key, true); if (!draft) throw new Error("Invalid draft.");
           const selection = params.selection;
           if (selection !== undefined && (!isObject(selection) || !Number.isSafeInteger(selection.start) || !Number.isSafeInteger(selection.end) || Number(selection.start) < 0 || Number(selection.end) < Number(selection.start))) throw new Error("Invalid draft cursor.");
-          this.hostState.saveComposerDraft(key, draft.draft, selection as { start: number; end: number } | undefined, viewId, parseDraftTransfer({ draftKey: key, draft: params.next }, key)?.draft, { hasKeys: params.hasKeys === true, unsent: Number.isSafeInteger(params.unsent) ? params.unsent as number : undefined });
+          this.hostState.saveComposerDraft(key, draft.draft, selection as { start: number; end: number } | undefined, viewId, parseDraftTransfer({ draftKey: key, draft: params.next }, key)?.draft, { hasKeys: params.hasKeys === true, both: params.both === true, unsent: Number.isSafeInteger(params.unsent) ? params.unsent as number : undefined });
           return { id: message.id, result: true };
         }
         case "composerState": {
@@ -562,7 +562,8 @@ export class BridgeHandler {
         }
         case "draftAction": await this.hostState.draftAction(id(), stringParam(params, "draftId"), stringParam(params, "action"), sendAtParam(params), viewId); break;
         case "openSessionDraft": return { id: message.id, result: await this.hostState.openSessionDraft(id(), stringParam(params, "draftId"), viewId) };
-        case "takeUnsent": return { id: message.id, result: await this.hostState.takeUnsent(id(), viewId) };
+        case "takeUnsent": return { id: message.id, result: await this.hostState.takeUnsent(id(), viewId, params.both === true) };
+        case "readUnsent": return { id: message.id, result: this.hostState.readUnsent(id(), viewId) };
         case "keepUnsent": this.hostState.keepUnsent(id(), viewId); break;
         case "removeOpenedDraft": {
           if (!Number.isSafeInteger(params.revision)) throw new Error("Invalid draft.");

@@ -313,6 +313,14 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       const text = `${baseline} And from elsewhere.`, inserted = await scenario(view, `${label}: text of another computer`, async () => { await there(baseline, text); await expected(view, text); });
       if (inserted === undefined) return;
       await there(text, ''); await expected(view, ''); await workbench.keyboard.press('Control+z'); await new Promise((done) => setTimeout(done, 500)); assert.equal(await value(view), '', `${label}: undo must not bring back a text that was sent on another computer`);
+      // Both computers write on: "Use both" puts the other text below the one here, as one step. The keys come fast enough that what is typed here is not saved before the other computer's text arrives.
+      let arrived = false; await reset(view); await view.wait(`!document.querySelector('.other-unsent')`, 5_000);
+      const elsewhere = there(baseline, `${baseline} Theirs.`).finally(() => { arrived = true; }); elsewhere.catch(() => undefined);
+      await new Promise((done) => setTimeout(done, 2_000)); // the text above goes to the server first
+      for (let key = 0; !await view.evaluate(`!!document.querySelector('.other-unsent')`); key += 1) { if (key > 250) { await elsewhere; throw new Error(`the box did not ask about the other text; arrived: ${arrived}`); } await workbench.keyboard.type(' mine'[key % 5]); await new Promise((done) => setTimeout(done, 150)); }
+      await elsewhere; const mine = await value(view); assert.ok(mine.startsWith(`${baseline} m`), mine);
+      await view.evaluate(`[...document.querySelectorAll('.other-unsent button')].find(button => button.textContent === 'Use both').click()`); await expected(view, `${mine}\n\nTheirs.`);
+      await roundTrip(view, `${label}: both unsent texts`, mine);
     } catch (error) { failures.push(error); console.error(`${label}: text of another computer: ${error.message}`); }
     finally { await forkFeatures(false); await view.wait(`!document.querySelector('.composer-area.with-row')`, 20_000); }
   };

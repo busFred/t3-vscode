@@ -1,4 +1,4 @@
-import { draftFields, inPictureOrder, liveAttachments, renumberSent, toSentMessage, type CutTakes } from "../shared/pictureLabels.js";
+import { draftFields, inPictureOrder, liveAttachments, readableText, renumberSent, toSentMessage, type CutTakes } from "../shared/pictureLabels.js";
 import "../shared/sourceText.js";
 import { repositoryProjectLabels } from "../shared/projectNames.js";
 import { connectionFailure, type ConnectionLog } from "./connectionLog.js";
@@ -30,7 +30,7 @@ import type { SessionDraft, SessionUnsent } from "@t3tools/contracts/sessionDraf
 import { isAhead } from "../shared/draftTime.js";
 import { isForkComposerCommand } from "@t3tools/shared/composerTrigger";
 import { reopenMessage, type KeptFile } from "../shared/messageHistory.js";
-import { holdsUnsent, unsentWriter, type SyncedUnsent, type TakenUnsent, type UnsentOffer } from "../shared/unsentText.js";
+import { holdsUnsent, unsentWriter, type OtherUnsent, type SyncedUnsent, type TakenUnsent, type UnsentOffer } from "../shared/unsentText.js";
 import { createUnsentSync, type UnsentSync } from "./unsentSync.js";
 import { download, machineFileState, readMachineFile, type FileCalls } from "./machineFiles.js";
 import type { OrchestrationMessageContext, ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
@@ -1176,8 +1176,8 @@ export class HostState {
     this.reconcileUnsent();
     return { draft: record.draft, selection: record.selection };
   }
-  /** `unsent`: the box shows what `takeUnsent` gave it at that revision. `hasKeys`: a pasted key waits beside it, which must not leave this computer. */
-  saveComposerDraft(threadId: string, draft: ViewDraft, selection: TextSelection | undefined, viewId = SIDEBAR_VIEW_ID, next?: ViewDraft, { unsent, hasKeys = false }: { readonly unsent?: number | undefined; readonly hasKeys?: boolean } = {}): void {
+  /** `unsent`: the box shows what `takeUnsent` gave it at that revision, and with `both` its own text too, which the other computers do not have yet. `hasKeys`: a pasted key waits beside it, which must not leave this computer. */
+  saveComposerDraft(threadId: string, draft: ViewDraft, selection: TextSelection | undefined, viewId = SIDEBAR_VIEW_ID, next?: ViewDraft, { unsent, both = false, hasKeys = false }: { readonly unsent?: number | undefined; readonly both?: boolean; readonly hasKeys?: boolean } = {}): void {
     this.requireView(viewId);
     const known = this.composerDrafts.owned(this.draftScope(), threadId, viewId);
     // Local durability must not depend on the server staying connected between input and save.
@@ -1212,7 +1212,7 @@ export class HostState {
     if (hasKeys) this.keyedBoxes.add(record.id); else this.keyedBoxes.delete(record.id);
     const taken = unsent === undefined ? undefined : this.takenUnsent.get(record.id); if (taken) this.takenUnsent.delete(record.id);
     if (taken) for (const { key } of attachments ?? []) { const bytes = taken.bytes.get(key); if (bytes) this.composerDrafts.keepFile(record, key, bytes); }
-    this.composerDrafts.save(record, { ...text, ...(attachments ? { attachments } : {}), ...(machine ? { environmentId: machine } : {}) }, selection, unsent === undefined ? undefined : { revision: unsent, ...(taken ? { files: taken.files } : {}) });
+    this.composerDrafts.save(record, { ...text, ...(attachments ? { attachments } : {}), ...(machine ? { environmentId: machine } : {}) }, selection, unsent === undefined ? undefined : { revision: unsent, ...(taken ? { files: taken.files } : {}), ...(both ? { content: "" } : {}) });
   }
   private async completeDraftUpload(record: StoredComposerDraft, file: DraftAttachment, bytes: Uint8Array, viewId: string, threadId: string): Promise<DraftAttachment> {
     const key = `${record.id}:${file.key}`, environmentId = this.attachmentEnvironment(threadId, viewId)!, target = this.remoteTarget(environmentId);
@@ -2021,10 +2021,10 @@ export class HostState {
         const message = this.unsentMessage(record, id, uploadsAgain); if (message === null) return "held";
         const saved = await calls().saveUnsent({ writer, revision, ...message.input }); return saved === "changed" ? saved : { saved, files: message.files };
       },
-      isSame: async () => {
+      open: async () => {
         const { unsent, text, attachments, context } = await calls().openUnsent(), { draft } = record, target = this.remoteTarget(this.attachmentEnvironment(id)!);
         for (const { id } of attachments) void this.client.deleteAttachment(id, target).catch(() => undefined);
-        return { revision: unsent.revision, same: !attachments.length && !context && !liveAttachments(draft.text, draft.attachments).length && !draft.contexts.some((entry) => contextIsReferenced(draft.text, entry)) && text.trim() === draft.text.trim() };
+        return { revision: unsent.revision, content: { text: readableText(text), files: attachments.map(({ name }) => name) }, same: !attachments.length && !context && !liveAttachments(draft.text, draft.attachments).length && !draft.contexts.some((entry) => contextIsReferenced(draft.text, entry)) && text.trim() === draft.text.trim() };
       },
     }, () => this.scheduleEmit());
   }
@@ -2060,16 +2060,16 @@ export class HostState {
       })().catch(() => undefined).finally(release);
     }
   }
-  /** The other computer's text for the box of a view, which decides whether it can still take it. */
-  async takeUnsent(id: string, viewId = SIDEBAR_VIEW_ID): Promise<TakenUnsent | null> {
+  /** The other computer's text for the box of a view, which decides whether it can still take it. `both`: below the box's own text, which it is asked about. */
+  async takeUnsent(id: string, viewId = SIDEBAR_VIEW_ID, both = false): Promise<TakenUnsent | null> {
     this.requireView(viewId);
     const record = this.composerDrafts.owned(this.draftScope(), id, viewId), offer = record && this.unsentSyncs.get(record.id)?.sync.offer();
-    if (!record || !offer || offer.step === "offer") return null;
+    if (!record || !offer || (offer.step === "offer") !== both) return null;
     if (offer.step === "empty") return { revision: offer.revision, draft: null };
     const environmentId = this.attachmentEnvironment(id, viewId)!, target = this.remoteTarget(environmentId), opened = await this.client.sessionDrafts!(id).openUnsent(), { revision } = opened.unsent;
     const release = (copies: ReadonlyArray<ChatAttachment>) => { for (const copy of copies) void this.client.deleteAttachment(copy.id, target).catch(() => undefined); };
     try {
-      if (opened.unsent.isEmpty) return { revision, draft: null };
+      if (opened.unsent.isEmpty) return both ? null : { revision, draft: null };
       const reopened = reopenMessage("unsent", opened);
       if (!reopened) { release(opened.attachments); return { revision, draft: null, problem: "The other text holds something that only T3 Code's own message box can edit. Open the session there." }; }
       // A file that is here already is not fetched again.
@@ -2080,9 +2080,13 @@ export class HostState {
       release(opened.attachments.filter(({ id }) => !received.some((file) => file.attachment!.id === id)));
       const attachments = reopened.files.map((file): DraftAttachment => { const own = held(file); return own ? { ...own, contextId: file.contextId } : received.find(({ attachment }) => attachment!.id === file.attachment.id)!; });
       const files = Object.fromEntries(attachments.map((file, index) => [file.key, { id: names.get(reopened.files[index]!.attachment.id)!, print: bytes.has(file.key) ? createHash("sha256").update(bytes.get(file.key)!).digest("hex") : known[file.key]!.print }]));
-      this.takenUnsent.set(record.id, { revision, files, bytes });
+      this.takenUnsent.set(record.id, { revision, files: both ? { ...known, ...files } : files, bytes });
       return { revision, draft: { text: reopened.text, contexts: reopened.contexts, attachments } };
     } catch (cause) { release(opened.attachments); throw cause; }
+  }
+  /** The words of the other text, which the box is asked about. */
+  readUnsent(id: string, viewId = SIDEBAR_VIEW_ID): OtherUnsent | null {
+    this.requireView(viewId); const record = this.composerDrafts.owned(this.draftScope(), id, viewId); return (record && this.unsentSyncs.get(record.id)?.sync.other()) ?? null;
   }
   /** This box's text stays, and the person's other computers get it. */
   keepUnsent(id: string, viewId = SIDEBAR_VIEW_ID): void {

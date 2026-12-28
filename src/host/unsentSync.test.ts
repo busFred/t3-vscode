@@ -23,7 +23,7 @@ function session(t: TestContext) {
         if (revision !== (state.unsent?.revision ?? 0)) return "changed";
         const saved = write(text, writer); if (state.losesAnswer) throw new Error("Connection lost."); return { saved, files: undefined };
       },
-      isSame: async () => { const { unsent, text } = state; await answer(); return { revision: unsent!.revision, same: text === record.text }; },
+      open: async () => { const { unsent, text } = state; await answer(); if (state.losesAnswer) throw new Error("Connection lost."); return { revision: unsent!.revision, same: text === record.text, content: { text, files: [] } }; },
     }, () => { if (page) act(); });
     let sync = make(), page = true;
     const act = () => { const offer = sync.offer(); if (offer?.step !== "take" && offer?.step !== "empty") return; record.text = offer.step === "take" ? state.text : ""; record.synced = { revision: state.unsent!.revision, content: record.text }; sync.changed(); };
@@ -48,11 +48,17 @@ test("A pause in typing is saved, and another computer is followed", async (t) =
 test("Text of its own is never replaced: the person picks", async (t) => {
   const { state, write, box, later } = session(t), a = box();
   a.type("Mine"); write("From elsewhere"); await later(); assert.equal(a.text, "Mine"); assert.equal(state.text, "From elsewhere");
-  assert.deepEqual(a.sync.offer(), { step: "offer", revision: 1, since: SINCE });
+  assert.deepEqual(a.sync.offer(), { step: "offer", revision: 1, since: SINCE, readable: true }); assert.deepEqual(a.sync.other(), { text: "From elsewhere", files: [] });
   // Keep mine.
   a.sync.keepMine(); await later(); assert.equal(state.text, "Mine"); assert.equal(a.sync.offer(), null);
   // Use it: the box's own text goes to the drafts, which empties the box.
   a.type("Mine again"); write("Another one"); await later(); assert.equal(a.sync.offer()?.step, "offer"); a.type(""); await later(); assert.equal(a.text, "Another one"); assert.equal(state.text, "Another one");
+});
+
+test("Both texts together go to all computers, and one that could not be fetched is offered unread", async (t) => {
+  const { state, write, box, later } = session(t), a = box();
+  a.type("Mine"); const theirs = write("Theirs"); await later(); a.record.synced = { revision: theirs!.revision, content: "" }; a.type("Mine\n\nTheirs"); assert.equal(a.sync.offer(), null); await later(); assert.equal(state.text, "Mine\n\nTheirs"); assert.equal(a.sync.offer(), null);
+  state.losesAnswer = true; a.type("Mine again"); write("Another one"); await later(); assert.deepEqual([a.sync.offer()?.step, a.sync.offer()?.readable, a.sync.other()], ["offer", undefined, null]);
 });
 
 test("The same words on both sides are nothing to ask about", async (t) => {

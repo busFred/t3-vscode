@@ -72,6 +72,17 @@ test("A message with a file comes from another computer, and the file goes back 
   await until(() => server.saves.length === 2, "The edited file is saved"); assert.equal(server.saves[1]!.attachments[0]!.id, edited.attachment!.id);
 });
 
+test("Both texts: the other one can be read, a file both have stays one, and the two together go to all computers", async (t) => {
+  const { host, client, server, write } = await computer(t), copy = (id: string, name: string) => ({ type: "file", id, name, mimeType: "text/plain", sizeBytes: 18 }) as ChatAttachment;
+  const files = [copy("theirs-1", "notes.txt"), copy("theirs-2", "more.txt")], record = (count: number) => ({ version: 1, records: files.slice(0, count).map(({ id, name, mimeType, sizeBytes }, at) => ({ version: 1, kind: "file", contextId: `file_${at + 1}`, label: name, attachmentId: id, name, mimeType, sizeBytes })) });
+  write({ text: "Read [notes.txt](t3-context://v1/file/file_1)", context: record(1), attachments: files.slice(0, 1) }); await until(() => offer(host)?.step === "take", "It comes"); const taken = (await host.takeUnsent("first"))!; host.saveComposerDraft("first", taken.draft!, undefined, undefined, undefined, { unsent: taken.revision });
+  assert.equal(await host.takeUnsent("first", undefined, true), null, "There is only one text"); type(host, `${taken.draft!.text} now`, { attachments: taken.draft!.attachments! });
+  write({ text: "Read [notes.txt](t3-context://v1/file/file_1) and [more.txt](t3-context://v1/file/file_2)", context: record(2), attachments: files }); await until(() => offer(host)?.readable === true, "It asks"); assert.deepEqual(host.readUnsent("first"), { text: "Read notes.txt and more.txt", files: ["notes.txt", "more.txt"] });
+  assert.equal(await host.takeUnsent("first"), null, "Never by itself"); server.reads = 0; const both = (await host.takeUnsent("first", undefined, true))!; assert.equal(server.reads, 1, "Only the new file is fetched"); assert.equal(both.draft!.attachments![0]!.key, taken.draft!.attachments![0]!.key); assert.ok(client.deletedAttachments.length > 0);
+  host.saveComposerDraft("first", { text: `${taken.draft!.text} now\n\n${both.draft!.text}`, contexts: [], attachments: both.draft!.attachments! }, undefined, undefined, undefined, { unsent: both.revision, both: true });
+  assert.equal(offer(host), undefined); await until(() => server.saves.length === 1, "Both are saved"); assert.deepEqual(server.saves[0]!.attachments.map(({ id }) => id), ["theirs-1", "theirs-2"], "Under the names the server has for them"); assert.equal(server.saves[0]!.revision, both.revision);
+});
+
 test("A text deleted while the server was away does not come back after a restart, also when no tab opens", async (t) => {
   const { host, server, directory } = await computer(t);
   type(host, "Typed"); await until(() => server.content.text === "Typed", "saved"); server.away = true; type(host, ""); await host.dispose(); assert.equal(server.unsent!.isEmpty, false); server.away = false;

@@ -1,6 +1,6 @@
 /** Keeps one message box the same as on the person's other computers. After T3 Code's `unsentSync.ts`; the box itself is in the webview, which takes a text with `offer`. */
 import type { SessionUnsent } from "@t3tools/contracts/sessionDrafts";
-import { nextUnsentStep, type SyncedUnsent, type UnsentOffer } from "../shared/unsentText.js";
+import { nextUnsentStep, type OtherUnsent, type SyncedUnsent, type UnsentOffer } from "../shared/unsentText.js";
 
 export const SAVE_AFTER_MS = 1_000, RETRY_AFTER_MS = 30_000, MAX_RETRIES = 5;
 const NOTHING: SyncedUnsent = { revision: 0, content: "" };
@@ -20,14 +20,14 @@ export type SaveResult = { readonly saved: SessionUnsent; readonly files: Synced
 export interface UnsentServer {
   /** Saves what the box holds now. "changed" when the server has another revision, "held" when it must stay here. `uploadsAgain`: not under the names the server gave its files. */
   readonly save: (revision: number, uploadsAgain: boolean) => Promise<SaveResult>;
-  /** Whether the server's text is the very words of this box. */
-  readonly isSame: () => Promise<{ readonly revision: number; readonly same: boolean }>;
+  /** The server's text, and whether it is the very words of this box. */
+  readonly open: () => Promise<{ readonly revision: number; readonly same: boolean; readonly content: OtherUnsent }>;
 }
 export type UnsentSync = ReturnType<typeof createUnsentSync>;
 
 export function createUnsentSync(box: UnsentBox, server: UnsentServer, onOffer: () => void) {
   let remote: SessionUnsent | null | undefined, timer: ReturnType<typeof setTimeout> | undefined, work: Promise<void> | undefined;
-  let shown = false, missed = false, uploadsAgain = false, retries = 0, compared = 0, last = "";
+  let shown = false, missed = false, uploadsAgain = false, retries = 0, compared = 0, last = "", content: OtherUnsent | null = null;
   let offer: UnsentOffer | null = null;
   const synced = () => box.synced() ?? NOTHING, state = () => JSON.stringify([box.content(), box.isUnfinished(), box.isBeingSent()]);
   const next = () => {
@@ -37,8 +37,8 @@ export function createUnsentSync(box: UnsentBox, server: UnsentServer, onOffer: 
     return step === "take" && box.isUnfinished() ? "offer" : step;
   };
   const publish = (step: ReturnType<typeof next>) => {
-    const now: UnsentOffer | null = shown && remote && (step === "take" || step === "empty" && !box.isUnfinished() || step === "offer" && (compared === remote.revision || box.isUnfinished())) ? { step, revision: remote.revision, since: remote.updatedAt } : null;
-    if (now?.step === offer?.step && now?.revision === offer?.revision) return;
+    const now: UnsentOffer | null = shown && remote && (step === "take" || step === "empty" && !box.isUnfinished() || step === "offer" && (compared === remote.revision || box.isUnfinished())) ? { step, revision: remote.revision, since: remote.updatedAt, ...(step === "offer" && content && compared === remote.revision ? { readable: true } : {}) } : null;
+    if (now?.step === offer?.step && now?.revision === offer?.revision && now?.readable === offer?.readable) return;
     offer = now; onOffer();
   };
   const later = (delay = SAVE_AFTER_MS) => { clearTimeout(timer); timer = setTimeout(() => { timer = undefined; sync(); }, delay); };
@@ -68,10 +68,10 @@ export function createUnsentSync(box: UnsentBox, server: UnsentServer, onOffer: 
     const compare = shown && step === "offer" && compared !== remote!.revision && !box.isUnfinished();
     if (step !== "save" && !compare) return;
     work = (async () => {
-      let done = true; const content = box.content();
+      let done = true; const held = box.content();
       if (compare) {
-        const { revision, same } = await server.isSame().catch(() => ({ revision: remote?.revision ?? 0, same: false })); compared = revision;
-        if (same && box.content() === content) box.note({ revision, content });
+        const opened = await server.open().catch(() => ({ revision: remote?.revision ?? 0, same: false, content: null })), { revision } = opened; compared = revision; ({ content } = opened);
+        if (opened.same && box.content() === held) box.note({ revision, content: held });
         missed = true;
       } else done = await save();
       work = undefined;
@@ -82,6 +82,8 @@ export function createUnsentSync(box: UnsentBox, server: UnsentServer, onOffer: 
   }
   return {
     offer: (): UnsentOffer | null => offer,
+    /** The words of the text it asks about. */
+    other: (): OtherUnsent | null => offer?.readable ? content : null,
     /** Its tab is there, and this is the server's side, as the live list tells it. */
     show: (unsent: SessionUnsent | null): void => {
       if (shown && remote !== undefined && remote?.revision === unsent?.revision && remote?.writer === unsent?.writer) return;

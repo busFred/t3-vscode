@@ -168,14 +168,14 @@ export class ComposerDraftStore {
     }
     return cleared;
   }
-  /** `unsent`: this draft is what the server has at that revision. */
-  save(record: StoredComposerDraft, draft: ViewDraft, selection?: TextSelection, unsent?: Omit<SyncedUnsent, "content">): void {
+  /** `unsent`: this draft is what the server has at that revision, unless it says itself what that is. */
+  save(record: StoredComposerDraft, draft: ViewDraft, selection?: TextSelection, unsent?: Omit<SyncedUnsent, "content"> & Partial<Pick<SyncedUnsent, "content">>): void {
     for (const file of record.draft.attachments ?? []) if (!(draft.attachments ?? []).some(next => next.key === file.key)) {
       const name = this.fileKey(record, file.key); this.memoryFiles.delete(name); this.prints.delete(name);
       if (this.directory) { try { unlinkSync(join(this.directory, name)); } catch { /* No local copy. */ } }
     }
     record.draft = draft; record.selection = selection; record.updatedAt = this.lastUpdate = Math.max(Date.now(), this.lastUpdate + 1);
-    if (unsent) record.unsent = { ...unsent, content: this.content(record) };
+    if (unsent) record.unsent = { content: this.content(record), ...unsent };
     this.write(record); this.changed(record);
     if (this.failure) { const failure = this.failure; this.failure = undefined; throw failure; }
   }

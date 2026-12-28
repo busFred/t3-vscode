@@ -575,6 +575,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   // Only this page knows of a pasted key, and the text beside it must not leave this computer meanwhile.
   useEffect(() => { if (hasKeys || heldKeys.current) noteKeys(draftKey); heldKeys.current = hasKeys; }, [draftKey, hasKeys]);
   const unsent = useUnsentText({ unsent: state.unsent, draftKey, threadId: state.activeThreadId, ready: editable && !inFlight && !asking, hasKeys, onProblem: setAttachmentError });
+  const useBoth = async () => { setAttachmentError(hasKeys ? pendingKeysBlock(keys, savedKeyNames) : null); if (hasKeys) return; await unsent.useBoth(); focusBack(); };
   const useOther = async () => { if ((hasMessage || hasKeys) && !(hasMessage ? await keepMessage(null) : (setAttachmentError(pendingKeysBlock(keys, savedKeyNames)), false))) return; unsent.want(); };
   const draftAction = async (id: string, action: string, sendAt?: string | null) => { setDraftBusy(true); await run("draftAction", { threadId: thread?.id, draftId: id, action, ...(sendAt === undefined ? {} : { sendAt }) }); setDraftBusy(false); };
   const editSavedDraft = async (id: string) => {
@@ -847,7 +848,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const requests = <PendingRequests key="requests" state={state} writing={recovery.ready ? !!(text.trim() || attachments.length || visibleContexts.length || keys.length) || Date.now() - typedAt.current < JUST_TYPED_MS : undefined} focusMessage={() => { if (asking) focusWhenBack.current = true; else field.current?.focus(); }} turns={questions} onAsking={setAsking} stop={stopButton} />;
   const drafts = keepsDrafts && state.drafts?.length ? <DraftsSection drafts={state.drafts} open={draftsOpen} onOpen={setDraftsOpen} busy={draftBusy || !!disabled} editBlocked={asking ? "Answer the question to edit a draft" : null}
     onAction={(draft, action, sendAt) => { void draftAction(draft.id, action, sendAt); }} onEdit={(draft) => { trackDraftOpening(editSavedDraft(draft.id)); }} /> : null;
-  const otherUnsent = unsent.otherSince === null ? null : <OtherUnsentText since={unsent.otherSince} blocked={asking ? "Answer the question first" : null} onUse={useOther} onKeepMine={unsent.keepMine} />;
+  const otherUnsent = unsent.other === null ? null : <OtherUnsentText key={draftKey} threadId={state.activeThreadId!} other={unsent.other} onUseBoth={useBoth} blocked={asking ? "Answer the question first" : null} onUse={useOther} onKeepMine={unsent.keepMine} />;
   const activity = <ConversationActivity key={`activity:${draftKey}`} state={state} sendHeadNow={sendHeadNow} drafts={drafts || otherUnsent ? <>{otherUnsent}{drafts}</> : null} />;
   /** A click on a label opens what it stands for, and Ctrl/Cmd+click on a quote its comment; elsewhere a click only places the cursor. */
   const openAt = (event: React.MouseEvent) => {
