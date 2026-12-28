@@ -1154,6 +1154,8 @@ Session resources retain the current History selection for restoration. Opening 
 
 - As in T3 Code: `@` also finds the projects of the chat's machine and the models of its providers, after the sessions and before the files, and the filter row has "Projects"
   and "Models". Without a filter they only show for a query that names them. A chat without models or other projects has no such filter.
+- Trap: a project's path is written its own machine's way. Its address is made that way too (`fileUrlOf`), as Node would put `D:\work` below the extension's own folder on Linux, and a
+  link to a file of a machine with other paths still opens the local copy (`localPathForThread`).
 - A model goes into the text as `model:<provider>/<model>` and shows its name on the label; a name the machine no longer has stays plain text. A project goes in as a link to its
   folder with the whole path, as every folder outside the chat's checkout does; with a shorter path the label would be written again, which made a second undo step.
 - Validation: `verify-fork-mentions.mjs`, `composerSuggestions.test.ts`.

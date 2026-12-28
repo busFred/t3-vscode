@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveChatFileLink } from "./fileLinks.js";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { promisify } from "node:util";
@@ -865,4 +866,12 @@ test("Nothing is sent, and no copy is left, when the file cannot be had", async 
 test("A copy goes again when its message could not be sent", async (t) => {
   const f = await machineFixture(t); f.client.failNextDispatch = "refused"; await assert.rejects(f.send(f.text), /refused/);
   assert.equal(f.client.remoteUploads.length, 1); assert.equal(f.client.remoteDeletes.length, 1);
+});
+test("Links to projects and files of a Windows machine keep its own paths, and open the local copy", async (t) => {
+  const f = await fixture({ remoteWorkspaceRoot: () => "D:\\work\\my widget" }); t.after(f.cleanup); await f.host.selectThread("remote-thread");
+  const [project] = await f.host.composerSuggestions("path", ":project widget", false), file = (await f.host.composerSuggestions("path", "app", false)).find(({ kind }) => kind === "file");
+  assert.deepEqual([project!.value, project!.uri], ["D:/work/my widget/", "file:///D:/work/my%20widget/"]);
+  assert.equal(file!.uri, "file:///D:/work/my%20widget/src/app.ts");
+  const opens = (href: string) => f.host.localPathForThread("remote-thread", resolveChatFileLink(href, f.host.workspaceForThread("remote-thread") ?? null, null).path);
+  assert.deepEqual([project!.uri!, file!.uri!, "d:/Work/my widget/src/app.ts", "src/app.ts", "file:///D:/work/elsewhere/a.ts"].map(opens), [f.repo, join(f.repo, "src/app.ts"), join(f.repo, "src/app.ts"), join(f.repo, "src/app.ts"), "D:\\work\\elsewhere\\a.ts"]);
 });

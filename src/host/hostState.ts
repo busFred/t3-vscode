@@ -49,6 +49,8 @@ import { readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
+import { workspaceRelativeFilePath } from "@t3tools/shared/path";
+import { fileUrlOf, pathsLike } from "./fileLinks.js";
 import { ScheduledTaskUpsertInput, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { OrchestrationV2TurnItemJson, isProviderNativeSubagentThread, type OrchestrationV2ShellSnapshot, type OrchestrationV2ShellStreamItem, type OrchestrationV2ThreadProjection, type OrchestrationV2ThreadStreamItem, type OrchestrationV2TurnItem, type OrchestrationV2ThreadShell, type OrchestrationV2Checkpoint, type OrchestrationV2ArchivedShellSnapshot } from "@t3tools/contracts/orchestrationV2";
 import { ModelSelection as ModelSelectionSchema } from "@t3tools/contracts/modelSelection";
@@ -1612,8 +1614,8 @@ export class HostState {
     const thread = this.findThread(threadId), project = this.visibleProjects().find(item => item.id === thread?.projectId);
     const remoteRoot = thread?.worktreePath ?? project?.workspaceRoot, localRoot = project && this.repositoryRoot(project);
     if (!remoteRoot || !localRoot) return path;
-    const inside = relative(remoteRoot, path);
-    return inside === "" ? localRoot : !inside.startsWith("..") && !isAbsolute(inside) ? join(localRoot, inside) : path;
+    const inside = workspaceRelativeFilePath(path, remoteRoot);
+    return inside === null ? path : inside === "." ? localRoot : join(localRoot, inside);
   }
   private visibleProjects() {
     return this.memo("visibleProjects", [this.shell, this.archive, this.workspaceRemoteKeys, ...this.workspaceRoots()],
@@ -3877,7 +3879,7 @@ export class HostState {
   }
   private projectsBeside(viewId: string, query: string, only: boolean): ComposerSuggestion[] {
     const here = this.attachmentEnvironment(this.requireView(viewId).activeThreadId, viewId);
-    return here ? projectSuggestions(this.projectsOnMachines(), here, query, only, (path) => pathToFileURL(path).toString()) : [];
+    return here ? projectSuggestions(this.projectsOnMachines(), here, query, only, fileUrlOf) : [];
   }
   private fileCalls(environmentId: string): FileCalls | undefined {
     return environmentId === this.server?.descriptor.environmentId ? this.client.localCalls?.() : this.client.environmentCalls?.(environmentId);
@@ -3984,7 +3986,7 @@ export class HostState {
       this.requireView(viewId);
       // Repository-relative paths mean the same file on that machine; links still open the local copy when there is one.
       return [...named, ...result.entries.map(entry => {
-        const path = resolve(cwd, entry.path), uri = pathToFileURL(path).toString(), value = entry.path.replaceAll("\\", "/");
+        const path = pathsLike(cwd).resolve(cwd, entry.path), uri = fileUrlOf(path), value = entry.path.replaceAll("\\", "/");
         return { id: `path:${entry.kind}:${machine}:${path}`, kind: entry.kind, value, uri, label: basename(entry.path), description: value.includes("/") ? value.slice(0, value.lastIndexOf("/")) : "" };
       })].slice(0, 100);
     }
