@@ -36,6 +36,7 @@ Works best with the T3 Code fork version after 0.1.18-rev.3. Older fork versions
 - What you type after the large question or the window for a quote's comment closes stays at the cursor.
 - Typing in a message with many pictures is faster.
 - A click on the second of two quotes that touch opens the second one.
+- A message that comes back to be edited keeps both when it names two files with the same name.
 
 ## 0.3.26 — Prerelease
 
