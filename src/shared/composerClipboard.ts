@@ -99,7 +99,7 @@ export function planComposerPaste(payload: ComposerClipboardPayload, draft: Clip
     const id = links.get(reference.contextId)!; return id === null ? wordsOf(reference) : id === reference.contextId ? reference.source : formatComposerContextReference({ kind: reference.kind, contextId: ComposerContextId.make(id), label: reference.label });
   });
   // An `@` token binds to a context by its text, so a token the draft already owns for another file loses its binding rather than hijack that one.
-  const sameFile = (a: FileReference, b: FileReference) => a.uri === b.uri && JSON.stringify(a.range) === JSON.stringify(b.range);
+  const sameFile = (a: FileReference, b: FileReference) => a.uri === b.uri && JSON.stringify(a.range) === JSON.stringify(b.range) && a.text === b.text;
   for (const { context } of fileReferenceOccurrences(payload.text, payload.contexts)) {
     const owner = contexts.find((item): item is FileReference => item.type === "file" && item.inlineText === context.inlineText);
     if (!owner) contexts.push(context);

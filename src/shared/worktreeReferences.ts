@@ -1,5 +1,5 @@
 import { fileReferenceOccurrences } from "./references.js";
-import { fileReferenceLabel, type ComposerContext, type FileReference } from "./composerContext.js";
+import { fileReferenceLabel, fileReferenceToken, freeFileToken, type ComposerContext, type FileReference } from "./composerContext.js";
 
 /** File URIs retain their actual checkout even when the conversation's draft changes checkout. */
 function absoluteReferencePath(reference: FileReference): string | null {
@@ -22,7 +22,6 @@ function relativeTo(path: string, root: string): string | null {
   const prefix = windows ? base.toLowerCase() : base;
   return candidate.startsWith(`${prefix}/`) ? source.slice(base.length + 1) : null;
 }
-const token = (label: string) => `@${/[\s"\\]/.test(label) ? JSON.stringify(label) : label}`;
 
 /**
  * Keep external references explicit after a checkout choice changes. A not-yet-created
@@ -48,7 +47,8 @@ export function relabelWorktreeReferences(text: string, contexts: ReadonlyArray<
       const displayed = fileReferenceLabel(next);
       const collision = [...labels].some(([other, otherLabel]) => other !== context && fileReferenceLabel({ ...other, label: otherLabel }) === displayed && (other.uri !== context.uri || JSON.stringify(other.range) !== JSON.stringify(context.range)));
       const range = context.range;
-      next.inlineText = token(collision && range ? `${label}:${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}` : displayed);
+      const others = contexts.flatMap((other): FileReference[] => other.type !== "file" || other === context ? [] : replacements.has(other) ? [replacements.get(other)!] : (labels.get(other) ?? other.label) === other.label ? [other] : []);
+      next.inlineText = freeFileToken(next, others, "", fileReferenceToken(collision && range ? `${label}:${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}` : displayed));
     }
     replacements.set(context, next);
   }

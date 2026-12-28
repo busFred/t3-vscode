@@ -4,12 +4,12 @@
  */
 import type { SessionUnsent } from "@t3tools/contracts/sessionDrafts";
 import type { ViewDraft } from "./viewDraft.js";
-import { collectComposerContextReferences, formatComposerContextReference, replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { joinUnsentTexts } from "@t3tools/shared/unsentTexts";
-import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import { contextIsReferenced, sameContext, type ResponseReplyContext } from "./composerContext.js";
 import { serializeAssistantCitation } from "./messageCitations.js";
-import { inText, isPicture, liveAttachments, renamePictures } from "./pictureLabels.js";
+import { besideDraft } from "./joinContexts.js";
+import { inText, liveAttachments } from "./pictureLabels.js";
 
 /** What a box last had in common with its session's server. It is kept in the box's own record, so it and the text are always from the same moment. */
 export interface SyncedUnsent {
@@ -68,15 +68,15 @@ export function parseSyncedUnsent(raw: unknown): SyncedUnsent | undefined {
 /** The own message, then what only the other one has. `other` names its files as this box does. The caller has to look at how many files that makes. */
 export function joinUnsent<D extends ViewDraft>(own: D, other: ViewDraft): D {
   const reply = ({ text, contexts }: ViewDraft) => contexts.find((context): context is ResponseReplyContext => context.type === "response" && contextIsReferenced(text, context)), ours = reply(own), theirs = reply(other);
-  const mine = new Map(own.attachments?.map((file) => [file.key, file])), ids = new Map((other.attachments ?? []).flatMap((file) => { const id = mine.get(file.key)?.contextId; return id && file.contextId && id !== file.contextId ? [[file.contextId, id] as const] : []; }));
-  let text = !ids.size ? other.text : replaceComposerContextReferences(other.text, (reference) => reference.kind !== "image" && ids.has(reference.contextId) ? formatComposerContextReference({ ...reference, contextId: ComposerContextId.make(ids.get(reference.contextId)!) }) : reference.source), lead = "", quote = "";
+  const next = besideDraft(own, other); let { text } = next, lead = "", quote = "";
   // A message replies to one, whose label leads it. Beside an own reply the other one becomes a quote of what it was for.
   if (theirs && !(ours && sameContext(ours, theirs))) {
     const at = collectComposerContextReferences(text).find(({ contextId }) => contextId === theirs.record.contextId)!;
     if (ours) quote = serializeAssistantCitation(theirs.record.citation); else lead = `${at.source} `;
     text = text.slice(0, at.start) + text.slice(at.end).replace(/^\s+/, "");
   }
-  const joined = lead + joinUnsentTexts(own.text, text, quote), files = [...(own.attachments ?? []).map((file) => { const there = other.attachments?.find(({ key }) => key === file.key); return there && file.contextId ? { ...there, contextId: file.contextId } : file; }), ...(other.attachments ?? []).filter(({ key }) => !mine.has(key))], shown = inText(joined, files);
-  return { ...own, text: joined, contexts: [...own.contexts, ...renamePictures(other.contexts, (id) => ids.get(id) ?? id).filter((context) => !own.contexts.some((known) => sameContext(known, context)) && !(ours && context.type === "response"))],
+  const mine = new Set(own.attachments?.map(({ key }) => key)), files = [...(own.attachments ?? []).map((file) => next.attachments?.find(({ key }) => key === file.key) ?? file), ...(next.attachments ?? []).filter(({ key }) => !mine.has(key))];
+  const joined = lead + joinUnsentTexts(own.text, text, quote), shown = inText(joined, files);
+  return { ...own, text: joined, contexts: [...own.contexts, ...next.contexts.filter((context) => !(ours && context.type === "response"))],
     attachments: files.map((file) => { const { aside, ...rest } = file; return !aside || !shown.has(file.key) ? file : rest; }) };
 }

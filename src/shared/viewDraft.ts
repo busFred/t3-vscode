@@ -16,8 +16,6 @@ export interface ViewDraft {
   readonly sendAt?: string;
 }
 export interface DraftTransfer { readonly draftKey: string; readonly draft: ViewDraft; /** It goes above what is written there, instead of replacing it. */ readonly above?: boolean }
-/** One message out of two, with its files. */
-export const joinDrafts = <D extends ViewDraft>(above: D, below: D): D => ({ ...below, ...above, text: [above.text, below.text].filter((text) => text.trim()).join("\n\n"), contexts: [...above.contexts, ...below.contexts] });
 export function parseDraftTransfer(raw: unknown, expectedKey: string, allowPending = false): DraftTransfer | undefined {
   if (!isObject(raw) || raw.draft === undefined) return undefined;
   if (raw.draftKey !== expectedKey) throw new Error("The conversation changed before its draft could be copied. Try opening it again.");

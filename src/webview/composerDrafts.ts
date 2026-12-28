@@ -7,7 +7,8 @@ import { bridge } from "./bridge-client";
 import { hasPendingKeys } from "./pendingKeys";
 import { latestHostState } from "./latestHostState";
 import type { ComposerContext } from "../shared/composerContext";
-import { joinDrafts, type ViewDraft } from "../shared/viewDraft";
+import { besideDraft, joinDrafts } from "../shared/joinContexts";
+import type { ViewDraft } from "../shared/viewDraft";
 import { insertFileReference, insertResponseReply, insertSideChatReference, type FileReference } from "../shared/composerContext";
 import type { ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { aroundLabels, type TextSelection } from "../shared/composerAttachments";
@@ -172,7 +173,7 @@ const asShown = (draft: ComposerDraft): ComposerDraft => { const { text, attachm
 /** The draft of a chat that moved here, or a message that was taken back: that one goes `above` what is written by now. */
 export function initializeDraft(key: string, draft: ComposerDraft, above = false): void {
   const shown = asShown(draft);
-  if (above) updateDraft(key, (current) => joinDrafts(shown, current), "borrow-focus");
+  if (above) updateDraft(key, (current) => joinDrafts(besideDraft(current, shown), current), "borrow-focus");
   // Another draft altogether: the labels of the one before say nothing about its pictures.
   else updateDraft(key, () => shown, undefined, false, true);
 }

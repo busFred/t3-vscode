@@ -210,6 +210,15 @@ export function fileReferenceLabel(reference: FileReference): string {
 }
 /** A file as it stands in a draft's text. */
 export const fileReferenceToken = (label: string): string => `@${/[\s"\\]/.test(label) ? JSON.stringify(label) : label}`;
+/** A label for `file` that means nothing else in the draft: its name, then with more of its path, then with a number. `known` are the files that have a label there, `text` is what stands there. */
+export function freeFileToken(file: FileReference, known: ReadonlyArray<FileReference>, text = "", first = file.inlineText): string {
+  const clash = (token: string) => known.find(({ inlineText }) => inlineText === token), label = fileReferenceLabel(file), start = first ?? fileReferenceToken(label), same = clash(start); if (!same) return start;
+  let path: ReadonlyArray<string> = []; try { path = decodeURIComponent(new URL(file.uri).pathname).split("/").filter(Boolean); } catch { /* It has its number. */ }
+  // More of its path would say that it is another file.
+  const longer = same.uri === file.uri ? [] : path.slice(0, -1).map((_, at) => fileReferenceLabel({ ...file, label: path.slice(-at - 2).join("/") }));
+  for (const token of longer.map(fileReferenceToken)) if (!clash(token) && !text.includes(token)) return token;
+  for (let number = 2; ; number += 1) { const token = fileReferenceToken(`${label} (${number})`); if (!clash(token) && !text.includes(token)) return token; }
+}
 export function insertFileReference(text: string, contexts: ReadonlyArray<ComposerContext>, reference: FileReference, selection: TextSelection) {
   const sameRange = (item: ComposerContext) => item.type === "file" && item.uri === reference.uri && JSON.stringify(item.range) === JSON.stringify(reference.range);
   const label = fileReferenceLabel(reference);
@@ -217,7 +226,7 @@ export function insertFileReference(text: string, contexts: ReadonlyArray<Compos
   const { start, end } = reference.range ?? {};
   const uniqueLabel = collision ? start && end ? `${reference.path}:${start.line}:${start.column}-${end.line}:${end.column}` : reference.path : label;
   const existing = contexts.find(item => sameRange(item) && item.type === "file" && item.inlineText) as FileReference | undefined;
-  const inlineText = existing?.inlineText ?? fileReferenceToken(uniqueLabel);
+  const inlineText = existing?.inlineText ?? freeFileToken(reference, contexts.filter((item): item is FileReference => item.type === "file"), "", fileReferenceToken(uniqueLabel));
   const context = { ...reference, inlineText };
   const prefix = selection.start > 0 && !/\s/.test(text[Math.min(text.length, selection.start) - 1] ?? "") ? " " : "";
   const inserted = insertComposerReferenceText(text, `${prefix}${inlineText} `, selection);

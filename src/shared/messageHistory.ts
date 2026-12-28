@@ -7,7 +7,7 @@ import { collectComposerInlineTokens, restoreTrailingTokenSpace } from "@t3tools
 import { trimMessageText } from "@t3tools/shared/model";
 import { stripRenderedAssistantQuotes } from "./assistantQuoteText.js";
 import type { TranscriptItem } from "./bridge.js";
-import { assistantQuoteLabel, fileReferenceLabel, fileReferenceLink, fileReferenceToken, syncAssistantQuoteLabels, type ComposerContext, type FileReference } from "./composerContext.js";
+import { assistantQuoteLabel, fileReferenceLink, freeFileToken, syncAssistantQuoteLabels, type ComposerContext, type FileReference } from "./composerContext.js";
 import type { MachineFileRecord } from "./machineFiles.js";
 import { collectAssistantCitations } from "./messageCitations.js";
 import { sentFileReferences, splitMessageReferences } from "./messageReferences.js";
@@ -61,13 +61,14 @@ export function recallMessage(id: string, sent: string, records: ReadonlyArray<u
     const contextId = toKindScopedComposerContextId("assistant-quote", `${id}_${index}`); found.push({ start, context: { type: "assistant", contextId, citation } });
     edits.push({ start, end, text: formatComposerContextReference({ kind: "assistant-quote", contextId, label: assistantQuoteLabel(citation, index + 1) }) });
   });
-  const known = new Map<string, FileReference>();
+  const known: FileReference[] = [], met = new Map<string, FileReference[]>();
   for (const match of body.matchAll(FILE_LINK)) {
-    const label = match[1]!.replace(/\\(.)/g, "$1"), file = files.find((file) => fileReferenceLink(file) === match[0]) ?? { type: "file" as const, uri: match[2]!, path: label, label };
-    const token = fileReferenceToken(fileReferenceLabel(file)), same = known.get(token);
-    if (fileReferenceLink(file) !== match[0] || same && fileReferenceLink(same) !== match[0]) continue;
-    if (!same) { known.set(token, file); found.push({ start: match.index, context: { ...file, inlineText: token } }); }
-    edits.push({ start: match.index, end: match.index + match[0].length, text: token });
+    // Two texts of one place in a file have the same link: the first stands for the first text below the message, and so on.
+    const label = match[1]!.replace(/\\(.)/g, "$1"), before = met.get(match[0]) ?? [], file = files.filter((file) => fileReferenceLink(file) === match[0])[before.length] ?? before.at(-1) ?? { type: "file" as const, uri: match[2]!, path: label, label };
+    if (fileReferenceLink(file) !== match[0]) continue;
+    // Another file can have the same name. The text it had when it was marked must not go.
+    if (!before.includes(file)) { const context = { ...file, inlineText: freeFileToken(file, known, body) }; known.push(context); met.set(match[0], [...before, context]); found.push({ start: match.index, context }); }
+    edits.push({ start: match.index, end: match.index + match[0].length, text: met.get(match[0])!.at(-1)!.inlineText! });
   }
   for (const reference of collectComposerContextReferences(body)) {
     const record = (records as ReadonlyArray<{ readonly kind: string; readonly contextId: string }>).find(({ kind, contextId }) => kind === reference.kind && contextId === reference.contextId);

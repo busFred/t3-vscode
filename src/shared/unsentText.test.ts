@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { DraftAttachment } from "./composerAttachments.js";
-import { responseContextRecord, type ComposerContext } from "./composerContext.js";
+import { formatComposerMessage, insertFileReference, responseContextRecord, type ComposerContext, type FileReference } from "./composerContext.js";
+import { besideDraft, joinDrafts } from "./joinContexts.js";
+import { reopenMessage } from "./messageHistory.js";
+import { serializeAssistantCitation } from "./messageCitations.js";
+import { relabelWorktreeReferences } from "./worktreeReferences.js";
 import { joinUnsentTexts } from "@t3tools/shared/unsentTexts";
 import { joinUnsent } from "./unsentText.js";
 import type { ViewDraft } from "./viewDraft.js";
@@ -24,4 +28,31 @@ test("A message replies to one: the other reply becomes a quote, and the only on
   const quoted = joinUnsent({ text: `${of(one)} Mine.`, contexts: [one] }, other); assert.deepEqual(quoted.contexts, [one]); assert.match(quoted.text, /Mine\.\n\n[^\n]*Done[^\n]*\n\nSame\. Theirs\.$/); assert.equal(quoted.text.includes(of(two)), false);
   const only = joinUnsent({ text: "Same. Mine.", contexts: [] }, other); assert.equal(only.text, `${of(two)} Same. Mine.\n\nTheirs.`); assert.deepEqual(only.contexts, [two]);
   assert.equal(joinUnsent({ text: `${of(two)} Same. Mine.`, contexts: [two] }, other).text, `${of(two)} Same. Mine.\n\nTheirs.`);
+});
+
+// As the box gets it from the server: the labels of two messages know nothing of each other.
+const reopened = (text: string, contexts: ReadonlyArray<ComposerContext>): ViewDraft => reopenMessage("unsent", { text: formatComposerMessage(text, contexts), attachments: [] })!;
+const quoteWith = (comment: string) => serializeAssistantCitation({ version: 1, environmentId: "e", threadId: "t", messageId: "m", text: "said", start: 0, end: 4, prefix: "", suffix: "", comment } as never);
+test("Two comments on the same words both stay, and one that both have stands once", () => {
+  const mine = reopened(`Mine ${quoteWith("mine")}`, []), theirs = reopened(`Theirs ${quoteWith("theirs")}`, []);
+  for (const joined of [joinUnsent(mine, theirs), joinDrafts(mine, theirs), joinDrafts(besideDraft(theirs, mine), theirs)]) assert.match(formatComposerMessage(joined.text, joined.contexts), /Mine [^\n]*comment=mine[^\n]*\n\nTheirs [^\n]*comment=theirs/);
+  const same = joinUnsent(mine, reopened(`Mine ${quoteWith("mine")}\n\nAnd ${quoteWith("theirs")}`, [])); assert.equal(same.contexts.length, 2); assert.equal(formatComposerMessage(same.text, same.contexts).match(/\]\(t3-citation:/g)!.length, 2);
+});
+test("Two files of one name, and two texts of one place in a file, keep what was marked in each", () => {
+  const picked = (uri: string, text: string): FileReference => ({ type: "file", uri: `file:///work/${uri}`, path: uri, label: "index.ts", range: { start: { line: 1, column: 1 }, end: { line: 2, column: 1 } }, text });
+  const draft = (uri: string, text: string, words = "See ") => { const { text: at, contexts } = insertFileReference(words, [], picked(uri, text), { start: words.length, end: words.length }); return reopened(at, contexts); };
+  for (const other of [draft("b/index.ts", "of b", "Theirs "), draft("a/index.ts", "of a, later", "Theirs ")]) {
+    const joined = joinUnsent(draft("a/index.ts", "of a"), other), words = (other.contexts[0] as FileReference).text!;
+    // Sent, saved and opened again, and in another checkout, it is all still there.
+    const again = reopened(joined.text, joined.contexts), moved = relabelWorktreeReferences(again.text, again.contexts, "/work")!;
+    for (const { text, contexts } of [joined, again, moved]) { const sent = formatComposerMessage(text, contexts); assert.ok(sent.includes("\nof a\n") && sent.includes(`\n${words}\n`), sent); assert.equal(contexts.length, 2); }
+    assert.equal(formatComposerMessage(again.text, again.contexts).trim(), formatComposerMessage(joined.text, joined.contexts).trim());
+  }
+  const both = joinUnsent(draft("a/index.ts", "of a"), draft("a/index.ts", "of a")); assert.equal(both.contexts.length, 1); assert.equal(both.text, "See @index.ts:1 ");
+  // A third one of that name, put in by hand.
+  const joined = joinUnsent(draft("a/index.ts", "of a"), draft("b/index.ts", "of b")), third = insertFileReference(joined.text, joined.contexts, { ...picked("c/index.ts", "of c"), path: "b/index.ts" }, { start: 0, end: 0 }); assert.equal(new Set(third.contexts.map((context) => context.type === "file" && context.inlineText)).size, 3);
+});
+test("Another file under an id that is in use gets an id of its own", () => {
+  const joined = joinDrafts({ text: `Mine ${link("1", "a")}`, contexts: [], attachments: [file("a", { contextId: "file_1" })] }, { text: `Theirs ${link("1", "b")}`, contexts: [], attachments: [file("b", { contextId: "file_1" })] }); assert.equal(joined.text, `Mine ${link("1", "a")}\n\nTheirs ${link("1_2", "b")}`);
+  assert.equal(joinUnsent({ text: "Mine", contexts: [], attachments: [file("a", { contextId: "file_1" })] }, { text: link("1", "b"), contexts: [], attachments: [file("b", { contextId: "file_1" })] }).attachments![1]!.contextId, "file_1_2");
 });

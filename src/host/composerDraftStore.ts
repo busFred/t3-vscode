@@ -3,7 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { ViewDraft } from "../shared/viewDraft.js";
-import { joinDrafts, parseDraftTransfer } from "../shared/viewDraft.js";
+import { joinDrafts } from "../shared/joinContexts.js";
+import { parseDraftTransfer } from "../shared/viewDraft.js";
 import type { TextSelection } from "../shared/composerAttachments.js";
 import { holdsUnsent, parseSyncedUnsent, unsentContent, type SyncedUnsent } from "../shared/unsentText.js";
 
