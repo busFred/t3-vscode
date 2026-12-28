@@ -1109,6 +1109,13 @@ Session resources retain the current History selection for restoration. Opening 
 - **Undo.** VS Code sends Ctrl+Z to the page as `execCommand('undo')`, and the browser's undo knows nothing of this document. So the field takes the keys, that
   command and the browser's own undo events itself (`ownUndo.ts`), and has a history of its own. One key is one step, as `verify-native-undo.mjs` asks; T3 Code
   joins what is typed within a second. Every insertion goes through `MessageField.replace`, one step each.
+- **What belongs to the text goes with it.** A draft's time, the lines a file label stands for, a quote's comment and the message replied to are not in the text, so undo used to bring
+  back the text alone: a message could go out at a removed draft's time, or with another snapshot. An undo step now carries what the edit changed there (`draftBeside.ts`), as it already
+  did for pictures. `updateDraft` compares before and after in one place, so a new kind of label needs nothing more. T3 Code gives each file and quote an id and keeps
+  what was removed by it; here a file's label is only its name and lines, and two snapshots share it. The numbers of quotes change in the same step (`numberQuotes`).
+- Trap: a change beside the text that cannot be seen, as a new name for a file the text no longer holds, must be no step, or one Ctrl+Z seems to do nothing. After an undo no
+  effect may rewrite the text, or redo is lost (`historyText`).
+- Trap: for 200 ms after it gets the focus the editor library takes a cursor at the very start for the browser's doing and puts it back, so a quick Ctrl+Home had no effect (`trustKeys`).
 - Traps: `replace` checks that the new document is the wanted one, as a slice can fit in another way than it stood (`leaveExact` in `extensions.ts` keeps the list
   repair off it). The browser reports a moved cursor late, so every key first reads it (`catchUp`). All the text marked from the first to the last letter
   means the whole Markdown, with the list marker it begins with. Playwright's `fill` and dictation put words in with the browser's own marking, which can
@@ -1118,7 +1125,7 @@ Session resources retain the current History selection for restoration. Opening 
   insertion sets the cursor in the same step, or the marks around it would lay open every bold word of the text.
 - A label is removed with Backspace or Delete, as in T3 Code; a picture or file leaves with its label and comes back with undo. A click opens what a label
   stands for; Ctrl/Cmd+click on a quote opens its comment. The answer fields of question cards stay plain text fields.
-- Validation: `verify-fork-message.mjs`, `messageDocument.test.ts`, and the undo and composer checks that were there before. `scripts/messageBox.mjs` gives those checks the
+- Validation: `verify-fork-message.mjs`, `verify-undo-belongings.mjs`, `messageDocument.test.ts`, and the undo and composer checks that were there before. `scripts/messageBox.mjs` gives those checks the
   field's `value` and selection.
 
 #### Unreleased — the up arrow brings back sent messages
@@ -1162,7 +1169,8 @@ Session resources retain the current History selection for restoration. Opening 
   description opens. Cited again, the same picture gets its label once more, with the words it has now, and no second upload. An open answer takes the picture without words, as before.
 - `t3-vscode.describeNewPictures` ("Describe New Pictures", off) opens that window for every picture that is pasted, dropped or picked, one after the other. Words that were marked for a
   picture are its description already. Escape is about all of them; a click beside the window now keeps the words, as in the app.
-- Trap: the same picture is known by its name, size and type before it was made smaller (`origins`), which a reload forgets; then it is only known if it was small enough to stay as it was.
+- Trap: the same picture is known by what is in it before it was made smaller (`origins`), not by name and size, which two screenshots can share. A reload forgets that; then it is only
+  known if it was small enough to stay as it was.
 - Trap: the large view must give the focus back when it closes. Without that Escape no longer reached the description window below it.
 - Validation: `verify-fork-add-to-chat.mjs`, `verify-picture-labels.mjs`, and a picture cited once and again in `verify-native-undo.mjs`.
 
@@ -1406,6 +1414,8 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
 - Trap: the state shows a hold a moment after it began or ended here. `seen` and `ended` in `ConversationActivity` bridge that, so the row never reads as someone else's edit.
 - Trap: `OPEN` in `stops.tsx` lists what is open over the page, for which Escape does not stop the agent. The queue and drafts lists are parts of the page, so their headings are named
   there; a new list needs the same.
+- Trap: the text can change until the server holds it back. The editor opens with the text of that moment, and a save names the version of exactly this text (`writtenAt`), never the
+  newest one the host knows.
 - Trap: the host remembers which page holds which message, because a closed tab cannot say it itself any more.
 - Validation: `conversationActivity.test.ts`, `verify-fork-queue.mjs`.
 
@@ -1416,6 +1426,8 @@ The archived [read-only file-reference investigation](archive/file-reference-inv
   from VS Code's Command Palette; a key can be bound to them. In a new chat, and with a server that keeps no drafts, none of it is there.
 - Edit puts the draft below what is written, as one undo step, and takes its time first, so it cannot go out while it is edited. It leaves the list only once the box holds it. When it
   cannot be opened, it gets its time back. The box remembers the time until the message is sent, saved or emptied: "Save as draft" shows it and gives it back.
+- A draft was never sent, so its text comes back letter by letter; what Up leaves out of a sent message (`Ultrathink:`, a plan's first line) stays.
+- The side bar goes to another chat only once a draft that is on its way is in the box and stored (`trackDraftOpening`). If the chat is gone all the same, the draft stays on the list with its time.
 - Trap: the server hands a draft's files out as new uploads and writes the records to them, so the ids of the saved message are not the ones to look for. The uploads go back when the
   opening fails. A draft with what only T3 Code's own box can hold (terminal text, comments on a page or a diff) is not opened here; it says so and stays.
 - Validation: `sessionDrafts.test.ts`, `draftTime.test.ts`, `messageHistory.test.ts`, `verify-fork-drafts.mjs`, and a draft taken back into the box in `verify-native-undo.mjs`.

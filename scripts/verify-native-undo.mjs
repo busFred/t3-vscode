@@ -44,7 +44,7 @@ export async function verifyNativeUndo(options) {
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
 const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the window', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
-  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
+  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, ...['time of a draft', 'lines of a file that changed', 'comment on a quote', 'numbers of quotes', 'reply to another message'].map((part) => `${EXISTING}: ${part}`), `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
   try { await verifyParts(options, failures, pass); } catch (error) { failures.push(error); console.error(error.message); }
@@ -302,6 +302,53 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
     } catch (error) { failures.push(error); console.error(`${label}: draft taken back into the box: ${error.message}`); }
     finally { await forkFeatures(false); await view.wait(`!document.querySelector('${more}')`, 20_000); }
   };
+  /** What stands beside the text goes back and forth with it: in one step each, and never to the text it did not belong to. */
+  const belongings = async (view, label) => {
+    const more = 'button[aria-label="More ways to send"]', part = async (name, run) => { try { await run(); pass(`${label}: ${name}`, ' goes and comes back with its text'); } catch (error) { failures.push(error); console.error(`${label}: ${name}: ${error.message}`); } };
+    const press = async (key, text) => { await workbench.keyboard.press(key); if (text !== undefined) await expected(view, text); };
+    const holds = async (what, wanted) => { const read = `JSON.stringify(document.querySelector('${message}').messageField.parts.contexts.flatMap(context => ${what} ?? []))`; try { await view.wait(`${read} === ${JSON.stringify(JSON.stringify(wanted))}`, 5_000); } catch { throw new Error(`Expected ${JSON.stringify(wanted)}, the message box holds ${await view.evaluate(read)}`); } };
+    const focus = async () => { await click(view, message); await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000); };
+    try {
+      await forkFeatures(true); await view.wait(`document.querySelector('.composer-area.with-row')`, 20_000);
+      await part('time of a draft', async () => {
+        await view.wait(`document.querySelector('${more}')`, 10_000).catch(() => { throw new Error('the T3 Code server of this home keeps no drafts; use a newer one'); });
+        const choose = async (name) => { await click(view, more); await view.wait(`document.querySelectorAll('[role=menuitem]').length === 3`, 5_000); const items = await view.evaluate(`JSON.stringify([...document.querySelectorAll('[role=menuitem]')].map(item => item.textContent))`); if (name) await view.evaluate(`[...document.querySelectorAll('[role=menuitem]')].find(item => item.textContent.startsWith(${JSON.stringify(name)})).click()`); else await workbench.keyboard.press('Escape'); await view.wait(`!document.querySelector('[role=menuitem]')`, 5_000); return JSON.parse(items)[1]; };
+        await reset(view, 'Release it'); await choose('Send at a time'); await view.wait(`document.activeElement?.closest('[role=dialog][aria-label="Send at"]')`, 5_000);
+        await workbench.keyboard.press('Control+a'); await workbench.keyboard.insertText('2099-01-02 09:00'); await workbench.keyboard.press('Enter'); await expected(view, ''); await view.wait(`document.querySelector('.drafts-section .activity-summary')`, 10_000);
+        await reset(view); if (!await view.evaluate(`!!document.querySelector('.draft-list > li')`)) await click(view, '.drafts-section .activity-summary');
+        await click(view, '.draft-list > li button[aria-label="Edit draft"]'); const both = `${baseline}\n\nRelease it`; await expected(view, both); await view.wait(`!document.querySelector('.drafts-section')`, 15_000);
+        assert.match(await choose(), /^Save as draft.*2099/); await focus(); await press('Control+z', baseline); assert.equal(await choose(), 'Save as draft'); await focus(); await press('Control+y', both); assert.match(await choose(), /^Save as draft.*2099/);
+        await focus(); await press('Control+a'); await press('Delete', ''); await press('Control+z', both); assert.match(await choose(), /^Save as draft.*2099/);
+      });
+      await part('lines of a file that changed', async () => {
+        const file = join(home, 'workspace/undo-reference.ts'), add = async (line) => {
+          await writeFile(file, `${line}\n`); await openReferenceFile(); await workbench.locator('.editor-instance .view-lines').filter({ visible: true }).filter({ hasText: line.replaceAll(' ', '\u00a0') }).first().waitFor({ timeout: 10_000 });
+          await workbench.keyboard.press('Control+Home'); await workbench.keyboard.press('Shift+End'); await workbench.keyboard.press('Control+k');
+        }, snapshots = "(context.type === 'file' ? context.text : undefined)", one = 'const undoReference = 1;', two = 'const undoReference = 2;';
+        await reset(view); await add(one); await holds(snapshots, [one]); const once = await value(view); await add(two); await holds(snapshots, [two]); const twice = await value(view); assert.notEqual(twice, once);
+        await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000);
+        await press('Control+z', once); await holds(snapshots, [one]); await press('Control+y', twice); await holds(snapshots, [two]); await press('Control+z', once); await press('Control+z', baseline); await holds(snapshots, []);
+      });
+      const quote = (id) => ({ type: 'assistant', contextId: `quote_undo${id}`, citation: { version: 1, environmentId: 'undo', threadId: fixture.threadId, messageId: source.messageId, text: `Answer ${id}`, start: id, end: id + 8, prefix: '', suffix: '' } });
+      const mark = (number, id, words = `“Answer ${id}”`) => `[❝${number} ${words}](t3-context://v1/assistant-quote/quote_undo${id})`, draft = async (text) => { await reset(view); await view.evaluate(`window.postMessage({ event: 'initializeDraft', data: { draftKey: document.querySelector('.chat-main').dataset.threadId, draft: ${JSON.stringify({ text, contexts: [quote(1), quote(2)] })} } }, '*')`); await expected(view, text); };
+      const two = `See ${mark(1, 1)} and ${mark(2, 2)} here`, comments = "(context.type === 'assistant' ? context.citation.comment ?? '' : undefined)";
+      await part('comment on a quote', async () => {
+        await draft(two); await click(view, 'button[aria-label="Comment on this quote"]'); await view.wait(`document.activeElement?.closest('.citation-comment')`, 5_000); await workbench.keyboard.type('Wrong', { delay: 20 }); await click(view, '.citation-comment-actions .primary'); await view.wait('!document.querySelector(".citation-comment")', 5_000);
+        const commented = two.replace('“Answer 1”', 'Wrong'); await expected(view, commented); await holds(comments, ['Wrong', '']); await focus();
+        await press('Control+z', two); await holds(comments, ['', '']); await press('Control+Shift+z', commented); await holds(comments, ['Wrong', '']); await press('Control+z', two); await holds(comments, ['', '']);
+      });
+      await part('numbers of quotes', async () => {
+        await draft(two); await focus(); await view.evaluate(`document.querySelector('${message}').messageField.setSelectionRange(${`See ${mark(1, 1)}`.length})`); const one = `See  and ${mark(1, 2)} here`;
+        await press('Backspace', one); await press('Control+z', two); await press('Control+y', one); await press('Control+z', two); await press('Control+Shift+z', one);
+      });
+      await part('reply to another message', async () => {
+        const messages = [23, 24].map((number) => items.find((item) => item.type === 'assistant_message' && item.text === `Verification response ${number}`).messageId), told = "(context.type === 'response' ? context.record.citation.messageId : undefined)";
+        const reply = async (id) => { const row = `.timeline-row:has([data-assistant-citation-source="${id}"])`, before = await value(view); await view.wait(`document.querySelector(${JSON.stringify(row)})`, 10_000); await view.evaluate(`document.querySelector(${JSON.stringify(row)}).scrollIntoView({block:'center'})`); await click(view, `${row} button[aria-label="Reply to this response"]`); await view.wait(`document.querySelector('${message}').messageField.value !== ${JSON.stringify(before)}`, 5_000); return value(view); };
+        await reset(view); const first = await reply(messages[1]); await holds(told, [messages[1]]); const second = await reply(messages[0]); await holds(told, [messages[0]]); await focus();
+        await press('Control+z', first); await holds(told, [messages[1]]); await press('Control+y', second); await holds(told, [messages[0]]); await press('Control+z', first); await press('Control+z', baseline); await holds(told, []);
+      });
+    } finally { await reset(view).catch(() => undefined); await forkFeatures(false); await view.wait(`!document.querySelector('.composer-area.with-row')`, 20_000); }
+  };
   // From the transcript, by its menu. The description opens by itself; the picture is one step, and so is its label a second time.
   const citedPicture = async (view, label) => {
     const png = (await readFile(join(home, 'clipboard-fixture.png'))).toString('base64'), description = '[role="dialog"][aria-label="Picture description"]';
@@ -534,7 +581,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
   await insertions(existing, EXISTING);
   await broughtBack(existing, EXISTING);
   await cutLabel(existing, EXISTING); await picturesLeave(existing, EXISTING);
-  await draftBack(existing, EXISTING); await citedPicture(existing, EXISTING);
+  await draftBack(existing, EXISTING); await belongings(existing, EXISTING); await citedPicture(existing, EXISTING);
   // Its decoder is a file of the extension that VS Code has to let the page load.
   await scenario(existing, `${EXISTING}: HEIC photo`, async () => {
     await existing.evaluate(`(() => { const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob('${HEIC}'),c=>c.charCodeAt(0))],'phone.heic',{type:'image/heic'})); document.querySelector('${message}').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);
