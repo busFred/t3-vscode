@@ -97,8 +97,8 @@ export function createUnsentSync(box: UnsentBox, server: UnsentServer, onOffer: 
       last = now; retries = 0;
       if (work) missed = true; else if (next() === "save") { publish("none"); later(); } else sync();
     },
-    /** The next save replaces the other computer's text. */
-    keepMine: (): void => { if (!remote) return; box.note({ revision: remote.revision, content: "" }); compared = 0; sync(); },
+    /** The next save replaces the other computer's text of that revision. False when another one came: the person has not seen it. */
+    keepMine: (revision: number): boolean => { if (remote?.revision !== revision) return false; box.note({ revision, content: "" }); compared = 0; sync(); return true; },
     /** The tab goes. What it has goes to the server at once. */
     hide: async (): Promise<void> => {
       if (!shown) return;

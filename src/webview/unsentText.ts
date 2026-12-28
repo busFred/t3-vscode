@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { bridge } from "./bridge-client";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
 import { joinUnsent, type TakenUnsent, type UnsentOffer } from "../shared/unsentText";
+import type { ViewDraft } from "../shared/viewDraft";
 import { isPicture, liveAttachments } from "../shared/pictureLabels";
 import { afterComposing } from "./borrowedFocus";
 import { hasPendingAttachmentWork, forgetReplaced } from "./composerAttachments";
@@ -11,6 +12,12 @@ import { hasPendingKeys } from "./pendingKeys";
 
 const TRIES = 5, NEXT_TRY_MS = 2_000;
 const release = (files: ReadonlyArray<{ readonly attachment?: { readonly id: string } | undefined }>) => { for (const { attachment } of files) if (attachment) void bridge.request("releaseAttachment", { attachmentId: attachment.id }).catch(() => undefined); };
+
+/** The box does not take it. Files it has already stay. */
+function giveBack(before: ViewDraft, { id, draft }: TakenUnsent): void {
+  const known = new Set(before.attachments?.map(({ key }) => key)); release((draft?.attachments ?? []).filter(({ key }) => !known.has(key)));
+  if (id) void bridge.request("dropUnsent", { id }).catch(() => undefined);
+}
 
 /** One step of the box's undo, so what was typed here before can still be taken back. A text that was sent or deleted elsewhere leaves none, as after a send here: it must not come back. */
 function fill(draftKey: string, { draft, revision }: TakenUnsent): void {
@@ -23,9 +30,9 @@ function fill(draftKey: string, { draft, revision }: TakenUnsent): void {
   if (files.some(isPicture) || before.attachments?.length) forgetReplaced(draftKey);
 }
 /** Puts it below the own text, as one step of the undo. Says when that is too much for one message. */
-function add(draftKey: string, { draft, revision }: TakenUnsent): boolean | string {
-  const before = readDraft(draftKey), known = new Set(before.attachments?.map(({ key }) => key)), both = joinUnsent(before, withOwnNumbers(draftKey, draft!));
-  if (liveAttachments(both.text, both.attachments).length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) { release(draft!.attachments?.filter(({ key }) => !known.has(key)) ?? []); return `Both together have more files than the ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} one message can take.`; }
+function add(draftKey: string, taken: TakenUnsent): boolean | string {
+  const { draft, revision } = taken, before = readDraft(draftKey), both = joinUnsent(before, withOwnNumbers(draftKey, draft!));
+  if (liveAttachments(both.text, both.attachments).length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) { giveBack(before, taken); return `Both together have more files than the ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} one message can take.`; }
   fillFromElsewhere(revision, () => updateDraft(draftKey, () => both, "borrow-focus"), true); return true;
 }
 /** False when the box, or what is beside it, changed on the way. A problem is for the person to read. */
@@ -35,8 +42,7 @@ async function take(draftKey: string, threadId: string, both = false): Promise<b
   if (taken.problem) return taken.problem;
   await new Promise<void>(afterComposing);
   if (bridge.chatId === chat && readDraft(draftKey) === before && !draftIsBeingSent(draftKey) && !hasPendingKeys(draftKey) && !hasPendingAttachmentWork(draftKey) && draftTextEditor(draftKey)) { if (both) return add(draftKey, taken); fill(draftKey, taken); return true; }
-  const known = new Set(before.attachments?.map(({ key }) => key)); release((taken.draft?.attachments ?? []).filter(({ key }) => !known.has(key)));
-  return false;
+  giveBack(before, taken); return false;
 }
 /** `ready`: the box can take a text now, which nothing else holds. Tells of another text when the box has one of its own. */
 export function useUnsentText({ unsent, draftKey, threadId, ready, hasKeys, onProblem }: { readonly unsent: UnsentOffer | undefined; readonly draftKey: string; readonly threadId: string | undefined; readonly ready: boolean; readonly hasKeys: boolean; readonly onProblem: (message: string) => void }) {
@@ -58,5 +64,5 @@ export function useUnsentText({ unsent, draftKey, threadId, ready, hasKeys, onPr
     },
     /** The box is empty now, and the other text is asked for. */
     want: () => { wanted.current = true; },
-    keepMine: () => { void bridge.request("keepUnsent", { threadId }).catch((cause: unknown) => onProblem(cause instanceof Error ? cause.message : String(cause))); } };
+    keepMine: () => { void bridge.request("keepUnsent", { threadId, revision }).catch((cause: unknown) => onProblem(cause instanceof Error ? cause.message : String(cause))); } };
 }

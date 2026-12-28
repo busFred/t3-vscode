@@ -327,7 +327,7 @@ export class HostState {
   /** Boxes beside which a pasted key waits. */
   private readonly keyedBoxes = new Set<string>();
   /** Files that came for a box, until it says that it has them. */
-  private readonly takenUnsent = new Map<string, { readonly revision: number; readonly files: NonNullable<SyncedUnsent["files"]>; readonly bytes: ReadonlyMap<string, Uint8Array> }>();
+  private readonly takenUnsent = new Map<string, { readonly id: string; readonly viewId: string; readonly revision: number; readonly files: NonNullable<SyncedUnsent["files"]>; readonly bytes: ReadonlyMap<string, Uint8Array> }>();
   private readonly held: HeldAnswers<ChatAttachment>;
   private readonly draftUploads = new Set<string>();
   private readonly sessionSearches = new Map<string, SessionSearchJob>();
@@ -1210,7 +1210,7 @@ export class HostState {
     const { environmentId: _renderer, ...text } = draft, machine = threadId === "new" ? this.draftMachine(this.requireView(viewId)) : undefined;
     record.next = next;
     if (hasKeys) this.keyedBoxes.add(record.id); else this.keyedBoxes.delete(record.id);
-    const taken = unsent === undefined ? undefined : this.takenUnsent.get(record.id); if (taken) this.takenUnsent.delete(record.id);
+    const last = this.takenUnsent.get(record.id), taken = last?.revision === unsent ? last : undefined; if (taken) this.takenUnsent.delete(record.id);
     if (taken) for (const { key } of attachments ?? []) { const bytes = taken.bytes.get(key); if (bytes) this.composerDrafts.keepFile(record, key, bytes); }
     this.composerDrafts.save(record, { ...text, ...(attachments ? { attachments } : {}), ...(machine ? { environmentId: machine } : {}) }, selection, unsent === undefined ? undefined : { revision: unsent, ...(taken ? { files: taken.files } : {}), ...(both ? { content: "" } : {}) });
   }
@@ -2006,6 +2006,7 @@ export class HostState {
       if (!entry) { entry = { sync: this.followUnsent(record), threadId: id! }; this.unsentSyncs.set(record.id, entry); }
       entry.sync.show(state.unsent);
     }
+    for (const [key, { viewId }] of this.takenUnsent) if (!this.views.has(viewId)) this.takenUnsent.delete(key);
     for (const [key, { sync }] of this.unsentSyncs) if (!shown.has(key) && sync.isShown) {
       const record = this.composerDrafts.byId(key)!, release = this.composerDrafts.retain(record);
       void sync.hide().finally(() => { if (!sync.isShown) this.unsentSyncs.delete(key); release(); });
@@ -2018,9 +2019,9 @@ export class HostState {
       isUnfinished: () => this.keyedBoxes.has(record.id) || liveAttachments(record.draft.text, record.draft.attachments).some((file) => file.pending || !file.attachment), isBeingSent: () => this.composerDrafts.isBeingSent(record),
     }, {
       save: async (revision, uploadsAgain) => {
-        const message = this.unsentMessage(record, id, uploadsAgain); if (message === null) return "held";
         // Fork Features may be off by now, or the session archived. The text stays in its box.
         if (!this.keepsUnsent(id)) return "held";
+        const message = this.unsentMessage(record, id, uploadsAgain); if (message === null) return "held";
         const saved = await calls().saveUnsent({ writer, revision, ...message.input }); return saved === "changed" ? saved : { saved, files: message.files };
       },
       open: async () => {
@@ -2088,18 +2089,22 @@ export class HostState {
       }
       const attachments = reopened.files.map((file): DraftAttachment => { const own = held(file) ?? same.get(file.attachment.id); return own ? { ...own, contextId: file.contextId } : received.find(({ attachment }) => attachment!.id === file.attachment.id)!; });
       const files = Object.fromEntries(attachments.map((file, index) => [file.key, { id: names.get(reopened.files[index]!.attachment.id)!, print: prints.get(file.key) ?? this.composerDrafts.print(record, file.key) }]));
-      this.takenUnsent.set(record.id, { revision, files: both ? { ...known, ...files } : files, bytes });
-      return { revision, draft: { text: reopened.text, contexts: reopened.contexts, attachments } };
+      this.requireView(viewId); if (this.disposed) throw new Error("T3 extension is closed."); const takenId = randomUUID();
+      this.takenUnsent.set(record.id, { id: takenId, viewId, revision, files: both ? { ...known, ...files } : files, bytes });
+      return { id: takenId, revision, draft: { text: reopened.text, contexts: reopened.contexts, attachments } };
     } catch (cause) { release(opened.attachments); throw cause; }
   }
   /** The words of the other text, which the box is asked about. */
   readUnsent(id: string, viewId = SIDEBAR_VIEW_ID): OtherUnsent | null {
     this.requireView(viewId); const record = this.composerDrafts.owned(this.draftScope(), id, viewId); return (record && this.unsentSyncs.get(record.id)?.sync.other()) ?? null;
   }
-  /** This box's text stays, and the person's other computers get it. */
-  keepUnsent(id: string, viewId = SIDEBAR_VIEW_ID): void {
-    this.requireView(viewId); const record = this.composerDrafts.owned(this.draftScope(), id, viewId); if (record) this.unsentSyncs.get(record.id)?.sync.keepMine();
+  /** This box's text stays, and the person's other computers get it instead of the one that was shown. */
+  keepUnsent(id: string, revision: number, viewId = SIDEBAR_VIEW_ID): void {
+    this.requireView(viewId); const record = this.composerDrafts.owned(this.draftScope(), id, viewId);
+    if (record && this.unsentSyncs.get(record.id)?.sync.keepMine(revision) === false) throw new Error("The other text changed meanwhile. Look at it, then choose again.");
   }
+  /** The box did not take what `takeUnsent` gave it. */
+  dropUnsent(takenId: string): void { for (const [key, { id }] of this.takenUnsent) if (id === takenId) this.takenUnsent.delete(key); }
   private unsentOffer(id: string, viewId: string): UnsentOffer | null { const record = this.composerDrafts.owned(this.draftScope(), id, viewId); return (record && this.unsentSyncs.get(record.id)?.sync.offer()) ?? null; }
   private async openThreadStream(id: string, state: ThreadState): Promise<void> {
     const generation = state.streamGeneration;
@@ -4981,7 +4986,7 @@ export class HostState {
       const last = Promise.all([...this.unsentSyncs.values()].map(({ sync }) => sync.hide())); this.unsentSyncs.clear();
       await Promise.race([last, new Promise((done) => setTimeout(done, 1_000).unref())]);
     }
-    this.composerDrafts.dispose();
+    this.composerDrafts.dispose(); this.takenUnsent.clear();
     this.disposed = true; this.worktrees?.dispose(); this.client.onClose = null; this.client.onConfig = null;
     // A session-wide MCP app approval lasts only as long as this host; a reload starts over.
     clearMcpAppSessionApprovals();

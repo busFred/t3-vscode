@@ -564,7 +564,8 @@ export class BridgeHandler {
         case "openSessionDraft": return { id: message.id, result: await this.hostState.openSessionDraft(id(), stringParam(params, "draftId"), viewId) };
         case "takeUnsent": return { id: message.id, result: await this.hostState.takeUnsent(id(), viewId, params.both === true) };
         case "readUnsent": return { id: message.id, result: this.hostState.readUnsent(id(), viewId) };
-        case "keepUnsent": this.hostState.keepUnsent(id(), viewId); break;
+        case "keepUnsent": this.hostState.keepUnsent(id(), Number(params.revision), viewId); break;
+        case "dropUnsent": this.hostState.dropUnsent(stringParam(params, "id")); break;
         case "removeOpenedDraft": {
           if (!Number.isSafeInteger(params.revision)) throw new Error("Invalid draft.");
           await this.hostState.removeOpenedDraft(id(), stringParam(params, "draftId"), params.revision as number, viewId); break;

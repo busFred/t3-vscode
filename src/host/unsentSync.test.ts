@@ -50,7 +50,7 @@ test("Text of its own is never replaced: the person picks", async (t) => {
   a.type("Mine"); write("From elsewhere"); await later(); assert.equal(a.text, "Mine"); assert.equal(state.text, "From elsewhere");
   assert.deepEqual(a.sync.offer(), { step: "offer", revision: 1, since: SINCE, readable: true }); assert.deepEqual(a.sync.other(), { text: "From elsewhere", files: [] });
   // Keep mine.
-  a.sync.keepMine(); await later(); assert.equal(state.text, "Mine"); assert.equal(a.sync.offer(), null);
+  a.sync.keepMine(a.sync.offer()!.revision); await later(); assert.equal(state.text, "Mine"); assert.equal(a.sync.offer(), null);
   // Use it: the box's own text goes to the drafts, which empties the box.
   a.type("Mine again"); write("Another one"); await later(); assert.equal(a.sync.offer()?.step, "offer"); a.type(""); await later(); assert.equal(a.text, "Another one"); assert.equal(state.text, "Another one");
 });

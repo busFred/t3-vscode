@@ -101,6 +101,24 @@ test("Both texts: the other one can be read, a file both have stays one, and the
   assert.equal(offer(host), undefined); await until(() => server.saves.length === 1, "Both are saved"); assert.deepEqual(server.saves[0]!.attachments.map(({ id }) => id), ["theirs-1", "theirs-2"], "Under the names the server has for them"); assert.equal(server.saves[0]!.revision, both.revision);
 });
 
+test("Keep mine is for the text that was shown: a newer one that nobody has seen stays, and is asked about", async (t) => {
+  const { host, server, write } = await computer(t); type(host, "Mine");
+  write({ text: "Theirs", attachments: [] }); await until(() => offer(host)?.readable === true, "It asks"); const shown = offer(host)!.revision;
+  write({ text: "Theirs, and more", attachments: [] }); assert.throws(() => host.keepUnsent("first", shown), /changed meanwhile/); await pause(1_200); assert.equal(server.content.text, "Theirs, and more"); assert.equal(server.saves.length, 0);
+  await until(() => offer(host)?.readable === true && offer(host)!.revision === shown + 1, "It asks about the newer one"); assert.equal(host.readUnsent("first")!.text, "Theirs, and more");
+  host.keepUnsent("first", shown + 1); await until(() => server.content.text === "Mine", "Seen, it is replaced");
+});
+
+test("The files of a text the box did not take are let go, also when its tab closes or VS Code does", async (t) => {
+  const { host, write } = await computer(t), held = (host as unknown as { takenUnsent: Map<string, { revision: number }> }).takenUnsent, files = [{ type: "file", id: "theirs-1", name: "notes.txt", mimeType: "text/plain", sizeBytes: 18 } as ChatAttachment];
+  write({ text: "Theirs", attachments: files }); await until(() => offer(host)?.step === "take", "It comes"); const taken = (await host.takeUnsent("first"))!; assert.equal(held.size, 1);
+  host.dropUnsent("another one"); assert.equal(held.size, 1); host.dropUnsent(taken.id!); assert.equal(held.size, 0);
+  // A save that belongs to an earlier text does not use up what the box is about to get.
+  const later = (await host.takeUnsent("first"))!; type(host, "", {}, { unsent: later.revision - 1 }); assert.equal(held.size, 1); await until(() => offer(host)?.step === "take", "It comes again");
+  await host.takeUnsent("first"); host.registerView("tab"); await host.selectThread("first", "tab"); await host.restoreComposerDraft("first", "tab"); await until(() => host.snapshot("tab").unsent?.step === "take", "It comes to a tab too"); await host.takeUnsent("first", "tab"); assert.equal(held.size, 2);
+  await host.removeView("tab"); assert.equal(held.size, 1); await host.dispose(); assert.equal(held.size, 0);
+});
+
 test("Both texts: a file put in on both computers is one, a picture under any name, and nothing else is", async (t) => {
   const { host, client, write } = await computer(t), sized = (type: string, id: string, name: string, mimeType: string) => ({ type, id, name, mimeType, sizeBytes: 18 }) as ChatAttachment;
   const mine: DraftAttachment[] = []; for (const [name, mimeType, bytes] of [["notes.txt", "text/plain", "bytes of /notes.txt"], ["mine.png", "image/png", "bytes of /theirs.png"], ["copy.txt", "text/plain", "bytes of /more.txt"]] as const) mine.push(await host.uploadAttachment(name, mimeType, Buffer.from(bytes), undefined, "first"));
