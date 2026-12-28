@@ -18,7 +18,7 @@ import { VcsCreateWorktreeInput, VcsListRefsInput, GitPreparePullRequestThreadIn
 import { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { type WorktreeSetupStreamEvent } from "@t3tools/contracts/worktreeSetup";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
-import { SessionDraftId, SessionDraftSaveInput, type SessionDraft } from "@t3tools/contracts/sessionDrafts";
+import { SessionDraftError, SessionDraftId, SessionDraftSaveInput, SessionUnsentSaveInput, type SessionDraft, type SessionUnsent } from "@t3tools/contracts/sessionDrafts";
 import { McpAppCallToolInput, McpAppToolInfoInput, McpAppReadResourceInput, McpAppUpdateModelContextInput } from "@t3tools/contracts/mcpApps";
 import { PeerLinkCreateInput, PeerLinkRemoveInput, PeerLinkRequestAnswerInput } from "@t3tools/contracts/peerLink";
 import { SecretRequestAnswerInput, SecretStorePastedInput, SecretRequestError } from "@t3tools/contracts/secretRequest";
@@ -411,7 +411,11 @@ export class T3Client {
   sessionDrafts(id: string) {
     const thread = { threadId: threadId(id) }, client = () => this.requireSession().client, seen = (draftId: string, revision: number) => ({ ...thread, id: SessionDraftId.make(draftId), revision });
     return {
-      subscribe: (handler: (drafts: ReadonlyArray<SessionDraft>) => void): Promise<Subscription> => this.subscribe(client()[WS_METHODS.sessionDraftsSubscribe](thread), ({ drafts }) => handler(drafts)),
+      subscribe: (handler: (drafts: ReadonlyArray<SessionDraft>, unsent?: SessionUnsent) => void): Promise<Subscription> => this.subscribe(client()[WS_METHODS.sessionDraftsSubscribe](thread), ({ drafts, unsent }) => handler(drafts, unsent)),
+      /** "changed" when the server has another revision than the one named. Only servers with the `unsentText` capability know this and the next. */
+      saveUnsent: (input: Omit<SessionUnsentSaveInput, "threadId">): Promise<SessionUnsent | "changed"> => this.run(client()[WS_METHODS.sessionDraftsSaveUnsent](Schema.decodeUnknownSync(SessionUnsentSaveInput)({ ...input, ...thread })))
+        .catch((cause: unknown) => { if (Schema.is(SessionDraftError)(cause) && cause.reason === "changed") return "changed" as const; throw cause; }),
+      openUnsent: () => this.run(client()[WS_METHODS.sessionDraftsOpenUnsent](thread)),
       save: (input: Omit<SessionDraftSaveInput, "threadId" | "id"> & { readonly id: string }): Promise<SessionDraft> => this.run(client()[WS_METHODS.sessionDraftsSave](Schema.decodeUnknownSync(SessionDraftSaveInput)({ ...input, ...thread }))),
       open: (draftId: string) => this.run(client()[WS_METHODS.sessionDraftsOpen]({ ...thread, id: SessionDraftId.make(draftId) })),
       setTime: (draftId: string, revision: number, sendAt: string | null): Promise<SessionDraft> => this.run(client()[WS_METHODS.sessionDraftsSetTime]({ ...seen(draftId, revision), sendAt })),

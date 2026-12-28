@@ -13,6 +13,7 @@ const owner = (draftKey: string) => `${bridge.chatId ?? ""}\u0000${draftKey}`;
 const notify = () => listeners.forEach((listener) => listener());
 
 export const pendingKeys = (draftKey: string) => keys.get(owner(draftKey)) ?? EMPTY;
+export const hasPendingKeys = (draftKey: string): boolean => pendingKeys(draftKey).length > 0;
 /** A discarded key may still have a save in flight; only a key that is still pending here may land. */
 export const isPendingKey = (draftKey: string, key: PastedKey) => pendingKeys(draftKey).includes(key);
 export function updatePendingKeys(draftKey: string, change: (current: ReadonlyArray<PastedKey>) => ReadonlyArray<PastedKey>): void {

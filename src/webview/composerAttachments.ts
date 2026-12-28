@@ -81,7 +81,7 @@ export function undescribed(draftKey: string, keys: ReadonlyArray<string>): Read
   return keys.filter((key) => { const label = labels.find(({ file }) => file.key === key); return label !== undefined && !isGiven(label.file, label.words); });
 }
 /** Only the last few replaced pictures wait for an undo; the others give their upload back. */
-function forgetReplaced(draftKey: string): void {
+export function forgetReplaced(draftKey: string): void {
   const { text, attachments = [] } = readDraft(draftKey), gone = forgottenPictures(text, attachments); if (!gone.length) return;
   updateDraft(draftKey, (draft) => ({ ...draft, attachments: (draft.attachments ?? []).filter(({ key }) => !gone.some((file) => file.key === key)) }), undefined, true);
   for (const { attachment } of gone) if (attachment) void bridge.request("releaseAttachment", { attachmentId: attachment.id }).catch(() => undefined);

@@ -3,7 +3,10 @@ import { HEIC } from './verify-fork-shrink.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { launchBrowser } from './isolatedDisplay.mjs';
 import { emptied, message } from './messageBox.mjs';
 
@@ -44,7 +47,7 @@ export async function verifyNativeUndo(options) {
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
 const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the window', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
-  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, ...['time of a draft', 'lines of a file that changed', 'comment on a quote', 'numbers of quotes', 'reply to another message'].map((part) => `${EXISTING}: ${part}`), `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
+  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal'].map((part) => `${view}: ${part}`)), `${EXISTING}: text of another computer`, `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, ...['time of a draft', 'lines of a file that changed', 'comment on a quote', 'numbers of quotes', 'reply to another message'].map((part) => `${EXISTING}: ${part}`), `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
   try { await verifyParts(options, failures, pass); } catch (error) { failures.push(error); console.error(error.message); }
@@ -301,6 +304,17 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       });
     } catch (error) { failures.push(error); console.error(`${label}: draft taken back into the box: ${error.message}`); }
     finally { await forkFeatures(false); await view.wait(`!document.querySelector('${more}')`, 20_000); }
+  };
+  // Typed on another computer: it comes in by itself, as one step after the typing here. Once it is sent there, no undo brings it back.
+  const fromElsewhere = async (view, label) => {
+    const session = await view.evaluate(`document.querySelector('.chat-main').dataset.threadId`), there = (now, next) => promisify(execFile)(process.execPath, ['--import', 'tsx', '--import', './src/shared/sourceText.ts', 'scripts/other-computer.ts', home, session, now, next], { cwd: fileURLToPath(new URL('..', import.meta.url)), timeout: 60_000 }).catch((error) => { throw new Error(error.stderr || error.message); });
+    try {
+      await forkFeatures(true); await view.wait(`document.querySelector('.composer-area.with-row')`, 20_000);
+      const text = `${baseline} And from elsewhere.`, inserted = await scenario(view, `${label}: text of another computer`, async () => { await there(baseline, text); await expected(view, text); });
+      if (inserted === undefined) return;
+      await there(text, ''); await expected(view, ''); await workbench.keyboard.press('Control+z'); await new Promise((done) => setTimeout(done, 500)); assert.equal(await value(view), '', `${label}: undo must not bring back a text that was sent on another computer`);
+    } catch (error) { failures.push(error); console.error(`${label}: text of another computer: ${error.message}`); }
+    finally { await forkFeatures(false); await view.wait(`!document.querySelector('.composer-area.with-row')`, 20_000); }
   };
   /** What stands beside the text goes back and forth with it: in one step each, and never to the text it did not belong to. */
   const belongings = async (view, label) => {
@@ -582,7 +596,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
   await insertions(existing, EXISTING);
   await broughtBack(existing, EXISTING);
   await cutLabel(existing, EXISTING); await picturesLeave(existing, EXISTING);
-  await draftBack(existing, EXISTING); await belongings(existing, EXISTING); await citedPicture(existing, EXISTING);
+  await draftBack(existing, EXISTING); await fromElsewhere(existing, EXISTING); await belongings(existing, EXISTING); await citedPicture(existing, EXISTING);
   // Its decoder is a file of the extension that VS Code has to let the page load.
   await scenario(existing, `${EXISTING}: HEIC photo`, async () => {
     await existing.evaluate(`(() => { const transfer=new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob('${HEIC}'),c=>c.charCodeAt(0))],'phone.heic',{type:'image/heic'})); document.querySelector('${message}').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true})); })()`);

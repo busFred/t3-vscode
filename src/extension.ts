@@ -8,6 +8,7 @@ import { resolveDateFormat, resolveTimeFormat, timeFormatOptions } from "./share
  */
 
 import { createHash } from "node:crypto";
+import { hostname } from "node:os";
 import { ComposerDraftStore } from "./host/composerDraftStore.js";
 import { basename, resolve } from "node:path";
 import * as vscode from "vscode";
@@ -93,6 +94,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       ? link => vscode.env.openExternal(vscode.Uri.parse(link)) : null }),
     // Also there for a window without a folder.
     answerStore: { saved: () => context.workspaceState.get("questionAnswers", []), save: (all) => { context.workspaceState.update("questionAnswers", all).then(undefined, () => output.warn("Half-finished answers could not be saved.")); } },
+    // The host name as well: some builds of VS Code have the same id everywhere.
+    computerId: createHash("sha256").update(`${vscode.env.machineId}\0${hostname()}`).digest("hex").slice(0, 16),
     draftStore: new ComposerDraftStore(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "composer-drafts", createHash("sha256").update(home).digest("hex").slice(0, 24))), home, serverStartupHint, credentials: new SecretCredentialStore(context.secrets, output),
     // The Sessions sidebar renders no transcript, so it is not built or pushed for that view.
     rendersTranscript: (viewId: string) => viewId !== SIDEBAR_VIEW_ID,

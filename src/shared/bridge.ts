@@ -48,7 +48,7 @@ export const Methods = {
   loadHistory: "loadHistory", loadItemDetail: "loadItemDetail",
   createGuestShare: "createGuestShare", threadAction: "threadAction", forkFromResponse: "forkFromResponse", forkLatest: "forkLatest", openLink: "openLink", startServer: "startServer", copyText: "copyText", codeTheme: "codeTheme", saveImage: "saveImage", openImage: "openImage", openInTab: "openInTab", openSessionTab: "openSessionTab", keepTab: "keepTab", openTaskManager: "openTaskManager", closeTaskTab: "closeTaskTab",
   searchThreads: "searchThreads", composerSuggestions: "composerSuggestions", mentionScope: "mentionScope", machineFileState: "machineFileState", openTurnDiff: "openTurnDiff", turnDiffSummary: "turnDiffSummary", openMergeDiff: "openMergeDiff", refreshUsage: "refreshUsage",
-  queueAction: "queueAction", saveSessionDraft: "saveSessionDraft", draftAction: "draftAction", openSessionDraft: "openSessionDraft", removeOpenedDraft: "removeOpenedDraft", reorderPins: "reorderPins", stopSubagent: "stopSubagent", nameStop: "nameStop",
+  queueAction: "queueAction", saveSessionDraft: "saveSessionDraft", draftAction: "draftAction", openSessionDraft: "openSessionDraft", removeOpenedDraft: "removeOpenedDraft", takeUnsent: "takeUnsent", keepUnsent: "keepUnsent", reorderPins: "reorderPins", stopSubagent: "stopSubagent", nameStop: "nameStop",
   revertConversation: "revertConversation", dismissRewindMarker: "dismissRewindMarker", restorePreview: "restorePreview", restoreFiles: "restoreFiles", openRestoreDiff: "openRestoreDiff", compareRestoredFile: "compareRestoredFile",
   openWebUi: "openWebUi", threadLink: "threadLink", storePastedSecret: "storePastedSecret", childRequestDetail: "childRequestDetail", configureUsage: "configureUsage", setUsagePanelAccounts: "setUsagePanelAccounts", showUsage: "showUsage",
   watchSessions: "watchSessions",
@@ -435,6 +435,8 @@ export interface HostStateSnapshot {
   readonly promptSuggestion?: { readonly runId: string; readonly text: string };
   /** The chat's messages kept for later; missing where its server keeps none. */
   readonly drafts?: ReadonlyArray<SavedDraft>;
+  /** Another computer's text for this message box, or its end. */
+  readonly unsent?: import("./unsentText.js").UnsentOffer;
 }
 /** A `request_secret` the agent is waiting on. Never carries the secret value. */
 export interface PendingSecretRequest { turnItemId: string; label: string; reason: string; placeholder?: string; delivery?: "file"; createdAt: string | null }

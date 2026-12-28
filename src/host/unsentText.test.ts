@@ -1,0 +1,100 @@
+import test, { after, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { SessionUnsent } from "@t3tools/contracts/sessionDrafts";
+import type { ViewDraft } from "../shared/viewDraft.js";
+import { ComposerDraftStore } from "./composerDraftStore.js";
+import type { HostState } from "./hostState.js";
+import { viewsHarness } from "./testing/fakeTransport.js";
+
+interface Input { readonly text: string; readonly writer: string; readonly revision: number; readonly context?: unknown; readonly attachments: ReadonlyArray<ChatAttachment> }
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const until = async (done: () => boolean, what: string) => { for (let turn = 0; turn < 300 && !done(); turn += 1) await pause(10); assert.ok(done(), what); };
+const directories: string[] = [];
+after(() => { for (const directory of directories) rmSync(directory, { recursive: true, force: true }); });
+/** A session's server that keeps unsent text, and this extension on one computer. */
+async function computer(t: TestContext, server = { unsent: undefined as SessionUnsent | undefined, content: { text: "", attachments: [] } as Omit<Input, "writer" | "revision">, saves: [] as Input[], away: false, copies: 0, reads: 0 }, directory = mkdtempSync(join(tmpdir(), "t3-unsent-")), { able = true, opens = true } = {}) {
+  directories.push(directory);
+  const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => true, draftStore: new ComposerDraftStore(directory) });
+  t.after(async () => { await host.dispose(); });
+  const files = createServer((request, response) => { server.reads += 1; response.writeHead(200); response.end(`bytes of ${request.url}`); });
+  await new Promise<void>((resolve) => files.listen(0, "127.0.0.1", resolve)); t.after(() => files.close());
+  let publish = () => {};
+  const write = (input: Omit<Input, "revision" | "writer"> & { writer?: string }) => { server.content = input; server.unsent = { revision: (server.unsent?.revision ?? 0) + 1, writer: input.writer ?? "another computer", isEmpty: !input.text && !input.attachments.length, updatedAt: "2026-12-28T00:00:00.000Z" } as SessionUnsent; publish(); return server.unsent; };
+  client.sessionDrafts = (() => ({
+    subscribe: async (handler: (drafts: ReadonlyArray<never>, unsent?: SessionUnsent) => void) => { publish = () => handler([], server.unsent); publish(); return async () => { publish = () => {}; }; },
+    saveUnsent: async (input: Input) => { if (server.away) throw new Error("Away"); server.saves.push(input); return input.revision === (server.unsent?.revision ?? 0) ? write(input) : "changed"; },
+    openUnsent: async () => {
+      const fresh = new Map(server.content.attachments.map((file) => [file.id as string, `copy-${++server.copies}`]));
+      return { unsent: server.unsent, ...server.content, storedIds: server.content.attachments.map(({ id }) => id), ...(server.content.context ? { context: JSON.parse(JSON.stringify(server.content.context), (key, value) => key === "attachmentId" ? fresh.get(value) : value) } : {}), attachments: server.content.attachments.map((file) => ({ ...file, id: fresh.get(file.id)! })) };
+    },
+  })) as never;
+  client.createAssetUrl = (async ({ fileName }: { fileName: string }) => ({ url: `http://127.0.0.1:${(files.address() as AddressInfo).port}/${fileName}`, expiresAt: Date.now() + 60_000 })) as never;
+  client.config = { ...client.config, environment: { environmentId: "audit", label: "Audit", serverVersion: "0.1.18-rev.4", capabilities: { sessionDrafts: true, ...(able ? { unsentText: true } : {}), attachmentUploads: true, fileAttachments: { maxUploadBytes: 50_000_000 } } } as never };
+  client.shell = { ...client.shell, threads: client.shell.threads.map((thread) => thread.id === "first" ? { ...thread, latestUserMessageAt: thread.updatedAt } : thread) };
+  await host.reconnect(); if (opens) { await host.selectThread("first"); await host.restoreComposerDraft("first"); } await pause(20);
+  return { host, client, server, write, directory };
+}
+const type = (host: HostState, text: string, more: Partial<ViewDraft> = {}, extra?: { hasKeys?: boolean; unsent?: number }) => host.saveComposerDraft("first", { text, contexts: [], ...more }, undefined, undefined, undefined, extra);
+const offer = (host: HostState) => host.snapshot().unsent;
+
+test("What is typed goes to the session's server, and a sent message is gone from there", async (t) => {
+  const { host, server } = await computer(t);
+  type(host, "Half a sentence"); await until(() => server.content.text === "Half a sentence", "It is saved after a pause"); assert.match(server.saves[0]!.writer, /^here\.[0-9a-f-]{36}$/);
+  await host.sendDraft("Half a sentence", "first"); await until(() => server.unsent!.isEmpty, "The server lets go of it");
+});
+
+test("A key in the text and one that waits beside it stay here, and so does the text of a chat without a first message", async (t) => {
+  const { host, server } = await computer(t);
+  type(host, `Use ghp\\_9${"aBCd5".repeat(7)} here`); await pause(1_200); type(host, "Beside a key", {}, { hasKeys: true }); await pause(1_200); assert.equal(server.saves.length, 0);
+  await host.selectThread("second"); await host.restoreComposerDraft("second"); host.saveComposerDraft("second", { text: "Not begun", contexts: [] }, undefined); await pause(1_200); assert.equal(server.saves.length, 0);
+});
+
+test("A message with a file comes from another computer, and the file goes back and forth only when it changes", async (t) => {
+  const { host, client, server, write } = await computer(t);
+  const file = { type: "file", id: "theirs-1", name: "notes.txt", mimeType: "text/plain", sizeBytes: 18 } as ChatAttachment, record = (attachmentId: string) => ({ version: 1, records: [{ version: 1, kind: "file", contextId: "file_1", label: "notes.txt", attachmentId, name: "notes.txt", mimeType: "text/plain", sizeBytes: 18 }] });
+  write({ text: "Read [notes.txt](t3-context://v1/file/file_1)", context: record("theirs-1"), attachments: [file] }); await until(() => offer(host)?.step === "take", "The box is asked to take it");
+  const taken = (await host.takeUnsent("first"))!; assert.equal(taken.revision, 1); assert.equal(taken.draft!.attachments![0]!.name, "notes.txt"); assert.equal(server.reads, 1);
+  host.saveComposerDraft("first", taken.draft!, undefined, undefined, undefined, { unsent: taken.revision }); assert.equal(offer(host), undefined); await pause(1_200); assert.equal(server.saves.length, 0, "What came from there does not go back");
+  // Typed on: the file keeps the server's name for it.
+  type(host, `${taken.draft!.text} please`, { attachments: taken.draft!.attachments! }); await until(() => server.saves.length === 1, "It is saved"); assert.equal(server.saves[0]!.attachments[0]!.id, "theirs-1"); assert.equal((server.saves[0]!.context as ReturnType<typeof record>).records[0]!.attachmentId, "theirs-1");
+  // The other computer goes on with the text only: the file is not read again.
+  write({ text: "Read this [notes.txt](t3-context://v1/file/file_1)", context: record("theirs-1"), attachments: [file] }); await until(() => offer(host)?.step === "take", "It comes back");
+  const again = (await host.takeUnsent("first"))!; assert.equal(server.reads, 1); assert.equal(again.draft!.attachments![0]!.key, taken.draft!.attachments![0]!.key); assert.ok(client.deletedAttachments.includes("copy-2"), "The copy nobody needs is given back");
+  host.saveComposerDraft("first", again.draft!, undefined, undefined, undefined, { unsent: again.revision });
+  // Another file under the same place in the box.
+  const key = again.draft!.attachments![0]!.key, edited = await host.uploadAttachment("notes.txt", "text/plain", Buffer.from("other bytes, sized"), undefined, "first", key);
+  await until(() => server.saves.length === 2, "The edited file is saved"); assert.equal(server.saves[1]!.attachments[0]!.id, edited.attachment!.id);
+});
+
+test("A text deleted while the server was away does not come back after a restart, also when no tab opens", async (t) => {
+  const { host, server, directory } = await computer(t);
+  type(host, "Typed"); await until(() => server.content.text === "Typed", "saved"); server.away = true; type(host, ""); await host.dispose(); assert.equal(server.unsent!.isEmpty, false); server.away = false;
+  await computer(t, server, directory, { opens: false }); await until(() => server.unsent!.isEmpty, "The server hears of it");
+});
+
+test("A tab closed right after a send leaves nothing with the server", async (t) => {
+  const { host, client, server } = await computer(t); host.registerView("tab"); await host.selectThread("first", "tab"); await host.restoreComposerDraft("first", "tab");
+  host.saveComposerDraft("first", { text: "Sent and closed", contexts: [] }, undefined, "tab"); await until(() => server.content.text === "Sent and closed", "saved");
+  let arrive = () => {}; const send = client.dispatch.bind(client);
+  client.dispatch = (async (...input: Parameters<typeof send>) => { await new Promise<void>((resolve) => { arrive = resolve; }); return send(...input); }) as typeof client.dispatch;
+  const sent = host.sendDraft("Sent and closed", "first", "tab"); await pause(1_300); assert.equal(server.unsent!.isEmpty, false, "It counts as sent only when the server has it");
+  void host.removeView("tab"); arrive(); await sent; await until(() => server.unsent!.isEmpty, "The server lets go of it");
+});
+
+test("What was typed right before VS Code closes goes to the server too", async (t) => {
+  const { host, server } = await computer(t); type(host, "Last words"); await host.dispose(); assert.equal(server.content.text, "Last words");
+});
+
+test("Two tabs have boxes of their own, and a server that keeps none is left alone", async (t) => {
+  const { host, server } = await computer(t); type(host, "In the side bar"); await until(() => server.content.text === "In the side bar", "saved");
+  host.registerView("tab"); await host.selectThread("first", "tab"); assert.equal((await host.restoreComposerDraft("first", "tab")).draft.text, ""); await pause(50); assert.equal(host.snapshot("tab").unsent, undefined);
+  host.saveComposerDraft("first", { text: "In the tab", contexts: [] }, undefined, "tab"); await pause(1_200); assert.equal(server.content.text, "In the side bar");
+  type(host, ""); await until(() => server.content.text === "In the tab", "Its turn comes"); assert.equal((await host.restoreComposerDraft("first", "tab")).draft.text, "In the tab");
+  const old = await computer(t, undefined, undefined, { able: false }); type(old.host, "Typed"); await pause(1_200); assert.equal(old.server.saves.length, 0); assert.equal(offer(old.host), undefined);
+});

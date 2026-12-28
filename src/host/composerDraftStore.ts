@@ -5,9 +5,13 @@ import { join } from "node:path";
 import type { ViewDraft } from "../shared/viewDraft.js";
 import { joinDrafts, parseDraftTransfer } from "../shared/viewDraft.js";
 import type { TextSelection } from "../shared/composerAttachments.js";
+import { holdsUnsent, parseSyncedUnsent, unsentContent, type SyncedUnsent } from "../shared/unsentText.js";
 
 export interface StoredComposerDraft { readonly id: string; readonly scope: string; readonly threadId: string; draft: ViewDraft; selection?: TextSelection | undefined; updatedAt: number;
-  /** What came in while `draft` was being sent, for the message after it. */ next?: ViewDraft | undefined }
+  /** What came in while `draft` was being sent, for the message after it. */ next?: ViewDraft | undefined;
+  /** What `draft` last had in common with the session's server. An empty draft beside content here is a deletion the server has not heard of. */ unsent?: SyncedUnsent | undefined }
+/** Its text was sent or deleted here, and the server still has it. */
+const owesDeletion = ({ draft, next, unsent }: StoredComposerDraft): boolean => !!unsent && (unsent.content !== "" || unsent.sending === true) && !next && !holdsUnsent(draft);
 export class ComposerDraftStore {
   private readonly records = new Map<string, StoredComposerDraft>();
   private readonly claims = new Map<string, string>();
@@ -19,6 +23,8 @@ export class ComposerDraftStore {
   private lastUpdate = 0;
   private failure: Error | undefined;
   private readonly directory: string | undefined;
+  /** Hears of every change of a draft. */
+  changed: (record: StoredComposerDraft) => void = () => undefined;
   constructor(directory?: string) { this.directory = directory; if (directory) mkdirSync(directory, { recursive: true, mode: 0o700 }); }
   private path(id: string, suffix = ".json"): string { return join(this.directory!, id + suffix); }
   private load(): void {
@@ -34,7 +40,7 @@ export class ComposerDraftStore {
           const selection = Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end >= start
             ? { start: Math.min(start, parsed.draft.text.length), end: Math.min(end, parsed.draft.text.length) } : undefined;
           this.lastUpdate = Math.max(this.lastUpdate, raw.updatedAt);
-          this.records.set(raw.id, this.rejoin({ id: raw.id, scope: raw.scope, threadId: raw.threadId, updatedAt: raw.updatedAt, draft: parsed.draft, selection, next: parseDraftTransfer({ draftKey: raw.threadId, draft: raw.next }, raw.threadId)?.draft }));
+          this.records.set(raw.id, this.rejoin({ id: raw.id, scope: raw.scope, threadId: raw.threadId, updatedAt: raw.updatedAt, draft: parsed.draft, selection, next: parseDraftTransfer({ draftKey: raw.threadId, draft: raw.next }, raw.threadId)?.draft, unsent: parseSyncedUnsent(raw.unsent) }));
         }
       } catch { /* A damaged record is left intact; it must not prevent other drafts from opening. */ }
     }
@@ -59,6 +65,8 @@ export class ComposerDraftStore {
   sending(scope: string, threadId: string, owner: string): StoredComposerDraft | undefined { const record = this.owned(scope, threadId, owner); return record && this.sends.has(record.id) ? record : undefined; }
   /** Until the result is called. */
   send(record: StoredComposerDraft): () => void { this.sends.set(record.id, "running"); return () => { this.sends.delete(record.id); }; }
+  isBeingSent(record: StoredComposerDraft): boolean { return this.sends.has(record.id); }
+  byId(id: string): StoredComposerDraft | undefined { return this.records.get(id); }
   /** The message is with the server, but its send still runs, as while the new chat is not listed yet. */
   delivered(record: StoredComposerDraft): boolean { return this.sends.get(record.id) === "delivered"; }
   sent(record: StoredComposerDraft): void {
@@ -74,9 +82,28 @@ export class ComposerDraftStore {
     return record;
   }
   private readonly memoryFiles = new Map<string, Uint8Array>();
+  private readonly prints = new Map<string, string>();
+  /** Names what a file of the draft holds. */
+  print(record: StoredComposerDraft, key: string): string {
+    const name = this.fileKey(record, key), known = this.prints.get(name); if (known) return known;
+    const bytes = this.file(record, key);
+    if (!bytes) { const file = record.draft.attachments?.find((file) => file.key === key); return `${file?.attachment?.id ?? key}:${file?.sizeBytes}`; }
+    const print = createHash("sha256").update(bytes).digest("hex"); this.prints.set(name, print); return print;
+  }
+  content(record: StoredComposerDraft): string { return unsentContent(record.draft, (key) => this.print(record, key)); }
+  /** Only what is known of the server changes, never the text. */
+  noteUnsent(record: StoredComposerDraft, unsent: SyncedUnsent | undefined): void { record.unsent = unsent; this.write(record); }
+  /** Deletions of closed tabs that the server has not heard of. No other window has these; each must be retained at once. */
+  owedDeletions(scope: string): ReadonlyArray<StoredComposerDraft> {
+    this.load(); const claimed = new Set(this.claims.values());
+    const free = [...this.records.values()].filter((record) => record.scope === scope && !claimed.has(record.id) && !this.retained.has(record.id) && owesDeletion(record) && this.lease(record.id)).map(({ id }) => id);
+    // Another window can have written it just before.
+    if (free.length) this.load();
+    return free.flatMap((id) => { const record = this.records.get(id)!; if (owesDeletion(record)) return [record]; this.releaseLease(id); return []; });
+  }
   private fileKey(record: StoredComposerDraft, key: string): string { return `${record.id}-${createHash("sha256").update(key).digest("hex")}.bin`; }
   keepFile(record: StoredComposerDraft, key: string, bytes: Uint8Array): void {
-    const file = this.fileKey(record, key);
+    const file = this.fileKey(record, key); this.prints.delete(file);
     if (this.directory) writeFileSync(join(this.directory, file), bytes, { mode: 0o600 }); else this.memoryFiles.set(file, bytes);
   }
   file(record: StoredComposerDraft, key: string): Uint8Array | undefined {
@@ -98,7 +125,7 @@ export class ComposerDraftStore {
     if (!id) return undefined;
     const record = this.records.get(id)!;
     this.claims.delete(source); this.claims.set(JSON.stringify([owner, scope, to]), id);
-    (record as { threadId: string }).threadId = to;
+    (record as { threadId: string }).threadId = to; record.unsent = undefined;
     this.save(record, record.draft, record.selection);
     return record;
   }
@@ -107,7 +134,9 @@ export class ComposerDraftStore {
     if (current) return this.rejoin(this.records.get(current)!);
     this.load();
     const claimed = new Set(this.claims.values());
-    const recovered = [...this.records.values()].filter(record => record.scope === scope && record.threadId === threadId && !claimed.has(record.id) && (record.draft.text || record.draft.contexts.length || record.draft.attachments?.length)).sort((a, b) => b.updatedAt - a.updatedAt).find(record => this.lease(record.id));
+    const left = [...this.records.values()].filter(record => record.scope === scope && record.threadId === threadId && !claimed.has(record.id)).sort((a, b) => b.updatedAt - a.updatedAt);
+    // An empty one goes on, too, when the server has yet to hear that its text is gone.
+    const recovered = [...left.filter(({ draft }) => draft.text || draft.contexts.length || draft.attachments?.length), ...left.filter((record) => owesDeletion(record))].find(record => this.lease(record.id));
     const record = recovered ?? { id: randomUUID(), scope, threadId, draft: { text: "", contexts: [] }, updatedAt: Date.now() };
     if (!recovered) this.lease(record.id);
     this.records.set(record.id, record); this.claims.set(key, record.id); this.rejoin(record);
@@ -132,21 +161,27 @@ export class ComposerDraftStore {
       if (!mine && !this.lease(record.id)) continue;
       try {
         const attachmentIds = (record.draft.attachments ?? []).flatMap(file => file.attachment ? [file.attachment.id] : []);
-        record.next = undefined; this.save(record, { text: "", contexts: [] });
+        record.next = undefined; record.unsent = undefined; this.save(record, { text: "", contexts: [] });
         this.flush();
         cleared.push({ id: record.id, attachmentIds });
       } finally { if (!mine) this.releaseLease(record.id); }
     }
     return cleared;
   }
-  save(record: StoredComposerDraft, draft: ViewDraft, selection?: TextSelection): void {
+  /** `unsent`: this draft is what the server has at that revision. */
+  save(record: StoredComposerDraft, draft: ViewDraft, selection?: TextSelection, unsent?: Omit<SyncedUnsent, "content">): void {
     for (const file of record.draft.attachments ?? []) if (!(draft.attachments ?? []).some(next => next.key === file.key)) {
-      const name = this.fileKey(record, file.key); this.memoryFiles.delete(name);
+      const name = this.fileKey(record, file.key); this.memoryFiles.delete(name); this.prints.delete(name);
       if (this.directory) { try { unlinkSync(join(this.directory, name)); } catch { /* No local copy. */ } }
     }
-    record.draft = draft; record.selection = selection; record.updatedAt = this.lastUpdate = Math.max(Date.now(), this.lastUpdate + 1); this.dirty.add(record.id);
-    clearTimeout(this.timer); this.timer = setTimeout(() => { try { this.flush(); } catch (cause) { this.failure = cause as Error; } }, 60);
+    record.draft = draft; record.selection = selection; record.updatedAt = this.lastUpdate = Math.max(Date.now(), this.lastUpdate + 1);
+    if (unsent) record.unsent = { ...unsent, content: this.content(record) };
+    this.write(record); this.changed(record);
     if (this.failure) { const failure = this.failure; this.failure = undefined; throw failure; }
+  }
+  private write(record: StoredComposerDraft): void {
+    this.dirty.add(record.id);
+    clearTimeout(this.timer); this.timer = setTimeout(() => { try { this.flush(); } catch (cause) { this.failure = cause as Error; } }, 60);
   }
   flush(): void {
     clearTimeout(this.timer); this.timer = undefined;

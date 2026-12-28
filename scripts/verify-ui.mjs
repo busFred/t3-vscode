@@ -13,6 +13,7 @@ import { verifyForkRecall } from "./verify-fork-recall.mjs";
 import { verifyForkLongPaste } from "./verify-fork-long-paste.mjs";
 import { verifyForkShrink } from "./verify-fork-shrink.mjs";
 import { verifyForkDrafts } from "./verify-fork-drafts.mjs";
+import { verifyForkUnsent } from "./verify-fork-unsent.mjs";
 import { verifyForkQueue } from "./verify-fork-queue.mjs";
 import { verifyMessageLinks } from "./verify-message-links.mjs";
 import { verifyPictureUndo } from "./verify-picture-undo.mjs";
@@ -39,7 +40,7 @@ const evidence = process.env.T3_VSCODE_UI_EVIDENCE ?? "/tmp/t3-vscode-ui";
 const groups = [
   [verifyForkComposer, verifyForkMentions, verifyPictureLabels, verifyMessageLinks, verifyQuestionWhileWriting], [verifyForkQuestion, verifyForkAnswerUndo],
   [verifyForkFocus, verifyForkEscape, verifyForkLate, verifyPictureUndo, verifyUndoBelongings], [verifyForkHeld, verifyForkMedia, verifyReading], [verifyForkColumns, verifyForkStopping, verifyForkAddToChat, verifyQuestionWindow],
-  [verifyForkMessage, verifyForkRecall, verifyForkLongPaste, verifyForkShrink, verifyForkDrafts, verifyForkQueue, verifyForkSessions],
+  [verifyForkMessage, verifyForkRecall, verifyForkLongPaste, verifyForkShrink, verifyForkDrafts, verifyForkUnsent, verifyForkQueue, verifyForkSessions],
 ];
 /** `3/7` runs only that part, the first being the chat view, and a check's name only that check. Without it all run. */
 const wanted = process.env.T3_VSCODE_UI_PART, part = wanted?.endsWith(`/${groups.length + 1}`) ? Number.parseInt(wanted, 10) : 0;

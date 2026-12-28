@@ -1,4 +1,4 @@
-import { draftFields, inPictureOrder, renumberSent, type CutTakes } from "../shared/pictureLabels.js";
+import { draftFields, inPictureOrder, liveAttachments, renumberSent, toSentMessage, type CutTakes } from "../shared/pictureLabels.js";
 import "../shared/sourceText.js";
 import { repositoryProjectLabels } from "../shared/projectNames.js";
 import { connectionFailure, type ConnectionLog } from "./connectionLog.js";
@@ -20,16 +20,18 @@ import { WorktreeCoordinator, parseWorktreeChoice, type WorktreeTransport, type 
 import { repositoryIdentity, repositoryRemoteKeys, worktreeChanges, applyWorktreeFiles, currentBranch } from "./worktreeGit.js";
 import type { WorktreeChoice, WorktreeSummary } from "../shared/worktrees.js";
 import { DEFAULT_REFRESH_INTERVAL_MINUTES, refreshIntervalMs } from "../shared/refreshSettings.js";
-import { messageContextWithSideChats, messageContextWithReplies, RESPONSE_OPENING_MAX_CHARS, type FileReference } from "../shared/composerContext.js";
+import { contextIsReferenced, formatComposerMessage, messageContextWithSideChats, messageContextWithReplies, RESPONSE_OPENING_MAX_CHARS, responseRecordsForMessage, sideChatRecordsForMessage, type FileReference } from "../shared/composerContext.js";
 import { NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION, RESPONSE_REPLY_MINIMUM_SERVER_VERSION, noProjectMoveSupported, responseRepliesSupported } from "../shared/serverVersion.js";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { machineFileContextRecord, machineFileCopyName, machineFileName, machineFileNote, machineFilesForMessage, messageContextWithMachineFiles, withoutRemovedMachineFiles, type MachineFileRecord, type MachineFileState, type SentMachineFile } from "../shared/machineFiles.js";
 import { FILTERED_RESULT_LIMIT, machineNamed, mentionBlock, nameMachines, parseMentionFilter, searchesKind, type MentionScope } from "../shared/mentionFilter.js";
-import type { SessionDraft } from "@t3tools/contracts/sessionDrafts";
+import type { SessionDraft, SessionUnsent } from "@t3tools/contracts/sessionDrafts";
 import { isAhead } from "../shared/draftTime.js";
 import { isForkComposerCommand } from "@t3tools/shared/composerTrigger";
-import { reopenMessage } from "../shared/messageHistory.js";
+import { reopenMessage, type KeptFile } from "../shared/messageHistory.js";
+import { holdsUnsent, unsentWriter, type SyncedUnsent, type TakenUnsent, type UnsentOffer } from "../shared/unsentText.js";
+import { createUnsentSync, type UnsentSync } from "./unsentSync.js";
 import { download, machineFileState, readMachineFile, type FileCalls } from "./machineFiles.js";
 import type { OrchestrationMessageContext, ResponseContextRecord, ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { resolveDateFormat, resolveTimeFormat, type DateFormat, type TimeFormat } from "../shared/timeFormat.js";
@@ -43,7 +45,8 @@ import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-
 import type { ViewDraft } from "../shared/viewDraft.js";
 import type { TextSelection } from "../shared/composerAttachments.js";
 /** Shared T3 connection and projections, with navigation and drafts owned by each webview. */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { detectPastedSecrets } from "@t3tools/client-runtime/secret-request";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -169,6 +172,8 @@ export interface HostStateOptions {
   readonly taskOrigins?: () => ReadonlyArray<TaskOrigin>;
   readonly saveTaskOrigin?: (origin: TaskOrigin) => PromiseLike<void>;
   readonly draftStore?: ComposerDraftStore;
+  /** This computer, for the other computers of the person. It says nothing about it. */
+  readonly computerId?: string;
   /** Keeps the text of half-finished answers over a reload. */
   readonly answerStore?: Pick<AnswerPort<ChatAttachment>, "saved" | "save">;
   readonly home: string;
@@ -242,6 +247,8 @@ interface ThreadState {
   /** Messages kept on the session for later; null until they are known. */
   drafts: ReadonlyArray<SessionDraft> | null;
   draftsSubscription: Subscription | null;
+  /** What is typed on the session and not sent, by its server; undefined until that is known. */
+  unsent: SessionUnsent | null | undefined;
   /** Bumped to drop a stream's late items once it is replaced by a fresh snapshot. */
   streamGeneration: number;
   /** Text deltas that did not apply; at the limit the thread streams full events instead (as T3's web client does). */
@@ -262,7 +269,7 @@ function conversationDetails(projection: OrchestrationV2ThreadProjection | null)
   };
 }
 const emptyConversation = conversationDetails(null);
-const blankThread = (machine?: string): ThreadState => ({ machine, projection: null, sequence: -1, history: EMPTY_THREAD_HISTORY_META, loading: true, subscription: null, promptSuggestion: null, promptSuggestionSubscription: null, drafts: null, draftsSubscription: null, streamGeneration: 0, textDeltaResyncs: 0, streamFailed: false });
+const blankThread = (machine?: string): ThreadState => ({ machine, projection: null, sequence: -1, history: EMPTY_THREAD_HISTORY_META, loading: true, subscription: null, promptSuggestion: null, promptSuggestionSubscription: null, drafts: null, draftsSubscription: null, unsent: undefined, streamGeneration: 0, textDeltaResyncs: 0, streamFailed: false });
 export const SIDEBAR_VIEW_ID = "sidebar";
 interface ViewState {
   workspaceChoice?: WorktreeChoice;
@@ -315,6 +322,12 @@ export class HostState {
   private workspaceRemoteKeys = new Map<string, ReadonlySet<string>>();
   private readonly acceptedMessages = new Map<string, { messageId: string; startedAt: string }>();
   private readonly composerDrafts: ComposerDraftStore;
+  /** Of each box that is shown, by its draft's id, and of one that goes until its text is with the server. */
+  private readonly unsentSyncs = new Map<string, { readonly sync: UnsentSync; readonly threadId: string }>();
+  /** Boxes beside which a pasted key waits. */
+  private readonly keyedBoxes = new Set<string>();
+  /** Files that came for a box, until it says that it has them. */
+  private readonly takenUnsent = new Map<string, { readonly revision: number; readonly files: NonNullable<SyncedUnsent["files"]>; readonly bytes: ReadonlyMap<string, Uint8Array> }>();
   private readonly held: HeldAnswers<ChatAttachment>;
   private readonly draftUploads = new Set<string>();
   private readonly sessionSearches = new Map<string, SessionSearchJob>();
@@ -379,7 +392,7 @@ export class HostState {
   private readonly options: HostStateOptions;
   private readonly client: HostTransport;
   constructor(options: HostStateOptions, client: HostTransport) {
-    this.options = options; this.client = client; this.composerDrafts = options.draftStore ?? new ComposerDraftStore();
+    this.options = options; this.client = client; this.composerDrafts = options.draftStore ?? new ComposerDraftStore(); this.composerDrafts.changed = (record) => this.unsentSyncs.get(record.id)?.sync.changed();
     // Reads what a reload left; without that and with the switch off it does nothing.
     this.held = new HeldAnswers<ChatAttachment>({
       upload: (file, bytes, machine) => this.client.uploadAttachment(attachmentUploadInput(file.name, file.type, bytes.byteLength), bytes, this.remoteTarget(machine)),
@@ -470,7 +483,7 @@ export class HostState {
       if (parked === this.parked.has(viewId)) return;
       if (parked) { this.cancelSessionSearch(viewId); this.setViewVisible(viewId, false); this.parked.add(viewId); }
       else this.parked.delete(viewId);
-      try { await this.syncThreadSubscriptions(); }
+      try { await this.syncThreadSubscriptions(); this.reconcileUnsent(); }
       catch (cause) { if (!parked) this.parked.add(viewId); throw cause; }
     });
   }
@@ -527,7 +540,7 @@ export class HostState {
     for (const [listener, id] of this.listeners) if (id === viewId) this.listeners.delete(listener);
     if (this.disposed) return Promise.resolve();
     return this.enqueue(async () => {
-      this.composerDrafts.release(viewId);
+      this.reconcileUnsent(); this.composerDrafts.release(viewId);
       // Sends ahead of this closure must finish claiming uploads before abandonment deletes them.
       for (const [id, upload] of this.uploads) if (upload.owners.has(viewId)) await this.releaseAttachment(id, viewId).catch(() => undefined);
       if (closedThreadId) await this.cleanupEmptyThread(closedThreadId);
@@ -1126,11 +1139,11 @@ export class HostState {
     if (this.snoozeWake) clearTimeout(this.snoozeWake.timer);
     this.snoozeWake = Number.isFinite(next) ? { at: next, timer: setTimeout(() => { this.snoozeWake = null; this.emit(); }, Math.min(next - now + 50, 2 ** 31 - 1)) } : null;
   }
-  async restoreComposerDraft(threadId: string, viewId = SIDEBAR_VIEW_ID): Promise<{ draft: ViewDraft; selection?: TextSelection | undefined }> {
+  async restoreComposerDraft(threadId: string, viewId = SIDEBAR_VIEW_ID, hasKeys = false): Promise<{ draft: ViewDraft; selection?: TextSelection | undefined }> {
     this.requireView(viewId);
     if (!this.client.connected || !this.server) throw new Error("Reconnect to T3 to recover this draft.");
     if (threadId !== "new") this.requireThread(threadId);
-    const record = this.composerDrafts.claim(this.draftScope(), threadId, viewId);
+    const record = this.composerDrafts.claim(this.draftScope(), threadId, viewId); if (!hasKeys) this.keyedBoxes.delete(record.id);
     // A reopened new-conversation draft returns to the machine it was written for, while that machine still has the repository.
     const savedMachine = threadId === "new" ? record.draft.environmentId : undefined, view = this.requireView(viewId);
     if (savedMachine && !view.draftEnvironmentId && this.client.remoteStatuses?.().some((entry) => entry.environmentId === savedMachine && entry.enabled)) {
@@ -1160,9 +1173,11 @@ export class HostState {
         else this.uploads.set(restored.attachment.id, { attachment: restored.attachment, environmentId: restored.environmentId!, owners: new Set([viewId, `draft:${record.id}`]), sent: false });
       }
     }
+    this.reconcileUnsent();
     return { draft: record.draft, selection: record.selection };
   }
-  saveComposerDraft(threadId: string, draft: ViewDraft, selection: TextSelection | undefined, viewId = SIDEBAR_VIEW_ID, next?: ViewDraft): void {
+  /** `unsent`: the box shows what `takeUnsent` gave it at that revision. `hasKeys`: a pasted key waits beside it, which must not leave this computer. */
+  saveComposerDraft(threadId: string, draft: ViewDraft, selection: TextSelection | undefined, viewId = SIDEBAR_VIEW_ID, next?: ViewDraft, { unsent, hasKeys = false }: { readonly unsent?: number | undefined; readonly hasKeys?: boolean } = {}): void {
     this.requireView(viewId);
     const known = this.composerDrafts.owned(this.draftScope(), threadId, viewId);
     // Local durability must not depend on the server staying connected between input and save.
@@ -1194,7 +1209,10 @@ export class HostState {
     }
     const { environmentId: _renderer, ...text } = draft, machine = threadId === "new" ? this.draftMachine(this.requireView(viewId)) : undefined;
     record.next = next;
-    this.composerDrafts.save(record, { ...text, ...(attachments ? { attachments } : {}), ...(machine ? { environmentId: machine } : {}) }, selection);
+    if (hasKeys) this.keyedBoxes.add(record.id); else this.keyedBoxes.delete(record.id);
+    const taken = unsent === undefined ? undefined : this.takenUnsent.get(record.id); if (taken) this.takenUnsent.delete(record.id);
+    if (taken) for (const { key } of attachments ?? []) { const bytes = taken.bytes.get(key); if (bytes) this.composerDrafts.keepFile(record, key, bytes); }
+    this.composerDrafts.save(record, { ...text, ...(attachments ? { attachments } : {}), ...(machine ? { environmentId: machine } : {}) }, selection, unsent === undefined ? undefined : { revision: unsent, ...(taken ? { files: taken.files } : {}) });
   }
   private async completeDraftUpload(record: StoredComposerDraft, file: DraftAttachment, bytes: Uint8Array, viewId: string, threadId: string): Promise<DraftAttachment> {
     const key = `${record.id}:${file.key}`, environmentId = this.attachmentEnvironment(threadId, viewId)!, target = this.remoteTarget(environmentId);
@@ -1306,7 +1324,7 @@ export class HostState {
         const subscription = state.subscription; state.subscription = null; await subscription().catch(() => undefined);
         await state.draftsSubscription?.().catch(() => undefined); state.draftsSubscription = null;
       }
-      if (this.client.connected) await this.syncThreadSubscriptions().catch(() => undefined);
+      if (this.client.connected) { await this.syncThreadSubscriptions().catch(() => undefined); this.sendOwedDeletions(); }
       await this.syncCloneStreams();
       this.emit();
     }).catch(() => undefined);
@@ -1415,7 +1433,7 @@ export class HostState {
       if (!this.client.connected) throw new Error("Connection closed during setup.");
       this.recovery = null;
       this.options.log?.info("Local server connected");
-      this.setPhase("ready");
+      this.setPhase("ready"); this.sendOwedDeletions();
       void this.worktrees?.refresh().catch(() => {});
       void this.fetchArchive().catch(() => {}); // Archive failures must not block chat startup.
       await this.loadScheduledTasks();
@@ -1819,6 +1837,7 @@ export class HostState {
         if (open) throw cause;
       }
     }
+    this.reconcileUnsent();
   }
   /**
    * Start or stop a thread's predicted-next-prompt subscription to match whether it is open.
@@ -1872,16 +1891,16 @@ export class HostState {
   private reconcileDrafts(id: string, state: ThreadState, open: boolean): void {
     if (!open || !this.keepsDrafts(id)) {
       const stop = state.draftsSubscription; if (!stop) return;
-      state.draftsSubscription = null; state.drafts = null; this.scheduleEmit();
+      state.draftsSubscription = null; state.drafts = null; state.unsent = undefined; this.reconcileUnsent(); this.scheduleEmit();
       void stop().catch(() => undefined); return;
     }
     if (state.draftsSubscription) return;
     // Claimed up front, as for the suggestion above.
     state.draftsSubscription = async () => undefined;
     const claimed = state.draftsSubscription;
-    void (async () => this.client.sessionDrafts!(id).subscribe((drafts) => {
+    void (async () => this.client.sessionDrafts!(id).subscribe((drafts, unsent) => {
       if (this.disposed || this.threads.get(id) !== state || !state.draftsSubscription) return;
-      state.drafts = drafts; this.scheduleEmit();
+      state.drafts = drafts; state.unsent = unsent ?? null; this.reconcileUnsent(); this.scheduleEmit();
     }))().then((stop) => {
       if (this.disposed || this.threads.get(id) !== state || state.draftsSubscription !== claimed) void stop();
       else state.draftsSubscription = stop;
@@ -1942,19 +1961,8 @@ export class HostState {
       const unreachable = new Set((opened.context?.records ?? []).flatMap((record) => record.kind === "environment" && "file" in record && record.file?.copy && (this.machineAway(record.environmentId) || !this.filesReadable(record.environmentId)) ? [record.contextId as string] : []));
       const reopened = reopenMessage(draftId, opened, unreachable);
       if (!reopened || !reopened.text.trim() && !reopened.files.length) throw new Error("This draft holds something that only T3 Code's own message box can edit. Open the session there.");
-      const files = await Promise.all(reopened.files.map(async ({ attachment, contextId }) => {
-        const { url } = await this.client.createAssetUrl({ _tag: "attachment", attachmentId: attachment.id, fileName: attachment.name, mimeType: attachment.mimeType, disposition: "inline" }, id);
-        const { bytes } = await download(url, PROVIDER_SEND_TURN_MAX_FILE_BYTES).catch(() => { throw new Error(`Could not read '${attachment.name}' of the draft. Try again.`); });
-        return { attachment, bytes, contextId };
-      }));
-      this.requireView(viewId); this.requireThread(id);
-      const record = this.composerDrafts.owned(this.draftScope(), id, viewId), attachments = files.map(({ attachment, bytes, contextId }): DraftAttachment => {
-        const key = randomUUID(), pastedText = (attachment as { source?: { _tag?: string } }).source?._tag === "pasted-text";
-        this.uploads.set(attachment.id, { attachment, environmentId, owners: new Set([viewId]), sent: false });
-        if (record) this.composerDrafts.keepFile(record, key, bytes);
-        return { key, contextId, name: attachment.name, mimeType: attachment.mimeType, sizeBytes: attachment.sizeBytes, attachment, environmentId, ...(pastedText ? { pastedText } : {}),
-          ...(attachment.type === "image" ? { previewUrl: `data:${attachment.mimeType};base64,${Buffer.from(bytes).toString("base64")}` } : {}) };
-      });
+      const record = this.composerDrafts.owned(this.draftScope(), id, viewId);
+      const attachments = await this.receiveFiles(reopened.files, id, viewId, environmentId, (key, bytes) => { if (record) this.composerDrafts.keepFile(record, key, bytes); });
       const kept = new Set(attachments.map((file) => file.attachment!.id));
       for (const copy of copies) if (!kept.has(copy.id)) void this.client.deleteAttachment(copy.id, target).catch(() => undefined);
       return { draft: { text: reopened.text, contexts: reopened.contexts, attachments, ...(sendAt === null ? {} : { sendAt }) }, revision: opened.draft.revision };
@@ -1965,8 +1973,122 @@ export class HostState {
       throw cause;
     }
   }
+  /** Files of a saved message, for the message box of a view. */
+  private async receiveFiles(kept: ReadonlyArray<KeptFile>, id: string, viewId: string, environmentId: string, keep: (key: string, bytes: Uint8Array) => void): Promise<DraftAttachment[]> {
+    const files = await Promise.all(kept.map(async ({ attachment, contextId }) => {
+      const { url } = await this.client.createAssetUrl({ _tag: "attachment", attachmentId: attachment.id, fileName: attachment.name, mimeType: attachment.mimeType, disposition: "inline" }, id);
+      const { bytes } = await download(url, PROVIDER_SEND_TURN_MAX_FILE_BYTES).catch(() => { throw new Error(`Could not read '${attachment.name}' of the draft. Try again.`); });
+      return { attachment, bytes, contextId };
+    }));
+    this.requireView(viewId); this.requireThread(id);
+    return files.map(({ attachment, bytes, contextId }): DraftAttachment => {
+      const key = randomUUID(), pastedText = (attachment as { source?: { _tag?: string } }).source?._tag === "pasted-text";
+      this.uploads.set(attachment.id, { attachment, environmentId, owners: new Set([viewId]), sent: false }); keep(key, bytes);
+      return { key, contextId, name: attachment.name, mimeType: attachment.mimeType, sizeBytes: attachment.sizeBytes, attachment, environmentId, ...(pastedText ? { pastedText } : {}),
+        ...(attachment.type === "image" ? { previewUrl: `data:${attachment.mimeType};base64,${Buffer.from(bytes).toString("base64")}` } : {}) };
+    });
+  }
   /** The message box holds it now, and that is saved. */
   removeOpenedDraft(id: string, draftId: string, revision: number, viewId = SIDEBAR_VIEW_ID): Promise<void> { return this.draftCalls(id, viewId).remove(draftId, revision); }
+  // ---- Text that is typed and not sent, on the person's other computers ----
+  private keepsUnsent(id: string): boolean {
+    const thread = this.findThread(id);
+    return !!thread && this.keepsDrafts(id) && this.configForThread(id)?.environment?.capabilities?.unsentText === true && this.hasUserMessage(thread);
+  }
+  private unsentWriter(record: StoredComposerDraft): string { return unsentWriter(this.options.computerId ?? "here", record.id); }
+  private reconcileUnsent(): void {
+    const shown = new Set<string>();
+    if (!this.disposed && this.client.connected) for (const [viewId, { activeThreadId: id }] of this.views) {
+      const state = id && !this.parked.has(viewId) ? this.threads.get(id) : undefined, record = state && this.composerDrafts.owned(this.draftScope(), id!, viewId);
+      if (!record || state.unsent === undefined || !this.keepsUnsent(id!)) continue;
+      shown.add(record.id);
+      let entry = this.unsentSyncs.get(record.id);
+      if (!entry) { entry = { sync: this.followUnsent(record), threadId: id! }; this.unsentSyncs.set(record.id, entry); }
+      entry.sync.show(state.unsent);
+    }
+    for (const [key, { sync }] of this.unsentSyncs) if (!shown.has(key) && sync.isShown) {
+      const record = this.composerDrafts.byId(key)!, release = this.composerDrafts.retain(record);
+      void sync.hide().finally(() => { if (!sync.isShown) this.unsentSyncs.delete(key); release(); });
+    }
+  }
+  private followUnsent(record: StoredComposerDraft): UnsentSync {
+    const id = record.threadId, calls = () => this.client.sessionDrafts!(id), writer = this.unsentWriter(record);
+    return createUnsentSync({
+      writer, content: () => this.composerDrafts.content(record), synced: () => record.unsent, note: (unsent) => this.composerDrafts.noteUnsent(record, unsent),
+      isUnfinished: () => this.keyedBoxes.has(record.id) || liveAttachments(record.draft.text, record.draft.attachments).some((file) => file.pending || !file.attachment), isBeingSent: () => this.composerDrafts.isBeingSent(record),
+    }, {
+      save: async (revision, uploadsAgain) => {
+        const message = this.unsentMessage(record, id, uploadsAgain); if (message === null) return "held";
+        const saved = await calls().saveUnsent({ writer, revision, ...message.input }); return saved === "changed" ? saved : { saved, files: message.files };
+      },
+      isSame: async () => {
+        const { unsent, text, attachments, context } = await calls().openUnsent(), { draft } = record, target = this.remoteTarget(this.attachmentEnvironment(id)!);
+        for (const { id } of attachments) void this.client.deleteAttachment(id, target).catch(() => undefined);
+        return { revision: unsent.revision, same: !attachments.length && !context && !liveAttachments(draft.text, draft.attachments).length && !draft.contexts.some((entry) => contextIsReferenced(draft.text, entry)) && text.trim() === draft.text.trim() };
+      },
+    }, () => this.scheduleEmit());
+  }
+  /** What the box holds, as it would be sent. Null while it has something that must not leave this computer. */
+  private unsentMessage(record: StoredComposerDraft, id: string, uploadsAgain: boolean) {
+    const { draft } = record, files = liveAttachments(draft.text, draft.attachments);
+    if (!holdsUnsent(draft)) return { input: { text: "", attachments: [] } };
+    // It leaves by itself here, so a key anywhere in it stays, also one the message box escaped.
+    const plain = draft.text.replace(/\\([_*~=-])/g, "$1"); if ([plain, plain.replace(/\s+/g, "\n")].some((text) => detectPastedSecrets(text) !== null)) return null;
+    const outgoing = toSentMessage(draft.text, files), text = formatComposerMessage(outgoing.text, draft.contexts), known: Record<string, { id: string; print: string }> = {};
+    const attachments = outgoing.attachments.map((file): ChatAttachment => {
+      if (!file.attachment) throw new Error("A file is not ready.");
+      const print = this.composerDrafts.print(record, file.key), stored = record.unsent?.files?.[file.key], name = !uploadsAgain && stored?.print === print ? stored.id : file.attachment.id;
+      known[file.key] = { id: name, print }; return { ...file.attachment, id: name } as ChatAttachment;
+    });
+    const machineFiles = machineFilesForMessage(text, draft.contexts.flatMap((context) => context.type === "environment" ? [context.record] : []));
+    const context = this.outgoingContext(text, this.findThread(id), attachments, outgoing.attachments.flatMap((file) => file.contextId ? [{ contextId: file.contextId, attachmentId: known[file.key]!.id }] : []), responseRecordsForMessage(text, draft.contexts), sideChatRecordsForMessage(text, draft.contexts), machineFiles.map((record) => ({ record })));
+    return { input: { text, attachments, ...(context ? { context } : {}) }, files: known };
+  }
+  /** Texts that were sent or deleted in a tab that closed before the server heard of it. */
+  private sendOwedDeletions(): void {
+    for (const record of this.composerDrafts.owedDeletions(this.draftScope())) {
+      const release = this.composerDrafts.retain(record), id = record.threadId, writer = this.unsentWriter(record);
+      if (!this.keepsUnsent(id) || !this.remoteConnected(id)) { release(); continue; }
+      const { unsent } = record, calls = this.client.sessionDrafts!(id), empty = { writer, text: "", attachments: [] };
+      void (async () => {
+        if (await calls.saveUnsent({ ...empty, revision: unsent!.revision }) === "changed") {
+          // By this box itself, when the answer to its last save got lost. Any other text there is newer.
+          const { unsent: there, attachments } = await calls.openUnsent(); for (const copy of attachments) void this.client.deleteAttachment(copy.id, this.remoteTarget(this.attachmentEnvironment(id)!)).catch(() => undefined);
+          if (there.writer === writer && !there.isEmpty) await calls.saveUnsent({ ...empty, revision: there.revision });
+        }
+        if (record.unsent === unsent && !this.unsentSyncs.has(record.id)) this.composerDrafts.noteUnsent(record, undefined);
+      })().catch(() => undefined).finally(release);
+    }
+  }
+  /** The other computer's text for the box of a view, which decides whether it can still take it. */
+  async takeUnsent(id: string, viewId = SIDEBAR_VIEW_ID): Promise<TakenUnsent | null> {
+    this.requireView(viewId);
+    const record = this.composerDrafts.owned(this.draftScope(), id, viewId), offer = record && this.unsentSyncs.get(record.id)?.sync.offer();
+    if (!record || !offer || offer.step === "offer") return null;
+    if (offer.step === "empty") return { revision: offer.revision, draft: null };
+    const environmentId = this.attachmentEnvironment(id, viewId)!, target = this.remoteTarget(environmentId), opened = await this.client.sessionDrafts!(id).openUnsent(), { revision } = opened.unsent;
+    const release = (copies: ReadonlyArray<ChatAttachment>) => { for (const copy of copies) void this.client.deleteAttachment(copy.id, target).catch(() => undefined); };
+    try {
+      if (opened.unsent.isEmpty) return { revision, draft: null };
+      const reopened = reopenMessage("unsent", opened);
+      if (!reopened) { release(opened.attachments); return { revision, draft: null, problem: "The other text holds something that only T3 Code's own message box can edit. Open the session there." }; }
+      // A file that is here already is not fetched again.
+      const names = new Map(opened.attachments.map((attachment, index) => [attachment.id, opened.storedIds[index]!])), known = record.unsent?.files ?? {};
+      const here = new Map((record.draft.attachments ?? []).flatMap((file) => { const stored = known[file.key]; return stored && file.attachment && !file.pending && this.composerDrafts.print(record, file.key) === stored.print ? [[stored.id, file] as const] : []; }));
+      const held = (file: KeptFile) => here.get(names.get(file.attachment.id)!), bytes = new Map<string, Uint8Array>();
+      const received = await this.receiveFiles(reopened.files.filter((file) => !held(file)), id, viewId, environmentId, (key, content) => bytes.set(key, content));
+      release(opened.attachments.filter(({ id }) => !received.some((file) => file.attachment!.id === id)));
+      const attachments = reopened.files.map((file): DraftAttachment => { const own = held(file); return own ? { ...own, contextId: file.contextId } : received.find(({ attachment }) => attachment!.id === file.attachment.id)!; });
+      const files = Object.fromEntries(attachments.map((file, index) => [file.key, { id: names.get(reopened.files[index]!.attachment.id)!, print: bytes.has(file.key) ? createHash("sha256").update(bytes.get(file.key)!).digest("hex") : known[file.key]!.print }]));
+      this.takenUnsent.set(record.id, { revision, files, bytes });
+      return { revision, draft: { text: reopened.text, contexts: reopened.contexts, attachments } };
+    } catch (cause) { release(opened.attachments); throw cause; }
+  }
+  /** This box's text stays, and the person's other computers get it. */
+  keepUnsent(id: string, viewId = SIDEBAR_VIEW_ID): void {
+    this.requireView(viewId); const record = this.composerDrafts.owned(this.draftScope(), id, viewId); if (record) this.unsentSyncs.get(record.id)?.sync.keepMine();
+  }
+  private unsentOffer(id: string, viewId: string): UnsentOffer | null { const record = this.composerDrafts.owned(this.draftScope(), id, viewId); return (record && this.unsentSyncs.get(record.id)?.sync.offer()) ?? null; }
   private async openThreadStream(id: string, state: ThreadState): Promise<void> {
     const generation = state.streamGeneration;
     const current = () => !this.disposed && this.threads.get(id) === state && state.streamGeneration === generation;
@@ -2250,7 +2372,7 @@ export class HostState {
       const files = await this.copyMachineFiles(machineFilesForMessage(text, machineFiles), id, viewId, copies);
       return await deliver(files, copies);
     } finally {
-      done?.();
+      done?.(); if (draft) this.unsentSyncs.get(draft.id)?.sync.changed();
       for (const copy of copies) await this.releaseAttachment(copy, viewId).catch(() => undefined);
     }
   }
@@ -4658,6 +4780,7 @@ export class HostState {
       // Offered only while the composer is empty of its own text; a draft is the user's own intent.
       ...(state?.promptSuggestion ? { promptSuggestion: state.promptSuggestion } : {}),
       ...(activeThreadId && this.keepsDrafts(activeThreadId) ? { drafts: state?.drafts ?? [] } : {}),
+      ...(() => { const unsent = activeThreadId ? this.unsentOffer(activeThreadId, viewId) : null; return unsent ? { unsent } : {}; })(),
     };
   }
   private async loadScheduledTasks(): Promise<void> {
@@ -4839,6 +4962,12 @@ export class HostState {
     this.stopShellThreadWaits();
     if (this.worktreeRefreshTimer) clearTimeout(this.worktreeRefreshTimer);
     if (this.worktreePoll) clearTimeout(this.worktreePoll);
+    if (this.unsentSyncs.size) {
+      // What was typed in the last second goes to the server too, but VS Code waits only a moment. It is on the disk in any case.
+      try { this.composerDrafts.flush(); } catch { /* Tried again below. */ }
+      const last = Promise.all([...this.unsentSyncs.values()].map(({ sync }) => sync.hide())); this.unsentSyncs.clear();
+      await Promise.race([last, new Promise((done) => setTimeout(done, 1_000).unref())]);
+    }
     this.composerDrafts.dispose();
     this.disposed = true; this.worktrees?.dispose(); this.client.onClose = null; this.client.onConfig = null;
     // A session-wide MCP app approval lasts only as long as this host; a reload starts over.

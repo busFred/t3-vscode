@@ -105,6 +105,33 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await message.focus(); await message.press("Control+z");
   assert.equal(await message.inputValue(), "", "undo must not resurrect a message that was already sent");
 
+  // The text of another computer comes in by itself: one step, below it the typing from before, and the cursor stays with whoever has it.
+  const fromElsewhere = async (unsent: { step: "take" | "empty"; revision: number }, draft: { text: string; contexts: never[] } | null) => {
+    await page.route("**/rpc*", async (route) => {
+      const payload = route.request().postDataJSON() as { id: number; method: string };
+      if (payload.method !== "takeUnsent") { await route.fallback(); return; }
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ id: payload.id, result: { revision: unsent.revision, draft } }) });
+    });
+    await page.evaluate((data) => window.postMessage({ event: "stateChanged", data }, "*"), { ...host.snapshot(viewId), unsent: { ...unsent, since: "2026-12-28T17:34:00.000Z" } } as never);
+    await expected(draft?.text ?? ""); await page.unroute("**/rpc*");
+    await page.evaluate((data) => window.postMessage({ event: "stateChanged", data }, "*"), host.snapshot(viewId) as never);
+  };
+  await reset(""); await message.focus();
+  await message.pressSequentially("typed here"); await expected("typed here");
+  await fromElsewhere({ step: "take", revision: 1 }, { text: "typed here and there", contexts: [] }); await focused();
+  await message.press("Control+z"); await expected("typed here");
+  await message.press("Control+z"); assert.ok((await message.inputValue()).length < "typed here".length, "the typing before the other computer's text still undoes");
+  await message.press("Control+y"); await expected("typed here"); await message.press("Control+Shift+z"); await expected("typed here and there");
+  await message.press("End"); await message.pressSequentially("!"); await expected("typed here and there!");
+  await message.press("Control+z"); await expected("typed here and there"); await message.press("Control+z"); await expected("typed here");
+  await message.evaluate((field: HTMLElement) => field.blur());
+  await fromElsewhere({ step: "take", revision: 2 }, { text: "from the other computer", contexts: [] });
+  assert.equal(await message.evaluate((field) => document.activeElement === field), false, "a text that comes in by itself must not take the cursor");
+  await message.focus(); await message.press("Control+z"); await expected("typed here"); await message.press("Control+y"); await expected("from the other computer");
+  // Sent there: like a message sent here, it must not come back.
+  await fromElsewhere({ step: "empty", revision: 3 }, null); await message.press("Control+z");
+  assert.equal(await message.inputValue(), "", "undo must not resurrect a message that was sent on another computer");
+
   // Plain typed text, with no programmatic edit anywhere in its history, stays in the textarea's own undo stack.
   await reset(""); await message.focus();
   await message.pressSequentially("plain typed text");
@@ -519,7 +546,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
     console.log("PASS: Add to main chat and @ side-chat mentions each undo and redo in one native textarea edit.");
   }
   await reset(original);
-  console.log("PASS: native undo for typing, picked files, a too-large picked file's local path, nested native paste, first/repeated quotes, a first reply and a reply after typing, a carried question answer, a mid-typing host snapshot, a suggested prompt and a failed send.");
+  console.log("PASS: native undo for typing, picked files, a too-large picked file's local path, nested native paste, first/repeated quotes, a first reply and a reply after typing, a carried question answer, a mid-typing host snapshot, a text of another computer, a suggested prompt and a failed send.");
 }
 
 

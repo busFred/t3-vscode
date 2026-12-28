@@ -4,6 +4,7 @@ import { formatComposerContextReference, replaceComposerContextReferences } from
 /** Renderer-local drafts are independent in each webview, including contexts for inactive conversations. */
 import { useEffect, useSyncExternalStore } from "react";
 import { bridge } from "./bridge-client";
+import { hasPendingKeys } from "./pendingKeys";
 import { latestHostState } from "./latestHostState";
 import type { ComposerContext } from "../shared/composerContext";
 import { joinDrafts, type ViewDraft } from "../shared/viewDraft";
@@ -26,6 +27,11 @@ const outsideCursor = new Map<string, number>();
 /** The highest picture number a draft gave out here. A removed picture's is not given again: an undo can bring its label back. */
 const pictureNumbers = new Map<string, number>();
 export function takePictureNumber(key: string): number { const number = nextPictureNumber(readDraft(key).attachments, pictureNumbers.get(key)); pictureNumbers.set(key, number); return number; }
+/** Drafts as another computer's text made them, until the extension has them: it knows by the revision that both are the same. */
+const filled = new Map<string, { readonly revision: number; readonly draft: ComposerDraft }>();
+let filling: number | undefined;
+/** All changes that `change` makes put the text of that revision into the box. */
+export function fillFromElsewhere(revision: number, change: () => void): void { filling = revision; try { change(); } finally { filling = undefined; } }
 const listeners = new Map<string, Set<() => void>>();
 export const readDraft = (key: string): ComposerDraft => drafts.get(key) ?? EMPTY;
 export const readDraftSelection = (key: string): TextSelection | undefined => selections.get(key);
@@ -144,7 +150,7 @@ export function updateDraft(key: string, update: DraftChange, edit?: DraftTextEd
   const previous = readDraft(key), changed = update(previous);
   const next: ComposerDraft = withoutLostTime(changed.attachments?.length && changed.text !== previous.text ? { ...changed, attachments: asideWithLabel(changed.attachments, previous.text, changed.text, !fromBox) } : changed);
   // Store first: replaying the change into the input notifies React, which must already see the text it will read back.
-  drafts.set(key, next);
+  drafts.set(key, next); if (filling !== undefined) filled.set(key, { revision: filling, draft: next });
   if (edit && !fromBox) {
     const moves = movesBetween(previous.attachments, next.attachments), beside = besideChange(previous, next);
     if (next.text !== previous.text || moves.length || beside) editors.get(key)?.(previous.text, next.text, edit, moves, beside);
@@ -169,6 +175,15 @@ export function initializeDraft(key: string, draft: ComposerDraft, above = false
   // Another draft altogether: the labels of the one before say nothing about its pictures.
   else updateDraft(key, () => shown, undefined, false, true);
 }
+/** A message from the server, with its pictures under numbers of this draft. One that is here already keeps its number. */
+export function withOwnNumbers(key: string, saved: ViewDraft): ComposerDraft {
+  const ids = new Map<string, string>(), attachments = (saved.attachments ?? []).map((file) => {
+    if (!isPicture(file)) return file;
+    const number = file.number ?? takePictureNumber(key), contextId = pictureId(number); ids.set(file.contextId!, contextId); return { ...file, number, contextId };
+  });
+  const text = replaceComposerContextReferences(saved.text, (reference) => ids.has(reference.contextId) ? formatComposerContextReference({ ...reference, contextId: ComposerContextId.make(ids.get(reference.contextId)!) }) : reference.source);
+  return asShown({ ...saved, text, attachments });
+}
 const savedIds = new Map<string, { readonly id: string; readonly text: string; readonly files: string }>();
 /** The id a message is kept under. A save whose answer got lost may be on the list: the same message again keeps its id. */
 export function draftIdFor(key: string, { text, attachments = [] }: ComposerDraft): string {
@@ -182,13 +197,7 @@ const opening = new Set<Promise<void>>();
 export function trackDraftOpening(work: Promise<void>): void { opening.add(work); void work.finally(() => opening.delete(work)); }
 /** A saved message comes back to be edited, below what is written by now. Its pictures get numbers of this draft. Resolves once the host keeps it, false when that failed. */
 export async function reopenDraft(key: string, saved: ViewDraft): Promise<boolean> {
-  const scope = generation;
-  const ids = new Map<string, string>(), attachments = (saved.attachments ?? []).map((file) => {
-    if (!isPicture(file)) return file;
-    const number = takePictureNumber(key), contextId = pictureId(number); ids.set(file.contextId!, contextId); return { ...file, number, contextId };
-  });
-  const text = replaceComposerContextReferences(saved.text, (reference) => ids.has(reference.contextId) ? formatComposerContextReference({ ...reference, contextId: ComposerContextId.make(ids.get(reference.contextId)!) }) : reference.source);
-  const shown = asShown({ ...saved, text, attachments });
+  const scope = generation, shown = withOwnNumbers(key, saved);
   updateDraft(key, (current) => {
     // One reply for each message: the one in the box was chosen later.
     const contexts = current.contexts.some(({ type }) => type === "response") ? shown.contexts.filter(({ type }) => type !== "response") : shown.contexts, joined = joinDrafts(current, { ...shown, contexts });
@@ -224,7 +233,7 @@ export async function finishDraftSaves(): Promise<void> {
 /** A sidebar webview is reused. Even two unbound drafts named "new" belong to different host views. */
 export function resetDraftCache(): void {
   generation++;
-  drafts.clear(); recovery.clear(); selections.clear(); outsideCursor.clear(); pictureNumbers.clear();
+  drafts.clear(); filled.clear(); recovery.clear(); selections.clear(); outsideCursor.clear(); pictureNumbers.clear();
   restores.clear(); mutations.clear(); failedSaves.clear(); saveVersions.clear();
   dropKeptFields(); waiting.clear(); for (const timer of seeking.values()) clearTimeout(timer);
 }
@@ -234,13 +243,16 @@ function retryFailedSaves(): void {
   if (saveRetry || !failedSaves.size) return;
   saveRetry = setTimeout(() => { saveRetry = undefined; for (const key of failedSaves) persist(key); }, 1500);
 }
+/** What waits beside the box changed: a pasted key keeps its text on this computer. */
+export const noteKeys = (key: string): void => persist(key);
 function persist(key: string): void {
   if (!recovery.get(key)?.ready) return;
   // Post immediately: closing a tab must not discard a renderer-side debounce timer.
   const draft = readDraft(key);
   const saved = { ...draft, attachments: (draft.attachments ?? []).map(file => { if (!file.attachment) return file; const { previewUrl: _preview, ...metadata } = file; return metadata; }) };
-  const version = (saveVersions.get(key) ?? 0) + 1, next = waitingDraft(key); saveVersions.set(key, version);
-  const save = bridge.request("saveComposerDraft", { draftKey: key, draft: saved, selection: selections.get(key), ...(next ? { next } : {}) }).then(() => {
+  const version = (saveVersions.get(key) ?? 0) + 1, next = waitingDraft(key), from = filled.get(key), unsent = from?.draft === draft ? from.revision : undefined; saveVersions.set(key, version);
+  const save = bridge.request("saveComposerDraft", { draftKey: key, draft: saved, selection: selections.get(key), ...(next ? { next } : {}), ...(unsent === undefined ? {} : { unsent }), ...(hasPendingKeys(key) ? { hasKeys: true } : {}) }).then(() => {
+    if (from && filled.get(key) === from) filled.delete(key);
     if (saveVersions.get(key) !== version) return;
     failedSaves.delete(key);
     const status = recovery.get(key);
@@ -255,7 +267,7 @@ function persist(key: string): void {
 function restore(key: string): Promise<void> {
   if (restores.has(key)) return restores.get(key)!;
   const scope = generation;
-  const work = bridge.request<{ draft: ComposerDraft; selection?: TextSelection }>("restoreComposerDraft", { draftKey: key }).then(saved => {
+  const work = bridge.request<{ draft: ComposerDraft; selection?: TextSelection }>("restoreComposerDraft", { draftKey: key, ...(hasPendingKeys(key) ? { hasKeys: true } : {}) }).then(saved => {
     if (scope !== generation) return;
     if (recovery.get(key)?.ready) {
       // Only merge uploads completed by the host while this tab was closed; never replace ongoing typing.

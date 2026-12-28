@@ -417,13 +417,13 @@ export class BridgeHandler {
         }
         case "mentionScope": return { id: message.id, result: this.hostState.mentionScope(viewId) };
         case "machineFileState": return { id: message.id, result: await this.hostState.machineFileState(parseMachineFileRecord(params.record), viewId) };
-        case "restoreComposerDraft": return { id: message.id, result: await this.hostState.restoreComposerDraft(stringParam(params, "draftKey"), viewId) };
+        case "restoreComposerDraft": return { id: message.id, result: await this.hostState.restoreComposerDraft(stringParam(params, "draftKey"), viewId, params.hasKeys === true) };
         case "saveComposerDraft": {
           const key = stringParam(params, "draftKey");
           const draft = parseDraftTransfer(params, key, true); if (!draft) throw new Error("Invalid draft.");
           const selection = params.selection;
           if (selection !== undefined && (!isObject(selection) || !Number.isSafeInteger(selection.start) || !Number.isSafeInteger(selection.end) || Number(selection.start) < 0 || Number(selection.end) < Number(selection.start))) throw new Error("Invalid draft cursor.");
-          this.hostState.saveComposerDraft(key, draft.draft, selection as { start: number; end: number } | undefined, viewId, parseDraftTransfer({ draftKey: key, draft: params.next }, key)?.draft);
+          this.hostState.saveComposerDraft(key, draft.draft, selection as { start: number; end: number } | undefined, viewId, parseDraftTransfer({ draftKey: key, draft: params.next }, key)?.draft, { hasKeys: params.hasKeys === true, unsent: Number.isSafeInteger(params.unsent) ? params.unsent as number : undefined });
           return { id: message.id, result: true };
         }
         case "composerState": {
@@ -560,6 +560,8 @@ export class BridgeHandler {
         }
         case "draftAction": await this.hostState.draftAction(id(), stringParam(params, "draftId"), stringParam(params, "action"), sendAtParam(params), viewId); break;
         case "openSessionDraft": return { id: message.id, result: await this.hostState.openSessionDraft(id(), stringParam(params, "draftId"), viewId) };
+        case "takeUnsent": return { id: message.id, result: await this.hostState.takeUnsent(id(), viewId) };
+        case "keepUnsent": this.hostState.keepUnsent(id(), viewId); break;
         case "removeOpenedDraft": {
           if (!Number.isSafeInteger(params.revision)) throw new Error("Invalid draft.");
           await this.hostState.removeOpenedDraft(id(), stringParam(params, "draftId"), params.revision as number, viewId); break;

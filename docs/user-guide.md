@@ -242,6 +242,8 @@ With fork features on and a T3 Code that supports it, a queued message is not se
 
 With fork features on, the arrow beside the send button has **Save as draft** and **Send at a time…** in a session whose T3 Code keeps drafts. Drafts wait in a list above the message box, where each can be sent, edited, timed or removed; the T3 Code app shows the same list. **Composer: Save as Draft** and **Composer: Send at a Time…** in the Command Palette do the same.
 
+With fork features on, text you have not sent yet is also in the message box of this session on your other computers, in VS Code and in the T3 Code app, when the session's T3 Code supports it. Text you typed there is never replaced: when both have a text of their own, a line above the box offers **Use it**, which keeps your text here as a draft, and **Keep mine**. Text with a key in it, and a chat without a first message, stay on this computer. Two tabs of one session keep separate texts.
+
 The first queued message's **Send now** shows its shortcut, **Ctrl ↵** (**⌃ ↵** on macOS), as in T3 Code. **Ctrl+Enter** sends that message now when the message box is empty or focus is outside a text field; on macOS it does so even while you type, since Cmd+Enter is the send modifier there. **Ctrl+Shift+Enter** (Cmd+Shift+Enter) does so while you type too, unless your send shortcut needs Ctrl/Cmd: then that chord steers your message (in an idle session, sends it and opens the next one), and sends the queued one only when the message box is empty.
 
 ### Send and open the next session

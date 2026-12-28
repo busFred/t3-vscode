@@ -14,7 +14,7 @@ import { ArrowUpIcon, CheckIcon, SquareIcon, ChevronDownIcon, MoreHorizontalIcon
 import { Events, type ComposerSuggestion, type HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { PendingRequests, type QuestionTurns } from "./PendingRequests";
-import { draftIdFor, flushWaiting, forgetDraftId, holdDraft, reopenDraft, trackDraftOpening, useDraftIsBeingSent, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
+import { draftIdFor, flushWaiting, forgetDraftId, holdDraft, reopenDraft, trackDraftOpening, useDraftIsBeingSent, clearDraft, draftReady, draftTextEditor, readDraft, readDraftSelection, registerDraftTextEditor, rememberDraftSelection, noteKeys, hasOutsideCursor, takeOutsideCursor, updateDraft, useDraftRecovery, useComposerDraft, type DraftTextEdit, type DraftTextEditor } from "../composerDrafts";
 import { latestHostState } from "../latestHostState";
 import { fileReferenceOccurrences, references } from "../../shared/references";
 import { assistantQuoteNumbers, contextIsReferenced, sameContext, formatComposerMessage, insertFileReference, insertRecordReference, insertSideChatReference, responseRecordsForMessage, sideChatRecordsForMessage, syncAssistantQuoteLabels, type AssistantQuoteContext, type FileReference } from "../../shared/composerContext";
@@ -44,6 +44,8 @@ import { StopButton, useEscapeStop, type EndStop } from "../stops";
 import { AnswerTabs } from "./AnswerTabs";
 import { ConversationActivity } from "./ConversationActivity";
 import { DraftsSection, SendOptions } from "./SessionDrafts";
+import { OtherUnsentText } from "./OtherUnsentText";
+import { useUnsentText } from "../unsentText";
 import { isAhead } from "../../shared/draftTime";
 import type { ViewDraft } from "../../shared/viewDraft";
 import { idleStop, isStopDisabled, reconcileStop, STOP_PENDING_MAX_MS, stopClicked, stopKey, stopLabel, stopTimedOut } from "../../shared/stopPending";
@@ -541,19 +543,25 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const keepsDrafts = !!state.drafts && !!thread, [pickingTime, setPickingTime] = useState(false), [draftsOpen, setDraftsOpen] = useState(false), [draftBusy, setDraftBusy] = useState(false);
   useEffect(() => setPickingTime(false), [draftKey]);
   const hasMessage = !!text.trim() || visibleContexts.length > 0 || attachments.length > 0;
-  /** Without a time, the one it had before counts while it is still ahead. */
-  const keepMessage = async (wanted?: string): Promise<boolean> => {
+  /** Without a word about the time, the one it had before counts while it is still ahead. Null is for none. */
+  const keepMessage = async (wanted?: string | null): Promise<boolean> => {
     if (!keepsDrafts || !hasMessage || disabled || picking || placingPicked) return false;
     if (keys.length) { setAttachmentError("Secure or remove pending keys before you save a draft."); return false; }
     const settle = holdDraft(draftKey);
     try {
       const message = await outgoingMessage(); if (!message) return false;
-      const sendAt = wanted ?? (isAhead(message.draft.sendAt, new Date()) ? message.draft.sendAt : null);
+      const sendAt = wanted !== undefined ? wanted : isAhead(message.draft.sendAt, new Date()) ? message.draft.sendAt : null;
       const saved = await run("saveSessionDraft", { ...message.parts, threadId: thread.id, draftId: draftIdFor(draftKey, message.draft), sendAt });
       if (saved) { forgetDraftId(draftKey); clearDraft(draftKey); typedAt.current = -Infinity; }
       focusBack(); return saved;
     } finally { settle(); }
   };
+  // ---- What is typed on the person's other computers ----
+  const heldKeys = useRef(false), hasKeys = keys.length > 0;
+  // Only this page knows of a pasted key, and the text beside it must not leave this computer meanwhile.
+  useEffect(() => { if (hasKeys || heldKeys.current) noteKeys(draftKey); heldKeys.current = hasKeys; }, [draftKey, hasKeys]);
+  const unsent = useUnsentText({ unsent: state.unsent, draftKey, threadId: state.activeThreadId, ready: editable && !inFlight && !asking, hasKeys, onProblem: setAttachmentError });
+  const useOther = async () => { if ((hasMessage || hasKeys) && !(hasMessage ? await keepMessage(null) : (setAttachmentError(pendingKeysBlock(keys, savedKeyNames)), false))) return; unsent.want(); };
   const draftAction = async (id: string, action: string, sendAt?: string | null) => { setDraftBusy(true); await run("draftAction", { threadId: thread?.id, draftId: id, action, ...(sendAt === undefined ? {} : { sendAt }) }); setDraftBusy(false); };
   const editSavedDraft = async (id: string) => {
     if (disabled || hasPendingAttachmentWork(draftKey) || attachments.some((file) => file.pending)) { setAttachmentError("Wait for attachments to finish preparing, then try again."); return; }
@@ -794,7 +802,8 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const requests = <PendingRequests key="requests" state={state} writing={recovery.ready ? !!(text.trim() || attachments.length || visibleContexts.length || keys.length) || Date.now() - typedAt.current < JUST_TYPED_MS : undefined} focusMessage={() => { if (asking) focusWhenBack.current = true; else field.current?.focus(); }} turns={questions} onAsking={setAsking} stop={stopButton} />;
   const drafts = keepsDrafts && state.drafts?.length ? <DraftsSection drafts={state.drafts} open={draftsOpen} onOpen={setDraftsOpen} busy={draftBusy || !!disabled} editBlocked={asking ? "Answer the question to edit a draft" : null}
     onAction={(draft, action, sendAt) => { void draftAction(draft.id, action, sendAt); }} onEdit={(draft) => { trackDraftOpening(editSavedDraft(draft.id)); }} /> : null;
-  const activity = <ConversationActivity key={`activity:${draftKey}`} state={state} sendHeadNow={sendHeadNow} drafts={drafts} />;
+  const otherUnsent = unsent.otherSince === null ? null : <OtherUnsentText since={unsent.otherSince} blocked={asking ? "Answer the question first" : null} onUse={useOther} onKeepMine={unsent.keepMine} />;
+  const activity = <ConversationActivity key={`activity:${draftKey}`} state={state} sendHeadNow={sendHeadNow} drafts={drafts || otherUnsent ? <>{otherUnsent}{drafts}</> : null} />;
   /** A click on a label opens what it stands for, and Ctrl/Cmd+click on a quote its comment; elsewhere a click only places the cursor. */
   const openAt = (event: React.MouseEvent) => {
     const input = field.current, dom = event.target instanceof Element ? event.target.closest(".message-chip") : null; if (!input || !dom || event.shiftKey || event.altKey) return;
