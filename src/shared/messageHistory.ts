@@ -61,14 +61,14 @@ export function recallMessage(id: string, sent: string, records: ReadonlyArray<u
     const contextId = toKindScopedComposerContextId("assistant-quote", `${id}_${index}`); found.push({ start, context: { type: "assistant", contextId, citation } });
     edits.push({ start, end, text: formatComposerContextReference({ kind: "assistant-quote", contextId, label: assistantQuoteLabel(citation, index + 1) }) });
   });
-  const known: FileReference[] = [], met = new Map<string, FileReference[]>();
+  const known = new Map<string, FileReference & { readonly inlineText: string }>();
   for (const match of body.matchAll(FILE_LINK)) {
-    // Two texts of one place in a file have the same link: the first stands for the first text below the message, and so on.
-    const label = match[1]!.replace(/\\(.)/g, "$1"), before = met.get(match[0]) ?? [], file = files.filter((file) => fileReferenceLink(file) === match[0])[before.length] ?? before.at(-1) ?? { type: "file" as const, uri: match[2]!, path: label, label };
+    const label = match[1]!.replace(/\\(.)/g, "$1"), file = files.find((file) => fileReferenceLink(file) === match[0]) ?? { type: "file" as const, uri: match[2]!, path: label, label };
     if (fileReferenceLink(file) !== match[0]) continue;
     // Another file can have the same name. The text it had when it was marked must not go.
-    if (!before.includes(file)) { const context = { ...file, inlineText: freeFileToken(file, known, body) }; known.push(context); met.set(match[0], [...before, context]); found.push({ start: match.index, context }); }
-    edits.push({ start: match.index, end: match.index + match[0].length, text: met.get(match[0])!.at(-1)!.inlineText! });
+    const context = known.get(match[0]) ?? { ...file, inlineText: freeFileToken(file, [...known.values()], body) };
+    if (!known.has(match[0])) { known.set(match[0], context); found.push({ start: match.index, context }); }
+    edits.push({ start: match.index, end: match.index + match[0].length, text: context.inlineText });
   }
   for (const reference of collectComposerContextReferences(body)) {
     const record = (records as ReadonlyArray<{ readonly kind: string; readonly contextId: string }>).find(({ kind, contextId }) => kind === reference.kind && contextId === reference.contextId);

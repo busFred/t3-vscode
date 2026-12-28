@@ -210,6 +210,8 @@ export function fileReferenceLabel(reference: FileReference): string {
 }
 /** A file as it stands in a draft's text. */
 export const fileReferenceToken = (label: string): string => `@${/[\s"\\]/.test(label) ? JSON.stringify(label) : label}`;
+/** The number is part of the file's name, so every reader of a sent link takes it as one. */
+const numbered = (file: FileReference, number: number): FileReference => ({ ...file, label: `${file.label} (${number})` });
 /** A label for `file` that means nothing else in the draft: its name, then with more of its path, then with a number. `known` are the files that have a label there, `text` is what stands there. */
 export function freeFileToken(file: FileReference, known: ReadonlyArray<FileReference>, text = "", first = file.inlineText): string {
   const clash = (token: string) => known.find(({ inlineText }) => inlineText === token), label = fileReferenceLabel(file), start = first ?? fileReferenceToken(label), same = clash(start); if (!same) return start;
@@ -217,7 +219,7 @@ export function freeFileToken(file: FileReference, known: ReadonlyArray<FileRefe
   // More of its path would say that it is another file.
   const longer = same.uri === file.uri ? [] : path.slice(0, -1).map((_, at) => fileReferenceLabel({ ...file, label: path.slice(-at - 2).join("/") }));
   for (const token of longer.map(fileReferenceToken)) if (!clash(token) && !text.includes(token)) return token;
-  for (let number = 2; ; number += 1) { const token = fileReferenceToken(`${label} (${number})`); if (!clash(token) && !text.includes(token)) return token; }
+  for (let number = 2; ; number += 1) { const token = fileReferenceToken(fileReferenceLabel(numbered(file, number))); if (!clash(token) && !text.includes(token)) return token; }
 }
 export function insertFileReference(text: string, contexts: ReadonlyArray<ComposerContext>, reference: FileReference, selection: TextSelection) {
   const sameRange = (item: ComposerContext) => item.type === "file" && item.uri === reference.uri && JSON.stringify(item.range) === JSON.stringify(reference.range);
@@ -225,12 +227,13 @@ export function insertFileReference(text: string, contexts: ReadonlyArray<Compos
   const collision = contexts.some(item => item.type === "file" && fileReferenceLabel(item) === label && !sameRange(item));
   const { start, end } = reference.range ?? {};
   const uniqueLabel = collision ? start && end ? `${reference.path}:${start.line}:${start.column}-${end.line}:${end.column}` : reference.path : label;
-  const existing = contexts.find(item => sameRange(item) && item.type === "file" && item.inlineText) as FileReference | undefined;
+  const labelled = contexts.filter((item): item is FileReference => item.type === "file" && sameRange(item) && !!item.inlineText);
+  const existing = labelled.find(({ text }) => text === reference.text) ?? labelled[0];
   const inlineText = existing?.inlineText ?? freeFileToken(reference, contexts.filter((item): item is FileReference => item.type === "file"), "", fileReferenceToken(uniqueLabel));
   const context = { ...reference, inlineText };
   const prefix = selection.start > 0 && !/\s/.test(text[Math.min(text.length, selection.start) - 1] ?? "") ? " " : "";
   const inserted = insertComposerReferenceText(text, `${prefix}${inlineText} `, selection);
-  return { ...inserted, contexts: [...contexts.filter(item => !sameRange(item)), context] };
+  return { ...inserted, contexts: [...contexts.filter(item => item !== existing && !(item.type === "file" && sameRange(item) && !item.inlineText)), context] };
 }
 /** The `@` stays in the label so the transcript shows the token the user typed, and renderers can spot it. */
 export function fileReferenceLink(context: FileReference): string {
@@ -239,12 +242,27 @@ export function fileReferenceLink(context: FileReference): string {
   const range = context.range && lastLine ? `#L${context.range.start.line}${lastLine > context.range.start.line ? `-L${lastLine}` : ""}` : "";
   return `[${title}](${(context.uri + range).replace(/[()]/g, character => character === "(" ? "%28" : "%29")})`;
 }
-export function formatComposerMessage(text: string, contexts: ReadonlyArray<ComposerContext>): string {
-  const usedFiles = new Set<FileReference>();
-  for (const match of fileReferenceOccurrences(text, contexts).reverse()) {
-    usedFiles.add(match.context);
-    text = text.slice(0, match.start) + fileReferenceLink(match.context) + text.slice(match.end);
+/** What the message says below the text about one file. */
+function fileSection(context: FileReference): string {
+  // A whole-file reference has no snapshot to attach: its inline link already is the whole payload.
+  if (!context.range && !context.text) return "";
+  const { start, end } = context.range ?? {};
+  const selection = !start || !end ? "" : context.text ? `Selected range: ${start.line}:${start.column}–${end.line}:${end.column} (end exclusive). Snapshot from the editor, including unsaved changes.` : "File reference from the editor.";
+  const fence = "`".repeat(Math.max(3, ...[...(context.text ?? "").matchAll(/`+/g)].map((match) => match[0].length + 1)));
+  return [fileReferenceLink(context), selection, context.text ? `${fence}\n${context.text}\n${fence}` : ""].filter(Boolean).join("\n");
+}
+/** The files as the message names them. A link says which lines, not which text or columns, so a link that would stand for two things gets a number in its name. */
+function sentFiles(files: ReadonlyArray<FileReference>): ReadonlyMap<FileReference, FileReference> {
+  const sent = new Map<FileReference, FileReference>(), sections = new Map<string, string>();
+  for (const file of files) for (let number = 1; !sent.has(file); number += 1) {
+    const named = number === 1 ? file : numbered(file, number), link = fileReferenceLink(named), section = fileSection(named);
+    if ((sections.get(link) ?? section) === section) { sections.set(link, section); sent.set(file, named); }
   }
+  return sent;
+}
+export function formatComposerMessage(text: string, contexts: ReadonlyArray<ComposerContext>): string {
+  const places = fileReferenceOccurrences(text, contexts), sent = sentFiles([...places.map(({ context }) => context), ...contexts.filter((context): context is FileReference => context.type === "file" && !context.inlineText)]);
+  for (const { start, end, context } of places.reverse()) text = text.slice(0, start) + fileReferenceLink(sent.get(context)!) + text.slice(end);
   const quotes = new Map(contexts.flatMap((context) => context.type === "assistant" && context.contextId ? [[context.contextId, context] as const] : []));
   const used = new Set<string>();
   const inlineText = replaceComposerContextReferences(text, (reference) => {
@@ -261,12 +279,6 @@ export function formatComposerMessage(text: string, contexts: ReadonlyArray<Comp
       // Retain T3's clickable source for chip-only legacy quotes, and the readable quote/comment for every provider/server version.
       return `${context.contextId ? "" : serializeAssistantCitation(context.citation)}${renderAssistantQuoteBlock(context.citation)}`;
     }
-    if (context.inlineText && !usedFiles.has(context)) return "";
-    // A whole-file reference has no snapshot to attach: its inline link already is the whole payload.
-    if (!context.range && !context.text) return "";
-    const { start, end } = context.range ?? {};
-    const selection = !start || !end ? "" : context.text ? `Selected range: ${start.line}:${start.column}–${end.line}:${end.column} (end exclusive). Snapshot from the editor, including unsaved changes.` : "File reference from the editor.";
-    const fence = "`".repeat(Math.max(3, ...[...(context.text ?? "").matchAll(/`+/g)].map((match) => match[0].length + 1)));
-    return [fileReferenceLink(context), selection, context.text ? `${fence}\n${context.text}\n${fence}` : ""].filter(Boolean).join("\n");
+    const file = sent.get(context); return file ? fileSection(file) : "";
   })].filter(Boolean).join("\n\n");
 }

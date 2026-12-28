@@ -6,9 +6,9 @@ import type { SessionUnsent } from "@t3tools/contracts/sessionDrafts";
 import type { ViewDraft } from "./viewDraft.js";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { joinUnsentTexts } from "@t3tools/shared/unsentTexts";
-import { contextIsReferenced, sameContext, type ResponseReplyContext } from "./composerContext.js";
+import { contextIsReferenced, sameContext, type ComposerContext, type ResponseReplyContext } from "./composerContext.js";
 import { serializeAssistantCitation } from "./messageCitations.js";
-import { besideDraft } from "./joinContexts.js";
+import { besideDraft, joinByMeaning } from "./joinContexts.js";
 import { inText, liveAttachments } from "./pictureLabels.js";
 
 /** What a box last had in common with its session's server. It is kept in the box's own record, so it and the text are always from the same moment. */
@@ -76,7 +76,9 @@ export function joinUnsent<D extends ViewDraft>(own: D, other: ViewDraft): D {
     text = text.slice(0, at.start) + text.slice(at.end).replace(/^\s+/, "");
   }
   const mine = new Set(own.attachments?.map(({ key }) => key)), files = [...(own.attachments ?? []).map((file) => next.attachments?.find(({ key }) => key === file.key) ?? file), ...(next.attachments ?? []).filter(({ key }) => !mine.has(key))];
-  const joined = lead + joinUnsentTexts(own.text, text, quote), shown = inText(joined, files);
-  return { ...own, text: joined, contexts: [...own.contexts, ...next.contexts.filter((context) => !(ours && context.type === "response"))],
+  const joined = lead + joinByMeaning(own.text, text, [...own.contexts, ...next.contexts], (own, text) => joinUnsentTexts(own, text, quote), quote), shown = inText(joined, files);
+  // One in the beginning that both have went with it.
+  const isLeft = (context: ComposerContext) => contextIsReferenced(joined, context) || !contextIsReferenced(text, context);
+  return { ...own, text: joined, contexts: [...own.contexts, ...next.contexts.filter((context) => !own.contexts.includes(context) && !(ours && context.type === "response") && isLeft(context))],
     attachments: files.map((file) => { const { aside, ...rest } = file; return !aside || !shown.has(file.key) ? file : rest; }) };
 }

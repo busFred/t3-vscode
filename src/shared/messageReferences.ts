@@ -40,7 +40,7 @@ function closesFence(line: string, open: string): boolean {
 function describe(label: string, snapshot: string | undefined): Pick<MessageReference, "lines" | "summary" | "preview" | "language"> {
   const lines = snapshot ? snapshot.split("\n").length : 0;
   const first = (snapshot ?? "").split("\n").find((line) => line.trim()) ?? "";
-  const preview = first.trim(), language = LANGUAGES[/\.([A-Za-z0-9]+)(?::|$)/.exec(label)?.[1]?.toLowerCase() ?? ""];
+  const preview = first.trim(), language = LANGUAGES[/\.([A-Za-z0-9]+)(?: \(\d+\))?(?::|$)/.exec(label)?.[1]?.toLowerCase() ?? ""];
   return { lines, summary: snapshot === undefined ? "file reference" : `${lines} line${lines === 1 ? "" : "s"}`, preview: preview.length > 72 ? `${preview.slice(0, 72)}…` : preview, ...(language ? { language } : {}) };
 }
 /**
