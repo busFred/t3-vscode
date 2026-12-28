@@ -18,7 +18,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
 | [Conversation search](#conversation-search) | Searches native thread titles and message snippets. | v0.0.1 | v0.1.22 |
 | [Find in session](#find-in-session) | Progressive message-text and full-history occurrence search, persistent filters and collapsible Above/Side results. | v0.1.13 | v0.3.24 |
-| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers, and question cards with files, notes per option and a window of their own. | v0.0.1 | v0.3.25 |
+| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers, and question cards with files, notes per option and a window of their own. | v0.0.1 | Unreleased |
 | [Link requests](#link-requests) | Review or decline requests to link environments. | v0.3.7 | v0.3.7 |
 | [Message navigation rail](#message-navigation-rail) | Previews (with send time) and jumps between exchanges in the current conversation, centred in the whole conversation; earlier pages load at the top. | v0.0.8 | v0.3.24 |
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.24 |
@@ -60,7 +60,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names; with the fork from 0.1.17-rev.4, T3 Code's own Machines page does. | v0.3.0 | v0.3.23 |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
-| [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.17 |
+| [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | Unreleased |
 | [Native themes and fonts](#native-themes-and-fonts) | Theme foregrounds and equal chat/search typography. | v0.0.1 | v0.1.13 |
 | [T3 VSCode branding](#t3-vscode-branding) | Extension identity, scannable README listing and a separate user guide for reference detail. | v0.0.7 | v0.1.19 |
 | [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and builds VSIX installers with dependency notices on Windows and Linux. | v0.0.1 | v0.3.21 |
@@ -712,6 +712,18 @@ Session resources retain the current History selection for restoration. Opening 
 - Clear highlights when the query is cleared or search closes, honor source/content/case/word filters, and retain the existing Above/Side search panel, source-only fallback and draft state.
 
 ### Conversation status and notifications
+
+#### Unreleased — how a question opens, and the buttons of its window
+
+- `t3-vscode.questionOpensAs` (**One line**, **Card**, **Window**; a card is the standard), with the words of T3 Code. As one line a question leaves the message
+  box to the message, as one that was put away. T3 Code keeps it with a computer's own settings, so here it is a VS Code setting, like the others of the composer.
+- As a window it opens once for each question, in the view that has the keyboard; the extension keeps which ones did (`firstQuestionWindow`), as the same chat can
+  stand in a tab and in the side bar. A view without the keyboard shows the card and waits until it gets it; a press on the card then means the card. It never opens
+  while a message or another field is written in, and not later either. The side bar opens an editor tab, as its button does. Without fork features it is the card.
+- At the upper right of the window stand only **Back to the card** and **Fold to one line**, as on any window. **Dismiss** has a row of its own over the message
+  box. A question without a text beside it gives the whole window to the answers.
+- Trap: only a check in the page tells who has the keyboard, and `focus` comes before or after the press that brings it. So the view waits a moment and looks for one.
+- Validation: `scripts/verify-question-window.mjs`, `questionPlaces.test.ts`.
 
 #### Unreleased — the question and the answer stand apart
 

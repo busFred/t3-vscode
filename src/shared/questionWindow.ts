@@ -41,3 +41,7 @@ export function parseQuestionWindow(value: unknown): QuestionWindow | undefined 
   if (![row, column].every((share) => share === null || isNumber(share)) || sides !== null && (typeof sides !== "object" || ![sides.x, sides.y, sides.width, sides.height].every(isNumber))) return undefined;
   return { box: sides && { x: sides.x as number, y: sides.y as number, width: sides.width as number, height: sides.height as number }, row: row as number | null, column: column as number | null };
 }
+
+/** How a new question shows itself (`t3-vscode.questionOpensAs`): one line above the message box, the card, or its own window. */
+export type QuestionOpensAs = "row" | "card" | "window";
+export const parseQuestionOpensAs = (value: unknown): QuestionOpensAs => value === "row" || value === "window" ? value : "card";

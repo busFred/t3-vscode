@@ -153,6 +153,29 @@ export function useQuestionPage(threadId: string, requestId: string) {
   return [large, setLarge] as const;
 }
 
+const windowed = new Set<string>();
+/**
+ * `wanted`: the question opens as a window. That happens once for each question, and only in the view that has the keyboard: one that does not
+ * waits until it gets it. A press on the card that brings it means the card. `typing`: another field is written in, which keeps the keyboard.
+ */
+export function useOpensLarge(wanted: boolean, large: boolean, { machine, threadId, requestId }: { readonly machine: string; readonly threadId: string; readonly requestId: string }, typing: () => boolean, open: () => void): void {
+  const own = key(threadId, firstRequestId(requestId)), latest = useRef({ typing, open }); latest.current = { typing, open };
+  // Where the keyboard is when a question shows is known only then.
+  useEffect(() => {
+    if (!wanted || windowed.has(own)) return;
+    let gone = false, press = -Infinity, wait: ReturnType<typeof setTimeout> | undefined;
+    // Another view of this chat can have shown it already, so the extension is asked.
+    const take = () => {
+      if (windowed.has(own)) return; windowed.add(own);
+      const stays = large || performance.now() - press < 300 || latest.current.typing();
+      void bridge.request<boolean>("firstQuestionWindow", { machine, threadId, requestId }).then((first) => { if (first && !stays && !gone && document.hasFocus() && !latest.current.typing()) latest.current.open(); }, () => undefined);
+    };
+    const pressed = () => { press = performance.now(); }, focused = () => { clearTimeout(wait); wait = setTimeout(() => { if (document.hasFocus()) take(); }, 100); };
+    if (large || document.hasFocus()) take(); else { window.addEventListener("pointerdown", pressed, true); window.addEventListener("focus", focused); }
+    return () => { gone = true; clearTimeout(wait); window.removeEventListener("pointerdown", pressed, true); window.removeEventListener("focus", focused); };
+  }, [wanted, large, own]);
+}
+
 /** The answer field used last, while it is there: text cited from the chat goes into it, or nowhere while it takes none, instead of the message box. */
 let field: HTMLTextAreaElement | null = null;
 export const setAnswerField = (next: HTMLTextAreaElement | null): void => { field = next; };

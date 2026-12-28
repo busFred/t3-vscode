@@ -128,7 +128,7 @@ import { forkFeatureEnabled } from "../shared/forkFeatures.js";
 import { forkThreadActionEnabled, projectChatMoveRefusal, projectChatMoveWait, threadFolderMove, threadFolderMoveQuestion, type ForkThreadAction, type ThreadFolderMove } from "../shared/forkThreadActions.js";
 import { forkSessionFields } from "./forkSessionList.js";
 import { projectGroups, type ForkState, type WindowProjects } from "../shared/projectGroups.js";
-import { parseQuestionWindow, type QuestionWindow } from "../shared/questionWindow.js";
+import { parseQuestionOpensAs, parseQuestionWindow, type QuestionWindow } from "../shared/questionWindow.js";
 import { parseChatColumns, type ChatColumnsChoice } from "../shared/chatColumns.js";
 import { projectKeyOf, type MachineProject } from "../shared/workspaceProjects.js";
 import { WorkspaceStore } from "./workspaceStore.js";
@@ -183,6 +183,7 @@ export interface HostStateOptions {
   readonly resizePictures?: () => unknown;
   readonly describePictures?: () => unknown;
   readonly cutTakes?: () => CutTakes;
+  readonly questionOpensAs?: () => unknown;
   readonly taskDefaultSpeed?: () => unknown;
   readonly usagePanelAccounts?: () => unknown;
   readonly saveUsagePanelAccounts?: (value: AccountsDisplay) => PromiseLike<void>;
@@ -3190,6 +3191,12 @@ export class HostState {
     return this.held.edit(this.answerRef(viewId, ref), revision, edit);
   }
   answerFile(viewId: string, ref: AnswerRef, key: string): string { return Buffer.from(this.held.bytes(this.answerRef(viewId, ref), key)).toString("base64"); }
+  private readonly questionWindows = new Set<string>();
+  /** True once for each question, whichever view of this VS Code window asks. */
+  firstQuestionWindow({ machine, threadId, requestId }: AnswerRef): boolean {
+    const own = JSON.stringify([machine, threadId, firstRequestId(requestId)]); if (this.questionWindows.has(own)) return false;
+    this.questionWindows.add(own); return true;
+  }
   deleteAnswer(viewId: string, ref: AnswerRef): void { this.held.remove(this.answerRef(viewId, ref)); }
   /** Not in the queue of the window's other actions: an upload can take long. `side`: `/side` in that question, which starts a side chat with its text. */
   async submitAnswer(viewId: string, ref: AnswerRef, revision: number, side?: string): Promise<string | void> {
@@ -4332,7 +4339,7 @@ export class HostState {
     return {
       searchPreferences: this.searchPreferences,
       messageNavigation: resolveMessageNavigation(this.options.messageNavigation?.()), sendShortcut: resolveSendShortcut(this.options.sendShortcut?.()),
-      broadcastMode: this.options.broadcastMode?.() === true, resizePictures: this.options.resizePictures?.() !== false, describePictures: this.options.describePictures?.() === true, cutTakes: this.options.cutTakes?.() ?? { named: true, unnamed: true }, taskDefaultSpeed: resolveTaskDefaultSpeed(this.options.taskDefaultSpeed?.()),
+      broadcastMode: this.options.broadcastMode?.() === true, resizePictures: this.options.resizePictures?.() !== false, describePictures: this.options.describePictures?.() === true, cutTakes: this.options.cutTakes?.() ?? { named: true, unnamed: true }, questionOpensAs: parseQuestionOpensAs(this.options.questionOpensAs?.()), taskDefaultSpeed: resolveTaskDefaultSpeed(this.options.taskDefaultSpeed?.()),
       usagePanelAccounts: resolveAccountsDisplay(this.options.usagePanelAccounts?.() ?? this.usagePanelAccounts),
       dateFormat: resolveDateFormat(this.options.dateFormat?.()), timeFormat: resolveTimeFormat(this.options.timeFormat?.()),
       appearance: resolveAppearance(this.options.appearance?.() ?? DEFAULT_APPEARANCE),

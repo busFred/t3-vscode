@@ -18,7 +18,7 @@ export async function verifyForkFocus(page) {
   // A tab shows what it says, also when a reference has folded the card under the window.
   for (const again of [1, 2]) {
     await message.fill('Hi '); await pose(`turn${again}`); await toAnswer.click(); await box(`turn${again}`).waitFor(); await large(); await sheet.waitFor(); await page.keyboard.type('mine'); await refer('one.md'); if (again === 2) await refer('two.md');
-    await sheet.getByRole('button', { name: 'Back to the chat' }).click(); await toMessage.click(); await sheet.waitFor({ state: 'detached' }); await settle(); assert.equal(await page.locator('.answer-box').count(), 0, 'The question stays folded'); assert.equal(await uses(message), true); await page.keyboard.type('typed'); assert.match(await text(), /one\.md.*typed/); await toAnswer.click(); assert.equal(await box(`turn${again}`).inputValue(), 'mine'); await clear();
+    await sheet.getByRole('button', { name: 'Back to the card' }).click(); await toMessage.click(); await sheet.waitFor({ state: 'detached' }); await settle(); assert.equal(await page.locator('.answer-box').count(), 0, 'The question stays folded'); assert.equal(await uses(message), true); await page.keyboard.type('typed'); assert.match(await text(), /one\.md.*typed/); await toAnswer.click(); assert.equal(await box(`turn${again}`).inputValue(), 'mine'); await clear();
   }
 
   // A second click on a tab changes nothing: the box it opened keeps the focus.
@@ -30,7 +30,7 @@ export async function verifyForkFocus(page) {
   await refer('under.md'); await message.evaluate(field => { field.dataset.seen = '1'; }); await page.evaluate(() => { const [one] = window.__state.pending.userInputs; window.__replace({ pending: { ...window.__state.pending, userInputs: [...window.__state.pending.userInputs, { ...one, requestId: 'late' }] } }); }); await settle(); assert.equal(await page.locator('.answer-box').count(), 1, 'None opens under it');
   assert.equal(await picture('t3-add-to-answer'), true); await page.waitForFunction(() => window.__held.right.files.length === 2); await settle(); assert.deepEqual([await files('left'), await files('late')], [0, 0]);
   await event('openQuestion', { requestId: 'left' }); await box('left').waitFor(); assert.equal(await sheet.count(), 1, 'One is large'); assert.equal(await picture('t3-add-to-answer'), true); await page.waitForFunction(() => window.__held.left?.files.length === 1); assert.equal(await files('right'), 2);
-  await page.getByRole('button', { name: 'Back to the chat' }).click(); await sheet.waitFor({ state: 'detached' }); assert.equal(await box('left').count(), 1); await clear();
+  await page.getByRole('button', { name: 'Back to the card' }).click(); await sheet.waitFor({ state: 'detached' }); assert.equal(await box('left').count(), 1); await clear();
 
   // An empty note stays open, with the cursor, whatever comes in under the window.
   await message.fill('Hi '); await pose('noted'); await toAnswer.click(); await box('noted').waitFor(); await large(); await sheet.waitFor(); await page.getByRole('button', { name: 'Add a note to Yes' }).click(); await note.waitFor();
@@ -40,7 +40,7 @@ export async function verifyForkFocus(page) {
   await note.focus(); await page.evaluate(() => document.activeElement.blur()); await note.waitFor({ state: 'detached', timeout: 1_500 }); await page.getByRole('button', { name: 'Add a note to Yes' }).click(); await note.waitFor();
   await refer('note.md');
   assert.equal(await note.count(), 1, 'The empty note'); assert.equal(await uses(note), true); await page.keyboard.type('ab'); await page.keyboard.press('ArrowLeft'); await refer('more.md'); await page.keyboard.type('-'); assert.equal(await note.inputValue(), 'a-b', 'The cursor where it was'); assert.match(await text(), /note\.md.*more\.md/); await page.keyboard.press('Control+a'); await page.keyboard.press('Delete');
-  await page.getByRole('button', { name: 'Back to the chat' }).click(); await sheet.waitFor({ state: 'detached' }); await clear();
+  await page.getByRole('button', { name: 'Back to the card' }).click(); await sheet.waitFor({ state: 'detached' }); await clear();
   // The same in the card, for a picture that took its time.
   await message.fill('Hi '); await pose('slow'); await message.focus(); assert.equal(await picture('t3-add-to-message', 400), true); await toAnswer.click(); await page.getByRole('button', { name: 'Add a note to Yes' }).click(); await note.waitFor(); await page.waitForFunction(() => /plan/.test(document.querySelector('[aria-label="Message"]').value)); await settle(); assert.deepEqual([await note.count(), await uses(note)], [1, true], 'A late picture'); await clear();
 

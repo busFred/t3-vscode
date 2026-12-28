@@ -23,17 +23,18 @@ export const questionPageShown = (): boolean => typeof document !== "undefined" 
 export function openQuestionPage({ threadId, requestId }: { readonly threadId: string; readonly requestId: string }): void { openWhenItComes(requestId); showPage(key(threadId, requestId)); }
 /**
  * The question that is open, if any. A new one opens by itself only when no other is open and no message is being written; else it waits
- * as a closed row. `writing` is undefined until the draft is there to tell.
+ * as a closed row. `writing` is undefined until the draft is there to tell. `asRow`: none opens by itself, each begins as the one folded line.
  */
-export function openQuestion(chat: string, requestIds: ReadonlyArray<string>, writing: boolean | undefined): string | undefined {
+export function openQuestion(chat: string, requestIds: ReadonlyArray<string>, writing: boolean | undefined, asRow = false): string | undefined {
   const wanted = asked === null ? undefined : requestIds.find((id) => firstRequestId(id) === asked);
   if (wanted) turnQuestion(chat, requestIds, wanted, true);
   const open = requestIds.find((id) => places.get(key(chat, id)) === "open");
-  if (open || writing === undefined) return open;
+  if (open || writing === undefined && !asRow) return open;
   const fresh = requestIds.filter((id) => !places.has(key(chat, id)));
-  if (!writing && fresh[0]) places.set(key(chat, fresh[0]), "open");
-  else for (const id of fresh) places.set(key(chat, id), "closed");
-  return writing ? undefined : fresh[0];
+  const waits = writing || asRow;
+  if (!waits && fresh[0]) places.set(key(chat, fresh[0]), "open");
+  else for (const id of fresh) places.set(key(chat, id), asRow ? "folded" : "closed");
+  return waits ? undefined : fresh[0];
 }
 /** At most one is open: opening one closes the others. */
 export function turnQuestion(chat: string, requestIds: ReadonlyArray<string>, requestId: string, open: boolean): void {

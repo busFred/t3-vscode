@@ -516,6 +516,21 @@
             "default": false,
             "description": "Adding a picture opens the box for its description."
           },
+          "t3-vscode.questionOpensAs": {
+            "type": "string",
+            "enum": [
+              "row",
+              "card",
+              "window"
+            ],
+            "enumItemLabels": [
+              "One line",
+              "Card",
+              "Window"
+            ],
+            "default": "card",
+            "markdownDescription": "A new question opens as. As one line it leaves the message box to your message; click the line to answer. A question never opens by itself while you write. **Window** needs `#t3-vscode.forkFeatures.enabled#`; without it a question opens as a card."
+          },
           "t3-vscode.resizeImageAttachments": {
             "type": "boolean",
             "default": true,

@@ -616,6 +616,7 @@ export class BridgeHandler {
         }
         case "editAnswer": return { id: message.id, result: this.hostState.editAnswer(viewId, answer(), Number(params.revision), params.edit) };
         case "answerFile": return { id: message.id, result: this.hostState.answerFile(viewId, answer(), stringParam(params, "key")) };
+        case "firstQuestionWindow": return { id: message.id, result: this.hostState.firstQuestionWindow(answer()) };
         case "deleteAnswer": this.hostState.deleteAnswer(viewId, answer()); break;
         case "submitAnswer": {
           const sideChat = await this.hostState.submitAnswer(viewId, answer(), Number(params.revision), params.side === undefined ? undefined : stringParam(params, "side"));

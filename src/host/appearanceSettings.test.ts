@@ -104,3 +104,10 @@ test("Time format changes reach every view without changing conversations or dra
     assert.equal(states.at(-1)!.activeThreadId, undefined);
   }
 });
+
+test("a question opens as the setting says, and its window only once whichever view asks", (t) => {
+  let opens: unknown = "window"; const host = new HostState({ home: "/tmp/fake-t3-question-test", credentials, questionOpensAs: () => opens }, new FakeTransport()); t.after(() => host.dispose());
+  assert.equal(host.snapshot().questionOpensAs, "window"); opens = "tab"; assert.equal(host.snapshot().questionOpensAs, "card");
+  const ref = { machine: "one", threadId: "chat", requestId: "ask" };
+  assert.deepEqual([host.firstQuestionWindow(ref), host.firstQuestionWindow(ref), host.firstQuestionWindow({ ...ref, requestId: "other" }), host.firstQuestionWindow({ ...ref, machine: "two" })], [true, false, true, true]);
+});

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { largePage, neverCame, openQuestion, openQuestionPage, openWhenItComes, questionToReopen, turnQuestion, untilNextChoice } from "./questionPlaces.js";
+import { isFolded, largePage, neverCame, openQuestion, openQuestionPage, openWhenItComes, questionToReopen, turnQuestion, untilNextChoice } from "./questionPlaces.js";
 
 test("A question opens by itself only over an empty message box, and stays as the user left it", () => {
   assert.equal(openQuestion("a", ["one"], undefined), undefined, "not before the draft is known");
@@ -29,4 +29,9 @@ test("A later choice ends what is still on its way, and one that failed leaves n
   openQuestionPage({ threadId: "f", requestId: "later" }); turnQuestion("f", ["here"], "here", true); assert.deepEqual([openQuestion("f", ["here", "later"], true), largePage()], ["here", null]);
   openWhenItComes("lost"); neverCame("lost"); assert.equal(openQuestion("g", ["lost"], true), undefined);
   openQuestionPage({ threadId: "g", requestId: "shown" }); assert.equal(openQuestion("g", ["shown"], true), "shown"); assert.notEqual(largePage(), null, "its own opening keeps it large");
+});
+test("As one line it opens only for the user, and is folded and not waiting", () => {
+  assert.equal(openQuestion("h", ["one", "two"], undefined, true), undefined, "without waiting for the draft"); assert.deepEqual(["one", "two"].map((id) => isFolded("h", id)), [true, true]);
+  assert.equal(openQuestion("h", ["one", "two"], false), undefined, "it keeps its place when the setting changes"); turnQuestion("h", ["one", "two"], "two", true); assert.equal(openQuestion("h", ["one", "two"], false, true), "two");
+  openWhenItComes("three"); assert.equal(openQuestion("h", ["one", "two", "three"], true, true), "three", "asked for");
 });

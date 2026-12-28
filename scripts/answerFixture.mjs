@@ -1,7 +1,7 @@
 /** Stands in for the extension, the owner of half-finished answers, for pages driven without a host. */
 export function answerStore() {
   const held = window.__held = {}, push = () => setTimeout(() => window.__replace({ answering: { ...window.__state.answering, held: Object.fromEntries(Object.entries(held).map(([id, { base64: _, ...answer }]) => [id, answer])) } }), 30);
-  let revision = 0; window.__raise = answer => { answer.revision = ++revision; };
+  let revision = 0; const windows = window.__questionWindows = new Set(); window.__raise = answer => { answer.revision = ++revision; };
   return ({ method, params }) => {
     const id = params?.requestId?.split(':reopened:')[0], answer = held[id], change = patch => { held[id] = { index: 0, answers: {}, files: [], base64: {}, ...held[id], ...patch }; push(); };
     if (method === 'editAnswer') {
@@ -15,6 +15,7 @@ export function answerStore() {
       if (edit.type === 'remove') change({ revision, files: answer.files.filter(file => file.key !== edit.key) });
       return { result: revision };
     }
+    if (method === 'firstQuestionWindow') { const first = !windows.has(id); windows.add(id); return { result: first }; }
     if (method === 'answerFile') return { result: answer.base64[params.key] };
     if (method === 'deleteAnswer') { delete held[id]; push(); return { result: true }; }
     if (method === 'submitAnswer' && params.side === undefined) { delete held[id]; push(); }

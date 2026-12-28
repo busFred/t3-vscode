@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleHelpIcon, CopyIcon, FileIcon, Maximize2Icon, Minimize2Icon, QuoteIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleHelpIcon, CopyIcon, FileIcon, Maximize2Icon, Minimize2Icon, MinusIcon, QuoteIcon, Trash2Icon, XIcon } from "lucide-react";
 import { seedUserInputDraftAnswers, type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { HostStateSnapshot } from "../../shared/bridge";
@@ -11,7 +11,7 @@ import { parseSideChatCommand } from "../../shared/sideChats";
 import { useActions } from "../actions";
 import { own } from "../../shared/optionNotes";
 import { forgetQuestionAnswers, recalledQuestionAnswers } from "../questionAnswers";
-import { citeInAnswer, setAnswerField, useAnswerPicture, useHeldAnswer, usedAnswerField, useQuestionPage } from "../questionCards";
+import { citeInAnswer, setAnswerField, useAnswerPicture, useHeldAnswer, useOpensLarge, usedAnswerField, useQuestionPage } from "../questionCards";
 import { noteFiles, type HeldAnswer, type HeldChoice } from "../../shared/heldAnswers";
 import { HeldNote, useReconnecting } from "../reconnecting";
 import { selectionMarkdown } from "../selectionMarkdown";
@@ -167,6 +167,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     if (document.body.dataset.secondaryChat === "true") { const wanted = untilNextChoice(); void answer.settle().then(() => wanted() && run("openInTab", { question: { threadId, requestId } }), () => undefined); }
     else setLarge(true);
   };
+  useOpensLarge(fork && (open || large) && state.questionOpensAs === "window", large, { machine, threadId, requestId }, () => writesElsewhere(null) && !document.activeElement?.closest(".composer-box") && !root.current?.contains(document.activeElement), enlarge);
   const tabs = <div className="question-tabs" role="tablist" aria-label="Questions" onKeyDown={(event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault(); const next = (index + (event.key === "ArrowRight" ? 1 : questions.length - 1)) % questions.length;
@@ -208,6 +209,8 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   const dismissButton = prompt.dismissible ? <DismissQuestion disabled={busy || held} reopens={!!state.answering?.reopen} onDismiss={dismiss} /> : null;
   const onSubmit = (event: { preventDefault: () => void }) => { event.preventDefault(); submit(); };
   const frame = useQuestionWindow(state.fork?.questionWindow, (value) => { void run("saveQuestionWindow", { value }); });
+  // Without anything to read beside it, the answers take the whole window.
+  const explained = !!(question.context?.length || prompt.context?.length);
   const asked = `asked ${dateTime(new Date(prompt.createdAt))}`;
   const context = <CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent>, enlargeButton = <button type="button" className="icon-button" data-question-large aria-label="Open the question large" title="Open large" onClick={enlarge}><Maximize2Icon size={13} /></button>;
   const leaveLarge = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setLarge(false); } };
@@ -217,9 +220,10 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   </form>, document.body);
   if (large) return <>
     {createPortal(<><div className="question-page-behind" /><form ref={root} tabIndex={-1} className={frame.className} style={frame.style} aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={leaveLarge}>
-      <div className="question-page-bar" {...frame.topRow}><button type="button" className="icon-button" aria-label="Back to the chat" title="Back to the chat" onClick={() => setLarge(false)}><Minimize2Icon size={14} /></button>{several ? tabs : <strong>{question.header}</strong>}<span className="question-asked">{asked}</span>{dismissButton}</div>
-      <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2>{context}</div>
-        <div className="question-page-answer" style={frame.answersStyle}>{frame.line}<div className="question-scroll">{fields}</div><div className="answer-fit">{box}</div></div></div>
+      <div className="question-page-bar" {...frame.topRow}>{several ? tabs : <strong>{question.header}</strong>}<span className="question-asked">{asked}</span>
+        <button type="button" className="icon-button" aria-label="Back to the card" title="Back to the card" onClick={() => setLarge(false)}><Minimize2Icon size={14} /></button><button type="button" className="icon-button" aria-label="Fold to one line" title="Fold to one line" onClick={toMessage}><MinusIcon size={14} /></button></div>
+      <div className="question-page-body">{explained ? <div className="question-page-content" ref={content}><h2>{question.header}</h2>{context}</div> : null}
+        <div className={explained ? "question-page-answer" : "question-page-answer alone"} style={explained ? frame.answersStyle : undefined}>{explained ? frame.line : null}<div className="question-scroll">{fields}</div>{dismissButton ? <div className="question-page-dismiss">{dismissButton}</div> : null}<div className="answer-fit">{box}</div></div></div>
       {frame.edges}
     </form></>, document.body)}
     <div className="question-card collapsed behind" aria-hidden="true"><span className="request-heading"><Maximize2Icon size={14} /><strong>Question</strong><span className="request-question">{question.question}</span></span></div>

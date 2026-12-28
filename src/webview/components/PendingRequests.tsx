@@ -235,7 +235,7 @@ export function PendingRequests({ state, writing, focusMessage, turns, onAsking,
     if (threadId && !fork) pruneQuestionAnswers(threadId, new Set([...openQuestions.split("\n"), ...unanswered.split("\n")].filter(Boolean)));
   }, [threadId, openQuestions, unanswered, fork]);
   // Under a large question none opens by itself: it would take keys and pictures that are meant for the one on top.
-  const asked = state.pending.userInputs, askedIds = asked.map(({ requestId }) => requestId), openId = threadId ? openQuestion(threadId, askedIds, writing === false && questionPageShown() ? true : writing) : undefined;
+  const asked = state.pending.userInputs, askedIds = asked.map(({ requestId }) => requestId), openId = threadId ? openQuestion(threadId, askedIds, writing === false && questionPageShown() ? true : writing, state.questionOpensAs === "row") : undefined;
   const boxed = (requestId: string) => fork || !!state.answering?.held[firstRequestId(requestId)], asking = fork && openId !== undefined;
   useLayoutEffect(() => { onAsking(asking); }, [asking, onAsking]);
   useLayoutEffect(() => () => onAsking(false), [onAsking]);

@@ -33,11 +33,11 @@ export async function verifyForkQuestion(page, evidence) {
   await page.getByRole('button', { name: 'Open the question large' }).click(); await page.waitForFunction(() => document.activeElement?.matches('.question-page .question-custom')); await page.keyboard.type('!'); assert.equal(await box('plant').inputValue(), '1) yes 2) no, 3!');
   if (evidence) await page.screenshot({ path: `${evidence}/fork-question-words.png` });
   await page.locator('.question-page').getByRole('button', { name: 'Next' }).click(); await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Answer: pot'); await page.keyboard.type('2 of them');
-  assert.equal(await page.getByRole('checkbox', { name: 'Pepper' }).isChecked(), false, 'A digit in the field is text'); await choice('pot').click(); await page.locator('.question-page h2').click(); await page.keyboard.type(' please'); assert.equal(await box('pot').inputValue(), '2 of them please');
+  assert.equal(await page.getByRole('checkbox', { name: 'Pepper' }).isChecked(), false, 'A digit in the field is text'); await choice('pot').click(); await page.locator('.question-page legend').click(); await page.keyboard.type(' please'); assert.equal(await box('pot').inputValue(), '2 of them please');
   if (evidence) await page.screenshot({ path: `${evidence}/fork-question-words-next.png` });
   await page.getByRole('tab', { name: 'exact' }).click(); await page.keyboard.press('1'); assert.equal(await choice('exact').isChecked(), true, 'Without a field a digit picks'); await page.getByRole('tab', { name: 'plant' }).click(); assert.equal(await box('plant').inputValue(), '1) yes 2) no, 3!');
   await page.waitForFunction(() => window.__held.words.answers.exact); assert.deepEqual(await given(), { plant: { customAnswer: '1) yes 2) no, 3!', selectedOptionValues: ['Tomato'] }, pot: { customAnswer: '2 of them please', selectedOptionValues: ['Tomato'] }, exact: { selectedOptionValues: ['Tomato'] } });
-  await page.getByRole('button', { name: 'Back to the chat' }).click();
+  await page.getByRole('button', { name: 'Back to the card' }).click();
   // A note on one option: its own field with formatting, native undo and files; Enter goes on in the answer, and an empty one that is left is gone.
   await tabOf('plant').click(); const addNote = page.getByRole('button', { name: 'Add a note to Pepper' }), note = page.getByRole('textbox', { name: 'Note on Pepper' });
   await addNote.click(); await page.keyboard.press('Escape'); assert.equal(await note.count(), 0); assert.equal(await page.locator('.question-card.asks').count(), 1, 'Escape closed the empty note, not the question');
@@ -120,7 +120,7 @@ export async function verifyForkQuestion(page, evidence) {
   await page.waitForFunction(() => [...document.querySelectorAll('.answer-files .composer-chip')].length === 2 && true);
   assert.equal(await page.evaluate(() => window.__requests.some(request => request.method === 'uploadAttachment' && request.params.name === 'shot.png')), false, 'The extension uploads it, with the answer');
   if (evidence) await page.screenshot({ path: `${evidence}/fork-question-page.png` });
-  await sheet.getByRole('button', { name: 'Back to the chat' }).click(); await sheet.waitFor({ state: 'detached' });
+  await sheet.getByRole('button', { name: 'Back to the card' }).click(); await sheet.waitFor({ state: 'detached' });
   assert.equal(await card.getByRole('textbox', { name: 'Answer: Which window' }).inputValue(), 'As before'); assert.equal(await card.locator('.answer-files .composer-chip').count(), 2);
   await card.getByRole('button', { name: 'Next' }).click();
   assert.equal(await card.getByRole('button', { name: 'Submit answers' }).isDisabled(), true);

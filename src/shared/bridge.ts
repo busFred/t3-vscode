@@ -1,5 +1,6 @@
 import type { DateFormat, TimeFormat } from "./timeFormat.js";
 import type { CutTakes } from "./pictureLabels.js";
+import type { QuestionOpensAs } from "./questionWindow.js";
 /** UI intents only. T3 credentials, RPCs, projections and subscriptions stay in the host. */
 import type { ThreadGuestShare } from "@t3tools/contracts/guestShare";
 import type { OrchestrationV2TurnItemJson, OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
@@ -51,7 +52,7 @@ export const Methods = {
   revertConversation: "revertConversation", dismissRewindMarker: "dismissRewindMarker", restorePreview: "restorePreview", restoreFiles: "restoreFiles", openRestoreDiff: "openRestoreDiff", compareRestoredFile: "compareRestoredFile",
   openWebUi: "openWebUi", threadLink: "threadLink", storePastedSecret: "storePastedSecret", childRequestDetail: "childRequestDetail", configureUsage: "configureUsage", setUsagePanelAccounts: "setUsagePanelAccounts", showUsage: "showUsage",
   watchSessions: "watchSessions",
-  openProjectFolder: "openProjectFolder", workspaceAction: "workspaceAction", saveChatColumns: "saveChatColumns", saveQuestionWindow: "saveQuestionWindow",
+  openProjectFolder: "openProjectFolder", workspaceAction: "workspaceAction", saveChatColumns: "saveChatColumns", saveQuestionWindow: "saveQuestionWindow", firstQuestionWindow: "firstQuestionWindow",
 } as const;
 export type RpcMethod = (typeof Methods)[keyof typeof Methods];
 export interface RpcMessage { readonly id: string; readonly method: RpcMethod; readonly params?: unknown }
@@ -370,6 +371,8 @@ export interface HostStateSnapshot {
   readonly describePictures?: boolean;
   /** `t3-vscode.cutTakesPictures` and the two below it. Without it both. */
   readonly cutTakes?: CutTakes;
+  /** `t3-vscode.questionOpensAs`. Without it a card. */
+  readonly questionOpensAs?: QuestionOpensAs;
   /** When Enter sends a message (`t3-vscode.sendShortcut`). */
   readonly sendShortcut?: SendShortcut;
   /** Speed new scheduled tasks start with (`t3-vscode.scheduledTasks.defaultSpeed`). */
