@@ -5,7 +5,7 @@
 
 A VS Code extension for a [T3 Code](https://github.com/pingdotgg/t3code) server that you run yourself: workspace sessions and agent chat in editor or sidebar tabs, beside your code instead of in a browser. Colors follow your VS Code theme.
 
-**It works with the official T3 Code.** The author also keeps an [unofficial fork of T3 Code](https://github.com/busFred/myt3code). **You do not need that fork**, and nothing here asks you to switch. What was made for the fork is off until you turn it on in the settings; see [Which T3 Code](#which-t3-code).
+**It works with the official T3 Code.** The author also keeps an [unofficial fork of T3 Code](https://github.com/busFred/mt3). **You do not need that fork**, and nothing here asks you to switch. What was made for the fork is off until you turn it on in the settings; see [Which T3 Code](#which-t3-code).
 
 Install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=hungtienhuang.t3-vscode); each version is also a [GitHub release](https://github.com/busFred/t3-vscode/releases) with its VSIX.
 
@@ -57,7 +57,7 @@ Captured from the extension in an isolated VS Code window with synthetic convers
 
 | | Official T3 Code | The unofficial fork, mt3 |
 | --- | --- | --- |
-| What it is | The original, by [T3 Tools](https://github.com/pingdotgg/t3code) | An [unofficial personal fork](https://github.com/busFred/myt3code) that follows the official stable releases |
+| What it is | The original, by [T3 Tools](https://github.com/pingdotgg/t3code) | An [unofficial personal fork](https://github.com/busFred/mt3) that follows the official stable releases |
 | What to do here | Nothing. This is how the extension is set up | Turn on **Fork Features: Enabled** (`t3-vscode.forkFeatures.enabled`) under **Connection** in the settings |
 | What you get | Everything under [What you get](#what-you-get) | The same, plus the list below |
 
@@ -71,11 +71,11 @@ Captured from the extension in an isolated VS Code window with synthetic convers
 - Messages in several columns, and larger pictures when the pointer rests on them.
 - Moving a chat to another machine or to a new worktree, and turning a side chat into a session.
 
-With an official server, those that need the fork stay hidden even when the switch is on. If you connect to the fork without the switch, only what its server does by itself is different: a question shows the text and pictures the agent added to it, and a settled session's repeating tasks pause. The [fork's README](https://github.com/busFred/myt3code#readme) says how the two versions differ. Both are maintained, and neither replaces the other.
+With an official server, those that need the fork stay hidden even when the switch is on. If you connect to the fork without the switch, only what its server does by itself is different: a question shows the text and pictures the agent added to it, and a settled session's repeating tasks pause. The [fork's README](https://github.com/busFred/mt3#readme) says how the two versions differ. Both are maintained, and neither replaces the other.
 
 ## Get started
 
-T3 Code and its agents are separate applications you install and run yourself. These steps are for the official version; the [fork](https://github.com/busFred/myt3code#install) has steps of its own.
+T3 Code and its agents are separate applications you install and run yourself. These steps are for the official version; the [fork](https://github.com/busFred/mt3#install) has steps of its own.
 
 1. Install the official T3 Code CLI — [installation guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md).
 2. Run `t3`, then connect a provider in its **Settings** (**Providers**; in the fork, **Agents**).
