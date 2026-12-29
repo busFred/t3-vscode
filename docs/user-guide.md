@@ -62,6 +62,7 @@ Settings live in **Preferences → Settings → Extensions → T3 VSCode**, grou
 | Font Size: Prompt | `t3-vscode.fontSizePrompt` | `14` | Message and queued-message editors, 12–20 px. |
 | Font Size: Code | `t3-vscode.fontSizeCode` | `13` | Code blocks, diffs and tool output, 10–18 px. |
 | Message Navigation | `t3-vscode.messageNavigation` | `left` | Rail placement: `left`, `right` or `off`. |
+| Justified Text | `t3-vscode.justifiedText` | `true` | Longer text has even edges on both sides, as in a book. Long words may be divided. |
 | Send Shortcut | `t3-vscode.sendShortcut` | `enter` | When Enter sends: `enter`, `mod-enter-multiline` (Ctrl/Cmd+Enter once a message has several lines) or `mod-enter` (always Ctrl/Cmd+Enter). See [Send shortcut](#send-shortcut). |
 | Usage: Follow Active Conversation | `t3-vscode.usage.followActiveConversation` | `true` | Status meters track the focused chat's provider. |
 | Usage: Pinned Accounts | `t3-vscode.usage.pinnedAccounts` | `[]` | Accounts always shown in the status bar (per-account meters); when pooled, each pins its provider. |
@@ -108,7 +109,7 @@ The sidebar title has **Reconnect**, **Open Web UI** and **Settings**, plus its 
 
 A session opens and closes only by its arrow. The choice is kept for each window over a restart, for up to 60 days after a session is gone. A closed session with the open chat inside has a light gray row. A search, or a tag filter that finds a session in a section, shows it without changing your choice.
 
-Subagents appear beneath their parent session in a tree whose branches start collapsed. Expand a parent to inspect its children; expand a session to see independently collapsible **Side chats**, **Subagents** and **Scheduled tasks** groups. Active, Settled and Archive list and count ordinary conversations only, according to each conversation’s own state. Subagents of every state stay beneath their parent; archived summaries load automatically after connection. A parent is never duplicated into another section because of a child’s state. Search expands the ancestors of matching children. Hover or focus a subagent transcript row for its provider, model, current status and elapsed time; click it to open the child, then use **Subagent of** to return. Provider-native child conversations are read-only; T3-owned delegated conversations accept follow-ups. Eligible running subagents have a **Stop** control in Sessions and on their transcript card. Remote delegated tasks also appear under **Subagents**: open a paired child on its machine, or use the pairing hint on an unpaired task.
+Subagents appear beneath their parent session in a tree whose branches start collapsed. Expand a parent to inspect its children; expand a session to see independently collapsible **Updates** (when it has [pages](#update-pages)), **Side chats**, **Subagents** and **Scheduled tasks** groups. Active, Settled and Archive list and count ordinary conversations only, according to each conversation’s own state. Subagents of every state stay beneath their parent; archived summaries load automatically after connection. A parent is never duplicated into another section because of a child’s state. Search expands the ancestors of matching children. Hover or focus a subagent transcript row for its provider, model, current status and elapsed time; click it to open the child, then use **Subagent of** to return. Provider-native child conversations are read-only; T3-owned delegated conversations accept follow-ups. Eligible running subagents have a **Stop** control in Sessions and on their transcript card. Remote delegated tasks also appear under **Subagents**: open a paired child on its machine, or use the pairing hint on an unpaired task.
 
 ### Moving a chat
 
@@ -322,6 +323,17 @@ Without Fork Features, or by default with them, a chat is one column at every ed
 
 Use the message rail to preview and jump through past prompts and responses with the pointer, mouse wheel or keyboard. **Latest** returns to the live end. **T3 VSCode: Message Navigation** in native Settings offers **Left**, **Right** and **Off**, with Left as the default. Jumps are instant and preserve the composer draft; returning to the bottom resumes following streamed replies.
 
+### Update pages
+
+An agent can keep a page about one topic of a session, such as its plan or its results. This needs mt3 0.1.18-rev.6 or newer with **Figures and updates** on in the settings of the session's machine.
+
+- A link to a page in an answer opens it in an editor tab. Opened again, the same tab shows. The tab is back after a restart of VS Code.
+- Open a session in **Sessions** with its arrow: the group **Updates** lists its pages. **new** marks a page you never opened, **changed** one that changed since you last did.
+- The page says when it was last changed, and marks the sections that are new to you. It follows changes while it is open.
+- **Settle** puts a page into **Settled** in that group, **Open again** brings it back. The button beside it copies the page as Markdown.
+
+Earlier versions of a section, the order of pages and deleting one are in mt3 itself.
+
 ### MCP Apps
 
 Supported MCP tool results can appear as interactive apps in the transcript. Follow the app's controls; VS Code asks before a tool write, message or file download. Open links by clicking inside the app. If an app fails, its ordinary tool output remains visible and **Show app** retries it.
@@ -329,6 +341,10 @@ Supported MCP tool results can appear as interactive apps in the transcript. Fol
 ### Markdown, media and math
 
 Code in messages has the colors of your VS Code theme. The button below a table copies it as Markdown, CSV, HTML, a form for chat apps, or a picture. **Show code** above a diagram shows its source. When **Pseudocode** is on in the T3 Code settings of the session's machine, algorithms in LaTeX are drawn as a paper prints them; **Show code** works there too.
+
+With mt3 0.1.18-rev.6 or newer and **Figures and updates** on in the settings of the session's machine, numbers that an agent writes as a figure are drawn. Rest the pointer on a figure, or focus it and use the arrow keys, for its values. Click a name to hide or show it. **Table** shows the numbers, **Show code** the source, **Copy code** copies the source and **Open large** opens a larger view. A figure that cannot be drawn says why and shows its source.
+
+Longer text in answers, your own messages, question cards, plans and update pages has even edges on both sides. Tables, headings, code and paragraphs with line breaks of their own stay as they are. Copying, searching and quoting give the same text either way. Turn **Justified Text** off in native Settings for uneven right edges.
 
 Markdown images, video/audio, Mermaid diagrams and T3's `html_render` graphics render inside the transcript. HTML graphics keep their interactions and adapt to the native theme inside a sandbox. Inline math supports `$...$` or `\(...\)`; display math supports `$$...$$` or `\[...\]`, including matrices and aligned equations. Wide display equations scroll horizontally inside the message; click or keyboard-activate an equation for a floating preview. Right-click a rendered equation to copy **LaTeX**, **LaTeX with delimiters**, or **MathML**; MathML is useful for equation editors. Math fonts and the diagram renderer ship locally with the extension.
 

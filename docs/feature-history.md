@@ -8,7 +8,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 
 | Feature name | Description | Introduced in | Last changed in |
 | --- | --- | --- | --- |
-| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, optional grouping by project with waiting sessions on top and named sections, a Snoozed shelf, live subagent counts and reorderable chats in the Secondary Side Bar. | v0.0.7 | v0.3.25 |
+| [Sessions sidebar](#sessions-sidebar) | Session manager with tags, pinned ordering, optional grouping by project with waiting sessions on top and named sections, a Snoozed shelf, live subagent counts, update pages and reorderable chats in the Secondary Side Bar. | v0.0.7 | v0.3.29 |
 | [Scheduled task management](#scheduled-task-management) | Machine-grouped project/session task lists, once and webhook schedules, and independent editor tabs. | v0.1.16 | v0.3.23 |
 | [Workspace scope](#workspace-scope) | Project-wide sessions and tasks across main and linked checkout windows. | v0.0.2 | v0.3.0 |
 | [Independent chat views](#independent-chat-views) | Move chats between the editor and sidebar. Drafts recover text, references and attachments. | v0.0.2 | v0.3.21 |
@@ -33,11 +33,13 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description and a menu; cut, delete and × take pictures along, and undo brings them back. | v0.0.1 | v0.3.27 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.24 |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.21 |
-| [Markdown and media](#markdown-and-media) | Formatted text, code in the theme's colors, underline, tables with a copy menu, images, video and audio. | v0.0.1 | v0.3.26 |
+| [Markdown and media](#markdown-and-media) | Formatted text with even edges, code in the theme's colors, underline, tables with a copy menu, images, video and audio. | v0.0.1 | v0.3.29 |
 | [Collapsed activity](#collapsed-activity) | Timed thought/tool groups; settled rounds fold behind one toggle, keeping steer replies and answers visible. | v0.0.1 | v0.1.13 |
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
 | [Interactive HTML graphics](#interactive-html-graphics) | Displays T3's inline HTML visualizations and mockups. | v0.0.8 | v0.0.8 |
 | [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors, an expanded preview and a switch to the source. | v0.0.8 | v0.3.26 |
+| [Figures](#figures) | Draws the numbers an agent writes as a figure, with a table, the source and a large view. | v0.3.29 | v0.3.29 |
+| [Update pages](#update-pages) | Pages an agent keeps about a topic of a session, as editor tabs and as rows below the session. | v0.3.29 | v0.3.29 |
 | [Two-column reading](#two-column-reading) | Optional message columns over one scroll position (fork features); an earlier version was removed in v0.1.10. | v0.0.9 | v0.3.23 |
 | [Workspaces](#workspaces) | T3 Code's workspaces as VS Code windows (fork features). | v0.3.23 | v0.3.23 |
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions, and LaTeX algorithms as a paper prints them. | v0.0.8 | v0.3.27 |
@@ -101,6 +103,10 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 - Preserve existing tabs, drafts, attachment ownership and current-conversation links while removing untouched new chats when closed.
 
 ### Sessions sidebar
+
+#### v0.3.29 — update pages
+
+- An opened session has the group **Updates** first when an agent keeps pages for it. See [Update pages](#update-pages).
 
 #### v0.3.25 — T3 Code's list, and yellow for what waits (fork features)
 
@@ -1995,6 +2001,14 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Markdown and media
 
+#### v0.3.29 — even edges
+
+- Longer text has even edges on both sides, as in mt3 0.1.18-rev.6: answers, the user's own messages, the background, question and option texts of a question card, plans and update pages. The setting `t3-vscode.justifiedText` is on by default. Tables, headings and code stay as they are.
+- The code is mt3's (`src/webview/justifiedText`). It breaks a paragraph as a whole, writes a mark where each line ends and lets the browser fill the line. A line that cannot be filled without a gap wider than two spaces stays short. Words are divided by the US English rules of the `hyphen` package.
+- Here a paragraph shows the line breaks and the double spaces it was written with, which mt3 does not do for answers. Such a paragraph stays plain, or they would be lost.
+- A formula is one piece whose width is that of its parts, because it may stand on two lines before its paragraph is set.
+- Trap 1: the text is cut where a line ends. Search, quotes and the native copy read across that; **Copy as Markdown** first joins it again, or what is escaped could depend on where a line ends. The hyphen is drawn by the style sheet, so nothing meets it. Trap 2: the marks of a selection and of a quote are put back by `keepRanges`, which now takes several elements. Trap 3: broadcast mode reads an option's text as one block, or an address cut by a line end would show.
+
 #### v0.3.26 — colored code, and a table's copy button
 
 - Code in a message, and in a quoted file, has the colors of the user's VS Code theme. A page is told the window's colors but not those of code, so the host finds the active theme by the id VS Code writes on the page, reads that theme's own file with those it includes, and adds the user's `editor.tokenColorCustomizations`.
@@ -2188,6 +2202,30 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Keep equations with their surrounding text and allow wide display equations to scroll horizontally in either layout.
 - Open a floating equation preview by click or keyboard while retaining the LaTeX and MathML context menu.
 - Preserve inline or display delimiters when copying LaTeX from the floating preview.
+
+### Figures
+
+#### v0.3.29 — introduced
+
+- A fence with the language `figure` is drawn as in mt3 0.1.18-rev.6, from the same reader and drawing code of its client packages. That code is a bundle of its own, loaded at the first figure.
+- Only with **Figures and updates** on for the machine of the session. Trap: the settings of an older server decode as if it were on, so the server must also say that it can (`capabilities.sessionUpdates`); see `HostState.hasFigures`.
+- A figure is black on white in every theme. Two to four in a row stand side by side when there is room.
+- **Table**, **Show code**, **Copy code**, **Open large**, names that a click hides, and values under the pointer or with the arrow keys. A hit of a search in its source shows the source.
+- A selection over a figure copies its fence, and a quote over it stands for its source, as in mt3. Words picked inside it are only those words.
+- One that cannot be drawn says why and shows its source; an unfinished one is code until its closing line is there.
+- Not taken over: the LaTeX view, copying as a picture, a button that copies the table, a Cite button on the figure, and the notes that ask the agent to fix one.
+
+### Update pages
+
+#### v0.3.29 — introduced
+
+- A `t3-update:` link opens the page in an editor tab, one for each page. Without the setting, or on an older server, the link stays plain text, the group is not there and nothing is asked of the server.
+- The group **Updates** below an opened session has a row for each page with its name and the mark **new** or **changed**; settled pages fold under **Settled**. Nothing in the list opens by itself.
+- The page has its title, when it was last changed, a list of its sections with their times, and the sections as Markdown with figures. What is new since the reader last saw it is marked. It is read again when it changes while it is open.
+- Reading a page tells the server that the user has seen it. So the tab asks for it only while it is on screen, and what changed is new again when the reader comes back.
+- The host follows the pages of every connected machine with one subscription each (`src/host/updatePages.ts`). A machine that is away keeps its rows, and an open page says that it may have changed.
+- **Settle**, **Open again** and a copy as Markdown. A tab is back after a restart, by the address in its state.
+- Not taken over: earlier versions of a section, moving and deleting pages, marking one unread, copying its link, quoting a page into the message box, and keeping the reading place.
 
 ### Two-column reading
 

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.29
+
+Works best with mt3 0.1.18-rev.6. Older versions and official T3 Code work as they did with 0.3.28; what they lack stays hidden.
+
+**Figures** and **Updates** need that version on the machine of the session, with **Figures and updates** on in its settings. **Even edges** work with every version.
+
+### Figures
+
+- **Numbers an agent writes as a figure are drawn**, black on white as in a paper. Rest the pointer on it for the values, click a name to hide or show it.
+- **Table** shows the numbers, **Show code** the source, **Open large** a larger view.
+- A figure that cannot be drawn says why and shows its source.
+
+### Updates
+
+- **Pages an agent keeps about a topic** open in an editor tab, from a link in an answer or from the new group **Updates** below an opened session.
+- A page marks what is new since you last read it, and follows changes while it is open.
+- **Settle** puts a page away, **Open again** brings it back.
+
+### Reading
+
+- **Longer text has even edges on both sides**, as in a book. Long words may be divided. Copying, searching and quoting give the same text as before. To turn it off: Settings → Reading → **Justified Text**.
+
 ## 0.3.28 — Prerelease
 
 Works best with mt3 0.1.18-rev.5, the unofficial fork that was called T3 Code before. Older versions and official T3 Code work as they did with 0.3.27; what they lack stays hidden.
