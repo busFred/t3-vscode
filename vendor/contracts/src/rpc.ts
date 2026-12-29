@@ -558,6 +558,20 @@ import {
   SessionPinSetResult,
 } from "./sessionDrafts.ts";
 import {
+  SessionUpdateActionResult,
+  SessionUpdateDeleteInput,
+  SessionUpdateError,
+  SessionUpdateMarkUnreadInput,
+  SessionUpdateMoveInput,
+  SessionUpdateOpenInput,
+  SessionUpdateOpenResult,
+  SessionUpdateSetSettledInput,
+  SessionUpdatesEvent,
+  SessionUpdatesSubscribeInput,
+  SessionUpdateVersionsInput,
+  SessionUpdateVersionsResult,
+} from "./sessionUpdates.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -810,6 +824,13 @@ export const WS_METHODS = {
   sessionDraftsSaveUnsent: "sessionDrafts.saveUnsent",
   sessionDraftsOpenUnsent: "sessionDrafts.openUnsent",
   sessionDraftsSetPin: "sessionDrafts.setPin",
+  sessionUpdatesSubscribe: "sessionUpdates.subscribe",
+  sessionUpdatesOpen: "sessionUpdates.open",
+  sessionUpdatesMarkUnread: "sessionUpdates.markUnread",
+  sessionUpdatesSetSettled: "sessionUpdates.setSettled",
+  sessionUpdatesMove: "sessionUpdates.move",
+  sessionUpdatesDelete: "sessionUpdates.delete",
+  sessionUpdatesVersions: "sessionUpdates.versions",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
   scheduledTasksDelete: "scheduledTasks.delete",
@@ -3039,6 +3060,51 @@ const WsSessionDraftsSetPinRpc = Rpc.make(WS_METHODS.sessionDraftsSetPin, {
   error: SessionDraftRpcError,
 });
 
+const SessionUpdateRpcError = Schema.Union([SessionUpdateError, EnvironmentAuthorizationError]);
+
+const WsSessionUpdatesSubscribeRpc = Rpc.make(WS_METHODS.sessionUpdatesSubscribe, {
+  payload: SessionUpdatesSubscribeInput,
+  success: SessionUpdatesEvent,
+  error: SessionUpdateRpcError,
+  stream: true,
+});
+
+const WsSessionUpdatesOpenRpc = Rpc.make(WS_METHODS.sessionUpdatesOpen, {
+  payload: SessionUpdateOpenInput,
+  success: SessionUpdateOpenResult,
+  error: SessionUpdateRpcError,
+});
+
+const WsSessionUpdatesMarkUnreadRpc = Rpc.make(WS_METHODS.sessionUpdatesMarkUnread, {
+  payload: SessionUpdateMarkUnreadInput,
+  success: SessionUpdateActionResult,
+  error: SessionUpdateRpcError,
+});
+
+const WsSessionUpdatesSetSettledRpc = Rpc.make(WS_METHODS.sessionUpdatesSetSettled, {
+  payload: SessionUpdateSetSettledInput,
+  success: SessionUpdateActionResult,
+  error: SessionUpdateRpcError,
+});
+
+const WsSessionUpdatesMoveRpc = Rpc.make(WS_METHODS.sessionUpdatesMove, {
+  payload: SessionUpdateMoveInput,
+  success: SessionUpdateActionResult,
+  error: SessionUpdateRpcError,
+});
+
+const WsSessionUpdatesDeleteRpc = Rpc.make(WS_METHODS.sessionUpdatesDelete, {
+  payload: SessionUpdateDeleteInput,
+  success: SessionUpdateActionResult,
+  error: SessionUpdateRpcError,
+});
+
+const WsSessionUpdatesVersionsRpc = Rpc.make(WS_METHODS.sessionUpdatesVersions, {
+  payload: SessionUpdateVersionsInput,
+  success: SessionUpdateVersionsResult,
+  error: SessionUpdateRpcError,
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -3233,6 +3299,13 @@ export const WsRpcGroup = RpcGroup.make(
   WsSessionDraftsSaveUnsentRpc,
   WsSessionDraftsOpenUnsentRpc,
   WsSessionDraftsSetPinRpc,
+  WsSessionUpdatesSubscribeRpc,
+  WsSessionUpdatesOpenRpc,
+  WsSessionUpdatesMarkUnreadRpc,
+  WsSessionUpdatesSetSettledRpc,
+  WsSessionUpdatesMoveRpc,
+  WsSessionUpdatesDeleteRpc,
+  WsSessionUpdatesVersionsRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
   WsScheduledTasksDeleteRpc,

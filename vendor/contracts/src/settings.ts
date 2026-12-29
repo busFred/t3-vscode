@@ -1911,6 +1911,8 @@ export const ServerSettings = Schema.Struct({
   }).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** LaTeX algorithms in messages are drawn, and agents are told so. */
   pseudocodeEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Agents hand over numbers that the app draws, and keep pages about their topics ("Updates"). */
+  figuresAndUpdatesEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** This host's telemetry choice. Set it through `server.setTelemetryTier`, which checks locks. */
   telemetryTier: SavedTelemetryTier,
   telemetryTierUpdatedAt: Schema.optionalKey(IsoDateTime),
@@ -2773,6 +2775,7 @@ export const ServerSettingsPatch = Schema.Struct({
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   agentFeedback: Schema.optionalKey(Schema.Struct({ mode: AgentFeedbackMode })),
   pseudocodeEnabled: Schema.optionalKey(Schema.Boolean),
+  figuresAndUpdatesEnabled: Schema.optionalKey(Schema.Boolean),
   telemetryTier: Schema.optionalKey(TelemetryTier),
   telemetryTierUpdatedAt: Schema.optionalKey(IsoDateTime),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),

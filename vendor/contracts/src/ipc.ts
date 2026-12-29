@@ -105,6 +105,7 @@ export interface TrayWindowState {
 export const TrayOpenTarget = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("app") }),
   Schema.Struct({ kind: Schema.Literal("workspace"), id: WorkspaceMarkId }),
+  Schema.Struct({ kind: Schema.Literal("usage-limits") }),
 ]);
 export type TrayOpenTarget = typeof TrayOpenTarget.Type;
 
@@ -1381,11 +1382,7 @@ export interface DesktopBridge {
    * brings it forward. Missing in versions whose settings are a page of the main window.
    */
   openSettingsWindow?: (path?: string) => Promise<void>;
-  /** Opens the window with every account's usage limits, or brings it forward. */
-  openLimitsWindow?: () => Promise<void>;
-  /** In the limits window: makes it as tall as its page, up to the screen. */
-  fitLimitsWindow?: (pageHeight: number) => Promise<void>;
-  /** In the settings or limits window: its page shows the place it was asked for. */
+  /** In the settings window: its page shows the place it was asked for. */
   ownPageReady?: () => Promise<void>;
   /** In the settings window: hears where a link in another window wants it to go. */
   onSettingsWindowNavigate?: (listener: (path: string) => void) => () => void;

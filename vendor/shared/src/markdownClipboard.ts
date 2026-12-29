@@ -966,7 +966,8 @@ export function serializeTableElementToMarkdown(table: Element): string {
 // the attribute from authored HTML.
 const MATH_SELECTOR = "[data-markdown-math]";
 /** Code that shows as what it draws. */
-const DRAWN_CODE_SELECTOR = "[data-markdown-mermaid], [data-markdown-pseudocode]";
+const DRAWN_CODE_SELECTOR =
+  "[data-markdown-mermaid], [data-markdown-pseudocode], [data-markdown-figure]";
 
 export function mathWrapperOf(element: Element | null): Element | null {
   return element?.closest(MATH_SELECTOR) ?? null;
@@ -1691,7 +1692,9 @@ export function chatMarkdownClipboardPayload(
       htmls.push(sanitizedHtmlFrom(container));
       continue;
     }
-    const algorithm = ancestorElement?.closest("[data-markdown-pseudocode]");
+    const algorithm = ancestorElement?.closest(
+      "[data-markdown-pseudocode], [data-markdown-figure]",
+    );
     if (algorithm && range.toString().trim() === algorithm.textContent?.trim()) {
       container.replaceChildren(algorithm.cloneNode(true));
     }

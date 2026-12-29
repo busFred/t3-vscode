@@ -107,6 +107,13 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.sessionDraftsSaveUnsent]: AuthOrchestrationOperateScope,
   [WS_METHODS.sessionDraftsOpenUnsent]: AuthOrchestrationOperateScope,
   [WS_METHODS.sessionDraftsSetPin]: AuthOrchestrationOperateScope,
+  [WS_METHODS.sessionUpdatesSubscribe]: AuthOrchestrationOperateScope,
+  [WS_METHODS.sessionUpdatesOpen]: AuthOrchestrationOperateScope,
+  [WS_METHODS.sessionUpdatesMarkUnread]: AuthOrchestrationOperateScope,
+  [WS_METHODS.sessionUpdatesSetSettled]: AuthOrchestrationOperateScope,
+  [WS_METHODS.sessionUpdatesMove]: AuthOrchestrationOperateScope,
+  [WS_METHODS.sessionUpdatesDelete]: AuthOrchestrationOperateScope,
+  [WS_METHODS.sessionUpdatesVersions]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksRotateWebhookToken]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.

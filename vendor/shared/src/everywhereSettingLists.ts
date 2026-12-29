@@ -46,6 +46,7 @@ export const SERVER_SETTING_TRAVEL = {
   continueThreadsAfterServerUpdate: "power",
   responseStreamingMode: "shared",
   pseudocodeEnabled: "shared",
+  figuresAndUpdatesEnabled: "shared",
   speechProjectCustomWords: "shared",
 
   fallbackModelSelection: "shared",

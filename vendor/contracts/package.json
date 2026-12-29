@@ -77,6 +77,7 @@
     "./secretRequest": "./src/secretRequest.ts",
     "./server": "./src/server.ts",
     "./sessionDrafts": "./src/sessionDrafts.ts",
+    "./sessionUpdates": "./src/sessionUpdates.ts",
     "./settings": "./src/settings.ts",
     "./settingsSecretCopy": "./src/settingsSecretCopy.ts",
     "./settingsSecretValue": "./src/settingsSecretValue.ts",

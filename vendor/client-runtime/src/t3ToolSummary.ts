@@ -1182,6 +1182,52 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "update-write": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Wrote ${{ count }} update page`,
+                other: part`Wrote ${{ count }} update pages`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to write ${{ count }} update page`,
+                other: part`Tried to write ${{ count }} update pages`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "update-read": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Checked update pages ${{ count }} time`,
+                other: part`Checked update pages ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to check update pages ${{ count }} time`,
+                other: part`Tried to check update pages ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "send-to-user": {
       const count = selected.length;
       label = done

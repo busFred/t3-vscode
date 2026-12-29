@@ -124,6 +124,12 @@ export function readSessionAppLink(value: string): string | null {
   }
 }
 
+/** The app link that opens Usage on its Limits. */
+export const usageLimitsAppLink = (scheme: string) => `${scheme}://usage/limits`;
+
+export const isUsageLimitsAppLink = (value: string): boolean =>
+  /^t3code(?:-[a-z]+)?:\/\/usage\/limits\/?$/i.test(value);
+
 /** How a workspace is told apart at a glance: its color, and two letters to put on it. */
 export function workspaceMark({
   id,
