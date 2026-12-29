@@ -986,6 +986,8 @@ export class HostState {
     const remote = this.remoteThread(id);
     if (remote) throw new Error(`${action} is not available for sessions on ${remote.label} yet.`);
   }
+  /** An older server says nothing of the setting, which then reads as on: only one that has update pages counts. */
+  private hasFigures(config: HostTransport["config"]): boolean { return config?.environment?.capabilities?.sessionUpdates === true && config.settings?.figuresAndUpdatesEnabled === true; }
   private configForThread(id: string | undefined) { return this.client.configForThread ? this.client.configForThread(id) : this.client.config; }
   private sideChatReason(thread: OrchestrationV2ThreadShell | undefined, config = this.configForThread(thread?.id)): string | null {
     return sideChatBlockMessage(this.sideChatBlock(thread, config));
@@ -4767,6 +4769,7 @@ export class HostState {
       ...(this.sessionSearches.get(viewId) ? { sessionSearch: this.sessionSearches.get(viewId)!.state } : {}),
       workspaceRoots: this.workspaceRoots(),
       ...((activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.settings?.pseudocodeEnabled === true ? { pseudocode: true } : {}),
+      ...(this.hasFigures(activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view)) ? { figures: true } : {}),
       ...((activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.pastedSecretFiles === true ? { pastedSecretFiles: true } : {}),
       ...this.clientDisplay(),
       ...(this.notice ? { notice: this.notice } : {}),

@@ -130,7 +130,9 @@ export function findAssistantCitationText(
   return match ?? (quoteCount === 1 ? onlyQuote : null);
 }
 
-type TextChunk = { node: Text; start: number; end: number };
+/** A drawn figure stands for the text it was drawn from, as in T3 Code: its letters are a drawing. */
+const FIGURE_SELECTOR = "[data-citation-text]";
+type TextChunk = { node: Text | Element; start: number; end: number };
 
 /**
  * Uses DOM text order, with a line break between HTML blocks and at <br>.
@@ -145,18 +147,20 @@ function readAssistantText(root: HTMLElement) {
   let length = 0;
   let separator = false;
 
+  const append = (node: Text | Element, text: string) => {
+    if (separator && length > 0) {
+      parts.push("\n");
+      length += 1;
+    }
+    separator = false;
+    chunks.push({ node, start: length, end: length + text.length });
+    parts.push(text);
+    length += text.length;
+  };
   const visit = (node: Node) => {
     if (node.nodeType === 3) {
       const text = node as Text;
-      if (text.length === 0) return;
-      if (separator && length > 0) {
-        parts.push("\n");
-        length += 1;
-      }
-      separator = false;
-      chunks.push({ node: text, start: length, end: length + text.length });
-      parts.push(text.data);
-      length += text.length;
+      if (text.length > 0) append(text, text.data);
       return;
     }
     if (node.nodeType !== 1) return;
@@ -164,7 +168,8 @@ function readAssistantText(root: HTMLElement) {
     if (element.matches(EXCLUDED_SELECTOR)) return;
     const block = element.matches(BLOCK_SELECTOR);
     if (block || element.tagName === "BR") separator = true;
-    for (const child of element.childNodes) visit(child);
+    if (element.matches(FIGURE_SELECTOR)) append(element, element.getAttribute("data-citation-text") ?? "");
+    else for (const child of element.childNodes) visit(child);
     if (block) separator = true;
   };
 
@@ -225,8 +230,12 @@ export function captureAssistantTextSelection(
 
   // Paragraph selection can end at the next block's offset 0 or a parent
   // boundary. Validate the text actually selected, not that empty endpoint.
-  range.setStart(first, first === range.startContainer ? range.startOffset : 0);
-  range.setEnd(last, last === range.endContainer ? range.endOffset : last.length);
+  const firstFigure = first.parentElement?.closest(FIGURE_SELECTOR);
+  const lastFigure = last.parentElement?.closest(FIGURE_SELECTOR);
+  if (firstFigure) range.setStartBefore(firstFigure);
+  else range.setStart(first, first === range.startContainer ? range.startOffset : 0);
+  if (lastFigure) range.setEndAfter(lastFigure);
+  else range.setEnd(last, last === range.endContainer ? range.endOffset : last.length);
   if (!isUsableRange(source, range)) return null;
 
   const stream = readAssistantText(source);
@@ -235,7 +244,7 @@ export function captureAssistantTextSelection(
   for (const chunk of stream.chunks) {
     if (!range.intersectsNode(chunk.node)) continue;
     const start = range.startContainer === chunk.node ? range.startOffset : 0;
-    const end = range.endContainer === chunk.node ? range.endOffset : chunk.node.length;
+    const end = range.endContainer === chunk.node ? range.endOffset : chunk.end - chunk.start;
     if (start === end) continue;
     rawStart ??= chunk.start + start;
     rawEnd = chunk.start + end;
@@ -295,7 +304,9 @@ export function resolveAssistantCitationRange(
   if (first === undefined || last === undefined) return null;
 
   const range = root.ownerDocument.createRange();
-  range.setStart(first.node, Math.max(0, start - first.start));
-  range.setEnd(last.node, Math.min(last.node.length, end - last.start));
+  if (first.node.nodeType === 3) range.setStart(first.node, Math.max(0, start - first.start));
+  else range.setStartBefore(first.node);
+  if (last.node.nodeType === 3) range.setEnd(last.node, Math.min(last.end - last.start, end - last.start));
+  else range.setEndAfter(last.node);
   return isUsableRange(root, range) ? range : null;
 }

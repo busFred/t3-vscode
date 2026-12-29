@@ -369,6 +369,8 @@ export interface HostStateSnapshot {
   readonly pastedSecretFiles?: boolean;
   /** The machine of the conversation has LaTeX algorithms drawn (`pseudocodeEnabled` in its T3 Code settings). */
   readonly pseudocode?: boolean;
+  /** That machine has figures drawn and keeps update pages (`figuresAndUpdatesEnabled` in its T3 Code settings). */
+  readonly figures?: boolean;
   /** `t3-vscode.broadcastMode` (beta): mask detected emails, IP addresses and keys on screen. */
   readonly broadcastMode?: boolean;
   /** `t3-vscode.resizeImageAttachments`: pictures are made at most 2000 pixels long. */

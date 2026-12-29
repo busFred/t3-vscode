@@ -20,3 +20,5 @@ export function textFlags() {
 export const unwrappedCode = textFlags();
 /** Diagrams shown as their source. */
 export const diagramSource = textFlags();
+/** Figures shown as the table of their numbers. */
+export const figureNumbers = textFlags();

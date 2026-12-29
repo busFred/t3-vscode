@@ -16,9 +16,9 @@ function algorithmWords(node: Node): string {
   }
   const words = [...node.childNodes].map(algorithmWords).join(""); return node instanceof Element && node.matches(".pseudocode-row,.pseudocode-title") ? `${words}\n` : words;
 }
-/** What Ctrl+C copies for a selection that touches a drawn algorithm, whose own text has every formula twice. */
+/** What Ctrl+C copies for a selection that touches a drawn algorithm, whose own text has every formula twice, or a drawn figure. */
 export function algorithmSelection(range: Range, root: Element): string | null {
-  const touched = algorithmAround(range) ?? [...root.querySelectorAll<HTMLElement>("[data-pseudocode]")].find((drawn) => range.intersectsNode(drawn));
+  const touched = algorithmAround(range) ?? [...root.querySelectorAll<HTMLElement>("[data-pseudocode],[data-figure]")].find((drawn) => range.intersectsNode(drawn));
   return touched && root instanceof HTMLElement ? selectionMarkdown(range, root) : null;
 }
 /** Serialize only the selected rendered fragment; no hidden controls or unrelated message text. */
@@ -31,6 +31,8 @@ export function selectionMarkdown(range: Range, source: HTMLElement): string {
   // cloneContents omits a partially selected enclosing bold/link/code element.
   while (ancestor && ancestor !== source && source.contains(ancestor)) {
     const wrapper = ancestor.cloneNode(false);
+    // Words picked inside a figure are only those words.
+    if (wrapper instanceof HTMLElement) delete wrapper.dataset.figure;
     // Items copied from inside a numbered list keep their numbers rather than restarting at 1 (T3 0.1.11).
     if (ancestor.tagName === "OL") {
       const first = [...ancestor.children].findIndex((child) => child.tagName === "LI" && range.intersectsNode(child));
@@ -58,7 +60,8 @@ export function selectionMarkdown(range: Range, source: HTMLElement): string {
     if (node.matches('button,input,textarea,select,svg,script,style,[hidden],[aria-hidden="true"],.katex-mathml')) return "";
     // One the selection only starts or ends in is copied whole: half a LaTeX algorithm is none.
     if (node instanceof HTMLElement && node.dataset.pseudocode !== undefined) return emit(`\n\n${node.dataset.pseudocode.trim()}\n\n`);
-    if (node.matches(".visual-tools")) return "";
+    if (node instanceof HTMLElement && node.dataset.figure !== undefined) return emit(`\n\n${node.dataset.figure}\n\n`);
+    if (node.matches(".visual-tools,.figure-spoken")) return "";
     const contents = () => [...node.childNodes].map(text).join("");
     if (node.matches(".katex")) return emit(`$${node.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? node.textContent ?? ""}$`);
     const value = contents();

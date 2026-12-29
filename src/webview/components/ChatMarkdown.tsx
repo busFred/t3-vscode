@@ -18,6 +18,7 @@ import { ChatMedia } from "./ChatMedia";
 import { MermaidVisual } from "./MermaidVisual";
 import { CodeBlock } from "./CodeBlock";
 import { PseudocodeContext, PseudocodeVisual } from "./PseudocodeVisual";
+import { FigureContext, FigureVisual, isFigureFence } from "./FigureVisual";
 import { fenceLatexAlgorithms, pseudocodeSource } from "../../../vendor/shared/src/latexAlgorithms.ts";
 import { MarkdownTable } from "./MarkdownTable";
 import { codeBlockLanguage, isClosedCodeFence } from "../../shared/codeBlock";
@@ -97,7 +98,7 @@ const components: Components = {
   video: function MarkdownVideo({ src }) { const { threadId, assetSource } = useContext(MarkdownScopeContext); return src ? <ChatMedia src={src} alt="Video" kind="video" threadId={threadId} source={assetSource} /> : null; },
   audio: function MarkdownAudio({ src }) { const { threadId, assetSource } = useContext(MarkdownScopeContext); return src ? <ChatMedia src={src} alt="Audio" kind="audio" threadId={threadId} source={assetSource} /> : null; },
   pre: function MarkdownPre({ children, node }) {
-    const { streaming } = useContext(MarkdownScopeContext), blockText = useContext(BlockTextContext), drawsPseudocode = useContext(PseudocodeContext);
+    const { streaming } = useContext(MarkdownScopeContext), blockText = useContext(BlockTextContext), drawsPseudocode = useContext(PseudocodeContext), drawsFigures = useContext(FigureContext);
     const code = node?.children[0];
     if (code?.type === "element" && code.tagName === "code" && Array.isArray(code.properties.className) && code.properties.className.includes("language-mermaid")) {
       const diagram = code.children.map((child) => child.type === "text" ? child.value : "").join("");
@@ -106,6 +107,7 @@ const components: Components = {
     if (code?.type === "element" && code.tagName === "code") {
       const language = codeBlockLanguage(code.properties.className);
       const source = code.children.map((child) => child.type === "text" ? child.value : "").join(""), finished = !streaming || isClosedCodeFence(node, blockText, source);
+      if (drawsFigures && isFigureFence(language)) return <FigureVisual source={source} copy={fencedCode(source, language!)} language={language!} finished={finished} />;
       const algorithm = drawsPseudocode ? pseudocodeSource({ language: language ?? "", code: source, text: blockText, start: node?.position?.start.offset, isClosed: finished }) : null;
       if (algorithm) return <PseudocodeVisual source={algorithm.latex} copy={algorithm.isFenced ? fencedCode(algorithm.latex, language!) : algorithm.latex} language={algorithm.isFenced ? language! : "latex"} finished={finished} />;
       return <CodeBlock code={source} finished={finished} {...(language ? { language } : {})} />;

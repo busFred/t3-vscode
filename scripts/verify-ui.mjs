@@ -22,6 +22,7 @@ import { verifyMessageLists } from "./verify-message-lists.mjs";
 import { verifyLabelWords } from "./verify-label-words.mjs";
 import { verifyMessageTables } from "./verify-message-tables.mjs";
 import { verifyPseudocode } from "./verify-pseudocode.mjs";
+import { verifyFigures } from "./verify-figures.mjs";
 import { verifyUndoBelongings } from "./verify-undo-belongings.mjs";
 import { verifyQuestionWindow } from "./verify-question-window.mjs";
 import { verifyPictureLabels } from "./verify-picture-labels.mjs";
@@ -44,7 +45,7 @@ const evidence = process.env.T3_VSCODE_UI_EVIDENCE ?? "/tmp/t3-vscode-ui";
 /** The checks after the chat view, in this order; each group is a part of its own for verify-ui-parts.mjs and takes about as long as the others. */
 const groups = [
   [verifyForkComposer, verifyForkMentions, verifyPictureLabels, verifyMessageLinks, verifyQuestionWhileWriting], [verifyForkQuestion, verifyForkAnswerUndo],
-  [verifyForkFocus, verifyForkEscape, verifyForkLate, verifyPictureUndo, verifyUndoBelongings], [verifyForkHeld, verifyForkMedia, verifyReading, verifyPictureMenu, verifyMessageLists, verifyLabelWords, verifyMessageTables, verifyPseudocode], [verifyForkColumns, verifyForkStopping, verifyForkAddToChat, verifyQuestionWindow],
+  [verifyForkFocus, verifyForkEscape, verifyForkLate, verifyPictureUndo, verifyUndoBelongings], [verifyForkHeld, verifyForkMedia, verifyReading, verifyPictureMenu, verifyMessageLists, verifyLabelWords, verifyMessageTables, verifyPseudocode, verifyFigures], [verifyForkColumns, verifyForkStopping, verifyForkAddToChat, verifyQuestionWindow],
   [verifyForkMessage, verifyForkRecall, verifyForkLongPaste, verifyForkShrink, verifyForkDrafts, verifyForkUnsent, verifyForkQueue, verifyForkSessions],
 ];
 /** `3/7` runs only that part, the first being the chat view, and a check's name only that check. Without it all run. */
@@ -183,7 +184,7 @@ const server = createServer((request, response) => {
   if (request.url?.startsWith("/math/") && !request.url.includes("..")) {
     readFile(new URL(`../dist${request.url}`, import.meta.url)).then((content) => { response.writeHead(200, { "Content-Type": request.url.endsWith('.css') ? 'text/css' : 'font/woff2' }); response.end(content); }, () => { response.writeHead(404); response.end(); }); return;
   }
-  if (request.url === "/pseudocode.js") { readFile(new URL("../dist/pseudocode.js", import.meta.url)).then((content) => { response.writeHead(200, { "Content-Type": "text/javascript" }); response.end(content); }); return; }
+  if (request.url === "/pseudocode.js" || request.url === "/figure.js") { readFile(new URL(`../dist${request.url}`, import.meta.url)).then((content) => { response.writeHead(200, { "Content-Type": "text/javascript" }); response.end(content); }); return; }
   if (request.url === "/heic.js") { response.writeHead(200, { "Content-Type": "text/javascript" }); response.end(heicJs); return; }
   if (/^\/highlight\/[\w.-]+\.js$/.test(request.url ?? "")) { readFile(new URL(`../dist${request.url}`, import.meta.url)).then((content) => { response.writeHead(200, { "Content-Type": "text/javascript" }); response.end(content); }, () => { response.writeHead(404); response.end(); }); return; }
   if (request.url === "/mermaid.js") { response.writeHead(200, { "Content-Type": "text/javascript" }); response.end(visualsJs); return; }
