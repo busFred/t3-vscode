@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { useActions } from "../actions";
 import { ForkFeatures } from "../forkFeatures";
 import { assistantQuoteMenuItems, CITE_ACTION_LABEL, clampMenuPosition, QUOTE_TOO_LONG_LABEL, type AssistantQuoteMenuAction } from "../../shared/assistantQuoteMenu";
-import { algorithmSelection, selectionMarkdown } from "../selectionMarkdown";
+import { algorithmSelection, isInFigure, selectionMarkdown } from "../selectionMarkdown";
 import { quoteDisplayText } from "../../shared/assistantQuoteText";
 import { findAssistantCitationSourceAnchor, captureAssistantTextSelection, type AssistantCitationSourceAnchor } from "./t3/assistantTextSelection";
 
@@ -34,7 +34,11 @@ export function AssistantSelectionMenu({ viewport, onQuote }: { readonly viewpor
       const selection = window.getSelection();
       const captured = captureSelectedCitation(viewport, selection);
       if (selection && !selection.isCollapsed && !captured) remembered.current = null;
-      if (captured) remembered.current = { citation: captured.citation, markdown: selectionMarkdown(captured.range, captured.anchor.source), algorithm: algorithmSelection(captured.range, captured.anchor.source) !== null };
+      if (captured) {
+        // A quote takes a figure whole; a copy takes the words that are marked in it.
+        const marked = selection!.getRangeAt(0), range = isInFigure(marked) ? marked : captured.range;
+        remembered.current = { citation: captured.citation, markdown: selectionMarkdown(range, captured.anchor.source), algorithm: algorithmSelection(range, captured.anchor.source) !== null };
+      }
       return captured;
     };
     const recover = (source?: Element | null) => {

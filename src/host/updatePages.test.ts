@@ -39,10 +39,16 @@ test("A page is read by its tab, keeps its marks while the reader is on it, and 
   assert.deepEqual(calls.filter(([name]) => name === "open"), [["open", "first", "p1", undefined], ["open", "first", "p1", 5], ["open", "first", "p1", undefined]], "New sections of a first reading are not marked again by a later change");
   await host.settleUpdatePage("page", true); assert.deepEqual(calls.at(-1), ["setSettled", "first", "p1", true]);
   tell({ type: "session", threadId: "first", pages: [] }); assert.equal(view().status, "gone");
-  configure(true, false); assert.equal(view().status, "off"); configure(false, true); assert.equal(view().status, "old");
+  configure(true, false); assert.equal(view().status, "off"); const asked = calls.length; await assert.rejects(host.readUpdatePage("page"), /switched off/); await assert.rejects(host.settleUpdatePage("page", true), /switched off/); assert.equal(calls.slice(asked).filter(([name]) => name !== "stop").length, 0, "A machine with the setting off is not asked"); configure(false, true); assert.equal(view().status, "old");
   client.connected = false; assert.equal(view().status, "away");
   host.registerUpdateView("elsewhere", parseUpdateLinkHref("t3-update://v1/another-machine/first/p1")!); assert.equal(host.snapshot("elsewhere").updatePage!.status, "unknown");
   await host.removeView("page"); await assert.rejects(host.readUpdatePage("page"), /not open/);
+});
+
+test("A new connection follows the pages again", async (t) => {
+  const { host, tell, calls } = await fixture(t); tell({ type: "snapshot", sessions: [{ threadId: "first", pages: [row("p1", 1)] }] });
+  await host.reconnect(); await later(); assert.deepEqual(calls.map(([name]) => name), ["subscribe", "stop", "subscribe"]);
+  tell({ type: "session", threadId: "first", pages: [row("p1", 2, "changed")] }); assert.equal(host.snapshot(SIDEBAR_VIEW_ID).updates!.first![0]!.revision, 2);
 });
 
 test("Without the setting or on an older server nothing is asked, and the pages go when it is turned off", async (t) => {

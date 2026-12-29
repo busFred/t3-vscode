@@ -16,6 +16,8 @@ function algorithmWords(node: Node): string {
   }
   const words = [...node.childNodes].map(algorithmWords).join(""); return node instanceof Element && node.matches(".pseudocode-row,.pseudocode-title") ? `${words}\n` : words;
 }
+/** Whether only a part of one drawn figure is selected. */
+export const isInFigure = ({ commonAncestorContainer: node }: Range): boolean => (node instanceof Element ? node : node.parentElement)?.closest(".figure-sheet") != null;
 /** What Ctrl+C copies for a selection that touches a drawn algorithm, whose own text has every formula twice, or a drawn figure. */
 export function algorithmSelection(range: Range, root: Element): string | null {
   const touched = algorithmAround(range) ?? [...root.querySelectorAll<HTMLElement>("[data-pseudocode],[data-figure]")].find((drawn) => range.intersectsNode(drawn));

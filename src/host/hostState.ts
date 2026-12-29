@@ -1393,7 +1393,7 @@ export class HostState {
     clearMcpAppSessionApprovals();
     await this.stopSubscriptions();
     this.peerLists.clear(); this.peerListErrors.clear(); this.peerListCheckedAt.clear();
-    await this.client.disconnect();
+    await this.client.disconnect(); this.followUpdatePages();
     this.setPhase("discovering");
     const discovered = await (this.options.discover ?? discoverServer)(this.options.home, this.options.serverStartupHint);
     if (!discovered.ok) { this.options.log?.warn("Local server discovery failed"); this.setPhase("no-server", discovered.reason, discovered.problem); return; }
@@ -1909,6 +1909,7 @@ export class HostState {
   }
   private updatePageCalls(viewId: string) {
     const open = this.updateViews.get(viewId); if (!open || !this.client.sessionUpdates) throw new Error("This page is not open.");
+    if (!this.hasFigures(this.configForMachine(open.link.environmentId))) throw new Error("Figures and updates are switched off on this machine.");
     return { open, calls: this.client.sessionUpdates(this.remoteTarget(open.link.environmentId)) };
   }
   async readUpdatePage(viewId: string): Promise<SessionUpdateOpenResult> {
