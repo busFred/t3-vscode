@@ -380,6 +380,8 @@ export interface HostStateSnapshot {
   readonly broadcastMode?: boolean;
   /** `t3-vscode.resizeImageAttachments`: pictures are made at most 2000 pixels long. */
   readonly resizePictures?: boolean;
+  /** `t3-vscode.justifiedText`: longer text has even edges on both sides. */
+  readonly justifiedText?: boolean;
   /** `t3-vscode.describeNewPictures`: a new picture opens the window for its description. */
   readonly describePictures?: boolean;
   /** `t3-vscode.cutTakesPictures` and the two below it. Without it both. */

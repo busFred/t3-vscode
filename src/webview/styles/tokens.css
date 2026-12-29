@@ -236,6 +236,12 @@ select, input { color: inherit; background: var(--card); }
 .markdown p { margin: 0 0 6px; white-space: pre-wrap; }
 /* Spaces typed at a line start in a sent message: shown, but not selectable or copied. */
 .markdown[data-citation-author="user"] [data-leading-whitespace] { white-space: pre-wrap; user-select: none; }
+/* Even edges: a line ends only at the marks that justifiedText/ puts in, and the browser fills it. The hyphen inside a word is drawn here, so no search or copy meets it. */
+.justified-text, .justified-text > span { display: block; }
+:is(.markdown, .justified-text) [data-justified] { text-align: justify; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+[data-justified] code { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+:is(.markdown, .justified-text) [data-justified] > :is(blockquote, div, dl, ol, p, section, table, ul) { text-align: start; white-space: normal; overflow-wrap: anywhere; }
+[data-justify-part="hyphen"]::before { content: "-\200B" / ""; letter-spacing: 0; white-space: normal; }
 .markdown h1, .markdown h2, .markdown h3 { font-weight: 600; margin: 18px 0 10px; line-height: 1.4; }
 .markdown h1 { font-size: 1.25rem; }.markdown h2 { font-size: 1.0625rem; }.markdown h3 { font-size: 0.875rem; }
 .markdown ul, .markdown ol { padding-left: 23px; margin: 8px 0 6px; }.markdown ul { list-style: disc; }.markdown ol { list-style: decimal; }

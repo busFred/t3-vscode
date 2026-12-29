@@ -1,3 +1,4 @@
+import { JustifiedText } from "../justifiedText/JustifiedText";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AppWindowIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleHelpIcon, CopyIcon, FileIcon, Maximize2Icon, Minimize2Icon, MinusIcon, QuoteIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react";
@@ -189,13 +190,13 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   } : {};
   const editor = markdownField(() => noteField() ?? answerField(), preferences.listAssist), onEditingKey = fork ? editor.key : () => false, next = index < questions.length - 1;
   const fileList = (files: typeof answer.files) => files.length ? <div className="answer-files" role="group" aria-label="Files of this answer">{files.map((file) => <AnswerFile key={file.key} file={file} machine={machine} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={removeFile} />)}</div> : null;
-  const fields = <fieldset key={`answer:${question.id}`} disabled={disabled}><legend>{question.question}</legend>
+  const fields = <fieldset key={`answer:${question.id}`} disabled={disabled}><legend><JustifiedText text={question.question} /></legend>
     <div className="question-options">{question.options.map((option, at) => {
       const value = option.value ?? option.label, selected = isOptionPicked(question, draftOf(question), value), id = `${question.id}:${value}`;
       const note = own(answer.choice(question.id)?.notes, value) ?? "", files = filesOf(question.id).filter((file) => file.option === value), noted = notes && (note !== "" || files.length > 0 || noting === id);
       const row = <label className={selected ? "question-option selected" : "question-option"} key={value}>
         <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={at < 9 ? `${at + 1} Alt+${at + 1}` : undefined} onClick={(event) => { choose(value); if (event.detail) focusAnswer(); }} readOnly />
-        <span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>{at < 9 ? <kbd className="question-option-key" aria-hidden="true">{large ? `Alt+${at + 1}` : at + 1}</kbd> : null}</label>;
+        <span><strong>{option.label}</strong><small><JustifiedText text={option.description} /></small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>{at < 9 ? <kbd className="question-option-key" aria-hidden="true">{large ? `Alt+${at + 1}` : at + 1}</kbd> : null}</label>;
       return notes ? <div key={value}><div className="question-option-row">{row}{fork ? <button type="button" className="note-add" style={noted ? { visibility: "hidden" } : undefined} aria-label={`Add a note to ${option.label}`} onClick={() => setNoting(id)}>+ note</button> : null}</div>
         {noted ? <OptionNote undoId={undoId(value)} pictures={picturesOf(value)} label={option.label} text={note} focus={noting === id} files={fileList(files)} onEditingKey={onEditingKey} onFiles={(files) => addFiles(files, value)} onFocus={(field) => { setNoting(id); setAnswerField(field); }}
           onChange={(text) => { setNoting(id); change(noteOption(answer.choice(question.id) ?? seeds[question.id], value, text)); }} onLeave={() => setNoting((before) => before === id ? null : before)} onDone={focusAnswer} /> : null}</div> : row;

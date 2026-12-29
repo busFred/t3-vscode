@@ -27,6 +27,9 @@ export function selectionMarkdown(range: Range, source: HTMLElement): string {
   let fragment: Node = range.cloneContents();
   // Indentation typed at a line start only shows; copied, it would turn lines into code.
   for (const indentation of (fragment as DocumentFragment).querySelectorAll("[data-leading-whitespace]")) indentation.remove();
+  // Text set in even lines is cut where a line ends; copied, it is one text again.
+  for (const part of (fragment as DocumentFragment).querySelectorAll("[data-justify-part],[data-justify-text]")) part.replaceWith(...part.childNodes);
+  fragment.normalize();
   let ancestor = range.commonAncestorContainer.nodeType === Node.TEXT_NODE ? range.commonAncestorContainer.parentElement : range.commonAncestorContainer as Element;
   // cloneContents omits a partially selected enclosing bold/link/code element.
   while (ancestor && ancestor !== source && source.contains(ancestor)) {

@@ -74,7 +74,7 @@ export function useCodeColors(element: RefObject<HTMLElement | null>, code: stri
     void requestColors(code, name, current, () => wanted).then((lines) => {
       if (!wanted || lines === undefined) return;
       const show = () => flushSync(() => setShown({ key, of: current, lines }));
-      if (element.current) keepRanges(element.current, show); else show();
+      if (element.current) keepRanges([element.current], show); else show();
     });
     return () => { wanted = false; };
   }, [current, key]);

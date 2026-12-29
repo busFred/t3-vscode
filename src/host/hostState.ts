@@ -192,6 +192,7 @@ export interface HostStateOptions {
   readonly sendShortcut?: () => unknown;
   readonly broadcastMode?: () => unknown;
   readonly resizePictures?: () => unknown;
+  readonly justifiedText?: () => unknown;
   readonly describePictures?: () => unknown;
   readonly cutTakes?: () => CutTakes;
   readonly questionOpensAs?: () => unknown;
@@ -4536,7 +4537,7 @@ export class HostState {
     return {
       searchPreferences: this.searchPreferences,
       messageNavigation: resolveMessageNavigation(this.options.messageNavigation?.()), sendShortcut: resolveSendShortcut(this.options.sendShortcut?.()),
-      broadcastMode: this.options.broadcastMode?.() === true, resizePictures: this.options.resizePictures?.() !== false, describePictures: this.options.describePictures?.() === true, cutTakes: this.options.cutTakes?.() ?? { named: true, unnamed: true }, questionOpensAs: parseQuestionOpensAs(this.options.questionOpensAs?.()), taskDefaultSpeed: resolveTaskDefaultSpeed(this.options.taskDefaultSpeed?.()),
+      broadcastMode: this.options.broadcastMode?.() === true, resizePictures: this.options.resizePictures?.() !== false, justifiedText: this.options.justifiedText?.() !== false, describePictures: this.options.describePictures?.() === true, cutTakes: this.options.cutTakes?.() ?? { named: true, unnamed: true }, questionOpensAs: parseQuestionOpensAs(this.options.questionOpensAs?.()), taskDefaultSpeed: resolveTaskDefaultSpeed(this.options.taskDefaultSpeed?.()),
       usagePanelAccounts: resolveAccountsDisplay(this.options.usagePanelAccounts?.() ?? this.usagePanelAccounts),
       dateFormat: resolveDateFormat(this.options.dateFormat?.()), timeFormat: resolveTimeFormat(this.options.timeFormat?.()),
       appearance: resolveAppearance(this.options.appearance?.() ?? DEFAULT_APPEARANCE),

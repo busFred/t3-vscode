@@ -36,6 +36,8 @@ import { InlineAttachment } from "./InlineAttachment";
 import { sentPictures } from "../../shared/pictureLabels";
 import { previewEquation } from "./EquationPreview";
 import { splitMarkdownBlocks } from "../markdownBlocks";
+import { JustifiedTextContext, useJustifiedText } from "../justifiedText/JustifiedText";
+import { justifiedTree } from "../justifiedText/justifiedTree";
 import { remarkEnableLeadingWhitespace, remarkKeepLeadingWhitespace } from "../../../vendor/shared/src/markdownLeadingWhitespace.ts";
 const EMPTY_ATTACHMENTS: ReadonlyArray<Pick<ChatAttachment, "id" | "name" | "mimeType" | "sizeBytes">> = [];
 const sanitizeSchema = { ...defaultSchema, tagNames: [...(defaultSchema.tagNames ?? []), "video", "audio", "source", "u"],
@@ -139,7 +141,9 @@ export const ChatMarkdown = memo(function ChatMarkdown({ text, threadId, source,
   const blocks = useMemo(() => splitMarkdownBlocks(normalizeMathMarkdown(drawsPseudocode ? fenceLatexAlgorithms(text, streaming) : text)), [text, drawsPseudocode, streaming]);
   const liveTail = blocks[blocks.length - 1] ?? "";
   const shownTail = useThrottledTail(liveTail, streaming === true && liveTail.length > TAIL_THROTTLE_BYTES);
-  return <MarkdownScopeContext.Provider value={scope}><AssistantCitationNumbersContext.Provider value={citationNumbers}><div className="markdown" tabIndex={source ? -1 : undefined} data-citation-author={source?.author} data-assistant-citation-source={source?.messageId} data-assistant-citation-environment={source?.environmentId} data-assistant-citation-thread={source?.threadId}>{blocks.map((block, index) => <Fragment key={index}>{index ? "\n" : null}<MarkdownBlock text={index === blocks.length - 1 ? shownTail : block} user={source?.author === "user"} /></Fragment>)}</div></AssistantCitationNumbersContext.Provider></MarkdownScopeContext.Provider>;
+  const root = useRef<HTMLDivElement>(null), justified = useContext(JustifiedTextContext), [streamed] = useState(streaming);
+  useJustifiedText(root, justified, streamed);
+  return <MarkdownScopeContext.Provider value={scope}><AssistantCitationNumbersContext.Provider value={citationNumbers}><div ref={root} className="markdown" tabIndex={source ? -1 : undefined} data-citation-author={source?.author} data-assistant-citation-source={source?.messageId} data-assistant-citation-environment={source?.environmentId} data-assistant-citation-thread={source?.threadId}>{blocks.map((block, index) => <Fragment key={index}>{index ? "\n" : null}<MarkdownBlock text={index === blocks.length - 1 ? shownTail : block} user={source?.author === "user"} justified={justified} /></Fragment>)}</div></AssistantCitationNumbersContext.Provider></MarkdownScopeContext.Provider>;
 });
 
 function SideChatReference({ record }: { readonly record: ThreadContextRecord }) {
@@ -207,8 +211,9 @@ function windowsFileLinks() {
 // Sent messages keep the spaces typed at the start of a line (T3 0.1.11); replies keep CommonMark's reading.
 const USER_REMARK_PLUGINS = [remarkGfm, remarkKeepWindowsPaths, remarkEnableLeadingWhitespace, remarkKeepLeadingWhitespace, remarkMath, remarkModelMentions];
 const REPLY_REMARK_PLUGINS = [remarkGfm, remarkKeepWindowsPaths, remarkMath];
-const MarkdownBlock = memo(function MarkdownBlock({ text, user }: { text: string; user: boolean }) {
-  return <BlockTextContext.Provider value={text}><ReactMarkdown remarkPlugins={user ? USER_REMARK_PLUGINS : REPLY_REMARK_PLUGINS} rehypePlugins={[rehypeRaw, windowsFileLinks, [rehypeSanitize, user ? userSanitizeSchema : sanitizeSchema], [rehypeKatex, { strict: "ignore", trust: false, throwOnError: false }]]}
+const justifyText = () => justifiedTree;
+const MarkdownBlock = memo(function MarkdownBlock({ text, user, justified }: { text: string; user: boolean; justified: boolean }) {
+  return <BlockTextContext.Provider value={text}><ReactMarkdown remarkPlugins={user ? USER_REMARK_PLUGINS : REPLY_REMARK_PLUGINS} rehypePlugins={[rehypeRaw, windowsFileLinks, [rehypeSanitize, user ? userSanitizeSchema : sanitizeSchema], [rehypeKatex, { strict: "ignore", trust: false, throwOnError: false }], ...(justified ? [justifyText] : [])]}
     urlTransform={(url, key) => url.startsWith("file:") || url.startsWith("t3-citation:") || url.startsWith("t3-context:") || url.startsWith(`${UPDATE_LINK_PROTOCOL}:`) || (key === "src" && /^data:(image|video|audio)\//i.test(url)) ? url : defaultUrlTransform(url)}
     components={components}>{text}</ReactMarkdown></BlockTextContext.Provider>;
 });

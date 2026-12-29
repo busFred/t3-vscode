@@ -7,7 +7,7 @@
 import { MASK, SENSITIVE } from "../shared/broadcastText";
 
 const TITLE_MARK = "data-broadcast-title";
-const TEXT_BLOCK = "p, .line, [data-line], .code-block-text, li, td, th, h1, h2, h3, h4, h5, h6, blockquote";
+const TEXT_BLOCK = "p, .line, [data-line], .code-block-text, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, [data-justify]";
 
 export { SENSITIVE };
 

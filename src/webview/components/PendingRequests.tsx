@@ -1,3 +1,4 @@
+import { JustifiedText } from "../justifiedText/JustifiedText";
 import { secretRequestPrivacyNote } from "@t3tools/client-runtime/secret-request";
 import { registerSecretFill } from "../secretFill";
 import { seedUserInputDraftAnswers } from "@t3tools/client-runtime/state/thread-requests";
@@ -72,7 +73,7 @@ function UserInput({ byLabel, prompt, threadId, sideChatAvailable, sendShortcut,
   return <form ref={card} className={open ? "question-card" : "question-card collapsed"} onKeyDown={(event) => collapseOnEscape(event, open, onTurn)} onSubmit={(event) => { event.preventDefault(); submit(); }}>
     <RequestHeading question={prompt.questions[0]} open={open} summary={questionSummary(prompt.questions[0])} onTurn={onTurn} />
     {open ? <><QuestionContext parts={prompt.context} threadId={threadId} requestId={prompt.requestId} />
-    {prompt.questions.map((question) => <fieldset key={question.id} data-question={question.id} disabled={disabled} onFocus={() => setFocusedQuestion(question.id)}><legend>{question.question}</legend>
+    {prompt.questions.map((question) => <fieldset key={question.id} data-question={question.id} disabled={disabled} onFocus={() => setFocusedQuestion(question.id)}><legend><JustifiedText text={question.question} /></legend>
       <QuestionContext parts={question.context} threadId={threadId} requestId={prompt.requestId} />
       <div className="question-options">{question.options.map((option, index) => {
         const value = option.value ?? option.label;
@@ -81,7 +82,7 @@ function UserInput({ byLabel, prompt, threadId, sideChatAvailable, sendShortcut,
           <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={digitQuestion?.id === question.id && index < 9 ? `${index + 1} Alt+${index + 1}` : undefined} onClick={(event) => {
             if (event.detail) { const box = event.currentTarget.closest("fieldset")?.querySelector<HTMLTextAreaElement>(".question-custom"); box?.focus({ preventScroll: true }); box?.setSelectionRange(box.value.length, box.value.length); }
             setDrafts(previous => ({ ...previous, [question.id]: pickOption(question, previous[question.id], value) }));
-          }} readOnly /><span><strong>{option.label}</strong><small>{option.description}</small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>
+          }} readOnly /><span><strong>{option.label}</strong><small><JustifiedText text={option.description} /></small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>
           {digitQuestion?.id === question.id && index < 9 ? <kbd className="question-option-key" aria-hidden="true">{index + 1}</kbd> : null}
         </label>;
       })}</div>

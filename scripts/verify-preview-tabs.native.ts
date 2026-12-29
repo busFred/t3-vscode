@@ -146,7 +146,7 @@ export async function run() {
     client.sessionUpdates = () => ({ open: async () => { throw new Error("Not read here"); }, setSettled: async () => {},
       subscribe: async handler => { handler({ type: "snapshot", sessions: [{ threadId: ThreadId.make("second"), pages: [page("speed", "Speed"), page("plan", "Plan")] }] }); return async () => {}; } });
     client.config = { ...client.config, environment: { ...client.config.environment, capabilities: { ...client.config.environment?.capabilities, sessionUpdates: true } }, settings: { ...client.config.settings, figuresAndUpdatesEnabled: true } } as typeof client.config;
-    client.onConfig!(client.config); await tick();
+    client.onConfig!(client.config as never); await tick();
     const pageTabs = () => vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => ["Speed", "Plan", "Update"].includes(tab.label)).map(tab => `${tab.label}${tab.isActive ? "*" : ""}`);
     const shows = async (wanted: string[], what: string) => { for (let i = 0; i < 40 && String(pageTabs()) !== String(wanted); i++) await tick(); assert.deepEqual(pageTabs(), wanted, what); };
     const speed = host.updatePageLink("second", "speed")!; assert.equal(speed.environmentId, environmentId);
