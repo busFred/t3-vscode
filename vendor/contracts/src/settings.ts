@@ -710,6 +710,8 @@ export const ClientSettingsFields = Schema.Struct({
   keepRunningInTray: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Minutes a session may wait for the user before it turns red. Null keeps it yellow. */
   longWaitMinutes: Schema.NullOr(WaitMinutes).pipe(Schema.withDecodingDefault(Effect.succeed(15))),
+  /** The buttons under the session list of the VS Code-like layout, first to last. One that is missing here keeps its usual place. */
+  listButtonOrder: Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   workspacesShown: WorkspacesShown.pipe(
     Schema.withDecodingDefault(Effect.succeed("always" as const)),
   ),
