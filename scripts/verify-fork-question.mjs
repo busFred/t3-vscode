@@ -87,7 +87,7 @@ export async function verifyForkQuestion(page, evidence) {
   // Its page keeps what was chosen, and the other way round.
   await card.getByRole('button', { name: 'Open the question large' }).click(); await sheet.waitFor();
   assert.equal(await page.locator('.chat-conversation').evaluate(chat => !!chat.closest('[inert]')), true);
-  // A window over the tab: any edge, the line and the top row can be dragged, a double click brings the standard back, and all of it is kept.
+  // A window over the tab: any edge, the line and the top row can be dragged, a double click on the top row fills the tab, and all of it is kept.
   const at = target => target.evaluate(element => { const { x, y, width, height } = element.getBoundingClientRect(); return [x, y, width, height].map(Math.round); }), kept = () => last(page, 'saveQuestionWindow');
   const pull = async (target, dx, dy) => { const [x, y, width, height] = await at(target), from = [x + width / 2, y + height / 2]; await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(from[0] + dx, from[1] + dy, { steps: 3 }); await page.mouse.up(); };
   assert.deepEqual(await at(sheet), [16, 16, 968, 728]); await pull(sheet.locator('[data-edge="se"]'), -100, -80); assert.deepEqual(await at(sheet), [16, 16, 868, 648]); await pull(sheet.locator('[data-edge="w"]'), 60, 0); assert.deepEqual(await at(sheet), [76, 16, 808, 648]);
@@ -99,7 +99,7 @@ export async function verifyForkQuestion(page, evidence) {
   await long.fill('One line of a long answer.\n'.repeat(40)); await pull(sheet.locator('.question-page-line'), 0, 900); assert.equal((await at(part))[3], 200); assert.equal(await inReach(), true, 'The least room for the answer'); if (evidence) await page.screenshot({ path: `${evidence}/fork-question-window-low.png` });
   await sheet.locator('.question-page-line').dblclick(); assert.equal(await inReach(), true, 'Standard room'); assert.ok((await at(sheet.locator('.question-scroll')))[3] >= 48); await pull(sheet.locator('[data-edge="s"]'), 0, -900); assert.equal((await at(sheet))[3], 320); assert.equal(await inReach(), true, 'The smallest window'); if (evidence) await page.screenshot({ path: `${evidence}/fork-question-window-small.png` });
   await pull(sheet.locator('.question-page-line'), 0, 900); assert.equal(await inReach(), true, 'The smallest window, least room'); await sheet.locator('.question-page-line').dblclick(); await long.fill('');
-  await sheet.locator('.question-asked').dblclick(); assert.deepEqual(await at(sheet), [16, 16, 968, 728]);
+  const small = await at(sheet), title = sheet.locator('.question-asked'); await title.dblclick(); assert.deepEqual(await at(sheet), [0, 0, 1000, 760], 'Maximized'); await title.dblclick(); assert.deepEqual(await at(sheet), small, 'Back at its own size'); await title.dblclick();
   await page.setViewportSize({ width: 600, height: 700 }); assert.deepEqual(await at(sheet), [0, 0, 600, 700], 'A narrow tab is filled'); await page.setViewportSize({ width: 1000, height: 760 });
   await tab('Workspaces, answered').click(); assert.equal(await sheet.getByRole('radio', { name: 'Same list' }).isChecked(), true);
   await tab('Which window').click();

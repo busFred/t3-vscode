@@ -4,7 +4,7 @@ import { dragBox, fitAnswerShare, fitBox, SHEET_BELOW, SIDE_BY_SIDE_FROM, STANDA
 const HANDLES = ["n", "s", "w", "e", "nw", "se", "ne", "sw"] as const satisfies ReadonlyArray<BoxHandle>;
 const isControl = (target: EventTarget) => target instanceof Element && target.closest("button, a, input, [role='tab']") !== null;
 /** Follows a press until it ends. Nothing is kept when the system takes it away. */
-function followPress(event: ReactPointerEvent<HTMLElement>, onMove: (dx: number, dy: number) => void, onEnd: (kept: boolean) => void): void {
+export function followPress(event: ReactPointerEvent<HTMLElement>, onMove: (dx: number, dy: number) => void, onEnd: (kept: boolean) => void): void {
   if (event.button !== 0) return;
   // Keeps the keyboard in the answer and selects no text.
   event.preventDefault();
@@ -19,15 +19,16 @@ function followPress(event: ReactPointerEvent<HTMLElement>, onMove: (dx: number,
   for (const type of ["pointermove", "pointerup", "lostpointercapture"] as const) target.addEventListener(type, follow, { signal: ends.signal });
 }
 
-/** Size, place and split of the large question, the same for every question on this computer. */
-export function useQuestionWindow(saved: QuestionWindow | undefined, save: (value: QuestionWindow) => void) {
+/** Size, place and split of the large question, the same for every question on this computer. `ownWindow`: it has a window of VS Code to itself, and fills it. */
+export function useQuestionWindow(saved: QuestionWindow | undefined, save: (value: QuestionWindow) => void, ownWindow: boolean) {
   const [room, setRoom] = useState({ width: window.innerWidth, height: window.innerHeight }), [own, setOwn] = useState<QuestionWindow>(), [dragged, setDragged] = useState<Partial<QuestionWindow> | null>(null);
   // Only the browser knows when the tab changes its size.
   useEffect(() => { const look = () => setRoom({ width: window.innerWidth, height: window.innerHeight }); window.addEventListener("resize", look); return () => window.removeEventListener("resize", look); }, []);
   const kept = own ?? saved ?? STANDARD_WINDOW, { box: ownBox, row, column } = { ...kept, ...dragged };
-  const sheet = room.width < SHEET_BELOW, area = windowArea(room.width, room.height), box = ownBox ? fitBox(ownBox, area) : standardBox(area), beside = !sheet && box.width >= SIDE_BY_SIDE_FROM;
+  const sheet = room.width < SHEET_BELOW, area = windowArea(room.width, room.height), maximized = !sheet && !ownWindow && kept.maximized === true, fills = ownWindow || maximized, box = fills ? { x: 0, y: 0, ...room } : ownBox ? fitBox(ownBox, area) : standardBox(area), beside = !sheet && box.width >= SIDE_BY_SIDE_FROM;
   const share = beside ? row : column, part = sheet || share === null ? null : fitAnswerShare(share, beside ? box.width : box.height, beside ? "row" : "column");
   const keep = (change: Partial<QuestionWindow>) => { const next = { ...kept, ...change }; setOwn(next); save(next); };
+  const toggleMaximized = () => keep({ maximized: !maximized });
   const drag = (event: ReactPointerEvent<HTMLElement>, changed: (dx: number, dy: number) => Partial<QuestionWindow>) => {
     let last: Partial<QuestionWindow> | null = null;
     followPress(event, (dx, dy) => { if (last || dx || dy) setDragged(last = changed(dx, dy)); }, (done) => { if (done && last) keep(last); setDragged(null); });
@@ -36,12 +37,14 @@ export function useQuestionWindow(saved: QuestionWindow | undefined, save: (valu
   const style: CSSProperties | undefined = sheet ? undefined : { left: box.x, top: box.y, width: box.width, height: box.height };
   const answersStyle: CSSProperties | undefined = part === null ? undefined : beside ? { width: part * box.width } : { height: part * box.height, maxHeight: "none" };
   return {
-    className: sheet ? "question-page sheet" : beside ? "question-page beside" : "question-page", style, answersStyle,
-    topRow: sheet ? {} : {
-      onPointerDown: (event: ReactPointerEvent<HTMLElement>) => { if (!isControl(event.target)) handle("move")(event); },
-      onDoubleClick: (event: { readonly target: EventTarget }) => { if (!isControl(event.target)) keep({ box: null }); },
+    className: `question-page${sheet ? " sheet" : beside ? " beside" : ""}${fills ? " fills" : ""}`, style, answersStyle, maximized, onToggleMaximized: sheet || ownWindow ? undefined : toggleMaximized,
+    topRow: sheet || ownWindow ? {} : {
+      onPointerDown: (event: ReactPointerEvent<HTMLElement>) => { if (!maximized && !isControl(event.target)) handle("move")(event); },
+      // The keyboard stays in the answer.
+      onMouseDown: (event: { readonly target: EventTarget; readonly preventDefault: () => void }) => { if (!isControl(event.target)) event.preventDefault(); },
+      onDoubleClick: (event: { readonly target: EventTarget }) => { if (!isControl(event.target)) toggleMaximized(); },
     },
-    edges: sheet ? null : <>{HANDLES.map((which) => <div key={which} aria-hidden="true" className="question-page-edge" data-edge={which} onPointerDown={handle(which)} />)}
+    edges: sheet || fills ? null : <>{HANDLES.map((which) => <div key={which} aria-hidden="true" className="question-page-edge" data-edge={which} onPointerDown={handle(which)} />)}
       <svg aria-hidden="true" viewBox="0 0 10 10" className="question-page-grip"><path d="M9 1 1 9M9 5 5 9" stroke="currentColor" /></svg></>,
     /** Between text and answers; it stands in the part of the answers. */
     line: sheet ? null : <div aria-hidden="true" className="question-page-line" title="Drag to give one side more room. Double-click for the standard." onPointerDown={(event) => {

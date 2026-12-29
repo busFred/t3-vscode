@@ -19,7 +19,7 @@ import {
 export type ReviewCommentLine = DiffExcerptLine;
 
 export const FILE_COMMENT_SECTION_TITLE = "File comment";
-const FILE_EXCERPT_SECTION_TITLE = "File excerpt";
+export const FILE_EXCERPT_SECTION_TITLE = "File excerpt";
 
 // Matches ReviewCommentContextRecord schema limits in @t3tools/contracts.
 const REVIEW_COMMENT_SECTION_ID_MAX_CHARS = 255;

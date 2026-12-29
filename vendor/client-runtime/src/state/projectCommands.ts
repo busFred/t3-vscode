@@ -224,6 +224,11 @@ export function createProjectEnvironmentAtoms<R, E>(
       staleTimeMs: 15_000,
     }),
     readFile,
+    findPdfSource: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:projects:find-pdf-source",
+      tag: WS_METHODS.projectsFindPdfSource,
+      staleTimeMs: 0,
+    }),
     optimisticFile: (target: OptimisticProjectFileTarget) =>
       optimisticFileFamily(optimisticProjectFileKey(target)),
     create: createEnvironmentCommand(runtime, {

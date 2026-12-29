@@ -31,7 +31,8 @@ import { VisualDialog } from "./components/ChatMedia";
 import { settleDraftAttachments } from "./composerAttachments";
 import { receiveHostState } from "./latestHostState";
 import { maskBroadcastText } from "./broadcastMode";
-import { openQuestionPage } from "./questionPlaces";
+import { largePage, openQuestionPage, ownQuestion } from "./questionPlaces";
+import { firstRequestId } from "../shared/reopenedQuestions";
 import { limitNativeMenu } from "./nativeMenu";
 
 export function App() {
@@ -115,11 +116,17 @@ export function App() {
     void run(Methods.getState);
     return () => { off(); offReference(); offSideChat(); offDiscardSideChats(); offDraft(); window.removeEventListener("focus", focus); window.removeEventListener("blur", blur); window.removeEventListener("pointerdown", focus); };
   }, [run, receive]);
+  // A window of its own shows its question large from the start. The extension closes it once that is answered.
+  useEffect(() => {
+    const own = ownQuestion(); if (!own || state?.phase !== "ready" || state.activeThreadId !== own.threadId) return;
+    const there = state.pending.userInputs.find(({ requestId }) => firstRequestId(requestId) === firstRequestId(own.requestId));
+    if (there && largePage() === null) openQuestionPage({ threadId: own.threadId, requestId: there.requestId });
+  }, [state]);
   useEffect(() => {
     if (document.body.dataset.surface !== "panel" || state?.phase !== "ready") return;
     const saved = bridge.readViewState<Record<string, unknown>>();
     const next = state.activeThreadId ?? null;
-    if (saved?.panelThreadId !== next) bridge.saveViewState({ ...saved, panelThreadId: next });
+    if (saved?.panelThreadId !== next) bridge.saveViewState({ ...saved, panelThreadId: next, ...(ownQuestion() ? { ownQuestion: true } : {}) });
   }, [state?.phase, state?.activeThreadId]);
   const sidebar = document.body.dataset.surface === "sidebar";
   if (sidebar && state?.phase === "ready") lastSidebarState.current = state;

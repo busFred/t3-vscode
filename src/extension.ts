@@ -25,6 +25,7 @@ import { recordKey, renewDpopToken, revokeRemoteSession } from "./host/environme
 import { MultiEnvironmentClient } from "./host/multiEnvironmentClient.js";
 import { EnvironmentCatalog } from "./host/environmentCatalog.js";
 import { createSharedMachineList, machinesManagedInT3Code } from "./host/sharedMachineList.js";
+import { PdfWords, pdfReference, shownWords } from "./host/pdfReference.js";
 import { registerEnvironmentCommands } from "./host/environmentCommands.js";
 import { getWorkspaceContext } from "./host/workspaceContext.js";
 import { Events, type TableAction, type ProjectSelection, type ProjectSummary } from "./shared/bridge.js";
@@ -149,7 +150,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     chatTab: (id, params) => provider.chatTab(id, params),
     closeChatTab: (id) => provider.closeChatTab(id),
     closeTaskTab: (id) => provider.closeTaskTab(id),
-    openInTab: (id, draft) => provider.createPanel(id, draft),
+    openInTab: (id, draft) => provider.createPanel(id, draft), openQuestionWindow: (id, question) => provider.openQuestionWindow(id, question),
     newChatTab: (id, project) => provider.newChat(id, project), workspaceAction: (action, id) => workspaces!.act(action, id),
     newWorktreeChat: (id, projectId, choice) => provider.createNewPanel(id, projectId, choice),
     editScheduledTask: (request, preview) => provider.editScheduledTask(request, preview),
@@ -211,6 +212,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   const unfocus = registry.onDidFocusView(() => meters.update());
   hostState.setWindowFocused(vscode.window.state.focused);
+  /** The PDF whose tab is active, in whichever viewer. */
+  const openPdf = () => { const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input; return input instanceof vscode.TabInputCustom && input.uri.scheme === "file" && /\.pdf$/i.test(input.uri.path) ? input.uri : null; };
+  const pdfWords = new PdfWords(vscode.env.clipboard, () => vscode.commands.executeCommand("editor.action.clipboardCopyAction"));
+  const noteOpenPdf = (anew = false) => { pdfWords.noteOpen(openPdf()?.toString() ?? null, anew).catch(() => undefined); };
+  noteOpenPdf();
   const changeTable = (action: TableAction) => () => registry.postWhenReady(registry.focusedViewId, Events.changeTable, action);
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider("t3.session", provider, { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false }),
@@ -258,6 +264,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     vscode.commands.registerCommand("t3-vscode.fontSettings", showSettings),
     vscode.commands.registerCommand("t3-vscode.settings", showSettings),
+    vscode.window.tabGroups.onDidChangeTabs(() => noteOpenPdf()), vscode.window.tabGroups.onDidChangeTabGroups(() => noteOpenPdf()),
     // One name for both: "Add to Chat" with fork features on. From the Explorer it brings files and folders, from the editor what is selected.
     vscode.commands.registerCommand("t3-vscode.addToChat", async (_uri?: vscode.Uri, all?: ReadonlyArray<vscode.Uri>) => {
       const picked = Array.isArray(all) ? all as ReadonlyArray<vscode.Uri> : [];
@@ -266,6 +273,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       catch (cause) { await nativeUi.showErrorMessage(String(cause)); }
     }),
     vscode.commands.registerCommand("t3-vscode.insertReference", async () => {
+      const pdf = openPdf();
+      if (pdf) {
+        try {
+          const folder = vscode.workspace.getWorkspaceFolder(pdf)?.uri.fsPath, { words, byHand } = await pdfWords.read(pdf.toString());
+          await provider.insertReference(await pdfReference({ pdf: pdf.fsPath, words, workspaceRoot: folder, uriOf: (path) => vscode.Uri.file(path).toString() }));
+          if (byHand) await nativeUi.showInformationMessage(`Added the words you copied: “${shownWords(words)}”`);
+          if (!words) await nativeUi.showInformationMessage("The whole PDF was added. To add words of it, mark them, press Ctrl+C and then Alt+K.");
+        } catch (cause) { await nativeUi.showErrorMessage(cause instanceof Error ? cause.message : String(cause)); }
+        return;
+      }
       const editor = vscode.window.activeTextEditor;
       if (!editor) { await nativeUi.showInformationMessage("Select text in a file to reference it in T3 VSCode."); return; }
       try { await provider.insertReference(editorReference(editor, vscode.workspace.getWorkspaceFolder(editor.document.uri)?.uri.fsPath, forkFeaturesEnabled)); }
@@ -349,7 +366,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.window.onDidChangeWindowState(event => {
       if (windowFocused === event.focused) return;
       windowFocused = event.focused; void sharedMachines.refresh();
-      if (event.focused) scheduleMachinePeers();
+      if (event.focused) { scheduleMachinePeers(); noteOpenPdf(true); }
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("t3-vscode.forkFeatures")) {

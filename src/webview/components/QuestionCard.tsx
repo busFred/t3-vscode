@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleHelpIcon, CopyIcon, FileIcon, Maximize2Icon, Minimize2Icon, MinusIcon, QuoteIcon, Trash2Icon, XIcon } from "lucide-react";
+import { AppWindowIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleHelpIcon, CopyIcon, FileIcon, Maximize2Icon, Minimize2Icon, MinusIcon, QuoteIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react";
 import { seedUserInputDraftAnswers, type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { HostStateSnapshot } from "../../shared/bridge";
@@ -25,7 +25,7 @@ import { useDateTimeFormat } from "../timeFormat";
 import { putAway, writesElsewhere } from "../borrowedFocus";
 import { messageField } from "../messageEditor/fieldInPage";
 import { notePictures, type FieldPictures } from "../ownUndo";
-import { questionPageShown, untilNextChoice } from "../questionPlaces";
+import { ownQuestion, questionPageShown, untilNextChoice } from "../questionPlaces";
 import { collapseOnEscape, CustomAnswer, QuestionContext, RequestHeading, useAnswerKeys, type Turn } from "./questionParts";
 
 type Question = ThreadPendingUserInput["questions"][number];
@@ -201,6 +201,9 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
           onChange={(text) => { setNoting(id); change(noteOption(answer.choice(question.id) ?? seeds[question.id], value, text)); }} onLeave={() => setNoting((before) => before === id ? null : before)} onDone={focusAnswer} /> : null}</div> : row;
     })}</div>
   </fieldset>;
+  // In its own window the question is all there is, so leaving it closes that window.
+  const inOwnWindow = large && ownQuestion() !== null, leave = () => { if (inOwnWindow) void answer.settle().then(() => run("closeChatTab"), () => undefined); else setLarge(false); };
+  const toOwnWindow = () => { const wanted = untilNextChoice(); void answer.settle().then(() => wanted() && run("openInTab", { question: { threadId, requestId }, ownWindow: true }), () => undefined).then((opened) => { if (opened) setLarge(false); }); };
   const toMessage = () => { setLarge(false); onTurn(false); };
   const box = <div className={fork ? "answer-box" : undefined} data-outlined={fork && !large ? "answer" : undefined}>
     {fork ? <ComposerFormatting disabled={disabled || !takesText} listAssist={preferences.listAssist} onListAssist={() => setPreferences({ listAssist: !preferences.listAssist })} onAttach={() => { const note = noteField(); pickedFor.current = note ? noting?.slice(question.id.length + 1) : undefined; picker.current?.click(); }} onFormat={editor.format} onIndent={editor.indent} assistIcon tabs={large ? undefined : <AnswerTabs open="answer" onOpen={toMessage} />} /> : null}
@@ -217,22 +220,24 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   </div>;
   const dismissButton = prompt.dismissible ? <DismissQuestion disabled={busy || held} reopens={!!state.answering?.reopen} onDismiss={dismiss} /> : null;
   const onSubmit = (event: { preventDefault: () => void }) => { event.preventDefault(); submit(); };
-  const frame = useQuestionWindow(state.fork?.questionWindow, (value) => { void run("saveQuestionWindow", { value }); });
+  const frame = useQuestionWindow(state.fork?.questionWindow, (value) => { void run("saveQuestionWindow", { value }); }, inOwnWindow);
   // Without anything to read beside it, the answers take the whole window.
   const explained = !!(question.context?.length || prompt.context?.length);
   const asked = `asked ${dateTime(new Date(prompt.createdAt))}`;
   const context = <CitableContent key={`context:${question.id}`} field={answerField}><Context prompt={prompt} question={question} index={index} threadId={threadId} /></CitableContent>, enlargeButton = <button type="button" className="icon-button" data-question-large aria-label="Open the question large" title="Open large" onClick={enlarge}><Maximize2Icon size={13} /></button>;
-  const leaveLarge = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setLarge(false); } };
+  const leaveLarge = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); if (!inOwnWindow) setLarge(false); } };
+  const barButton = (name: string, press: () => void, icon: ReactNode) => <button type="button" className="icon-button" aria-label={name} title={name} /* The keyboard stays in the answer. */ onMouseDown={(event) => event.preventDefault()} onClick={press}>{icon}</button>;
   if (large && !fork) return createPortal(<form ref={root} tabIndex={-1} className="question-plain-page" aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={leaveLarge}>
     <div className="question-plain-bar">{tabs}<button type="button" className="btn" onClick={() => setLarge(false)}>Back to the chat</button>{dismissButton}</div>
     <div className="question-page-body"><div className="question-page-content" ref={content}><h2>{question.header}</h2>{context}</div><div className="question-page-answer">{fields}{box}</div></div>
   </form>, document.body);
   if (large) return <>
     {createPortal(<><div className="question-page-behind" /><form ref={root} tabIndex={-1} className={frame.className} style={frame.style} aria-label="Question" onSubmit={onSubmit} {...drop} onKeyDown={leaveLarge}>
-      <div className="question-page-bar" {...frame.topRow}>{several ? tabs : <strong>{question.header}</strong>}<span className="question-asked">{asked}</span>
-        <button type="button" className="icon-button" aria-label="Back to the card" title="Back to the card" onClick={() => setLarge(false)}><Minimize2Icon size={14} /></button><button type="button" className="icon-button" aria-label="Fold to one line" title="Fold to one line" onClick={toMessage}><MinusIcon size={14} /></button></div>
+      <div className="question-page-bar" {...frame.topRow}><strong>{question.header}</strong><span className="question-asked">{asked}</span>
+        {inOwnWindow ? null : barButton("Move to a window of its own", toOwnWindow, <AppWindowIcon size={14} />)}{barButton("Back to the card", leave, <Minimize2Icon size={14} />)}{inOwnWindow ? null : barButton("Fold to one line", toMessage, <MinusIcon size={14} />)}
+        {frame.onToggleMaximized ? barButton(frame.maximized ? "Restore" : "Maximize", frame.onToggleMaximized, frame.maximized ? <CopyIcon size={13} style={{ transform: "scaleX(-1)" }} /> : <SquareIcon size={13} />) : null}</div>
       <div className="question-page-body">{explained ? <div className="question-page-content" ref={content}><h2>{question.header}</h2>{context}</div> : null}
-        <div className={explained ? "question-page-answer" : "question-page-answer alone"} style={explained ? frame.answersStyle : undefined}>{explained ? frame.line : null}<div className="question-scroll">{fields}</div>{dismissButton ? <div className="question-page-dismiss">{dismissButton}</div> : null}<div className="answer-fit">{box}</div></div></div>
+        <div className={explained ? "question-page-answer" : "question-page-answer alone"} style={explained ? frame.answersStyle : undefined}>{explained ? frame.line : null}<div className="question-scroll">{fields}</div>{several || dismissButton ? <div className="question-page-dismiss">{several ? tabs : null}{dismissButton}</div> : null}<div className="answer-fit">{box}</div></div></div>
       {frame.edges}
     </form></>, document.body)}
     <div className="question-card collapsed behind" aria-hidden="true"><span className="request-heading"><Maximize2Icon size={14} /><strong>Question</strong><span className="request-question">{question.question}</span></span></div>
@@ -250,8 +255,8 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   return <form ref={root} className="question-card asks" {...drop} onKeyDown={(event) => collapseOnEscape(event, open, onTurn)} onSubmit={onSubmit}>
     <div className="question-part">
       <div className="question-head">{enlargeButton}<button type="button" className="request-heading" aria-expanded aria-label={`Agent needs your input. Question: ${question.header}`} title="Back to my message" onClick={() => onTurn(false)}><ChevronDownIcon size={14} aria-hidden="true" /><strong>Question</strong><span className="request-question">· {question.header}<span className="question-asked"> · {asked}</span></span></button>
-        {several ? <small>{index + 1}/{questions.length}</small> : null}{dismissButton}</div>
-      <div className="question-scroll">{several ? tabs : null}{context}{fields}</div>
+        {dismissButton}</div>
+      <div className="question-scroll">{context}{fields}</div>{several ? tabs : null}
     </div>
     {box}
   </form>;

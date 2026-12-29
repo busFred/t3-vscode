@@ -12,6 +12,7 @@ import { SIDEBAR_VIEW_ID, type HandoffChoice, type HostState } from "./hostState
 import { resolveChatFileLink } from "./fileLinks.js";
 import type { TurnDiff, TurnDiffFile } from "./turnDiff.js";
 import type { ReviewDiffFileContentsResult } from "@t3tools/contracts/review";
+import type { QuestionPlace } from "../shared/questionWindow.js";
 import { parseDraftTransfer, type DraftTransfer } from "../shared/viewDraft.js";
 import { parseMachineFileRecord } from "../shared/machineFiles.js";
 import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
@@ -201,6 +202,7 @@ export class BridgeHandler {
       closeChatTab?: (viewId: string) => void;
       editScheduledTask?: (request: ScheduledTaskEditorRequest, preview?: boolean) => PromiseLike<unknown> | unknown;
       openInTab?: (viewId: string, transfer?: DraftTransfer) => PromiseLike<unknown> | unknown;
+      openQuestionWindow?: (viewId: string, question: QuestionPlace) => PromiseLike<unknown> | unknown;
       newChatTab?: (viewId: string, project?: string | null) => PromiseLike<unknown> | unknown;
       workspaceAction?: (action: string, id?: string) => PromiseLike<unknown>; newWorktreeChat?: (viewId: string, projectId: string, choice: unknown) => PromiseLike<unknown> | unknown;
       showUsage?: (viewId: string, accountKey?: string) => PromiseLike<unknown> | unknown;
@@ -668,6 +670,10 @@ export class BridgeHandler {
           break;
         }
         case "openInTab": {
+          if (params.ownWindow === true) {
+            if (!isObject(params.question)) throw new Error("Choose a question.");
+            await this.viewActions.openQuestionWindow?.(viewId, { threadId: stringParam(params.question, "threadId"), requestId: stringParam(params.question, "requestId") }); break;
+          }
           const transfer = parseDraftTransfer(params, this.hostState.snapshot(viewId).activeThreadId ?? "new");
           if (this.viewActions.openInTab) {
             const opened = await this.viewActions.openInTab(viewId, transfer);

@@ -465,9 +465,16 @@ export const ChatMinLineWidth = Schema.Int.check(
   Schema.isBetween({ minimum: LOWEST_CHAT_MIN_LINE_WIDTH, maximum: HIGHEST_CHAT_MIN_LINE_WIDTH }),
 );
 
+/** The default shortest line, for a chat that gives up columns when they do not fit. */
+const DEFAULT_CHAT_MIN_LINE_WIDTH = 70;
+
 /** What a chat does when its columns do not fit: shorter lines, one column, or one fewer at a time. */
 export const ChatColumnsWhenNarrow = Schema.Literals(["keep", "one", "fewer"]);
 export type ChatColumnsWhenNarrow = typeof ChatColumnsWhenNarrow.Type;
+
+/** Where the VS Code-like layout offers workspaces: always, only while there is one, or nowhere. */
+export const WorkspacesShown = Schema.Literals(["always", "used", "off"]);
+export type WorkspacesShown = typeof WorkspacesShown.Type;
 
 export const PulledOutWindowClose = Schema.Literals(["ask", "close", "return"]);
 export type PulledOutWindowClose = typeof PulledOutWindowClose.Type;
@@ -635,7 +642,7 @@ export const ClientSettingsFields = Schema.Struct({
   ),
   /** Characters per line below which a chat that does not keep its columns has too little room. */
   chatMinLineWidth: ChatMinLineWidth.pipe(
-    Schema.withDecodingDefault(Effect.succeed(MIN_CHAT_LINE_WIDTH)),
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_CHAT_MIN_LINE_WIDTH)),
   ),
   htmlPreviewWidth: HtmlPreviewWidth.pipe(
     Schema.withDecodingDefault(Effect.succeed("chat" as const)),
@@ -703,6 +710,9 @@ export const ClientSettingsFields = Schema.Struct({
   keepRunningInTray: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Minutes a session may wait for the user before it turns red. Null keeps it yellow. */
   longWaitMinutes: Schema.NullOr(WaitMinutes).pipe(Schema.withDecodingDefault(Effect.succeed(15))),
+  workspacesShown: WorkspacesShown.pipe(
+    Schema.withDecodingDefault(Effect.succeed("always" as const)),
+  ),
   /** What becomes of the tabs of a window that was pulled out of another one. */
   pulledOutWindowClose: PulledOutWindowClose.pipe(
     Schema.withDecodingDefault(Effect.succeed("ask" as const)),

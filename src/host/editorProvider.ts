@@ -7,6 +7,8 @@ import { Events, type ChatPosition, type ChatTab, type HostStateSnapshot } from 
 import type { FileReference } from "../shared/composerContext.js";
 import type { DraftTransfer } from "../shared/viewDraft.js";
 import type { ScheduledTaskEditorRequest } from "../shared/scheduledTasks.js";
+import type { QuestionPlace } from "../shared/questionWindow.js";
+import { answerWords } from "../shared/heldAnswers.js";
 import { usageAccounts } from "../shared/usage.js";
 
 /**
@@ -238,7 +240,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   }
 
   private async movePanel(id: string): Promise<void> {
-    if (!this.panels.has(id) || this.taskRequests.has(id)) throw new Error("Choose a T3 conversation tab.");
+    if (!this.panels.has(id) || !this.isChatTab(id)) throw new Error("Choose a T3 conversation tab.");
     await this.showChat(true);
     if (!this.panels.has(id)) throw new Error("The conversation closed.");
     await this.activateChat(id);
@@ -270,6 +272,9 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   private sidebar: vscode.WebviewView | undefined;
   private readonly editorUris = new Map<string, vscode.Uri>();
   private readonly taskRequests = new Map<string, ScheduledTaskEditorRequest>();
+  /** Tabs that show one question alone, in a window of its own. None of them counts as its chat's tab. */
+  private readonly questions = new Map<string, QuestionPlace>();
+  private isChatTab(id: string): boolean { return !this.taskRequests.has(id) && !this.questions.has(id); }
   private readonly restoredSelections: Record<string, string>;
   private readonly selectionStorage: vscode.Memento | undefined;
   private editorQueue: Promise<unknown> = Promise.resolve();
@@ -306,6 +311,8 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     } catch (error) { this.taskRequests.delete(id); this.editorUris.delete(id); await this.host.removeView(id); throw error; }
   }
   async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: unknown): Promise<void> {
+    // After a restart the question waits in its chat again.
+    if ((state as { ownQuestion?: unknown } | undefined)?.ownQuestion === true) { panel.dispose(); return; }
     const threadId = typeof (state as { panelThreadId?: unknown } | undefined)?.panelThreadId === "string"
       ? (state as { panelThreadId: string }).panelThreadId
       : undefined;
@@ -409,6 +416,8 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   updateTitles(state?: HostStateSnapshot): void {
     if (state) this.updateChatTitles(state);
     if (this.sidebar) this.sidebar.title = "T3 VSCode";
+    // Answered or closed, here or elsewhere. A window that nobody looks at gets no state, so the page cannot tell.
+    for (const [id, { threadId, requestId }] of this.questions) if (this.host.isQuestionOpen(threadId, requestId) === false) void this.closeQuestionWindow(id);
     for (const [id, panel] of this.panels) { const state = this.host.viewTitle(id, this.taskRequests.get(id)?.taskId);
       const resource = this.editorUris.get(id)?.toString();
       if (resource && !this.taskRequests.has(id) && state.activeThreadId && this.restoredSelections[resource] !== state.activeThreadId) {
@@ -420,7 +429,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
         void this.selectionStorage?.update("editorSessionSelections", this.restoredSelections);
       }
       // Broadcast mode masks the tab title too; every state push (including the setting's) recomputes it.
-      panel.title = nativeUi.mask(this.taskRequests.has(id) ? state.taskTitle || "New task" : state.threadTitle?.trim() || "New conversation"); }
+      panel.title = nativeUi.mask(this.taskRequests.has(id) ? state.taskTitle || "New task" : `${this.questions.has(id) ? "Question · " : ""}${state.threadTitle?.trim() || "New conversation"}`); }
   }
 
   async editScheduledTask(request: ScheduledTaskEditorRequest, preview = false): Promise<void> {
@@ -495,7 +504,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     });
   }
   private async revealSession(threadId: string, preview: boolean, preferredViewId?: string): Promise<string | undefined> {
-    const matches = (id: string) => !this.taskRequests.has(id) && this.host.viewTitle(id).activeThreadId === threadId;
+    const matches = (id: string) => this.isChatTab(id) && this.host.viewTitle(id).activeThreadId === threadId;
     const id = preferredViewId && this.panels.has(preferredViewId) && matches(preferredViewId)
       ? preferredViewId : [...this.panels.keys()].find(matches);
     if (!id) return;
@@ -508,8 +517,10 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     return this.enqueue(() => this.insertIntoFocusedChat(reference));
   }
   private async insertIntoFocusedChat(reference: FileReference): Promise<void> {
-    const focusedId = this.registry.focusedViewId;
-    let id = this.panels.has(focusedId) ? focusedId : this.useChatView || focusedId === this.chat?.id ? await this.showChat() : await this.createPanel(SIDEBAR_VIEW_ID);
+    const focusedId = this.registry.focusedViewId, tab = this.questions.has(focusedId) ? this.tabs.find(({ threadId }) => threadId === this.questions.get(focusedId)!.threadId) : undefined;
+    if (tab) { await this.showChat(true); await this.activateChat(tab.id); }
+    // A question's own window has no message box, so its chat gets the reference.
+    let id = tab ? tab.id : this.questions.has(focusedId) ? await this.createPanel(focusedId) : this.panels.has(focusedId) ? focusedId : this.useChatView || focusedId === this.chat?.id ? await this.showChat() : await this.createPanel(SIDEBAR_VIEW_ID);
     if (id === this.chat?.id && !this.activeTab) {
       const target = this.restoreTarget ?? this.tabs[0];
       if (target) { await this.activateChat(target.id); id = target.id; }
@@ -529,13 +540,36 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
 
   async createPanel(sourceViewId = SIDEBAR_VIEW_ID, transfer?: DraftTransfer): Promise<string> {
     const threadId = this.host.snapshot(sourceViewId).activeThreadId;
-    if (threadId) for (const [id, panel] of this.panels) if (!this.taskRequests.has(id) && this.host.snapshot(id).activeThreadId === threadId) {
+    if (threadId) for (const [id, panel] of this.panels) if (this.isChatTab(id) && this.host.snapshot(id).activeThreadId === threadId) {
       await this.keepTab(id); panel.reveal(panel.viewColumn); this.registry.focus(id); return id;
     }
     const id = `panel_${crypto.randomUUID()}`;
     this.host.registerView(id, sourceViewId);
     this.mountPanel(id, vscode.ViewColumn.Active, transfer);
     return id;
+  }
+
+  private readonly closingQuestions = new Set<string>();
+  /** A change that the extension refused is only in the page, so its words are offered before they go. */
+  private async closeQuestionWindow(id: string): Promise<void> {
+    if (this.closingQuestions.has(id)) return;
+    this.closingQuestions.add(id);
+    const { unsaved } = await this.registry.prepareChat(id).catch((): ChatPosition => ({}));
+    this.closingQuestions.delete(id); this.panels.get(id)?.dispose();
+    const words = answerWords((unsaved ?? []).flatMap(([, , edits]) => edits));
+    if (words && await nativeUi.showWarningMessage("The question closed before your last change to the answer was saved.", "Copy text") === "Copy text") await vscode.env.clipboard.writeText(words);
+  }
+  /** The question of a chat alone, in a window of VS Code that can stand on another screen. The chat keeps its own tab. */
+  async openQuestionWindow(sourceViewId: string, question: QuestionPlace): Promise<void> {
+    for (const [id, open] of this.questions) if (open.threadId === question.threadId && open.requestId === question.requestId) { const panel = this.panels.get(id); panel?.reveal(panel.viewColumn); return; }
+    const id = `panel_${crypto.randomUUID()}`;
+    this.host.registerView(id, sourceViewId);
+    this.questions.set(id, question);
+    this.mountPanel(id, vscode.ViewColumn.Active);
+    const panel = this.panels.get(id); if (!panel) return;
+    // The command moves the active editor, which this one becomes a moment later.
+    if (!panel.active) await new Promise<void>((resolve) => { const done = () => { clearTimeout(wait); shown.dispose(); gone.dispose(); resolve(); }, wait = setTimeout(done, 3000), shown = panel.onDidChangeViewState(() => { if (panel.active) done(); }), gone = panel.onDidDispose(done); });
+    if (this.panels.get(id) === panel && panel.active) await vscode.commands.executeCommand("workbench.action.moveEditorToNewWindow");
   }
 
   private mountPanel(id: string, column: vscode.ViewColumn, transfer?: DraftTransfer, existing?: vscode.WebviewPanel): void {
@@ -553,11 +587,10 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     const position = this.positions.get(id);
     if (position) this.registry.present(panel.webview, { id, position });
     if (transfer) this.registry.postWhenReady(id, Events.initializeDraft, transfer);
-    panel.webview.html = this.htmlFor(panel.webview, this.taskRequests.has(id) ? "task" : "panel");
-    this.updateTitles();
+    panel.webview.html = this.htmlFor(panel.webview, this.taskRequests.has(id) ? "task" : "panel", false, this.questions.get(id));
     // A conversation counts as read only while its tab is on screen.
-    this.host.setViewVisible(id, panel.visible); this.registry.setVisible(id, panel.visible);
-    panel.onDidChangeViewState(({ webviewPanel }) => { if (this.panels.get(id) !== panel) return; if (webviewPanel.active) this.registry.focus(id); this.host.setViewVisible(id, webviewPanel.visible); this.registry.setVisible(id, webviewPanel.visible); });
+    this.host.setViewVisible(id, this.isChatTab(id) && panel.visible); this.registry.setVisible(id, panel.visible);
+    panel.onDidChangeViewState(({ webviewPanel }) => { if (this.panels.get(id) !== panel) return; if (webviewPanel.active) this.registry.focus(id); this.host.setViewVisible(id, this.isChatTab(id) && webviewPanel.visible); this.registry.setVisible(id, webviewPanel.visible); });
     const initialThreadId = this.host.viewTitle(id).activeThreadId;
     panel.onDidDispose(() => {
       binding.dispose();
@@ -565,7 +598,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
       this.positions.delete(id);
       const activeThreadId = this.host.viewTitle(id).activeThreadId;
       this.host.setViewVisible(id, false);
-      this.registry.remove(id); this.panels.delete(id); this.editorUris.delete(id); this.taskRequests.delete(id);
+      this.registry.remove(id); this.panels.delete(id); this.editorUris.delete(id); this.taskRequests.delete(id); this.questions.delete(id);
       void this.host.removeView(id).then(async () => {
         for (const threadId of new Set([initialThreadId, activeThreadId])) {
           if (threadId && !this.tabs.some(t => t.threadId === threadId) && ![...this.panels.keys()].some(other => this.host.viewTitle(other).activeThreadId === threadId))
@@ -573,6 +606,8 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
         }
       }).catch((cause) => nativeUi.showErrorMessage(String(cause)));
     });
+    // It may close a question's window right away.
+    this.updateTitles();
   }
 
   private webviewOptions(): vscode.WebviewOptions {
@@ -582,7 +617,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     };
   }
 
-  private htmlFor(webview: vscode.Webview, surface: "sidebar" | "panel" | "task", secondary = false): string {
+  private htmlFor(webview: vscode.Webview, surface: "sidebar" | "panel" | "task", secondary = false, question?: QuestionPlace): string {
     const mathCssUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "math", "katex.css"));
     const visualsUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "mermaid.js"));
     const heicUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "heic.js"));
@@ -610,7 +645,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   <title>T3 VSCode</title>
   <link rel="stylesheet" href="${mathCssUri}" />
 </head>
-<body data-secondary-chat="${secondary}" data-surface="${surface}" data-mermaid-url="${visualsUri}" data-heic-url="${heicUri}" data-highlight-url="${highlightUri}" data-pseudocode-url="${pseudocodeUri}">
+<body data-secondary-chat="${secondary}"${question ? ` data-question="${JSON.stringify(question).replace(/[&"<>]/g, (one) => `&#${one.charCodeAt(0)};`)}"` : ""} data-surface="${surface}" data-mermaid-url="${visualsUri}" data-heic-url="${heicUri}" data-highlight-url="${highlightUri}" data-pseudocode-url="${pseudocodeUri}">
   <div id="root"></div>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>

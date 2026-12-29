@@ -1,3 +1,4 @@
+import type { QuestionPlace } from "../shared/questionWindow";
 import { firstRequestId } from "../shared/reopenedQuestions";
 
 /** Whether a question's card is open. Outside the card, which goes with its chat; only the user changes it once it is there. */
@@ -19,8 +20,10 @@ export function showPage(next: string | null): void { page = next; pageWatchers.
 export const watchPage = (look: () => void) => { pageWatchers.add(look); return () => { pageWatchers.delete(look); }; };
 /** Whether one stands over the chat now; it can be on its way without its question. */
 export const questionPageShown = (): boolean => typeof document !== "undefined" && document.querySelector(".question-page, .question-plain-page") !== null;
+/** The question that this page stands for alone, in a window of its own. The extension writes it into the page, as the move to that window loads it anew. */
+export const ownQuestion = (): QuestionPlace | null => { const own = typeof document === "undefined" ? undefined : document.body.dataset.question; return own ? JSON.parse(own) as QuestionPlace : null; };
 /** An editor tab was opened for this question. */
-export function openQuestionPage({ threadId, requestId }: { readonly threadId: string; readonly requestId: string }): void { openWhenItComes(requestId); showPage(key(threadId, requestId)); }
+export function openQuestionPage({ threadId, requestId }: QuestionPlace): void { openWhenItComes(requestId); showPage(key(threadId, requestId)); }
 /**
  * The question that is open, if any. A new one opens by itself only when no other is open and no message is being written; else it waits
  * as a closed row. `writing` is undefined until the draft is there to tell. `asRow`: none opens by itself, each begins as the one folded line.

@@ -10,6 +10,6 @@ test("The question window stays whole in its tab, large enough, and the edge acr
   assert.deepEqual([fitAnswerShare(0.01, 1_000, "row"), fitAnswerShare(0.99, 1_000, "row"), fitAnswerShare(0.4, 1_000, "row")], [0.2, 0.8, 0.4]);
 });
 test("Only a whole saved window is taken", () => {
-  const saved = { box: { x: 1, y: 2, width: 3, height: 4 }, row: 0.3, column: null }; assert.deepEqual(parseQuestionWindow(saved), saved); assert.deepEqual(parseQuestionWindow({ box: null, row: null, column: null }), { box: null, row: null, column: null });
+  const saved = { box: { x: 1, y: 2, width: 3, height: 4 }, row: 0.3, column: null }; assert.deepEqual(parseQuestionWindow(saved), saved); assert.deepEqual(parseQuestionWindow({ ...saved, maximized: true }), { ...saved, maximized: true }); assert.deepEqual(parseQuestionWindow({ box: null, row: null, column: null }), { box: null, row: null, column: null });
   for (const bad of [undefined, null, 1, {}, { ...saved, row: "x" }, { ...saved, box: { x: 1 } }, { ...saved, box: { ...saved.box, x: Number.NaN } }]) assert.equal(parseQuestionWindow(bad), undefined);
 });

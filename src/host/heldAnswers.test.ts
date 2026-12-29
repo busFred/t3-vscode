@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { reopenedRequestId } from "@t3tools/contracts/orchestrationV2";
 import { CommandId } from "@t3tools/contracts/baseSchemas";
-import type { AnswerEdit } from "../shared/heldAnswers.js";
+import { answerWords, type AnswerEdit } from "../shared/heldAnswers.js";
 import { AnswerRefused, HeldAnswers, type AnswerPort, type AnswerRef } from "./heldAnswers.js";
 
 const ref: AnswerRef = { machine: "here", threadId: "t", requestId: "ask" }, still = () => {};
@@ -84,4 +84,9 @@ test("Two lost files of one name come back one by one, and Submit waits for both
   edit(picture("c")); assert.deepEqual(at()!.files.map(({ key, missing }) => [key, missing]), [["b", true], ["c", undefined]]);
   await assert.rejects(answers.submit(ref, at()!.revision, still, async () => assert.fail()), /image\.png was not kept/);
   const revision = edit(picture("d")); assert.deepEqual(at()!.files.map(({ key }) => key), ["c", "d"]); await answers.submit(ref, revision, still, async (_, files) => { assert.equal(files.q?.length, 2); });
+});
+
+test("The words of edits that could not be saved are there to copy", () => {
+  assert.equal(answerWords([{ type: "answer", question: "q", answer: { customAnswer: "Mine", notes: { one: "On one", two: " " } } }, { type: "remove", key: "k" }]), "Mine\n\nOn one");
+  assert.equal(answerWords([{ type: "answer", question: "q", answer: { selectedOptionValues: ["one"] } }]), "");
 });

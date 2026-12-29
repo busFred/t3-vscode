@@ -222,7 +222,7 @@ export function freeFileToken(file: FileReference, known: ReadonlyArray<FileRefe
   for (let number = 2; ; number += 1) { const token = fileReferenceToken(fileReferenceLabel(numbered(file, number))); if (!clash(token) && !text.includes(token)) return token; }
 }
 export function insertFileReference(text: string, contexts: ReadonlyArray<ComposerContext>, reference: FileReference, selection: TextSelection) {
-  const sameRange = (item: ComposerContext) => item.type === "file" && item.uri === reference.uri && JSON.stringify(item.range) === JSON.stringify(reference.range);
+  const sameRange = (item: ComposerContext) => item.type === "file" && item.uri === reference.uri && JSON.stringify(item.range) === JSON.stringify(reference.range) && (reference.range !== undefined || (item.text ?? "") === (reference.text ?? ""));
   const label = fileReferenceLabel(reference);
   const collision = contexts.some(item => item.type === "file" && fileReferenceLabel(item) === label && !sameRange(item));
   const { start, end } = reference.range ?? {};

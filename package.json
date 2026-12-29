@@ -18,7 +18,8 @@
     "Other"
   ],
   "activationEvents": [
-    "onWebviewPanel:t3Panel"
+    "onWebviewPanel:t3Panel",
+    "onCustomEditor:latex-workshop-pdf-hook"
   ],
   "contributes": {
     "viewsContainers": {
@@ -284,6 +285,12 @@
         "key": "alt+k",
         "mac": "alt+k",
         "when": "editorTextFocus"
+      },
+      {
+        "command": "t3-vscode.insertReference",
+        "key": "alt+k",
+        "mac": "alt+k",
+        "when": "activeCustomEditorId && resourceExtname == .pdf && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus"
       },
       {
         "command": "t3-vscode.decreaseEffort",

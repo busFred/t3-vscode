@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+**Move to a window of its own** and **Maximize** belong to the large question of **Fork Features** (Settings → Connection), which is off unless you turned it on. Everything else is for everyone.
+
+### Questions
+
+- **Move to a window of its own:** the question leaves the tab for a separate VS Code window, for example on another screen. It closes when the question is answered.
+- **Maximize** and **Restore** for the large question, also with a double click on its title.
+- **The tabs of several questions** stand near the answer.
+
+### References and quotes
+
+- **Words of a PDF:** mark them and press **Alt+K**. When the LaTeX source is there, the message names its line, otherwise the PDF and the words. In LaTeX Workshop's viewer press **Ctrl+C** first.
+- **The box for a quote's comment** can be moved and resized.
+- **The pencil of a label** is always there, not only under the pointer.
+
+### Documentation
+
+- The README says which T3 Code the extension works with: the official one and busFred's fork. The fork is not needed.
+
 ## 0.3.27 — Prerelease
 
 Works best with T3 Code fork 0.1.18-rev.4. Older fork versions and official T3 Code work as they did with 0.3.26; what they lack stays hidden.

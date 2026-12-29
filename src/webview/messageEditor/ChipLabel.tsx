@@ -46,9 +46,8 @@ export function LinkChip({ link: { label, destination }, isMac, open, edit }: { 
     onClick={(event) => { if (href && !(isMac ? event.metaKey : event.ctrlKey)) open(href); else edit(); }}><Icon size={12} aria-hidden="true" />{label}</button>;
 }
 
-/** `always`: a label without words has only its name to show, so its pencil is there without the pointer too. */
-function Pencil({ hint, always, chip, draft }: { readonly hint: string; readonly always: boolean; readonly chip: MessageChip; readonly draft: ChipDraft }) {
-  return <button type="button" className="chip-comment" data-always={always || undefined} aria-label={hint} aria-haspopup="dialog" title={hint} disabled={draft.locked} onMouseDown={keepCursor} onClick={(event) => { event.stopPropagation(); draft.openBox(chip); }}><PencilIcon size={12} /></button>;
+function Pencil({ hint, chip, draft }: { readonly hint: string; readonly chip: MessageChip; readonly draft: ChipDraft }) {
+  return <button type="button" className="chip-comment" aria-label={hint} aria-haspopup="dialog" title={hint} disabled={draft.locked} onMouseDown={keepCursor} onClick={(event) => { event.stopPropagation(); draft.openBox(chip); }}><PencilIcon size={12} /></button>;
 }
 /** A picture's name in the text. Words of the user's own are a part of the sentence, so they wrap with it and are edited where they stand. */
 function PictureLabel({ chip, file, label, draft }: { readonly chip: MessageChip; readonly file: DraftAttachment; readonly label: string; readonly draft: ChipDraft }) {
@@ -59,7 +58,7 @@ function PictureLabel({ chip, file, label, draft }: { readonly chip: MessageChip
     {front("")}<span className="attachment-name">{label || "Picture"}</span>{uploadState(file)}<PencilIcon className="label-pencil" size={12} aria-hidden="true" /></button>;
   return <span className={`${name} words-label`} role="group" data-key={file.key} aria-label={spoken} title={editing ? undefined : fileTitle(file)}>
     {front(NO_BREAK)}<span className="attachment-name"><LabelWords words={label} asStored={cleanWords} maxLength={PICTURE_WORDS_MAX_CHARS} label="Description" edits={chip.edits} onEditing={setEditing} /></span>
-    {editing ? <WordsCount length={label.length} max={PICTURE_WORDS_MAX_CHARS} /> : null}{uploadState(file)}{NO_BREAK}<Pencil hint="Edit description" always={!label} chip={chip} draft={draft} /></span>;
+    {editing ? <WordsCount length={label.length} max={PICTURE_WORDS_MAX_CHARS} /> : null}{uploadState(file)}{NO_BREAK}<Pencil hint="Edit description" chip={chip} draft={draft} /></span>;
 }
 const trimmed = (comment: string) => comment.trim();
 /** The quoted words in short, then what the user says about them. `named`: the quote with its number, as the sent message shows it. */
@@ -69,7 +68,7 @@ function QuoteLabel({ chip, citation, named, draft }: { readonly chip: MessageCh
   return <span className="text-chip context-chip words-label" role="group" title={editing ? undefined : `${citation.text}${comment ? `\nComment: ${comment}` : ""}`}>
     <button type="button" className="context-label" aria-label={named?.spoken ?? citation.text} data-quoted onMouseDown={keepCursor}><QuoteIcon size={12} aria-hidden="true" /><span className="context-label-text">{named ? `${named.number} ` : ""}“{shortQuote(citation.text)}”</span></button>
     {editing || comment && formatted === null ? <LabelWords words={comment} asStored={trimmed} maxLength={ASSISTANT_CITATION_MAX_COMMENT_LENGTH} label="Comment on the quote" edits={chip.edits} onEditing={setEditing} /> : comment ? <span className="label-said" dir="auto">{formatted}</span> : null}
-    {editing ? <WordsCount length={comment.length} max={ASSISTANT_CITATION_MAX_COMMENT_LENGTH} /> : null}{NO_BREAK}<Pencil hint={comment ? "Edit the comment" : "Comment on this quote"} always={!comment} chip={chip} draft={draft} /></span>;
+    {editing ? <WordsCount length={comment.length} max={ASSISTANT_CITATION_MAX_COMMENT_LENGTH} /> : null}{NO_BREAK}<Pencil hint={comment ? "Edit the comment" : "Comment on this quote"} chip={chip} draft={draft} /></span>;
 }
 
 /** What stands in the text for a file, a chat, a quote and so on. */

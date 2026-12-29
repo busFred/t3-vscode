@@ -62,3 +62,7 @@ export function parseAnswerEdit(value: unknown): AnswerEdit {
   if (edit.type === "show" && Number.isSafeInteger(edit.index) && Number(edit.index) >= 0) return { type: "show", index: Number(edit.index) };
   throw new Error("Invalid answer.");
 }
+/** What the person wrote in these edits, to copy. */
+export function answerWords(edits: ReadonlyArray<Exclude<AnswerEdit, { type: "show" }>>): string {
+  return edits.flatMap((edit) => edit.type === "answer" ? [edit.answer.customAnswer, ...Object.values(edit.answer.notes ?? {})] : []).filter((words) => words?.trim()).join("\n\n");
+}

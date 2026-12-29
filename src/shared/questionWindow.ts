@@ -1,9 +1,10 @@
+export interface QuestionPlace { readonly threadId: string; readonly requestId: string }
 /** Size and place of the large question, in CSS pixels of the editor tab. T3 Code's numbers. */
 export interface Box { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 /** `n`, `se` and so on, or `move` for the whole box. */
 export type BoxHandle = "n" | "e" | "s" | "w" | "ne" | "nw" | "se" | "sw" | "move";
 /** `box`: null is the standard size in the middle. `row` and `column`: the answers' part of the width beside the text, and of the height below it. */
-export interface QuestionWindow { readonly box: Box | null; readonly row: number | null; readonly column: number | null }
+export interface QuestionWindow { readonly box: Box | null; readonly row: number | null; readonly column: number | null; /** It fills the tab, and goes back to its box. */ readonly maximized?: boolean }
 export const STANDARD_WINDOW: QuestionWindow = { box: null, row: null, column: null };
 const MARGIN = 8, SMALLEST = { width: 480, height: 320 }, STANDARD = { width: 1152, height: 768 }, STANDARD_MARGIN = 16;
 /** What each side of the line between text and answers keeps. T3 Code has 110 for `column`, too little for an option, the tools, a line of text and Submit. */
@@ -39,7 +40,7 @@ export function parseQuestionWindow(value: unknown): QuestionWindow | undefined 
   if (typeof value !== "object" || value === null) return undefined;
   const { box, row, column } = value as Record<string, unknown>, sides = box as Record<string, unknown> | null;
   if (![row, column].every((share) => share === null || isNumber(share)) || sides !== null && (typeof sides !== "object" || ![sides.x, sides.y, sides.width, sides.height].every(isNumber))) return undefined;
-  return { box: sides && { x: sides.x as number, y: sides.y as number, width: sides.width as number, height: sides.height as number }, row: row as number | null, column: column as number | null };
+  return { box: sides && { x: sides.x as number, y: sides.y as number, width: sides.width as number, height: sides.height as number }, row: row as number | null, column: column as number | null, ...((value as { readonly maximized?: unknown }).maximized === true ? { maximized: true } : {}) };
 }
 
 /** How a new question shows itself (`t3-vscode.questionOpensAs`): one line above the message box, the card, or its own window. */

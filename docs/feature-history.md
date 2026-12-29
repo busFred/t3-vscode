@@ -18,13 +18,13 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
 | [Conversation search](#conversation-search) | Searches native thread titles and message snippets. | v0.0.1 | v0.1.22 |
 | [Find in session](#find-in-session) | Progressive message-text and full-history occurrence search, persistent filters and collapsible Above/Side results. | v0.1.13 | v0.3.24 |
-| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers, and question cards with files, notes per option and a window of their own. | v0.0.1 | v0.3.26 |
+| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers, and question cards with files, notes per option and a large view that can be a VS Code window of its own. | v0.0.1 | Unreleased |
 | [Link requests](#link-requests) | Review or decline requests to link environments. | v0.3.7 | v0.3.7 |
 | [Message navigation rail](#message-navigation-rail) | Previews (with send time) and jumps between exchanges in the current conversation, centred in the whole conversation; earlier pages load at the top. | v0.0.8 | v0.3.24 |
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.24 |
 | [Subagent conversations](#subagent-conversations) | Nested local and remote child conversations in Sessions and Worktrees with a route back to the parent. | v0.0.1 | v0.3.25 |
 | [Untouched chat cleanup](#untouched-chat-cleanup) | Removes untouched root/worktree chats while retaining drafts and setup attempts for retry. | v0.0.8 | v0.2.0 |
-| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels and formatted Markdown inside the text, list numbers a right-click sets, label words edited in place, and tables. | v0.0.1 | v0.3.27 |
+| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels and formatted Markdown inside the text, list numbers a right-click sets, label words edited in place, and tables. | v0.0.1 | Unreleased |
 | [Context window meter](#context-window-meter) | Ring + percent after the model and mode showing live provider usage against the model's context window. | v0.2.2 | v0.3.24 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths; with fork features, filters by kind and machine that the arrow keys change. | v0.0.6 | v0.3.27 |
 | [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; Alt+Enter sends and closes the tab; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together; what is typed and not sent follows to the person's other computers, and two such texts can be joined. | v0.0.6 | v0.3.27 |
@@ -48,8 +48,8 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | v0.3.25 |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | v0.3.20 |
-| [Editor references](#editor-references) | Inserts file ranges, and with fork features whole files and folders, with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.3.25 |
-| [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | v0.3.25 |
+| [Editor references](#editor-references) | Inserts file ranges, words of a PDF (as their LaTeX line when the source is there), and with fork features whole files and folders, with checkout-aware labels and preserved source URIs. | v0.0.4 | Unreleased |
+| [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | Unreleased |
 | [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | v0.3.21 |
 | [Saved turn diffs](#saved-turn-diffs) | Shows agent-only response files, counts, the current checkpoint checkout branch and files merged in from a subagent checkout. | v0.0.6 | v0.3.0 |
 | [Revert and restore](#revert-and-restore) | "Edit from here" rewinds the conversation only; "Restore files to this point" is a separate, guarded extension-owned Git restore that keeps your edits where it can. | v0.2.2 | v0.3.0 |
@@ -62,7 +62,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.26 |
 | [Native themes and fonts](#native-themes-and-fonts) | Theme foregrounds and equal chat/search typography. | v0.0.1 | v0.1.13 |
-| [T3 VSCode branding](#t3-vscode-branding) | Extension identity, scannable README listing and a separate user guide for reference detail. | v0.0.7 | v0.1.19 |
+| [T3 VSCode branding](#t3-vscode-branding) | Extension identity, scannable README listing and a separate user guide for reference detail. | v0.0.7 | Unreleased |
 | [Isolated development and packaging](#isolated-development-and-packaging) | Tests in disposable profiles and builds VSIX installers with dependency notices on Windows and Linux. | v0.0.1 | v0.3.21 |
 | [Release versioning](#release-versioning) | Keeps the owner-selected version, publishes only a specifically authorized version/channel, and tags each published version with a GitHub release. | v0.1.10 | v0.3.7 |
 | [Feature tracking and regression review](#feature-tracking-and-regression-review) | Maintains this history and requires an independent review before packaging. | v0.0.8 | v0.0.8 |
@@ -713,6 +713,14 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation status and notifications
 
+#### Unreleased — the question's window can be maximized, and can leave VS Code's
+
+- As in T3 Code: **Maximize** and **Restore** (also a double click on the title, which used to bring the standard size back), and **Move to a window of its own**. That is an editor tab of the same chat that shows the question alone, moved out with `workbench.action.moveEditorToNewWindow`. The chat keeps its tab: a tab with a question is never taken for the chat's (`isChatTab`), so it marks nothing read, cannot move to the side bar, and a reference goes to the chat. It does take the commands of the message box, such as those of a table.
+- The extension closes it when the question is answered or dismissed, here or elsewhere (the page of a hidden tab gets no state), and it is not restored after a restart. It asks the page first for changes that were refused, as those are nowhere else, and offers their words to copy. A second press brings the open one forward.
+- The tabs of several questions stand near the answer: at the right under the options in the card, at the left over the message box in the window. The window's title is the question's name.
+- Trap: moving a tab to another window loads its page anew, so which question it shows is written into the page (`data-question`), not kept in it.
+- Validation: `verify-question-window.mjs`, `questionWindow.test.ts`. The move itself needs real VS Code.
+
 #### v0.3.26 — how a question opens, and the buttons of its window
 
 - `t3-vscode.questionOpensAs` (**One line**, **Card**, **Window**; a card is the standard), with the words of T3 Code. As one line a question leaves the message
@@ -1099,6 +1107,10 @@ Session resources retain the current History selection for restoration. Opening 
 - Traps: Markdown takes the line right below a table for its next row, so a pasted table gets empty lines around it (`apart`). Any edit inside one cell goes into the document itself, not through the Markdown, because a cell loses the space at its end there, and typing goes on behind it. Text that comes into a cell is made to fit (`fit`): a bar or a line would break the row.
 - Without a table a key costs what it did. In a table of 30 rows with 20,000 characters around it, a key takes about 8 ms, and in a label's words about 6 ms. The page grew by 42 KB (13 KB packed).
 - Validation: `verify-message-tables.mjs`, `messageDocument.test.ts`, and the tables in `verify-composer-undo.ts` and `verify-native-undo.mjs`, there with VS Code's own menu.
+
+#### Unreleased — the pencil of a label always shows
+
+- Before, it came with the pointer, except on a label without words.
 
 #### v0.3.27 — the words of a label are edited in the text
 
@@ -2675,6 +2687,14 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Editor references
 
+#### Unreleased — words of a PDF
+
+- **Alt+K** in a PDF tab adds the marked words as the lines of their LaTeX source, found with T3 Code's own search (`latexSource` from the vendored packages), or as the PDF with the words. Nothing marked adds the whole PDF and says how to add words. Two quotes of one PDF are two references.
+- No viewer tells what is marked, so the words come through the clipboard: the copy command, and then the text that was there comes back (`PdfWords`). It only reads before that; a mark written into the clipboard first would destroy a copied picture even when nothing is marked.
+- LaTeX Workshop's viewer ignores the copy command and copies only on Ctrl+C. So a text copied since the PDF came to the front counts, once, and a message shows its first words; an older one never does, nor one from before the person came back from another program. What is copied in another part of the same window (the terminal, a chat) while the PDF stays open cannot be told apart. For that the extension has to be awake when that viewer opens (`onCustomEditor:latex-workshop-pdf-hook`): without it, the first Alt+K after a start added the whole PDF.
+- Different from T3 Code, which draws PDFs itself: there the words around the marked ones help the search, and the label can say the page.
+- Validation: `pdfReference.test.ts`; tried in real VS Code with LaTeX Workshop 9.13.4 and `tomoki1207.pdf` 1.2.2.
+
 #### v0.3.25 — Add to Chat (fork features)
 
 - One entry in the menus of the editor and the Explorer, with T3 Code's name. Without a selection it is the whole file. The keys and
@@ -2718,6 +2738,11 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Accept whole-file references with no range or snapshot, so `@` menu picks and editor selections share one format.
 
 ### Assistant citations
+
+#### Unreleased — the comment box moves and resizes
+
+- As in T3 Code: drag its edge to move it, the corner of its text field to resize it. It always stays inside the tab.
+- Validation: `verify-label-words.mjs`.
 
 #### v0.3.26 — reply to an own message (fork features)
 
@@ -3374,6 +3399,10 @@ The T3 VSCode output channel records paired machine connections, retries, closur
 - Match search-result text to chat font size and line height, and give entered prompt text the theme’s input foreground at full opacity.
 
 ### T3 VSCode branding
+
+#### Unreleased — which T3 Code
+
+- The README says that the extension is unofficial, works with the official T3 Code and needs no fork, and that Fork Features are off until the user turns them on. A table compares what each server offers, without judging.
 
 #### v0.0.7
 

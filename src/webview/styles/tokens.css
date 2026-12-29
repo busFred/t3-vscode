@@ -326,8 +326,7 @@ select, input { color: inherit; background: var(--card); }
 .words-label .label-words { outline: none; cursor: text; white-space: break-spaces; user-select: text; } .words-label .label-words:empty { padding-inline-end: 1px; }
 .words-label > .context-label[data-quoted] { display: inline; height: auto; margin-inline-end: .35em; overflow: visible; color: color-mix(in srgb, var(--picture-text) 72%, var(--picture-label)); font-size: .85em; font-style: normal; white-space: normal; } .words-label > .context-label:hover { text-decoration: underline; } .words-label > .context-label > svg { display: inline-block; margin-inline-end: 3px; vertical-align: -.125em; }
 .words-label > .chip-comment { display: inline-flex; margin: 0 0 0 .25em; padding: 1px; border: 0; vertical-align: -.2em; }
-/* Its place is kept, so that no word moves when the pointer comes. */
-.words-label:not(:hover, :focus-within) > .chip-comment:not([data-always]) { opacity: 0; } .label-count { margin-inline-start: .4em; font-size: .85em; font-variant-numeric: tabular-nums; } .label-count[data-level="near"] { color: var(--warning); } .label-count[data-level="full"] { color: var(--destructive); }
+.label-count { margin-inline-start: .4em; font-size: .85em; font-variant-numeric: tabular-nums; } .label-count[data-level="near"] { color: var(--warning); } .label-count[data-level="full"] { color: var(--destructive); }
 /* A link as its words, which wrap as words do. Its Markdown stays in the text behind them. */
 .text-chip.link-chip { display: inline; height: auto; padding: 1px 5px; box-decoration-break: clone; -webkit-box-decoration-break: clone; line-height: inherit; vertical-align: baseline; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 .text-chip.link-chip > svg { display: inline-block; margin-inline-end: 4px; vertical-align: -.125em; } .composer-link-source { font-size: 0; }
@@ -381,9 +380,9 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 
 /* Font preferences are supplied by the host from native VS Code settings. */
 .approval-card .font-mono { font-size: var(--font-size-code, 13px); }
-.citation-comment { position: fixed; z-index: 70; width: min(24rem, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 0.875rem; border: 1px solid var(--input); border-radius: 0.75rem; background: var(--card); box-shadow: 0 10px 35px #0005; }
-.citation-comment-quote { max-height: 6rem; overflow: auto; border-left: 2px solid var(--input); padding-left: 0.625rem; margin-bottom: 0.5rem; white-space: pre-wrap; font-size: 0.75rem; color: var(--muted-foreground); }
-.citation-comment textarea { width: 100%; min-height: 4rem; resize: vertical; border: 0; outline: none; background: transparent; font-size: var(--font-size-prompt, 14px); }
+.citation-comment { position: fixed; z-index: 70; width: max-content; min-width: min(16rem, calc(100vw - 16px)); max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 0.875rem; border: 1px solid var(--input); border-radius: 0.75rem; background: var(--card); box-shadow: 0 10px 35px #0005; cursor: move; touch-action: none; } .citation-comment > :is(blockquote, textarea, .turn-error) { cursor: auto; touch-action: auto; }
+.citation-comment-quote { width: 0; min-width: 100%; max-height: 6rem; overflow: auto; border-left: 2px solid var(--input); padding-left: 0.625rem; margin-bottom: 0.5rem; white-space: pre-wrap; font-size: 0.75rem; color: var(--muted-foreground); }
+.citation-comment textarea { display: block; width: calc(min(24rem, 100vw - 16px) - 1.75rem - 2px); min-width: 100%; max-width: calc(100vw - 18px - 1.75rem); min-height: 4rem; resize: both; border: 0; outline: none; background: transparent; font-size: var(--font-size-prompt, 14px); }
 .citation-comment-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
 ::highlight(t3-citation-comment), ::highlight(t3-assistant-citation) { background: var(--vscode-editor-selectionBackground, #4c8dff55); }
 /* The user's comment is their own prose, so only the quote carries the rule and the dimmed text. */
@@ -1351,6 +1350,9 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-tabs > button[aria-selected="true"] { border-bottom-color: var(--primary); color: var(--foreground); font-weight: 600; }
 .question-answered { flex: none; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--status-done-fill); color: #fff; forced-color-adjust: none; } .question-answered svg { stroke-width: 4; }
 .question-card > .question-tabs { margin: 2px 0 8px; }
+/* Near the answer: at the right under the options of a card, and at the left over the box of the large one, away from Dismiss. */
+:is(.question-part, .question-page-dismiss) > .question-tabs { flex-wrap: wrap; overflow: visible; border: 0; } .question-part > .question-tabs { justify-content: flex-end; padding: 0 6px 4px; }
+:is(.question-part, .question-page-dismiss) > .question-tabs > button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } :is(.question-part, .question-page-dismiss) > .question-tabs > button[aria-selected="true"] { border-bottom-color: var(--foreground); }
 .question-shared { margin: 8px 0; border-top: 1px solid var(--border); padding-top: 6px; }
 .question-shared > summary { cursor: pointer; font-weight: 600; }
 .answer-files { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
@@ -1360,13 +1362,12 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-custom.dropping { outline: 2px dashed var(--ring); outline-offset: -2px; }
 .question-page-behind { position: fixed; inset: 0; z-index: 34; background: #0006; }
 .question-page { position: fixed; z-index: 35; border: 1px solid color-mix(in srgb, var(--foreground) 35%, var(--card)); box-shadow: 0 8px 34px #0007; display: flex; flex-direction: column; min-width: 0; background: var(--background); container-type: inline-size; font-size: var(--font-size-prompt, 14px); }
-.question-page-bar { flex: none; display: flex; align-items: center; min-height: 34px; } .question-page-bar > svg { flex: none; } .question-page-bar > .question-asked { margin-left: auto; }
+.question-page-bar { flex: none; display: flex; align-items: center; min-height: 34px; } .question-page-bar > svg { flex: none; } .question-page-bar > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .question-page-bar > .question-asked { flex: 1; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The window's own buttons end the row, as on any window; Dismiss stands apart from them, over the message box. */
 .question-page-bar { padding-right: 4px; } .question-page-bar > .icon-button:hover { background: #0002; }
-.question-page-dismiss { flex: none; display: flex; justify-content: flex-end; padding: 0 0 8px; } .question-page-dismiss .btn { min-height: 26px; }
+.question-page-dismiss { flex: none; display: flex; align-items: flex-end; gap: 16px; padding: 0 0 8px; } .question-page-dismiss > .question-dismiss { align-self: flex-end; margin-left: auto; } .question-page-dismiss .btn { min-height: 26px; }
 .beside > .question-page-body > .question-page-answer.alone, .question-page-body > .question-page-answer.alone { flex: 1; width: auto; max-height: none; border: 0; }
-.question-page-bar > .question-tabs { align-self: stretch; border: 0; } .question-page-bar > .question-tabs > button { color: inherit; } .question-page-bar > .question-tabs > button[aria-selected="true"] { border-bottom-color: currentColor; }
-.question-page.sheet { inset: 0; border: 0; } .question-page:not(.sheet) > .question-page-bar { touch-action: none; user-select: none; cursor: default; }
+.question-page.sheet { inset: 0; border: 0; } .question-page.fills { border: 0; box-shadow: none; } .question-page:not(.sheet) > .question-page-bar { touch-action: none; user-select: none; cursor: default; }
 .question-page-body { flex: 1; min-height: 0; display: flex; flex-direction: column; } .beside > .question-page-body { flex-direction: row; }
 .question-page-body > .question-page-content { flex: 1; min-width: 0; min-height: 0; } .question-page-body > .question-page-answer { position: relative; flex: none; min-width: 0; max-height: 65%; border-top: 1px solid var(--border); }
 .beside > .question-page-body > .question-page-answer { width: 40%; max-height: none; border-top: 0; border-left: 1px solid var(--border); }
@@ -1377,7 +1378,7 @@ body.vscode-high-contrast .project-row, body.vscode-high-contrast-light .project
 .question-page-grip { position: absolute; z-index: 2; right: 2px; bottom: 2px; width: 10px; height: 10px; pointer-events: none; color: color-mix(in srgb, var(--foreground) 60%, var(--card)); }
 .question-page-content { overflow: auto; padding: 14px 20px 24px; }
 .question-page-content > h2 { margin: 0 0 4px; font-size: 1.1em; }
-.question-page-answer { display: flex; flex-direction: column; min-height: 0; padding: 12px; background: var(--sidebar); color: var(--sidebar-foreground); } .question-page-answer > .question-scroll { flex: 1; min-height: 3rem; max-height: none; padding: 0 0 12px; }
+.question-page-answer { display: flex; flex-direction: column; min-height: 0; padding: 12px; background: var(--sidebar); color: var(--sidebar-foreground); } .question-page-answer > .question-scroll { flex: 1; min-height: 3rem; max-height: none; margin: 0 -6px; padding: 0 6px 12px; }
 /* However little room is left, the row with Submit stays in it, and the rest of the box scrolls behind that row. */
 .answer-fit { flex: 0 1 auto; min-height: 0; overflow: auto; scroll-padding-bottom: 40px; } .answer-fit .request-actions { position: sticky; bottom: 0; z-index: 2; padding-bottom: 2px; background: var(--writing); }
 .question-page-answer fieldset { margin-bottom: 12px; } .question-page-answer legend { margin-bottom: 8px; font-weight: 600; }

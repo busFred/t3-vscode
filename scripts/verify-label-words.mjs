@@ -42,6 +42,14 @@ export async function verifyLabelWords(page, evidence) {
   // Emptied words leave the label with a name of its own and its pencil.
   await key('Control+a'); await key('Delete'); await key('Enter'); await text('[Image 1] and [Image 1: one b c]'); assert.equal(await message.locator('.picture-mark').first().locator('.attachment-name').textContent(), 'Picture'); await message.locator('.picture-mark').first().click(); await pictureBox.waitFor(); await key('Escape');
 
+  // The pencil is there without the pointer, and the text cursor shows in the words: only something that blinks changes a picture.
+  await draft(`${at('the list')} [❝1 that](t3-context://v1/assistant-quote/quote_1)`, [quote(1, 'that')], [shot('a', 1, 'the list')]); await page.mouse.move(2, 2); await page.waitForTimeout(200);
+  assert.deepEqual(await message.locator('.chip-comment').evaluateAll(all => all.map(one => getComputedStyle(one).opacity)), ['1', '1']);
+  for (const [which, label] of [[0, 'picture'], [1, 'quote']]) {
+    await words.nth(which).click(); await key('End'); await page.mouse.move(2, 2); const look = async () => (await words.nth(which).screenshot({ caret: 'initial', animations: 'allow' })).toString('base64'), seen = new Set();
+    for (let tries = 0; tries < 12 && seen.size < 2; tries++) { seen.add(await look()); await page.waitForTimeout(190); } assert.ok(seen.size > 1, `The text cursor in the words of a ${label}`); await key('Escape');
+  }
+
   // The box is a double click or the pencil away, for both kinds.
   await words.first().dblclick(); await pictureBox.waitFor(); await key('Escape'); await message.locator('.words-label').first().hover(); await message.getByRole('button', { name: 'Edit description' }).first().click(); await pictureBox.waitFor(); await key('Escape');
   const token = (number, id, said) => `[❝${number} ${said}](t3-context://v1/assistant-quote/quote_${id})`, about = (said, short = said) => `On ${token(1, 1, short)} and ${token(2, 2, '“It costs nothing, so you can send it again…”')} go`; await draft(about('that'), [quote(1, 'that'), quote(2)]);
@@ -49,6 +57,15 @@ export async function verifyLabelWords(page, evidence) {
   await words.first().click(); await key('End'); await type(' is wrong'); await text(about('that is wrong')); assert.equal((await kept()).contexts[0].citation.comment, 'that is wrong'); await pause(); const long = ', and it goes on for longer than the draft shows'; await type(long); assert.equal((await kept()).contexts[0].citation.comment, `that is wrong${long}`);
   await key(undo); await page.waitForFunction(() => document.querySelector('[data-label-words]').textContent === 'that is wrong'); assert.equal((await kept()).contexts[0].citation.comment, 'that is wrong'); assert.equal(await inLabel(), 'that is wrong'); await key(undo); await text(about('that')); assert.equal((await kept()).contexts[0].citation.comment, 'that'); await key(redo); await key(redo); assert.equal((await kept()).contexts[0].citation.comment, `that is wrong${long}`);
   await label.first().getByRole('button', { name: 'Edit the comment' }).click(); await comment.waitFor(); assert.equal(await comment.inputValue(), `that is wrong${long}`); await comment.fill('two\nlines'); await page.getByRole('button', { name: 'Save', exact: true }).click(); await comment.waitFor({ state: 'detached' });
+  {
+    // The comment box moves by a press beside its fields, stays inside the page, and its field grows in both directions.
+    await label.first().getByRole('button', { name: 'Edit the comment' }).click(); await comment.waitFor(); const commentBox = page.getByRole('dialog', { name: 'Comment on quote' }), boxPlace = () => commentBox.boundingBox(), pageSize = page.viewportSize();
+    const drag = async (from, to) => { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2); await page.mouse.move(to.x, to.y); await page.mouse.up(); };
+    let was = await boxPlace(); await drag({ x: was.x + 40, y: was.y + 5 }, { x: was.x + 10, y: was.y + 65 }); let is = await boxPlace(); assert.ok(Math.abs(is.x - was.x + 30) < 1.5 && Math.abs(is.y - was.y - 60) < 1.5, `moved from ${JSON.stringify(was)} to ${JSON.stringify(is)}`);
+    await drag({ x: is.x + 40, y: is.y + 5 }, { x: -200, y: -200 }); is = await boxPlace(); assert.ok(is.x === 8 && is.y === 8, JSON.stringify(is));
+    const field = await comment.boundingBox(); await drag({ x: field.x + field.width - 4, y: field.y + field.height - 4 }, { x: field.x + field.width + 56, y: field.y + field.height + 46 }); const grown = await comment.boundingBox(); assert.ok(grown.width > field.width + 40 && grown.height > field.height + 30, JSON.stringify([field, grown])); assert.ok(grown.x + grown.width < pageSize.width);
+    await key('Escape'); await comment.waitFor({ state: 'detached' });
+  }
   // More than one plain line is shown in full, and only the box changes it.
   assert.equal(await label.first().locator('.label-said').textContent(), 'two lines'); assert.equal(await label.first().locator('[data-label-words]').count(), 0); await label.first().locator('.label-said').click(); await comment.waitFor(); await key('Escape'); await comment.waitFor({ state: 'detached' });
   // A quote that brings its text along, as T3 Code writes it, is the same.

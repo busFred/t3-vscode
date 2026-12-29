@@ -3340,6 +3340,11 @@ export class HostState {
     const own = JSON.stringify([machine, threadId, firstRequestId(requestId)]); if (this.questionWindows.has(own)) return false;
     this.questionWindows.add(own); return true;
   }
+  /** Undefined until the chat is loaded. */
+  isQuestionOpen(threadId: string, requestId: string): boolean | undefined {
+    const bound = this.boundThread(threadId); if (!bound?.projection || bound.loading) return undefined;
+    return derivePendingThreadRequests(bound.projection).userInputs.some((request) => firstRequestId(request.requestId) === firstRequestId(requestId));
+  }
   deleteAnswer(viewId: string, ref: AnswerRef): void { this.held.remove(this.answerRef(viewId, ref)); }
   /** Not in the queue of the window's other actions: an upload can take long. `side`: `/side` in that question, which starts a side chat with its text. */
   async submitAnswer(viewId: string, ref: AnswerRef, revision: number, side?: string): Promise<string | void> {

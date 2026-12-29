@@ -7,6 +7,14 @@ import type { DraftAttachment } from "../../shared/composerAttachments";
 import { editableComment } from "../../shared/pictureLabels";
 import { useHoldsIncoming } from "../openFields";
 import { pasteShownWords } from "../messageEditor/LabelWords";
+import { followPress } from "../questionWindow";
+
+const MARGIN = 8;
+/** Puts the box there, but wholly inside the page. */
+function placeBox(box: HTMLElement, left: number, top: number): void {
+  const { width, height } = box.getBoundingClientRect();
+  box.style.left = `${Math.max(MARGIN, Math.min(left, window.innerWidth - width - MARGIN))}px`; box.style.top = `${Math.max(MARGIN, Math.min(top, window.innerHeight - height - MARGIN))}px`;
+}
 
 export function CitationCommentEditor({ citation, attachments, anchor, onSave, onClose }: { readonly citation: AssistantCitation; /** The pictures that the comment can name. */ readonly attachments?: ReadonlyArray<DraftAttachment> | undefined; readonly anchor?: AssistantCitationSourceAnchor | undefined; /** False when the comment found no place. The window then stays. */ readonly onSave: (comment: string) => boolean; readonly onClose: () => void }) {
   useHoldsIncoming(); const [lost, setLost] = useState(false);
@@ -18,17 +26,24 @@ export function CitationCommentEditor({ citation, attachments, anchor, onSave, o
   useLayoutEffect(() => {
     const element = popup.current!; const bounds = anchor?.range.getBoundingClientRect();
     const rect = element.getBoundingClientRect();
-    element.style.left = `${Math.max(8, Math.min(bounds?.left ?? (window.innerWidth - rect.width) / 2, window.innerWidth - rect.width - 8))}px`;
-    element.style.top = `${Math.max(8, Math.min(bounds ? bounds.bottom + 8 : (window.innerHeight - rect.height) / 2, window.innerHeight - rect.height - 8))}px`;
+    placeBox(element, bounds?.left ?? (window.innerWidth - rect.width) / 2, bounds ? bounds.bottom + 8 : (window.innerHeight - rect.height) / 2);
     input.current?.focus();
     if (anchor && typeof Highlight !== "undefined" && CSS.highlights) CSS.highlights.set("t3-citation-comment", new Highlight(anchor.range));
     return () => { CSS.highlights?.delete("t3-citation-comment"); };
   }, [anchor]);
+  // After its corner was pulled past the edge, or with a smaller window, it comes back inside. While the corner is held it would run away from the pointer.
+  useEffect(() => {
+    const back = () => { const box = popup.current; if (box) { const { left, top } = box.getBoundingClientRect(); placeBox(box, left, top); } };
+    window.addEventListener("pointerup", back); window.addEventListener("resize", back); return () => { window.removeEventListener("pointerup", back); window.removeEventListener("resize", back); };
+  }, []);
   useEffect(() => {
     const close = (event: PointerEvent) => { if (!popup.current?.contains(event.target as Node)) onClose(); };
     window.addEventListener("pointerdown", close); return () => window.removeEventListener("pointerdown", close);
   }, [onClose]);
-  return <div ref={popup} className="citation-comment" role="dialog" aria-label="Comment on quote" onKeyDown={(event) => {
+  return <div ref={popup} className="citation-comment" role="dialog" aria-label="Comment on quote" onPointerDown={(event) => {
+    if (event.target instanceof Element && event.target.closest("button, textarea, blockquote, .turn-error")) return;
+    const box = event.currentTarget, { left, top } = box.getBoundingClientRect(); followPress(event, (dx, dy) => placeBox(box, left + dx, top + dy), () => undefined);
+  }} onKeyDown={(event) => {
     event.stopPropagation();
     if (event.nativeEvent.isComposing) return;
     if (event.key === "Escape") { event.preventDefault(); onClose(); }
