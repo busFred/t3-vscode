@@ -29,6 +29,7 @@ import { CpuIcon, ReplyIcon, MessagesSquareIcon } from "lucide-react";
 import type { Root as MarkdownRoot, RootContent as MarkdownContent } from "mdast";
 import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
 import { useModelName } from "../modelNames";
+import { parseUpdateLinkHref, UPDATE_LINK_PROTOCOL } from "@t3tools/shared/updateLinks";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import * as Schema from "effect/Schema";
 import { InlineAttachment } from "./InlineAttachment";
@@ -39,7 +40,7 @@ import { remarkEnableLeadingWhitespace, remarkKeepLeadingWhitespace } from "../.
 const EMPTY_ATTACHMENTS: ReadonlyArray<Pick<ChatAttachment, "id" | "name" | "mimeType" | "sizeBytes">> = [];
 const sanitizeSchema = { ...defaultSchema, tagNames: [...(defaultSchema.tagNames ?? []), "video", "audio", "source", "u"],
   attributes: { ...defaultSchema.attributes, code: [["className", /^language-./, "math-inline", "math-display"]], video: ["src", "controls", "poster"], audio: ["src", "controls"], source: ["src", "type"] },
-  protocols: { ...defaultSchema.protocols, href: [...(defaultSchema.protocols?.href ?? []), "file", "t3-citation", "t3-context"], src: [...(defaultSchema.protocols?.src ?? []), "file", "data", "t3-context"] } };
+  protocols: { ...defaultSchema.protocols, href: [...(defaultSchema.protocols?.href ?? []), "file", "t3-citation", "t3-context", UPDATE_LINK_PROTOCOL], src: [...(defaultSchema.protocols?.src ?? []), "file", "data", "t3-context"] } };
 /**
  * Only a sent user message keeps the marker for spaces typed at a line start. Those spans show but are
  * neither selectable nor copied, so an assistant reply allowed to carry them could show one thing and
@@ -81,11 +82,12 @@ function fencedCode(code: string, language: string): string {
 const components: Components = {
   span: ({ node: _node, className, children, ...props }) => className?.split(" ").includes("katex") ? <span {...props} className={className} tabIndex={0} role="math" aria-label="Preview equation" title="Click to preview; right-click to copy" onClick={(event) => previewEquation(event.currentTarget)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); previewEquation(event.currentTarget); } }}>{children}</span> : <span {...props} className={className}>{children}</span>,
   a: function MarkdownLink({ href, children }) {
-    const run = useActions(); const { threadId, inlineAttachment } = useContext(MarkdownScopeContext);
+    const run = useActions(); const { threadId, inlineAttachment } = useContext(MarkdownScopeContext), hasPages = useContext(FigureContext);
     const citation = href ? parseAssistantCitationHref(href) : null;
     if (citation) return <AssistantCitationLink citation={citation} />;
     if (href?.startsWith(MODEL_HREF)) return <ModelLabel source={href.slice(MODEL_HREF.length)} />;
     if (href?.startsWith("t3-context:")) return inlineAttachment(href) ?? <span>{children}</span>;
+    if (href?.startsWith(`${UPDATE_LINK_PROTOCOL}:`)) return hasPages && parseUpdateLinkHref(href) ? <a href={href} onClick={(event) => { event.preventDefault(); void run("openUpdatePage", { href }); }}>{children}</a> : <a>{children}</a>;
     // Web links are left to the webview host, which prompts before opening. Calling openExternal as
     // well opened the browser immediately, racing that prompt and ignoring its answer.
     if (href && /^https?:\/\//i.test(href)) return <a href={href}>{children}</a>;
@@ -207,6 +209,6 @@ const USER_REMARK_PLUGINS = [remarkGfm, remarkKeepWindowsPaths, remarkEnableLead
 const REPLY_REMARK_PLUGINS = [remarkGfm, remarkKeepWindowsPaths, remarkMath];
 const MarkdownBlock = memo(function MarkdownBlock({ text, user }: { text: string; user: boolean }) {
   return <BlockTextContext.Provider value={text}><ReactMarkdown remarkPlugins={user ? USER_REMARK_PLUGINS : REPLY_REMARK_PLUGINS} rehypePlugins={[rehypeRaw, windowsFileLinks, [rehypeSanitize, user ? userSanitizeSchema : sanitizeSchema], [rehypeKatex, { strict: "ignore", trust: false, throwOnError: false }]]}
-    urlTransform={(url, key) => url.startsWith("file:") || url.startsWith("t3-citation:") || url.startsWith("t3-context:") || (key === "src" && /^data:(image|video|audio)\//i.test(url)) ? url : defaultUrlTransform(url)}
+    urlTransform={(url, key) => url.startsWith("file:") || url.startsWith("t3-citation:") || url.startsWith("t3-context:") || url.startsWith(`${UPDATE_LINK_PROTOCOL}:`) || (key === "src" && /^data:(image|video|audio)\//i.test(url)) ? url : defaultUrlTransform(url)}
     components={components}>{text}</ReactMarkdown></BlockTextContext.Provider>;
 });

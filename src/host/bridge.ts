@@ -13,6 +13,7 @@ import { resolveChatFileLink } from "./fileLinks.js";
 import type { TurnDiff, TurnDiffFile } from "./turnDiff.js";
 import type { ReviewDiffFileContentsResult } from "@t3tools/contracts/review";
 import type { QuestionPlace } from "../shared/questionWindow.js";
+import { parseUpdateLinkHref, type UpdateLink } from "@t3tools/shared/updateLinks";
 import { parseDraftTransfer, type DraftTransfer } from "../shared/viewDraft.js";
 import { parseMachineFileRecord } from "../shared/machineFiles.js";
 import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
@@ -202,6 +203,7 @@ export class BridgeHandler {
       closeChatTab?: (viewId: string) => void;
       editScheduledTask?: (request: ScheduledTaskEditorRequest, preview?: boolean) => PromiseLike<unknown> | unknown;
       openInTab?: (viewId: string, transfer?: DraftTransfer) => PromiseLike<unknown> | unknown;
+      openUpdatePage?: (link: UpdateLink) => PromiseLike<unknown>;
       openQuestionWindow?: (viewId: string, question: QuestionPlace) => PromiseLike<unknown> | unknown;
       newChatTab?: (viewId: string, project?: string | null) => PromiseLike<unknown> | unknown;
       workspaceAction?: (action: string, id?: string) => PromiseLike<unknown>; newWorktreeChat?: (viewId: string, projectId: string, choice: unknown) => PromiseLike<unknown> | unknown;
@@ -746,6 +748,12 @@ export class BridgeHandler {
           await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
           break;
         }
+        case "openUpdatePage": {
+          const link = params.href === undefined ? this.hostState.updatePageLink(stringParam(params, "threadId"), stringParam(params, "pageId")) : parseUpdateLinkHref(stringParam(params, "href")); if (!link) throw new Error("Invalid update page link.");
+          await this.viewActions.openUpdatePage?.(link); break;
+        }
+        case "readUpdatePage": return { id: message.id, result: await this.hostState.readUpdatePage(viewId) };
+        case "settleUpdatePage": await this.hostState.settleUpdatePage(viewId, params.isSettled === true); break;
         case "openLink": await this.openLink(stringParam(params, "href"), typeof params.threadId === "string" ? params.threadId : this.hostState.snapshot(viewId).activeThreadId ?? undefined); break;
       }
       return { id: message.id, state: this.hostState.snapshot(viewId) };

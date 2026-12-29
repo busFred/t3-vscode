@@ -5,6 +5,8 @@ import { writeFile } from "node:fs/promises";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { HostState } from "../src/host/hostState.js";
 import { credentials, FakeTransport, server, viewsHarness } from "../src/host/testing/fakeTransport.js";
+import { SessionUpdateId } from "@t3tools/contracts/sessionUpdates";
+import { updateLinkHref } from "@t3tools/shared/updateLinks";
 import { scheduledTaskFixture } from "../src/host/testing/scheduledTaskFixture.js";
 import { T3WebviewProvider } from "../src/host/editorProvider.js";
 import { BridgeHandler, WebviewRegistry } from "../src/host/bridge.js";
@@ -74,12 +76,13 @@ export async function run() {
     keepTab: id => provider.keepTab(id),
     editScheduledTask: (request, preview) => provider.editScheduledTask(request, preview),
     closeTaskTab: id => provider.closeTaskTab(id),
+    openUpdatePage: link => provider.openUpdatePage(link),
   });
   provider = new T3WebviewProvider(vscode.Uri.file(process.env.T3_PREVIEW_REPO!), registry, bridge, host);
   const registration = vscode.window.registerCustomEditorProvider("t3.session", provider, { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false });
   const off = host.onDidChangeState(() => { bridge.pushState(); provider.updateTitles(); });
   const tabs = () => vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => tab.input instanceof vscode.TabInputCustom);
-  const tick = () => new Promise(resolve => setTimeout(resolve, 100));
+  const tick = () => new Promise(resolve => setTimeout(resolve, 400));
   try {
     await vscode.workspace.getConfiguration("workbench.editor").update("enablePreview", true, vscode.ConfigurationTarget.Global);
     const first = await provider.openSession("first", true); await tick();
@@ -138,6 +141,22 @@ export async function run() {
     const blankPanel = vscode.window.createWebviewPanel("t3Panel", "T3 VSCode", vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
     await provider.deserializeWebviewPanel(blankPanel, undefined); await tick();
     assert.equal(blankPanel.title, "New conversation");
-    await writeFile(process.env.T3_PREVIEW_RESULT!, "Native cold panel restore, session/task preview, promotion, History identity, tab reuse and untouched root/worktree chat cleanup checks passed.\n");
+    // An update page has a tab of its own: opened again it is shown, after a restart it is back, and it is no chat's tab.
+    const environmentId = server.descriptor.environmentId, page = (id: string, name: string) => ({ id: SessionUpdateId.make(id), name, mark: null, isSettled: false, updatedAt: "2026-10-06T12:00:00.000Z", revision: 1 });
+    client.sessionUpdates = () => ({ open: async () => { throw new Error("Not read here"); }, setSettled: async () => {},
+      subscribe: async handler => { handler({ type: "snapshot", sessions: [{ threadId: ThreadId.make("second"), pages: [page("speed", "Speed"), page("plan", "Plan")] }] }); return async () => {}; } });
+    client.config = { ...client.config, environment: { ...client.config.environment, capabilities: { ...client.config.environment?.capabilities, sessionUpdates: true } }, settings: { ...client.config.settings, figuresAndUpdatesEnabled: true } } as typeof client.config;
+    client.onConfig!(client.config); await tick();
+    const pageTabs = () => vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => ["Speed", "Plan", "Update"].includes(tab.label)).map(tab => `${tab.label}${tab.isActive ? "*" : ""}`);
+    const shows = async (wanted: string[], what: string) => { for (let i = 0; i < 40 && String(pageTabs()) !== String(wanted); i++) await tick(); assert.deepEqual(pageTabs(), wanted, what); };
+    const speed = host.updatePageLink("second", "speed")!; assert.equal(speed.environmentId, environmentId);
+    await provider.openUpdatePage(speed); await shows(["Speed*"], "A page has a tab");
+    await provider.openUpdatePage(host.updatePageLink("second", "plan")!); await shows(["Speed", "Plan*"], "Another page has another");
+    await provider.openUpdatePage(speed); await shows(["Speed*", "Plan"], "Opened again it is shown");
+    const pagePanel = () => vscode.window.createWebviewPanel("t3Panel", "T3 VSCode", vscode.ViewColumn.Active, { enableScripts: true });
+    await provider.deserializeWebviewPanel(pagePanel(), { updatePage: updateLinkHref(speed) }); await tick(); await shows(["Speed*", "Plan"], "A page that is open is not restored twice");
+    await vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap(group => group.tabs).find(tab => tab.label === "Speed")!); await shows(["Plan*"], "Closed");
+    await provider.deserializeWebviewPanel(pagePanel(), { updatePage: updateLinkHref(speed) }); await shows(["Plan", "Speed*"], "Restored with its name");
+    await writeFile(process.env.T3_PREVIEW_RESULT!, "Update page tabs and native cold panel restore, session/task preview, promotion, History identity, tab reuse and untouched root/worktree chat cleanup checks passed.\n");
   } finally { await vscode.commands.executeCommand("workbench.action.closeAllEditors"); off(); registration.dispose(); await host.dispose(); }
 }

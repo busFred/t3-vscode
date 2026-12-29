@@ -28,6 +28,8 @@ export class FakeTransport implements HostTransport {
   configForThread?: NonNullable<HostTransport["configForThread"]>;
   threadEnvironment?: NonNullable<HostTransport["threadEnvironment"]>;
   ownsThread?: NonNullable<HostTransport["ownsThread"]>;
+  sessionUpdates?: NonNullable<HostTransport["sessionUpdates"]>;
+  configForEnvironment?: NonNullable<HostTransport["configForEnvironment"]>;
   sessionDrafts?: NonNullable<HostTransport["sessionDrafts"]>;
   guestShareRequests: string[] = [];
   createGuestShare: HostTransport["createGuestShare"] = async (id) => {

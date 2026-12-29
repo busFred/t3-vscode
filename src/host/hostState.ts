@@ -26,6 +26,10 @@ import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { machineFileContextRecord, machineFileCopyName, machineFileName, machineFileNote, machineFilesForMessage, messageContextWithMachineFiles, withoutRemovedMachineFiles, type MachineFileRecord, type MachineFileState, type SentMachineFile } from "../shared/machineFiles.js";
 import { FILTERED_RESULT_LIMIT, machineNamed, mentionBlock, nameMachines, parseMentionFilter, searchesKind, type MentionScope } from "../shared/mentionFilter.js";
+import { parseUpdateLinkHref, updateLinkHref, type UpdateLink } from "@t3tools/shared/updateLinks";
+import type { SessionUpdateOpenResult, SessionUpdateRow } from "@t3tools/contracts/sessionUpdates";
+import { UpdatePages } from "./updatePages.js";
+import { marksSinceOf, type UpdatePageView } from "../shared/updatePages.js";
 import type { SessionDraft, SessionUnsent } from "@t3tools/contracts/sessionDrafts";
 import { isAhead } from "../shared/draftTime.js";
 import { isForkComposerCommand } from "@t3tools/shared/composerTrigger";
@@ -144,7 +148,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { defaultProviderModelPreference, getProviderModelPreference, orderedProviderModels, type ModelPickerPreferences } from "../shared/modelPreferences.js";
 
-export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduledTasks" | "subscribeScheduledTasks" | "upsertScheduledTask" | "setScheduledTaskEnabled" | "runScheduledTask" | "rotateWebhookToken" | "listWebhookDeliveries" | "getWebhookDelivery" | "connected" | "onClose" | "onConfig" | "connect" | "disconnect" | "snapshotShell" | "subscribeShell" | "subscribeThread" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "createProject" | "ensureScratchProject" | "getHistory" | "getTurnItem" | "snapshotArchive" | "searchThreads" | "searchPaths" | "refreshProviders" | "captureTurnBaseline" | "findTurnBaseline" | "getSavedTurnDiff" | "getDiffFileContents" | "forceStopThread" | "answerLinkRequest" | "createGuestShare" | "searchThreadStream" | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext"> & Partial<Pick<T3Client, "subscribePromptSuggestion" | "sessionDrafts" | "updateSettings">> & Partial<Pick<T3Client, "linkPeer" | "unlinkPeer" | "threadHandoffOptions" | "threadHandoffStart">> & Partial<Pick<MultiEnvironmentClient, "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & { adoptThreadHandoff?: (environmentId: string, threadId: string) => Promise<void> } & { storePastedSecret?: (threadId: string, value: string, environmentId?: string) => Promise<string> } & Partial<Pick<T3Client, "launchThread">> & { mintPeerPairingCodeOn?: (environmentId: string, access: import("@t3tools/contracts/auth").AuthMcpClientAccess) => Promise<string> } & { listPeerLinks?: (threadId?: string) => ReturnType<T3Client["listPeerLinks"]> } & Partial<WorktreeTransport> & { readonly config: Pick<ServerConfig, "providers" | "scratchWorkspaceRoot" | "usageLimitSources"> & Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy" | "directEndpoints" | "pastedSecretFiles">> | null }
+export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduledTasks" | "subscribeScheduledTasks" | "upsertScheduledTask" | "setScheduledTaskEnabled" | "runScheduledTask" | "rotateWebhookToken" | "listWebhookDeliveries" | "getWebhookDelivery" | "connected" | "onClose" | "onConfig" | "connect" | "disconnect" | "snapshotShell" | "subscribeShell" | "subscribeThread" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "createProject" | "ensureScratchProject" | "getHistory" | "getTurnItem" | "snapshotArchive" | "searchThreads" | "searchPaths" | "refreshProviders" | "captureTurnBaseline" | "findTurnBaseline" | "getSavedTurnDiff" | "getDiffFileContents" | "forceStopThread" | "answerLinkRequest" | "createGuestShare" | "searchThreadStream" | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext"> & Partial<Pick<T3Client, "subscribePromptSuggestion" | "sessionDrafts" | "updateSettings">> & Partial<Pick<T3Client, "linkPeer" | "unlinkPeer" | "threadHandoffOptions" | "threadHandoffStart">> & Partial<Pick<MultiEnvironmentClient, "sessionUpdates" | "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & { adoptThreadHandoff?: (environmentId: string, threadId: string) => Promise<void> } & { storePastedSecret?: (threadId: string, value: string, environmentId?: string) => Promise<string> } & Partial<Pick<T3Client, "launchThread">> & { mintPeerPairingCodeOn?: (environmentId: string, access: import("@t3tools/contracts/auth").AuthMcpClientAccess) => Promise<string> } & { listPeerLinks?: (threadId?: string) => ReturnType<T3Client["listPeerLinks"]> } & Partial<WorktreeTransport> & { readonly config: Pick<ServerConfig, "providers" | "scratchWorkspaceRoot" | "usageLimitSources"> & Partial<Pick<ServerConfig, "environment" | "settings" | "managedPolicy" | "directEndpoints" | "pastedSecretFiles">> | null }
   // Remote environments: assets and attachments live on the server that owns the conversation.
   & { createAssetUrl(resource: AssetResource, threadId?: string): ReturnType<T3Client["createAssetUrl"]>;
     uploadAttachment(input: AttachmentCreateUploadUrlInput, bytes: Uint8Array, environmentId?: string): ReturnType<T3Client["uploadAttachment"]>;
@@ -411,7 +415,7 @@ export class HostState {
     this.setup = connectionSetup(options.home, options.serverStartupHint);
     this.searchPreferences = resolveSearchPreferences(options.searchPreferences);
     client.onClose = () => {
-      this.stopShellThreadWaits();
+      this.stopShellThreadWaits(); this.followUpdatePages();
       if (this.recovery) return;
       void this.enqueue(() => this.recoverConnection()).catch((cause) => {
         if (!this.disposed) this.setPhase("error", describeError(cause));
@@ -423,7 +427,7 @@ export class HostState {
       if (environmentId && peerLinksDenial(config)) {
         this.peerLists.delete(environmentId); this.peerListErrors.delete(environmentId); this.peerListCheckedAt.delete(environmentId);
       }
-      this.reconcileAllDrafts(); this.scheduleEmit();
+      this.reconcileAllDrafts(); this.followUpdatePages(); this.scheduleEmit();
     };
     this.refreshIntervalsChanged();
   }
@@ -532,7 +536,7 @@ export class HostState {
     void this.endQueueEdit(viewId).catch(() => undefined);
     this.cancelSessionSearch(viewId);
     this.pastedSecretThreads.delete(viewId);
-    this.visibleViews.delete(viewId);
+    this.visibleViews.delete(viewId); this.updateViews.delete(viewId);
     this.watchedSessions.delete(viewId);
     if (viewId === SIDEBAR_VIEW_ID) return Promise.resolve();
     const closedThreadId = this.views.get(viewId)?.chatThreadId;
@@ -1319,7 +1323,7 @@ export class HostState {
   /** Remote connection states changed; their sessions arrive through the merged shell stream. */
   remoteEnvironmentsChanged(): void {
     if (this.disposed) return;
-    this.derived.delete("visibleProjects");
+    this.derived.delete("visibleProjects"); this.followUpdatePages();
     void this.enqueue(async () => {
       // A lost remote ends its thread streams; keep the last transcript and resubscribe once it reconnects.
       // Window remotes are only resolved once a machine is paired.
@@ -1437,7 +1441,7 @@ export class HostState {
       if (!this.client.connected) throw new Error("Connection closed during setup.");
       this.recovery = null;
       this.options.log?.info("Local server connected");
-      this.setPhase("ready"); this.sendOwedDeletions();
+      this.setPhase("ready"); this.sendOwedDeletions(); this.followUpdatePages();
       void this.worktrees?.refresh().catch(() => {});
       void this.fetchArchive().catch(() => {}); // Archive failures must not block chat startup.
       await this.loadScheduledTasks();
@@ -1872,6 +1876,47 @@ export class HostState {
       else state.promptSuggestionSubscription = stop;
     }, () => { if (this.threads.get(id) === state) state.promptSuggestionSubscription = null; });
   }
+  // ---- Update pages, which agents keep about their sessions ----
+  private readonly updatePages = new UpdatePages((id, handler, onFailure) => this.client.sessionUpdates!(this.remoteTarget(id)).subscribe(handler, onFailure), () => { if (!this.disposed) this.scheduleEmit(); });
+  /** Tabs that show a page. `marksSince` is what its changes are marked against while the reader is on it. */
+  private readonly updateViews = new Map<string, { readonly link: UpdateLink; marksSince?: number }>();
+  private configForMachine(environmentId: string): HostTransport["config"] { const remote = this.remoteTarget(environmentId); return remote ? this.client.configForEnvironment?.(remote) ?? null : this.client.config; }
+  private isMachineConnected(environmentId: string): boolean { return this.remoteTarget(environmentId) ? this.machineConnected(environmentId) : this.client.connected; }
+  private followUpdatePages(): void {
+    const connected = new Set<string>(), away = new Set<string>(), local = this.server?.descriptor.environmentId;
+    if (!this.disposed && this.client.sessionUpdates) for (const id of [...(local ? [local] : []), ...(this.client.remoteStatuses?.() ?? []).filter(({ enabled }) => enabled).map(({ environmentId }) => environmentId)]) {
+      if (!this.isMachineConnected(id)) away.add(id); else if (this.hasFigures(this.configForMachine(id))) connected.add(id);
+    }
+    this.updatePages.follow(connected, away);
+  }
+  /** The pages of each session, for the list. An id that two machines have means the one the list shows. */
+  private updatesBySession(): Record<string, ReadonlyArray<SessionUpdateRow>> {
+    const local = this.server?.descriptor.environmentId;
+    return Object.fromEntries([...this.updatePages.sessions()].filter(([machine, threadId]) => (this.remoteThread(threadId)?.environmentId ?? local) === machine).map(([, threadId, rows]) => [threadId, rows]));
+  }
+  updatePageLink(threadId: string, pageId: string): UpdateLink | null { return parseUpdateLinkHref(updateLinkHref({ environmentId: this.attachmentEnvironment(threadId) ?? "", threadId, pageId } as UpdateLink)); }
+  registerUpdateView(viewId: string, link: UpdateLink): void { this.updateViews.set(viewId, { link }); this.registerView(viewId, undefined, false); }
+  /** What changes from here on is new again when the reader comes back. */
+  leaveUpdatePage(viewId: string): void { delete this.updateViews.get(viewId)?.marksSince; }
+  updatePageName(viewId: string): string | undefined { return this.updatePageView(viewId)?.row?.name; }
+  private updatePageView(viewId: string): UpdatePageView | undefined {
+    const open = this.updateViews.get(viewId); if (!open) return undefined;
+    const { environmentId, threadId, pageId } = open.link, remote = this.client.remoteStatuses?.().find((entry) => entry.environmentId === environmentId), isLocal = !this.remoteTarget(environmentId);
+    const config = this.configForMachine(environmentId), rows = this.updatePages.rows(environmentId, threadId), row = rows?.find(({ id }) => id === pageId), sessionTitle = this.findThread(threadId)?.title;
+    const status = !isLocal && !remote ? "unknown" : !this.isMachineConnected(environmentId) ? "away" : config?.environment?.capabilities?.sessionUpdates !== true ? "old" : !this.hasFigures(config) ? "off" : !rows ? "loading" : row ? "ready" : "gone";
+    return { href: updateLinkHref(open.link), threadId, machine: isLocal ? this.localLabel() ?? "This computer" : remote?.label ?? "That machine", status, seen: open.marksSince !== undefined, ...(row ? { row } : {}), ...(sessionTitle ? { sessionTitle } : {}) };
+  }
+  private updatePageCalls(viewId: string) {
+    const open = this.updateViews.get(viewId); if (!open || !this.client.sessionUpdates) throw new Error("This page is not open.");
+    return { open, calls: this.client.sessionUpdates(this.remoteTarget(open.link.environmentId)) };
+  }
+  async readUpdatePage(viewId: string): Promise<SessionUpdateOpenResult> {
+    const { open, calls } = this.updatePageCalls(viewId), page = await calls.open(open.link.threadId, open.link.pageId, open.marksSince);
+    open.marksSince = marksSinceOf(page);
+    // Before the answer, so the tab knows that it is read.
+    this.emit(); return page;
+  }
+  async settleUpdatePage(viewId: string, isSettled: boolean): Promise<void> { const { open, calls } = this.updatePageCalls(viewId); await calls.setSettled(open.link.threadId, open.link.pageId, isSettled); }
   // ---- Messages kept on a session for later (T3 Code's drafts) ----
   /** Only with fork features, and only what the session's own server can do. */
   private queueAbilities(id: string): { readonly hold: boolean; readonly together: boolean } {
@@ -4758,7 +4803,8 @@ export class HostState {
     const observedActive = details.queue?.activeRunId;
     const acknowledgedWorking = accepted && !observedActive && !(acceptedRun && ["completed", "failed", "cancelled", "interrupted", "rolled_back"].includes(acceptedRun.status)) ? accepted : undefined;
     if (accepted && !acknowledgedWorking && activeThreadId) this.acceptedMessages.delete(activeThreadId);
-    const peerLinks = this.peerLinksSnapshot();
+    const peerLinks = this.peerLinksSnapshot(), updateView = this.updatePageView(viewId), updateMachine = this.updateViews.get(viewId)?.link.environmentId;
+    const shown = updateMachine ? this.configForMachine(updateMachine) : activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view);
     return {
       peerLinks, linkRequestPeers: this.peerLinksSnapshot(activeThreadId),
       ...(acknowledgedWorking ? { acknowledgedWorking } : {}), ...(view.startedThreadId ? { startedThreadId: view.startedThreadId } : {}),
@@ -4768,8 +4814,8 @@ export class HostState {
       connectionSetup: { ...this.setup, ...(this.options.startServer && !this.setup.startupHint ? { canStart: true, ...(this.starting ? { starting: true } : {}) } : {}), ...(this.connectionProblem ? { problem: this.connectionProblem } : {}) },
       ...(this.sessionSearches.get(viewId) ? { sessionSearch: this.sessionSearches.get(viewId)!.state } : {}),
       workspaceRoots: this.workspaceRoots(),
-      ...((activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.settings?.pseudocodeEnabled === true ? { pseudocode: true } : {}),
-      ...(this.hasFigures(activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view)) ? { figures: true } : {}),
+      ...(shown?.settings?.pseudocodeEnabled === true ? { pseudocode: true } : {}), ...(this.hasFigures(shown) ? { figures: true } : {}),
+      ...(updateView ? { updatePage: updateView } : {}), ...(viewId === SIDEBAR_VIEW_ID ? { updates: this.updatesBySession() } : {}),
       ...((activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view))?.pastedSecretFiles === true ? { pastedSecretFiles: true } : {}),
       ...this.clientDisplay(),
       ...(this.notice ? { notice: this.notice } : {}),
@@ -4997,7 +5043,7 @@ export class HostState {
       await Promise.race([last, new Promise((done) => setTimeout(done, 1_000).unref())]);
     }
     this.composerDrafts.dispose(); this.takenUnsent.clear();
-    this.disposed = true; this.worktrees?.dispose(); this.client.onClose = null; this.client.onConfig = null;
+    this.disposed = true; this.followUpdatePages(); this.worktrees?.dispose(); this.client.onClose = null; this.client.onConfig = null;
     // A session-wide MCP app approval lasts only as long as this host; a reload starts over.
     clearMcpAppSessionApprovals();
     this.visits.dispose(); if (this.snoozeWake) clearTimeout(this.snoozeWake.timer);

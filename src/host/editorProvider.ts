@@ -8,6 +8,7 @@ import type { FileReference } from "../shared/composerContext.js";
 import type { DraftTransfer } from "../shared/viewDraft.js";
 import type { ScheduledTaskEditorRequest } from "../shared/scheduledTasks.js";
 import type { QuestionPlace } from "../shared/questionWindow.js";
+import { parseUpdateLinkHref, updateLinkHref, type UpdateLink } from "@t3tools/shared/updateLinks";
 import { answerWords } from "../shared/heldAnswers.js";
 import { usageAccounts } from "../shared/usage.js";
 
@@ -274,7 +275,9 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   private readonly taskRequests = new Map<string, ScheduledTaskEditorRequest>();
   /** Tabs that show one question alone, in a window of its own. None of them counts as its chat's tab. */
   private readonly questions = new Map<string, QuestionPlace>();
-  private isChatTab(id: string): boolean { return !this.taskRequests.has(id) && !this.questions.has(id); }
+  /** Tabs that show an update page, by its address. */
+  private readonly updatePages = new Map<string, string>();
+  private isChatTab(id: string): boolean { return !this.taskRequests.has(id) && !this.questions.has(id) && !this.updatePages.has(id); }
   private readonly restoredSelections: Record<string, string>;
   private readonly selectionStorage: vscode.Memento | undefined;
   private editorQueue: Promise<unknown> = Promise.resolve();
@@ -313,6 +316,8 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: unknown): Promise<void> {
     // After a restart the question waits in its chat again.
     if ((state as { ownQuestion?: unknown } | undefined)?.ownQuestion === true) { panel.dispose(); return; }
+    const link = parseUpdateLinkHref(String((state as { updatePage?: unknown } | undefined)?.updatePage));
+    if (link) { if (this.updateTab(link)) panel.dispose(); else this.mountUpdatePage(link, panel); return; }
     const threadId = typeof (state as { panelThreadId?: unknown } | undefined)?.panelThreadId === "string"
       ? (state as { panelThreadId: string }).panelThreadId
       : undefined;
@@ -429,7 +434,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
         void this.selectionStorage?.update("editorSessionSelections", this.restoredSelections);
       }
       // Broadcast mode masks the tab title too; every state push (including the setting's) recomputes it.
-      panel.title = nativeUi.mask(this.taskRequests.has(id) ? state.taskTitle || "New task" : `${this.questions.has(id) ? "Question · " : ""}${state.threadTitle?.trim() || "New conversation"}`); }
+      panel.title = nativeUi.mask(this.updatePages.has(id) ? this.host.updatePageName(id) ?? "Update" : this.taskRequests.has(id) ? state.taskTitle || "New task" : `${this.questions.has(id) ? "Question · " : ""}${state.threadTitle?.trim() || "New conversation"}`); }
   }
 
   async editScheduledTask(request: ScheduledTaskEditorRequest, preview = false): Promise<void> {
@@ -572,6 +577,17 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     if (this.panels.get(id) === panel && panel.active) await vscode.commands.executeCommand("workbench.action.moveEditorToNewWindow");
   }
 
+  private updateTab(link: UpdateLink): string | undefined { const href = updateLinkHref(link); return [...this.updatePages].find(([, open]) => open === href)?.[0]; }
+  private mountUpdatePage(link: UpdateLink, panel?: vscode.WebviewPanel): void {
+    const id = `panel_${crypto.randomUUID()}`;
+    this.host.registerUpdateView(id, link); this.updatePages.set(id, updateLinkHref(link));
+    this.mountPanel(id, panel?.viewColumn ?? vscode.ViewColumn.Active, undefined, panel);
+  }
+  /** One tab for each page; opening it again shows that one. */
+  async openUpdatePage(link: UpdateLink): Promise<void> {
+    const open = this.updateTab(link); if (open) { const panel = this.panels.get(open); panel?.reveal(panel.viewColumn); } else this.mountUpdatePage(link);
+  }
+
   private mountPanel(id: string, column: vscode.ViewColumn, transfer?: DraftTransfer, existing?: vscode.WebviewPanel): void {
     const panel = existing ?? vscode.window.createWebviewPanel("t3Panel", "T3 VSCode", column, {
       ...this.webviewOptions(),
@@ -580,17 +596,17 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     panel.iconPath = { light: vscode.Uri.joinPath(this.extensionUri, "resources", "t3-tab-light.svg"), dark: vscode.Uri.joinPath(this.extensionUri, "resources", "t3-tab-dark.svg") };
     this.panels.set(id, panel);
     panel.webview.options = this.webviewOptions();
-    this.registry.add(id, panel.webview, !this.taskRequests.has(id));
+    this.registry.add(id, panel.webview, !this.taskRequests.has(id) && !this.updatePages.has(id));
     // A restored panel can finish connecting long after the user has switched tabs.
     if (!existing || this.editorUris.has(id) || panel.active) this.registry.focus(id);
     const binding = this.bridge.attach(panel.webview, id);
     const position = this.positions.get(id);
     if (position) this.registry.present(panel.webview, { id, position });
     if (transfer) this.registry.postWhenReady(id, Events.initializeDraft, transfer);
-    panel.webview.html = this.htmlFor(panel.webview, this.taskRequests.has(id) ? "task" : "panel", false, this.questions.get(id));
+    panel.webview.html = this.htmlFor(panel.webview, this.taskRequests.has(id) ? "task" : this.updatePages.has(id) ? "update" : "panel", false, this.questions.get(id));
     // A conversation counts as read only while its tab is on screen.
     this.host.setViewVisible(id, this.isChatTab(id) && panel.visible); this.registry.setVisible(id, panel.visible);
-    panel.onDidChangeViewState(({ webviewPanel }) => { if (this.panels.get(id) !== panel) return; if (webviewPanel.active) this.registry.focus(id); this.host.setViewVisible(id, this.isChatTab(id) && webviewPanel.visible); this.registry.setVisible(id, webviewPanel.visible); });
+    panel.onDidChangeViewState(({ webviewPanel }) => { if (this.panels.get(id) !== panel) return; if (webviewPanel.active) this.registry.focus(id); this.host.setViewVisible(id, this.isChatTab(id) && webviewPanel.visible); this.registry.setVisible(id, webviewPanel.visible); if (!webviewPanel.visible) this.host.leaveUpdatePage(id); });
     const initialThreadId = this.host.viewTitle(id).activeThreadId;
     panel.onDidDispose(() => {
       binding.dispose();
@@ -598,7 +614,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
       this.positions.delete(id);
       const activeThreadId = this.host.viewTitle(id).activeThreadId;
       this.host.setViewVisible(id, false);
-      this.registry.remove(id); this.panels.delete(id); this.editorUris.delete(id); this.taskRequests.delete(id); this.questions.delete(id);
+      this.registry.remove(id); this.panels.delete(id); this.editorUris.delete(id); this.taskRequests.delete(id); this.questions.delete(id); this.updatePages.delete(id);
       void this.host.removeView(id).then(async () => {
         for (const threadId of new Set([initialThreadId, activeThreadId])) {
           if (threadId && !this.tabs.some(t => t.threadId === threadId) && ![...this.panels.keys()].some(other => this.host.viewTitle(other).activeThreadId === threadId))
@@ -617,7 +633,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     };
   }
 
-  private htmlFor(webview: vscode.Webview, surface: "sidebar" | "panel" | "task", secondary = false, question?: QuestionPlace): string {
+  private htmlFor(webview: vscode.Webview, surface: "sidebar" | "panel" | "task" | "update", secondary = false, question?: QuestionPlace): string {
     const mathCssUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "math", "katex.css"));
     const visualsUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "mermaid.js"));
     const heicUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "heic.js"));

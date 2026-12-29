@@ -50,6 +50,7 @@ export const Methods = {
   searchThreads: "searchThreads", composerSuggestions: "composerSuggestions", mentionScope: "mentionScope", machineFileState: "machineFileState", openTurnDiff: "openTurnDiff", turnDiffSummary: "turnDiffSummary", openMergeDiff: "openMergeDiff", refreshUsage: "refreshUsage",
   queueAction: "queueAction", saveSessionDraft: "saveSessionDraft", draftAction: "draftAction", openSessionDraft: "openSessionDraft", removeOpenedDraft: "removeOpenedDraft", takeUnsent: "takeUnsent", readUnsent: "readUnsent", keepUnsent: "keepUnsent", dropUnsent: "dropUnsent", reorderPins: "reorderPins", stopSubagent: "stopSubagent", nameStop: "nameStop",
   revertConversation: "revertConversation", dismissRewindMarker: "dismissRewindMarker", restorePreview: "restorePreview", restoreFiles: "restoreFiles", openRestoreDiff: "openRestoreDiff", compareRestoredFile: "compareRestoredFile",
+  openUpdatePage: "openUpdatePage", readUpdatePage: "readUpdatePage", settleUpdatePage: "settleUpdatePage",
   openWebUi: "openWebUi", threadLink: "threadLink", storePastedSecret: "storePastedSecret", childRequestDetail: "childRequestDetail", configureUsage: "configureUsage", setUsagePanelAccounts: "setUsagePanelAccounts", showUsage: "showUsage",
   watchSessions: "watchSessions",
   openProjectFolder: "openProjectFolder", workspaceAction: "workspaceAction", saveChatColumns: "saveChatColumns", saveQuestionWindow: "saveQuestionWindow", firstQuestionWindow: "firstQuestionWindow",
@@ -371,6 +372,10 @@ export interface HostStateSnapshot {
   readonly pseudocode?: boolean;
   /** That machine has figures drawn and keeps update pages (`figuresAndUpdatesEnabled` in its T3 Code settings). */
   readonly figures?: boolean;
+  /** Sessions list only: the update pages of each session that has any. */
+  readonly updates?: Readonly<Record<string, ReadonlyArray<import("./updatePages.js").SessionUpdateRow>>>;
+  /** Only for the tab of an update page. */
+  readonly updatePage?: import("./updatePages.js").UpdatePageView;
   /** `t3-vscode.broadcastMode` (beta): mask detected emails, IP addresses and keys on screen. */
   readonly broadcastMode?: boolean;
   /** `t3-vscode.resizeImageAttachments`: pictures are made at most 2000 pixels long. */

@@ -1,5 +1,6 @@
 import { LinkRequestPeers } from "./peerLinks";
 import { Reconnecting } from "./reconnecting";
+import { UpdatePage } from "./components/UpdatePage";
 import { TaskEditorPanel } from "./components/TaskEditorPanel";
 import { DateFormatContext, TimeFormatContext } from "./timeFormat";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -133,7 +134,7 @@ export function App() {
   if (sidebar && state?.phase === "ready") lastSidebarState.current = state;
   let content;
   if (!state) content = <StatusView title="Opening T3 VSCode…" detail="Connecting to the extension host." />;
-  else if (state.phase === "ready") content = document.body.dataset.surface === "sidebar" ? <SidebarView navigationRequest={navigationRequest} taskRequest={taskRequest} state={state} usageRequest={usageRequest} /> : document.body.dataset.surface === "task" ? <TaskEditorPanel state={state} request={taskRequest} /> : <>
+  else if (state.phase === "ready") content = document.body.dataset.surface === "sidebar" ? <SidebarView navigationRequest={navigationRequest} taskRequest={taskRequest} state={state} usageRequest={usageRequest} /> : document.body.dataset.surface === "task" ? <TaskEditorPanel state={state} request={taskRequest} /> : state.updatePage ? <UpdatePage view={state.updatePage} /> : <>
     {tabs && <ChatTabs tabs={tabs} threads={state.threads} active={bridge.chatId} />}
     {!tabs || tabs.some(tab => tab.id === bridge.chatId) ? <ChatView key={bridge.chatId} state={state} /> : <div className="chat-empty">
       <button className="btn primary" onClick={() => void run("newChatTab")}>New chat</button>

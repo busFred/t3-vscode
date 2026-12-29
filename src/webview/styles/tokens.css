@@ -1049,6 +1049,23 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .scheduled-task-row > input { margin: 0 2px; flex: none; }
 .task-refresh { display: flex; gap: 5px; align-items: center; flex: none; border-top: 1px solid var(--border); padding: 8px 10px; font-size: .6875rem; }
 .session-expanded-groups { padding-left: 16px; }
+.update-row { display: flex; align-items: center; gap: 5px; width: 100%; min-width: 0; padding: .15rem 4px .15rem .38rem; color: inherit; font-size: .75rem; line-height: 1.3; text-align: left; }
+.update-row:hover { background: var(--sidebar-row-hover); }.update-row:focus-visible { outline-offset: -2px; }.update-row[data-marked] { font-weight: 600; }
+.update-row > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.update-mark { flex: none; padding: 0 4px; border: 1px solid; color: var(--foreground); font-size: .625rem; font-weight: 400; line-height: 1.4; }
+/* The tab of an update page. */
+.update-page { display: flex; flex: 1; flex-direction: column; min-height: 0; }.update-page .chat-header .btn { border-radius: 0; }
+.update-page .chat-heading .text-button { overflow: hidden; color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }.update-page .chat-heading strong { flex: none; max-width: 70%; }
+.update-page-body { flex: 1; min-height: 0; overflow: auto; }.update-page-body > article { max-width: 820px; margin: 0 auto; padding: 20px 24px 60px; counter-reset: algorithm figure; }
+/* Figures and algorithms count through the whole page. */
+.update-page-body .markdown { counter-reset: none; }
+.update-page-body h1, .update-page-body h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-weight: 600; overflow-wrap: anywhere; }.update-page-body h1 { font-size: 1.25rem; }.update-page-body h2 { margin: 0 0 8px; font-size: 1.0625rem; }
+.update-page-body .markdown :is(h1, h2, h3) { display: block; margin: 14px 0 8px; font-size: 0.875rem; }
+.update-page-body .subtle { margin-top: 6px; }
+.update-contents { margin: 12px 0 24px; padding: 6px 0; border-block: 1px solid var(--border); font-size: 0.8125rem; }.update-contents > li { display: flex; align-items: center; gap: 8px; min-height: 24px; }.update-contents .text-button { color: var(--foreground); }.update-contents time { flex: none; margin-left: auto; color: var(--muted-foreground); font-size: 0.75rem; }
+.update-page-body section { position: relative; margin-bottom: 24px; scroll-margin-top: 14px; }.update-page-body section.marked::before { content: ""; position: absolute; inset-block: 0; left: -14px; border-left: 3px solid var(--foreground); }
+.update-page-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 14px; padding: 5px 10px; border: 1px solid var(--border); }
+.update-page-notice { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 100%; padding: 40px 24px; text-align: center; }.update-page-notice > p { max-width: 480px; }.update-page-body .btn { border-radius: 0; }
 .session-task-group > summary { cursor: pointer; padding: 4px 6px; color: var(--muted-foreground); font-size: .6875rem; }
 .session-task-group > summary small { margin-left: 6px; }
 .session-task-group .session-tree-children { margin-left: 0; }

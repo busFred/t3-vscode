@@ -150,7 +150,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     chatTab: (id, params) => provider.chatTab(id, params),
     closeChatTab: (id) => provider.closeChatTab(id),
     closeTaskTab: (id) => provider.closeTaskTab(id),
-    openInTab: (id, draft) => provider.createPanel(id, draft), openQuestionWindow: (id, question) => provider.openQuestionWindow(id, question),
+    openInTab: (id, draft) => provider.createPanel(id, draft), openQuestionWindow: (id, question) => provider.openQuestionWindow(id, question), openUpdatePage: (link) => provider.openUpdatePage(link),
     newChatTab: (id, project) => provider.newChat(id, project), workspaceAction: (action, id) => workspaces!.act(action, id),
     newWorktreeChat: (id, projectId, choice) => provider.createNewPanel(id, projectId, choice),
     editScheduledTask: (request, preview) => provider.editScheduledTask(request, preview),

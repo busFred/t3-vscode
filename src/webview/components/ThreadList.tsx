@@ -16,6 +16,7 @@ import { bridge, Events } from "../bridge-client";
 import { useBridgeQuery } from "../useBridgeQuery";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
 import { ScheduledTaskRows } from "./ScheduledTaskList";
+import { UpdateMark } from "./UpdatePage";
 import { SessionTagMenu } from "./SessionTagMenu";
 import { SessionSortMenu } from "./SessionSortMenu";
 import { useSessionSort } from "../sessionSortPreference";
@@ -198,6 +199,8 @@ export function ThreadList({ state, onSelect, compact = false }: {
       {open.map(member => treeRow(member, section, depth + 1, askLabel(member)))}
       {settled.length ? group("Settled", settled.length, <div className="session-tree-children">{settled.map(member => treeRow(member, section, depth + 1))}</div>, true, false, `section:${name}`) : null}
     </div>;
+    const updates = state.updates?.[id] ?? EMPTY_UPDATES, openPages = updates.filter(row => !row.isSettled), settledPages = updates.filter(row => row.isSettled);
+    const updateRows = (rows: typeof updates) => <div className="session-tree-children">{rows.map(row => <button key={row.id} type="button" className="update-row" data-marked={row.mark ? "" : undefined} onClick={() => { void run("openUpdatePage", { threadId: id, pageId: row.id }); }}><span>{row.name}</span>{row.mark ? <UpdateMark mark={row.mark} /> : null}</button>)}</div>;
     const onTop = place === "waiting" || place === "pinned";
     return <div className={place ? `session-tree-node ${place}` : "session-tree-node"} key={node.thread.id} data-session-depth={depth}>
       <div className={`session-tree-row${dropPin?.id === node.thread.id ? ` drop-${dropPin.after ? "after" : "before"}` : ""}${holdsActive ? " holds-active" : ""}`} {...(place === "pinned" ? pinHandlers(node) : fork ? {} : { onDragOver: (event: DragEvent) => { if (draggingPin && pinned && draggingPin !== node.thread.id) event.preventDefault(); }, onDrop: (event: DragEvent) => { if (!draggingPin || !pinned || draggingPin === node.thread.id) return; event.preventDefault(); event.stopPropagation(); void reorderPin(draggingPin, node.thread.id); } })}>
@@ -207,7 +210,7 @@ export function ThreadList({ state, onSelect, compact = false }: {
           if (event.key === "ArrowDown" && index < pins.length - 1) { event.preventDefault(); void reorderPin(node.thread.id, pins[index + 2]?.id ?? null); }
         }}><GripVerticalIcon size={12} /></button> : null}{!compact || node.children.length || !state.archiveLoaded ? <button className="session-tree-toggle icon-button" aria-label={`${open ? "Collapse" : "Expand"} ${compact && !sideChats.length ? "subagents" : "session"} of ${node.thread.title || "Untitled"}`} aria-expanded={open} onClick={() => { if (found) return; if (!open && !state.archiveLoaded) void run("loadArchive"); turn(id, "", !open); }}><ChevronRightIcon size={12} className={open ? "rotate-90" : ""} /></button> : <span className="session-tree-spacer" />}<ThreadRow thread={node.thread} match={matchesById.get(node.thread.id)} brand={brandsById.get(node.thread.modelSelection.instanceId) ?? FALLBACK_BRAND} asks={asks} low={!!fork} movable={place === "pinned"} project={onTop && groups ? projectNames.get(node.thread.projectId) : undefined} selected={node.thread.id === state.activeThreadId} holdsActive={holdsActive} compact={compact} now={now} selectionOnly={!!onSelect} openThread={openThread} setMenu={setMenu} />{!compact && node.thread.stopSubagent ? <StopButton className="icon-button subagent-stop" stop={node.thread.stopSubagent} hint="Still running. Click again to stop it." aria-label={`Stop subagent ${node.thread.title}`} title="Stop subagent" disabled={stopping !== null} onStop={(end) => { void stopAgent(node.thread.id, end); }}><CircleStopIcon size={13} /></StopButton> : null}</div>
       {open ? compact ? node.children.length ? <div className="session-tree-children" aria-label={`${sideChats.length ? "Related chats" : "Subagents"} of ${node.thread.title || "Untitled"}`}>{node.children.map((child) => treeRow(child, section, depth + 1))}</div> : null
-        : <div className="session-expanded-groups">{named?.map(entry => <Fragment key={entry.name}>{group(entry.name, entry.open.length, sectionRows(entry), false, true, "section")}</Fragment>)}{sideChats.length ? group("Side chats", sideChats.length, childRows("Side chats", sideChats), false, !named) : null}{group("Subagents", subagents.length, childRows("Subagents", subagents), false, !named)}{group("Scheduled tasks", tasks.length, <ScheduledTaskRows state={state} tasks={tasks} />, false, !named)}</div> : null}
+        : <div className="session-expanded-groups">{updates.length ? group("Updates", openPages.length, <>{updateRows(openPages)}{settledPages.length ? group("Settled", settledPages.length, updateRows(settledPages), true, false, "updates") : null}</>, false, !named) : null}{named?.map(entry => <Fragment key={entry.name}>{group(entry.name, entry.open.length, sectionRows(entry), false, true, "section")}</Fragment>)}{sideChats.length ? group("Side chats", sideChats.length, childRows("Side chats", sideChats), false, !named) : null}{group("Subagents", subagents.length, childRows("Subagents", subagents), false, !named)}{group("Scheduled tasks", tasks.length, <ScheduledTaskRows state={state} tasks={tasks} />, false, !named)}</div> : null}
     </div>;
   };
   const projectSessions = (projects: ReadonlyArray<ProjectSessions>, section: string): ReactNode[] => projects.flatMap(({ group, nodes }) => {
@@ -249,6 +252,7 @@ export function ThreadList({ state, onSelect, compact = false }: {
 const FALLBACK_BRAND = providerBrand("");
 const NO_WAITING: WaitingSession[] = [];
 const NO_SECTIONS: ReadonlyMap<string, ReadonlyArray<SessionSection>> = new Map();
+const EMPTY_UPDATES: NonNullable<HostStateSnapshot["updates"]>[string] = [];
 const EMPTY_TASKS: NonNullable<HostStateSnapshot["scheduledTasks"]>["tasks"] = [];
 const ThreadRow = memo(function ThreadRow({ thread, asks, low, movable, project, match, brand, selected, holdsActive, compact, now, selectionOnly, openThread, setMenu }: {
   thread: ThreadSummary; asks: string | undefined;

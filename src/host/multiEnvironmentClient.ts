@@ -26,7 +26,7 @@ export interface RemoteEnvironmentStatus {
   readonly expiresAt: number | null; readonly ignoredStatus?: IgnorableEnvironmentStatus;
 }
 export interface ThreadEnvironment { readonly environmentId: string; readonly label: string }
-type RemoteClient = Partial<Pick<T3Client, "sessionDrafts" | "subscribePromptSuggestion" | "pathMetadata" | "mintPeerPairingCode" | "forceStopThread" | "listPeerLinks" | "updateSettings" | "threadHandoffOptions" | "threadHandoffStart" | "threadHandoffAdopt" | "storePastedSecret" | "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & Pick<T3Client, "pullRequestRequest" | "createGuestShare" | "connect" | "disconnect" | "connected" | "onClose" | "onConfig" | "config" | "snapshotShell" | "subscribeShell" | "subscribeThread"
+type RemoteClient = Partial<Pick<T3Client, "sessionDrafts" | "sessionUpdates" | "subscribePromptSuggestion" | "pathMetadata" | "mintPeerPairingCode" | "forceStopThread" | "listPeerLinks" | "updateSettings" | "threadHandoffOptions" | "threadHandoffStart" | "threadHandoffAdopt" | "storePastedSecret" | "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & Pick<T3Client, "pullRequestRequest" | "createGuestShare" | "connect" | "disconnect" | "connected" | "onClose" | "onConfig" | "config" | "snapshotShell" | "subscribeShell" | "subscribeThread"
   | "mcpAppCallTool" | "mcpAppToolInfo" | "mcpAppReadResource" | "mcpAppUpdateModelContext" | "getThreadProjection" | "dispatch" | "answerSecretRequest" | "answerLinkRequest" | "getHistory" | "getTurnItem" | "searchThreads" | "searchThreadStream" | "createAssetUrl" | "uploadAttachment"
   | "deleteAttachment" | "getTurnDiff" | "subscribeWorktreeSetup" | "cancelWorktreeSetup" | "launchThread" | "listRefs" | "searchPaths" | "refreshProviders"
   | "startProjectClone" | "cancelProjectClone" | "retryProjectClone" | "subscribeProjectClones" | "writeProjectFile" | "deleteProject">;
@@ -526,6 +526,12 @@ export class MultiEnvironmentClient {
     const client = this.forThread(id);
     if (!client.sessionDrafts) throw new Error("Update T3 Code on this machine to keep drafts.");
     return client.sessionDrafts(id);
+  }
+  /** `environmentId` names a paired machine; omit it for the local server. */
+  sessionUpdates(environmentId?: string): ReturnType<T3Client["sessionUpdates"]> {
+    const client = this.forEnvironment(environmentId);
+    if (!client.sessionUpdates) throw new Error("Update T3 Code on this machine to read update pages.");
+    return client.sessionUpdates();
   }
   async getThreadProjection(id: string) { return this.forThread(id).getThreadProjection(id); }
   async dispatch(input: unknown): Promise<void> {

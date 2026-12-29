@@ -18,6 +18,7 @@ import { VcsCreateWorktreeInput, VcsListRefsInput, GitPreparePullRequestThreadIn
 import { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { type WorktreeSetupStreamEvent } from "@t3tools/contracts/worktreeSetup";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { SessionUpdateId, type SessionUpdateOpenResult, type SessionUpdatesEvent } from "@t3tools/contracts/sessionUpdates";
 import { SessionDraftError, SessionDraftId, SessionDraftSaveInput, SessionUnsentSaveInput, type SessionDraft, type SessionUnsent } from "@t3tools/contracts/sessionDrafts";
 import { McpAppCallToolInput, McpAppToolInfoInput, McpAppReadResourceInput, McpAppUpdateModelContextInput } from "@t3tools/contracts/mcpApps";
 import { PeerLinkCreateInput, PeerLinkRemoveInput, PeerLinkRequestAnswerInput } from "@t3tools/contracts/peerLink";
@@ -406,6 +407,16 @@ export class T3Client {
     return this.run(this.requireSession().client[V2.getTurnItem]({
       threadId: threadId(id), itemId: Schema.decodeUnknownSync(TurnItemId)(itemId),
     }));
+  }
+  /** The pages agents keep about their sessions. Only servers with the `sessionUpdates` capability know these calls. */
+  sessionUpdates() {
+    const client = () => this.requireSession().client, page = (id: string, pageId: string) => ({ threadId: threadId(id), id: Schema.decodeUnknownSync(SessionUpdateId)(pageId) });
+    return {
+      subscribe: (handler: (event: SessionUpdatesEvent) => void, onFailure: () => void): Promise<Subscription> => this.subscribe(client()[WS_METHODS.sessionUpdatesSubscribe]({}), handler, onFailure),
+      /** Clears its mark. With `marksSince` of an earlier answer, what was new then stays marked. */
+      open: (id: string, pageId: string, marksSince?: number): Promise<SessionUpdateOpenResult> => this.run(client()[WS_METHODS.sessionUpdatesOpen]({ ...page(id, pageId), ...(marksSince === undefined ? {} : { marksSince }) })),
+      setSettled: async (id: string, pageId: string, isSettled: boolean): Promise<void> => { await this.run(client()[WS_METHODS.sessionUpdatesSetSettled]({ ...page(id, pageId), isSettled })); },
+    };
   }
   /** The messages kept on a session for later. Only servers with the `sessionDrafts` capability know these calls. */
   sessionDrafts(id: string) {
