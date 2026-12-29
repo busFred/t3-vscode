@@ -108,7 +108,7 @@ export async function verifyEvenEdges(page, evidence) {
   await card.locator('small').first().waitFor(); await page.waitForFunction(() => document.querySelectorAll('.question-card [data-justified]').length === 3);
   for (const part of ['.markdown', 'legend', 'small']) assert.equal(await card.locator(`${part} [data-justified]`).count(), 1, part);
   assert.equal(await card.locator('small').first().textContent(), WORDS); assert.equal(await card.locator('small').last().textContent(), 'Simple'); assert.equal(await card.getByRole('radio', { name: `Resume ${WORDS}` }).count(), 1);
-  if (evidence) await card.screenshot({ path: `${evidence}/edges-question.png` });
+  if (evidence) { await page.setViewportSize({ width: 460, height: 1400 }); await page.waitForTimeout(400); await card.screenshot({ path: `${evidence}/edges-question.png` }); }
 
   await page.evaluate(([state, className, style]) => { delete window.__select; delete window.__taken; document.body.className = className; document.documentElement.style.cssText = style; window.__replace({ justifiedText: undefined, ...state }); }, [original.state, original.className, original.style]); await page.setViewportSize(viewport);
   console.log(`PASS: Longer text has even edges (${filled} of ${all} lines) in answers, own messages and question cards, stays put while it arrives, and is copied, quoted and found as before.`);

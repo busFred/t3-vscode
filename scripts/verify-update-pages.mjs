@@ -41,9 +41,9 @@ export async function verifyUpdatePages(page, evidence) {
   await page.evaluate(page => { document.body.dataset.surface = 'panel'; window.__page = page; window.__requests = []; window.__mentionAnswers = ({ method }) => method === 'readUpdatePage' ? (window.__replace({ updatePage: { ...window.__state.updatePage, seen: true, row: { ...window.__state.updatePage.row, mark: null } } }), window.__page) : method === 'settleUpdatePage' ? true : undefined; }, PAGE);
   for (const [status, words] of [['loading', 'Opening the page…'], ['off', 'switched off in the settings of Workstation'], ['old', 'without update pages'], ['gone', 'does not exist any more'], ['away', 'is not connected']]) { await tab({ status }); await page.locator('.update-page-notice').getByText(words).waitFor(); }
   assert.deepEqual(await asked('readUpdatePage'), [], 'Nothing is asked of a machine that has no page');
-  await page.evaluate(figures => window.__replace({ figures }), true); await tab({ status: 'ready', row: rowOf(PAGE) }); await page.getByRole('heading', { name: 'How fast a chat opens' }).waitFor(); await reads(1);
+  await page.evaluate(() => window.__replace({ figures: true, justifiedText: true })); await tab({ status: 'ready', row: rowOf(PAGE) }); await page.getByRole('heading', { name: 'How fast a chat opens' }).waitFor(); await reads(1);
   const sections = page.locator('.update-page-body section'), marks = () => page.locator('.update-page-body section .update-mark').allTextContents();
-  assert.equal(await sections.count(), 2); assert.deepEqual(await marks(), ['changed']); assert.equal(await sections.nth(1).locator('strong').textContent(), 'Windows'); await sections.first().locator('.figure-drawing svg').waitFor();
+  assert.equal(await sections.count(), 2); assert.deepEqual(await marks(), ['changed']); assert.equal(await sections.nth(1).locator('strong').textContent(), 'Windows'); await sections.first().locator('.figure-drawing svg').waitFor(); await sections.first().locator('p[data-justified]').waitFor();
   const local = await page.evaluate(time => new Date(time).getMinutes(), PAGE.updatedAt); assert.match(await page.locator('.update-page-body article > .subtle').innerText(), new RegExp(`^As of .*:${local}`));
   for (const name of Object.keys(THEMES)) { await theme(name); await picture(`page-${name}`); } await theme('gray');
 
@@ -58,7 +58,7 @@ export async function verifyUpdatePages(page, evidence) {
   await page.getByRole('button', { name: 'Speed up the chat' }).click(); assert.deepEqual(await asked('openSessionTab'), [{ threadId: 'thread-one' }]);
   await tab({ status: 'gone' }); await page.getByText('does not exist any more').waitFor(); assert.equal(await sections.count(), 0);
 
-  await page.evaluate(([state, surface, className, style]) => { delete window.__mentionAnswers; delete window.__page; if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; document.body.className = className; document.documentElement.style.cssText = style; window.__replace({ figures: undefined, updates: undefined, updatePage: undefined, ...state }); }, [original.state, original.surface, original.className, original.style]); await page.setViewportSize(viewport);
+  await page.evaluate(([state, surface, className, style]) => { delete window.__mentionAnswers; delete window.__page; if (surface === undefined) delete document.body.dataset.surface; else document.body.dataset.surface = surface; document.body.className = className; document.documentElement.style.cssText = style; window.__replace({ figures: undefined, justifiedText: undefined, updates: undefined, updatePage: undefined, ...state }); }, [original.state, original.surface, original.className, original.style]); await page.setViewportSize(viewport);
   await page.getByRole('textbox', { name: 'Message', exact: true }).waitFor();
   console.log('PASS: Links to update pages, their rows in the list with marks and settled ones, and the tab of a page with marks, changes, notices, Settle and copy.');
 }
