@@ -2214,6 +2214,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - A selection over a figure copies its fence, and a quote over it stands for its source, as in mt3. Words picked inside it are only those words.
 - One that cannot be drawn says why and shows its source; an unfinished one is code until its closing line is there.
 - Not taken over: the LaTeX view, copying as a picture, a button that copies the table, a Cite button on the figure, and the notes that ask the agent to fix one.
+- Validation: `figure.test.ts`, `verify-figures.mjs`.
 
 ### Update pages
 
@@ -2225,7 +2226,9 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Reading a page tells the server that the user has seen it. So the tab asks for it only while it is on screen, and what changed is new again when the reader comes back.
 - The host follows the pages of every connected machine with one subscription each (`src/host/updatePages.ts`). A machine that is away keeps its rows, and an open page says that it may have changed.
 - **Settle**, **Open again** and a copy as Markdown. A tab is back after a restart, by the address in its state.
+- Trap: an explicit reconnect closes the subscriptions without the event an unexpected drop gives, so `connect()` follows the pages again itself.
 - Not taken over: earlier versions of a section, moving and deleting pages, marking one unread, copying its link, quoting a page into the message box, and keeping the reading place.
+- Validation: `updatePages.test.ts`, `verify-preview-tabs.mjs`, and the calls of the host against a real mt3 0.1.18-rev.6 server.
 
 ### Two-column reading
 
