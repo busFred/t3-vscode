@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.28 — Prerelease
+
+Works best with mt3 0.1.18-rev.5, the unofficial fork that was called T3 Code before. Older versions and official T3 Code work as they did with 0.3.27; what they lack stays hidden.
 
 **Move to a window of its own** and **Maximize** belong to the large question of **Fork Features** (Settings → Connection), which is off unless you turned it on. Everything else is for everyone.
 
