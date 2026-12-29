@@ -23,7 +23,7 @@
 ### Documentation
 
 - The README opens with a clear notice that this extension is unofficial and not made by T3 Tools.
-- The README says which T3 Code the extension works with: the official one and busFred's fork. The fork is not needed.
+- The README says which T3 Code the extension works with: the official one and the unofficial fork mt3. The fork is not needed.
 
 ## 0.3.27 — Prerelease
 
@@ -316,7 +316,7 @@ Works with T3 Code fork 0.1.17-rev.4 and later as T3 Code itself does there. Wit
 
 ## 0.3.17 — Prerelease
 
-- Synced the bundled T3 Code client packages from the busFred/myt3code fork release 0.1.15-rev.0 (T3 Code 0.1.15). The source pin is recorded in `vendor/VERSION.json`; the minimum supported server is unchanged.
+- Synced the bundled T3 Code client packages from the fork release 0.1.15-rev.0 (T3 Code 0.1.15). The source pin is recorded in `vendor/VERSION.json`; the minimum supported server is unchanged.
 - Rename a machine: a connected machine running T3 Code 0.1.15 or later, including this computer, has a **Rename** (pencil) button in the Machines list. The name is saved on that machine, so every device that connects to it shows it; leaving it empty gives the machine its computer name. The list also follows names changed elsewhere, and keeps them while a machine is offline. Older servers show no Rename button.
 - Less data over the connection to T3 Code 0.1.15 servers, as T3 Code's own client asks for: streamed replies arrive as appended text, settled thoughts, subagent results and checkpoint file lists arrive trimmed (their full text loads when you expand them), settings leave out default values, and the session list leaves out default fields. Older servers keep sending everything, as before. The extension also stopped opening a second copy of the server settings stream.
 - A thread menu's submenus (Snooze, Tags, Auto-settle, Copy) open beside the menu instead of on top of it in a narrow sidebar. The menu shifts a little when needed, and a submenu too wide for either side wraps its text.
@@ -328,7 +328,7 @@ Works with T3 Code fork 0.1.17-rev.4 and later as T3 Code itself does there. Wit
 
 ## 0.3.16 — Prerelease
 
-- Synced the bundled T3 Code client packages from the busFred/myt3code fork release. The source pin is recorded in `vendor/VERSION.json`; the minimum supported official server is unchanged.
+- Synced the bundled T3 Code client packages from the fork release. The source pin is recorded in `vendor/VERSION.json`; the minimum supported official server is unchanged.
 - Optional fork features are off by default under **Connection → Fork Features: Enabled**. On a supported fork server, shared model preferences keep favorites, visibility and model order in server settings and apply changes across compatible connected machines. Switching the feature off restores the extension's own saved preferences.
 - With fork features enabled, the Machines list can automatically pair full-access linked machines from the local server. Automatically paired machines are labeled and follow the link's lifecycle; manual pairings and remembered removals are respected. Automatic additions can be paused separately.
 - Shared-machine polling runs only in the focused window, reads stored link names without probing machines, and skips unchanged catalog work. Cross-window catalog locks protect pairing and edits, recover expired or damaged owners, and allow renewed tokens to be saved if the lock is unavailable. Failed self-revocation is reported in the T3 VSCode output channel.

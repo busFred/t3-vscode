@@ -1,11 +1,11 @@
 # T3 VSCode
 
 > [!CAUTION]
-> **Unofficial. Not made by T3 Tools.** This extension is made by [busFred](https://github.com/busFred). It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc., who make T3 Code.
+> **Unofficial. Not made by T3 Tools.** This extension is not affiliated with, endorsed by, or maintained by T3 Tools, Inc., who make T3 Code.
 
 A VS Code extension for a [T3 Code](https://github.com/pingdotgg/t3code) server that you run yourself: workspace sessions and agent chat in editor or sidebar tabs, beside your code instead of in a browser. Colors follow your VS Code theme.
 
-**It works with the official T3 Code.** The author also keeps a [fork of T3 Code](https://github.com/busFred/myt3code). **You do not need that fork**, and nothing here asks you to switch. What was made for the fork is off until you turn it on in the settings; see [Which T3 Code](#which-t3-code).
+**It works with the official T3 Code.** The author also keeps an [unofficial fork of T3 Code](https://github.com/busFred/myt3code). **You do not need that fork**, and nothing here asks you to switch. What was made for the fork is off until you turn it on in the settings; see [Which T3 Code](#which-t3-code).
 
 Install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=hungtienhuang.t3-vscode); each version is also a [GitHub release](https://github.com/busFred/t3-vscode/releases) with its VSIX.
 
@@ -55,7 +55,7 @@ Captured from the extension in an isolated VS Code window with synthetic convers
 
 ## Which T3 Code
 
-| | Official T3 Code | busFred's fork, `myt3code` |
+| | Official T3 Code | The unofficial fork, mt3 |
 | --- | --- | --- |
 | What it is | The original, by [T3 Tools](https://github.com/pingdotgg/t3code) | An [unofficial personal fork](https://github.com/busFred/myt3code) that follows the official stable releases |
 | What to do here | Nothing. This is how the extension is set up | Turn on **Fork Features: Enabled** (`t3-vscode.forkFeatures.enabled`) under **Connection** in the settings |

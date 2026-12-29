@@ -290,7 +290,7 @@ The model picker browses configured provider instances and Favorites. Search fin
 
 By default, favorites, visibility and ordering are saved in VS Code. Configure them with the picker's stars and **Manage models** controls. Custom models continue to come from the conversation's T3 server.
 
-Enable **Fork Features: Enabled** (`t3-vscode.forkFeatures.enabled`) under **Connection** in native Settings to use shared model preferences when the connected server supports them. This setting is off by default and only applies to the busFred/myt3code fork. The picker reads the conversation's server settings, and changes also apply on other connected, supported fork servers with the same provider instance and driver. Each machine retains its own extra models in its order. Official T3 Code and unsupported servers continue using VS Code's saved preferences. Turn the setting off at any time to return to those saved preferences.
+Enable **Fork Features: Enabled** (`t3-vscode.forkFeatures.enabled`) under **Connection** in native Settings to use shared model preferences when the connected server supports them. This setting is off by default and only applies to the mt3 fork. The picker reads the conversation's server settings, and changes also apply on other connected, supported fork servers with the same provider instance and driver. Each machine retains its own extra models in its order. Official T3 Code and unsupported servers continue using VS Code's saved preferences. Turn the setting off at any time to return to those saved preferences.
 
 ## References, citations and attachments
 
