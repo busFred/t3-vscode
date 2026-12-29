@@ -783,8 +783,8 @@ test("Algorithms are drawn as the machine of the conversation is set", async (t)
   client.config = { ...client.config!, settings: { ...settings, pseudocodeEnabled: true } }; assert.equal(host.snapshot().pseudocode, true);
 });
 test("Figures are drawn only where the machine has the setting, which an older server leaves out", async (t) => {
-  const { host, client } = await harness(); t.after(() => host.dispose()); const settings = client.config!.settings!, environment = client.config!.environment!;
-  const set = (has: boolean, on: boolean) => { client.config = { ...client.config!, environment: { ...environment, capabilities: { ...environment.capabilities, ...(has ? { sessionUpdates: true } : {}) } }, settings: { ...settings, figuresAndUpdatesEnabled: on } } as typeof client.config; return host.snapshot().figures; };
+  const { host, client } = await harness(); t.after(() => host.dispose()); const settings = client.config!.settings!, environment = client.config!.environment;
+  const set = (has: boolean, on: boolean) => { client.config = { ...client.config!, environment: { ...environment, capabilities: { ...environment?.capabilities, ...(has ? { sessionUpdates: true } : {}) } }, settings: { ...settings, figuresAndUpdatesEnabled: on } } as typeof client.config; return host.snapshot().figures; };
   assert.deepEqual([set(true, true), set(true, false), set(false, true)], [true, undefined, undefined]);
 });
 test("Pasted keys are stored on a T3 0.1.17 server under the conversation, or one stable id for a new chat", async (t) => {
