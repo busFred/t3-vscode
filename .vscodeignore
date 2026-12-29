@@ -1,7 +1,6 @@
 # The host and webview bundle their runtime dependencies. Ship only these files.
 **/*
 !package.json
-!README.md
 !CHANGELOG.md
 !LICENSE
 !SUPPORT.md

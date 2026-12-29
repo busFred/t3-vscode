@@ -1,5 +1,5 @@
 /** Build an installer into one predictable directory; never installs the extension. */
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -21,8 +21,11 @@ if (undoGate) {
 }
 const output = join(root, "target-installer");
 await mkdir(output, { recursive: true });
+// The Marketplace does not draw GitHub's red box and would show its "[!CAUTION]" as text.
+const storeReadme = "target-installer/store-readme.md";
+await writeFile(join(root, storeReadme), (await readFile(join(root, "README.md"), "utf8")).replace(/^> \[!CAUTION\]\n/m, ""));
 const cli = createRequire(import.meta.url).resolve("@vscode/vsce/vsce");
-const child = spawn(process.execPath, [cli, "package", "--no-dependencies", ...(manifest.preview ? ["--pre-release"] : []), "--out", output], { cwd: root, stdio: "inherit" });
+const child = spawn(process.execPath, [cli, "package", "--no-dependencies", "--readme-path", storeReadme, ...(manifest.preview ? ["--pre-release"] : []), "--out", output], { cwd: root, stdio: "inherit" });
 process.exitCode = await new Promise((resolve, reject) => {
   child.once("error", reject);
   child.once("exit", (code) => resolve(code ?? 1));

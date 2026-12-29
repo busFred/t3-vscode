@@ -16,8 +16,13 @@
 - **The box for a quote's comment** can be moved and resized.
 - **The pencil of a label** is always there, not only under the pointer.
 
+### Icon
+
+- The extension has an icon of its own: t3 in front of an M, above the ribbon.
+
 ### Documentation
 
+- The README opens with a clear notice that this extension is unofficial and not made by T3 Tools.
 - The README says which T3 Code the extension works with: the official one and busFred's fork. The fork is not needed.
 
 ## 0.3.27 — Prerelease
