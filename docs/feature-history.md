@@ -1130,13 +1130,21 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Compact composer
 
+#### Unreleased — links by pasting in answers and notes
+
+- An address pasted over marked words makes them its link also in the answer to a question and in the note on an option, as in mt3. One undo brings the words back, marked as they were. It belongs to Fork Features, like the other formatting of these two fields.
+- They stay plain text fields: the Markdown `[words](address)` shows, and the cursor stands right behind it. `linkMarkdown` in `composerEditing.ts` makes the link and `markdownField.ts` puts it in as one step of the field's own undo.
+- What cannot be a link is replaced by the address, by the rules of the message box. One differs: part of the words in inline code is replaced too, as plain text cannot split the code around a link. The whole code with its backticks can be one.
+- Trap: VS Code pastes through `execCommand`, which refuses another one inside it, so the link goes in right after the paste.
+- Validation: `composerEditing.test.ts`, `verify-fork-answer-undo.mjs`, and `verify-native-undo.mjs`, which pastes from the computer's clipboard into both fields in real VS Code. The gate shows the page a question that no agent asked, so it needs no model for this.
+
 #### v0.3.30 — links by pasting
 
 - As in mt3 0.1.18-rev.11: an address pasted over marked words makes them its link, `[words](address)`, and a bare address is drawn as a link once the cursor has left it. What is sent and copied stays Markdown.
 - Words that cannot be a link are replaced, as before: where they touch a link or an address that is there, over a line's end, in a code block, with Ctrl+Shift+V, or when more than an address is pasted. Words in inline code become a link that keeps the code, as in mt3.
 - The shared `linkSelectedWords` would put a link into a link when words inside one are marked, so `MessageField` refuses that before it.
 - The link goes in as one replacement of the words, not as two insertions around them: after undo, redo, undo and redo the cursor would else stand inside the link. Each paste is one undo step and one redo step, by itself, and nothing beside the text (pictures, a draft's time) changes with it.
-- Only the message box does this. The answer to a question and an option's note are plain text fields.
+- Only the message box did this at first; the answer to a question and an option's note followed, see above.
 - Validation: `verify-message-links.mjs`, `verify-composer-undo.ts` and `verify-native-undo.mjs`, which pastes from the computer's clipboard in both kinds of tabs.
 
 #### v0.3.27 — tables in the message box

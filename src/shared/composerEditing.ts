@@ -1,3 +1,4 @@
+import { bareWebAddresses, inlineMarkdownLinks } from "@t3tools/shared/inlineLinks";
 import type { TextSelection } from "./composerAttachments.js";
 
 export interface MarkdownEdit {
@@ -51,6 +52,15 @@ function listLine(line: string) {
   const match = /^([ \t]*)(?:(\d{1,9})([.)])|([-+*]))([ \t]+)(\[[ xX]\][ \t]+)?(.*)$/.exec(line);
   if (!match) return null;
   return { indent: match[1]!, number: match[2], delimiter: match[3], bullet: match[4], task: !!match[6], body: match[7]!, prefixLength: line.length - match[7]!.length };
+}
+
+/** The marked words as a link to a pasted address. Null where they cannot be one, as over a line's end, in code, or where they touch a link that is there. */
+export function linkMarkdown(text: string, selection: TextSelection, address: string): MarkdownEdit | null {
+  const range = selectionIn(text, selection), from = lineStart(text, range.start), newline = text.indexOf("\n", range.start), line = text.slice(from, newline < 0 ? text.length : newline);
+  const start = range.start - from, end = range.end - from, words = line.slice(start, end), [web] = bareWebAddresses(address), touched = (link: TextSelection) => link.start < end && link.end > start;
+  if (web?.start !== 0 || web.end !== address.length || !words.trim() || end > line.length || inFence(text, from) || inlineMarkdownLinks(line).some(touched) || bareWebAddresses(line).some(touched)) return null;
+  const link = `[${words}](${/[()]/.test(address) ? `<${address}>` : address})`, made = inlineMarkdownLinks(line.slice(0, start) + link + line.slice(end)).find((entry) => entry.start === start);
+  return made?.end === start + link.length && made.label === words.trim() ? insert(range.start, range.end, link) : null;
 }
 
 /** Return null to let the textarea insert an ordinary newline, including inside code fences. */

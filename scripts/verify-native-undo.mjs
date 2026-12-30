@@ -47,7 +47,7 @@ export async function verifyNativeUndo(options) {
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
 const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the window', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
-  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal', 'address pasted over marked words', 'pasted address', 'paste into the words of a label', 'picture by its number', 'picture named by right-click'].map((part) => `${view}: ${part}`)), `${EXISTING}: text of another computer`, `${EXISTING}: both unsent texts`, `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: words of a label`, `${EXISTING}: table by the button`, `${EXISTING}: pasted table`, `${EXISTING}: right-click on a table`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, ...['time of a draft', 'lines of a file that changed', 'comment on a quote', 'numbers of quotes', 'reply to another message'].map((part) => `${EXISTING}: ${part}`), `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
+  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal', 'address pasted over marked words', 'pasted address', 'paste into the words of a label', 'picture by its number', 'picture named by right-click'].map((part) => `${view}: ${part}`)), `${EXISTING}: text of another computer`, `${EXISTING}: both unsent texts`, `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: words of a label`, `${EXISTING}: table by the button`, `${EXISTING}: pasted table`, `${EXISTING}: right-click on a table`, `${FRESH}: address pasted over marked words of an answer`, `${FRESH}: address pasted over marked words of a note`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, ...['time of a draft', 'lines of a file that changed', 'comment on a quote', 'numbers of quotes', 'reply to another message'].map((part) => `${EXISTING}: ${part}`), `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
   try { await verifyParts(options, failures, pass); } catch (error) { failures.push(error); console.error(error.message); }
@@ -483,6 +483,34 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       pass(`${label}: right-click on a table`, "; each row of VS Code's menu is one undo step");
     } catch (error) { failures.push(error); console.error(`${label}: right-click on a table: ${error.message}`); await workbench.keyboard.press('Escape'); }
   };
+  /** The answer to a question and a note are plain fields with an undo of their own. No agent asks here: the page is shown a question of a machine that does not exist, so the extension keeps nothing of it. This page takes no state of the extension after that, so its tab has to be closed next. */
+  const answerLinks = async (view, label) => {
+    const own = '.answer-box .question-custom', note = '.question-card textarea[aria-label^="Note on"]', address = 'https://notes.example/a_(b)?c=1', typed = 'a tall oak', linked = `a tall [oak](<${address}>)`;
+    const holds = async (field, text, how) => { try { await view.wait(`document.querySelector('${field}')?.value === ${JSON.stringify(text)}`, 5_000); } catch { throw new Error(`${how}: expected ${JSON.stringify(text)}, got ${JSON.stringify(await view.evaluate(`document.querySelector('${field}')?.value`))}`); } };
+    await reset(view, ''); await view.evaluate(`window.addEventListener('message', ({ data }) => { if (data?.event === 'stateChanged' && data.data.revision < 1_000_000) window.__lastState = data.data; })`);
+    try {
+      await forkFeatures(true); await view.wait(`document.querySelector('.composer-area.with-row') && window.__lastState?.fork`, 20_000);
+      const question = { requestId: 'undo-question', createdAt: new Date().toISOString(), responseCapability: 'live', dismissible: true, questions: [{ id: 'tree', header: 'Tree', question: 'Which tree?', options: [{ label: 'Oak', description: '' }, { label: 'Elm', description: '' }] }] };
+      await view.evaluate(`window.postMessage({ event: 'stateChanged', data: { ...window.__lastState, revision: window.__lastState.revision + 1_000_000, answering: { machine: 'nowhere', files: true, held: {} }, pending: { approvals: [], secrets: [], userInputs: [${JSON.stringify(question)}] } } }, '*')`);
+      await view.wait('document.querySelector(".question-card")', 20_000); if (await view.evaluate('!document.querySelector(".question-card.asks")')) await click(view, '.question-card.collapsed .request-heading'); await view.wait(`document.querySelector('${own}')`, 5_000);
+      for (const [name, field, opener] of [['an answer', own, own], ['a note', note, '.question-card .note-add']]) {
+        await click(view, opener); await view.wait(`document.activeElement === document.querySelector('${field}') && document.hasFocus()`, 5_000); await workbench.keyboard.type(typed, { delay: 40 }); await holds(field, typed, 'Typed');
+        await view.evaluate(`navigator.clipboard.writeText(${JSON.stringify(address)})`); await view.evaluate(`document.querySelector('${field}').setSelectionRange(7, 10)`); await noticed(); await workbench.keyboard.press('Control+v'); await holds(field, linked, 'Pasted');
+        for (const redo of ['Control+y', 'Control+Shift+z']) {
+          await workbench.keyboard.press('Control+z'); await holds(field, typed, 'One step back'); assert.deepEqual(await view.evaluate(`[document.querySelector('${field}').selectionStart, document.querySelector('${field}').selectionEnd].join()`), '7,10', 'The words are marked again');
+          await workbench.keyboard.press(redo); await holds(field, linked, 'One step forward');
+        }
+        await workbench.keyboard.type('!'); await holds(field, `${linked}!`, 'Typing goes on behind the link'); await workbench.keyboard.press('Control+z'); await holds(field, linked, 'Only the typing');
+        await workbench.keyboard.press('Control+z'); await holds(field, typed, 'One step back'); await workbench.keyboard.press('Control+z'); await holds(field, 'a tall ', 'The typing before it');
+        pass(`${label}: address pasted over marked words of ${name}`, ' is one undo step, with both redo keys');
+      }
+    } catch (error) { failures.push(error); console.error(`${label}: links in an answer: ${error.message}`); }
+    finally {
+      // The parts after this one paste a picture of the computer's clipboard.
+      const png = (await readFile(join(home, 'clipboard-fixture.png'))).toString('base64'); await view.evaluate(`navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([Uint8Array.from(atob(${JSON.stringify(png)}), c => c.charCodeAt(0))], { type: 'image/png' }) })])`);
+      await forkFeatures(false); await sidebar.wait('!document.querySelector(".dedicated-sessions.low-rows")', 20_000);
+    }
+  };
   /** Where a row of the menu that VS Code draws stands. */
   const menuRow = async (name) => {
     const find = () => workbench.evaluate((name) => { const look = (root) => { for (const node of root.querySelectorAll('*')) { if (node.classList?.contains('action-label') && node.closest('.monaco-menu') && node.textContent === name) { const box = node.getBoundingClientRect(); return { x: box.x + 12, y: box.y + box.height / 2 }; } const inside = node.shadowRoot && look(node.shadowRoot); if (inside) return inside; } return null; }; return look(document); }, name);
@@ -668,7 +696,7 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
   await typeAndUndo(fresh, 'new chat tab');
   await refusedPicture(fresh, FRESH);
   await sendKeepsUndo(fresh, FRESH);
-  await insertions(fresh, FRESH); await labelled(fresh, FRESH);
+  await insertions(fresh, FRESH); await labelled(fresh, FRESH); await answerLinks(fresh, FRESH);
 
   // Close the plain panel so Sessions opens a distinct custom editor for the same fixture.
   const tab = await conversationTab(fresh);

@@ -1,5 +1,5 @@
 import { JustifiedText } from "../justifiedText/JustifiedText";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AppWindowIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleHelpIcon, CopyIcon, FileIcon, Maximize2Icon, Minimize2Icon, MinusIcon, QuoteIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react";
 import { seedUserInputDraftAnswers, type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
@@ -188,7 +188,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     onDragLeave: (event: DragEvent<HTMLElement>) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDropping(false); },
     onDrop: (event: DragEvent) => { setDropping(false); if (!event.dataTransfer.files.length) return; event.preventDefault(); event.stopPropagation(); addFiles([...event.dataTransfer.files]); },
   } : {};
-  const editor = markdownField(() => noteField() ?? answerField(), preferences.listAssist), onEditingKey = fork ? editor.key : () => false, next = index < questions.length - 1;
+  const editor = markdownField(() => noteField() ?? answerField(), preferences.listAssist), onEditingKey = fork ? editor.key : () => false, onEditingPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => { if (fork) editor.paste(event); }, next = index < questions.length - 1;
   const fileList = (files: typeof answer.files) => files.length ? <div className="answer-files" role="group" aria-label="Files of this answer">{files.map((file) => <AnswerFile key={file.key} file={file} machine={machine} threadId={threadId} requestId={requestId} disabled={disabled} onRemove={removeFile} />)}</div> : null;
   const fields = <fieldset key={`answer:${question.id}`} disabled={disabled}><legend><JustifiedText text={question.question} /></legend>
     <div className="question-options">{question.options.map((option, at) => {
@@ -198,7 +198,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
         <input type={question.multiSelect ? "checkbox" : "radio"} name={question.id} checked={selected} aria-keyshortcuts={at < 9 ? `${at + 1} Alt+${at + 1}` : undefined} onClick={(event) => { choose(value); if (event.detail) focusAnswer(); }} readOnly />
         <span><strong>{option.label}</strong><small><JustifiedText text={option.description} /></small>{option.preview ? <pre className="whitespace-pre-wrap">{option.preview}</pre> : null}</span>{at < 9 ? <kbd className="question-option-key" aria-hidden="true">{large ? `Alt+${at + 1}` : at + 1}</kbd> : null}</label>;
       return notes ? <div key={value}><div className="question-option-row">{row}{fork ? <button type="button" className="note-add" style={noted ? { visibility: "hidden" } : undefined} aria-label={`Add a note to ${option.label}`} onClick={() => setNoting(id)}>+ note</button> : null}</div>
-        {noted ? <OptionNote undoId={undoId(value)} pictures={picturesOf(value)} label={option.label} text={note} focus={noting === id} files={fileList(files)} onEditingKey={onEditingKey} onFiles={(files) => addFiles(files, value)} onFocus={(field) => { setNoting(id); setAnswerField(field); }}
+        {noted ? <OptionNote undoId={undoId(value)} pictures={picturesOf(value)} label={option.label} text={note} focus={noting === id} files={fileList(files)} onEditingKey={onEditingKey} onEditingPaste={onEditingPaste} onFiles={(files) => addFiles(files, value)} onFocus={(field) => { setNoting(id); setAnswerField(field); }}
           onChange={(text) => { setNoting(id); change(noteOption(answer.choice(question.id) ?? seeds[question.id], value, text)); }} onLeave={() => setNoting((before) => before === id ? null : before)} onDone={focusAnswer} /> : null}</div> : row;
     })}</div>
   </fieldset>;
@@ -210,7 +210,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
     {fork ? <ComposerFormatting disabled={disabled || !takesText} listAssist={preferences.listAssist} onListAssist={() => setPreferences({ listAssist: !preferences.listAssist })} onAttach={() => { const note = noteField(); pickedFor.current = note ? noting?.slice(question.id.length + 1) : undefined; picker.current?.click(); }} onFormat={editor.format} onIndent={editor.indent} assistIcon tabs={large ? undefined : <AnswerTabs open="answer" onOpen={toMessage} />} /> : null}
     <input ref={picker} type="file" multiple hidden onChange={(event) => { addFiles([...event.target.files ?? []], pickedFor.current); event.target.value = ""; if (pickedFor.current === undefined) focusAnswer(); }} />
     {takesText ? <CustomAnswer key={question.id} undoId={undoId()} pictures={picturesOf()} disabled={disabled} onEditingKey={onEditingKey} sendShortcut={state.sendShortcut} className={dropping ? "question-custom dropping" : "question-custom"} aria-label={`Answer: ${question.header}`} placeholder={!question.options.length ? "Your answer…" : fork ? "Comment on the whole question" : "Add words, or answer in your own…"} value={draftOf(question).customAnswer ?? ""} onFocus={(event) => setAnswerField(event.currentTarget)}
-      onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); addFiles([...event.clipboardData.files]); }}
+      onPaste={(event) => { if (!event.clipboardData.files.length) { onEditingPaste(event); return; } event.preventDefault(); addFiles([...event.clipboardData.files]); }}
       onChange={(event) => change(typeWords(question, answer.choice(question.id) ?? seeds[question.id], event.target.value))} /> : fork ? <p className="answer-none">Pick an option above.</p> : null}
     {fileList(filesOf(question.id).filter((file) => file.option === undefined || !notes))}
     {answer.error ? <p className="composer-attachment-error" role="alert">{answer.error}{answer.discard ? <> <button type="button" className="text-button" onClick={answer.discard}>Discard my change</button></> : null}</p> : null}{mine?.unsure && !mine.sending ? <p className="composer-attachment-error" role="status">This may have been sent. Look before you send again.</p> : null}

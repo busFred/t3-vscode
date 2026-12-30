@@ -1,14 +1,14 @@
 import { useOwnUndo, type FieldPictures } from "../ownUndo";
-import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react";
 
 /** The user's words and files on one option. Empty again and left, it is gone. */
-export function OptionNote({ undoId, pictures, label, text, focus, files, onEditingKey, onChange, onFiles, onFocus, onLeave, onDone }: {
+export function OptionNote({ undoId, pictures, label, text, focus, files, onEditingKey, onEditingPaste, onChange, onFiles, onFocus, onLeave, onDone }: {
   /** Whose undo it goes on with, when it comes back. */
   readonly undoId: string; readonly pictures: FieldPictures; readonly label: string; readonly text: string;
   /** It was just opened. */
   readonly focus: boolean;
   readonly files: ReactNode;
-  readonly onEditingKey: (event: KeyboardEvent) => boolean; readonly onChange: (text: string) => void; readonly onFiles: (files: ReadonlyArray<File>) => void;
+  readonly onEditingKey: (event: KeyboardEvent) => boolean; readonly onEditingPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => void; readonly onChange: (text: string) => void; readonly onFiles: (files: ReadonlyArray<File>) => void;
   readonly onFocus: (field: HTMLTextAreaElement) => void; readonly onLeave: () => void; readonly onDone: () => void;
 }) {
   const field = useRef<HTMLTextAreaElement>(null); useOwnUndo(undoId, field, pictures);
@@ -24,7 +24,7 @@ export function OptionNote({ undoId, pictures, label, text, focus, files, onEdit
   return <div className="question-note-box" onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); event.stopPropagation(); onFiles([...event.dataTransfer.files]); }}>
     <textarea ref={field} rows={1} className="question-note" aria-label={`Note on ${label}`} value={text} onChange={(event) => onChange(event.target.value)} onFocus={(event) => onFocus(event.currentTarget)}
       onBlur={(event) => { if (event.relatedTarget) onLeave(); else if (document.hasFocus()) leaveSoon(); }}
-      onPaste={(event) => { if (!event.clipboardData.files.length) return; event.preventDefault(); onFiles([...event.clipboardData.files]); }}
+      onPaste={(event) => { if (!event.clipboardData.files.length) { onEditingPaste(event); return; } event.preventDefault(); onFiles([...event.clipboardData.files]); }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (event.key === "Escape" ? text !== "" : onEditingKey(event) ? (event.preventDefault(), true) : event.key !== "Enter" || event.shiftKey) return;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { textReplacement, renumberMarkdownList, wrapMarkdownSelection, continueMarkdownList, formatMarkdown, indentMarkdown, protectMarkdownSelection, type MarkdownEdit } from "./composerEditing.js";
+import { textReplacement, renumberMarkdownList, wrapMarkdownSelection, continueMarkdownList, formatMarkdown, indentMarkdown, linkMarkdown, protectMarkdownSelection, type MarkdownEdit } from "./composerEditing.js";
 
 const cursor = (text: string) => ({ start: text.length, end: text.length });
 const apply = (text: string, edit: MarkdownEdit | null) => { assert.ok(edit); return text.slice(0, edit.start) + edit.text + text.slice(edit.end); };
@@ -107,5 +107,15 @@ test("A text replacement is the shortest edit between two values, on whole chara
     for (const boundary of [edit.start, edit.end]) assert.ok(!lowSurrogateAt(before!, boundary), `${before} -> ${after} splits a pair at ${boundary}`);
     assert.ok(!/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(edit.text), "the replacement itself holds whole characters");
   }
+});
+test("an address over marked words makes them its link, and nothing else is one", () => {
+  const web = "https://z.example", over = (text: string, words: string, address = web) => { const start = text.indexOf(words), edit = linkMarkdown(text, { start, end: start + words.length }, address); return edit && apply(text, edit); };
+  assert.equal(over("see the notes ok", "the notes"), `see [the notes](${web}) ok`);
+  assert.equal(over("one\nsee this", "this", "https://n.example/x_(y)"), "one\nsee [this](<https://n.example/x_(y)>)");
+  assert.equal(over("run `tests` ok", "`tests`"), `run [\`tests\`](${web}) ok`);
+  assert.equal(over("[a](https://a.example) and a ` here", "here"), `[a](https://a.example) and a \` [here](${web})`);
+  for (const [text, words] of [["one\ntwo", "e\nt"], ["one\n", "one\n"], ["see", ""], ["a  b", "  "], ["```\na word\n```", "word"], ["run `the tests` ok", "tests"], ["see [the notes](https://a.example)", "notes"], ["see [the notes](https://a.example)", "see [the"], ["at https://a.example/b now", "example/b"], ["![alt](a.png)", "alt"], ["a [b", "[b"]] as const)
+    assert.equal(over(text, words), null, `${text}: ${words}`);
+  for (const address of ["", "words", `at ${web}`, `${web} ${web}`, "file:///a"]) assert.equal(over("see this", "this", address), null, address);
 });
 const lowSurrogateAt = (value: string, position: number) => { const code = value.charCodeAt(position); return code >= 0xdc00 && code <= 0xdfff; };
