@@ -362,6 +362,10 @@ test("the hover's list offers the single accounts of a provider, remembers one, 
   assert.deepEqual(rows(both), ["Codex · 2 accounts", "- soon@example.test", "- late@example.test *", "Claude · 1 account", "Automatic"]);
   assert.deepEqual(rows(groups(soon, claude)), ["Codex · 1 account", "Claude · 1 account", "Automatic *"], "an account that is gone: Automatic");
   assert.equal(choice.resolve(both)?.account, wanted, "and it is back with its reports");
+  assert.deepEqual(rows(groups(late)), ["Codex · 1 account", "- late@example.test *", "Automatic"], "the only one left that reports: the way back to Automatic stays");
+  const closed = (all: ReturnType<typeof groups>, open: boolean) => usageHoverKey({ account: wanted, group: undefined, notices: [], now, open, choices: usageChoices(all, choice.resolve(all), reference) }, null);
+  const other = groups(late, soon, { ...claude, usageLimits: undefined as never });
+  assert.equal(closed(other, false), closed(both, false), "a change in the closed list redraws nothing"); assert.notEqual(closed(other, true), closed(both, true));
   await choice.save("codex"); assert.equal(choice.resolve(both)?.account, undefined); assert.equal(choice.resolve(both)?.group.driver, "codex");
 
   // Broadcast mode: no address in what is shown nor in a link, and still two rows to tell apart.

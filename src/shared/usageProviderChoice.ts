@@ -42,15 +42,16 @@ export function accountNames(group: UsageGroup, mask: (value: string) => string 
 }
 
 /**
- * The rows of the list: each provider, below it its accounts when there are several, in the order of their bars, and Automatic. `reference`
+ * The rows of the list: each provider, below it its accounts when there are several or one is chosen, in the order of their bars, and Automatic. `reference`
  * stands for an account in the row's link, which would otherwise carry its address.
  */
 export function usageChoices(all: ReadonlyArray<UsageGroup>, chosen: UsageChoice | undefined, reference: (key: string) => number, mask?: (value: string) => string): ReadonlyArray<UsageHoverChoice> {
   const groups = all.filter((group) => group.reporting.length > 0);
-  if (groups.length < 2 && (groups[0]?.reporting.length ?? 0) < 2) return [];
+  // With something chosen the list stays, however little reports: Automatic is in it.
+  if (!chosen && groups.length < 2 && (groups[0]?.reporting.length ?? 0) < 2) return [];
   return [...groups.flatMap((group): UsageHoverChoice[] => {
     const { driver, brand, label, reporting } = group, names = accountNames(group, mask), current = driver === chosen?.group.driver;
     return [{ driver, brand, label: `${label} · ${reporting.length} ${reporting.length === 1 ? "account" : "accounts"}`, current: current && !chosen?.account },
-      ...(reporting.length > 1 ? reporting.map(({ key }) => ({ driver, account: reference(key), label: names.get(key)!, current: current && chosen?.account?.key === key })) : [])];
+      ...(reporting.length > 1 || current && chosen?.account ? reporting.map(({ key }) => ({ driver, account: reference(key), label: names.get(key)!, current: current && chosen?.account?.key === key })) : [])];
   }), { driver: null, label: "Automatic", current: !chosen }];
 }

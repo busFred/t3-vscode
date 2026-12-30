@@ -29,7 +29,7 @@ interface UsageHoverInput {
 export function usageHoverKey({ account, group, notices, dateFormat, timeFormat, chosen, choices, open, dark, pace, now = Date.now() }: UsageHoverInput, nextReset: number | null): string {
   // The hover changes with the clock only when a reported reset passes or an even pace moves by 5 %, and not when a check finds the same usage.
   const shown = ({ checkedAt: _checkedAt, ...limits }: UsageMeterAccount["limits"]) => limits;
-  return JSON.stringify([nextReset, dateFormat, timeFormat, notices, chosen, choices, open, dark,
+  return JSON.stringify([nextReset, dateFormat, timeFormat, notices, chosen, open ? choices : Boolean(choices?.length), open, dark,
     pace && (group?.reporting ?? [account]).map(({ limits }) => limits.windows.map((window) => Math.round((evenPace(window, now) ?? -5) / 5))),
     account.label, account.email, account.plan, shown(account.limits), group?.label, group?.plan,
     group && group.reporting.length > 1
