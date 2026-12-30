@@ -116,7 +116,7 @@ export class MessageField {
           if (!text || !at || this.readOnly) return false;
           const start = this.toMarkdown(at.pos); this.replace(start, start, this.fit(start, start, this.roomed(text, at.pos))); view.focus(); return true;
         },
-        handleDOMEvents: { beforeinput: (_view, event) => this.insertWords(event), keydown: (_view, event) => { this.catchUp(); this.trustKeys(); return this.shortcut(event); }, paste: () => { this.catchUp(); return false; }, copy: (_view, event) => { this.catchUp(); return this.copy(event, false); }, cut: (_view, event) => { this.catchUp(); return this.copy(event, true); } },
+        handleDOMEvents: { beforeinput: (_view, event) => this.insertWords(event), keydown: (_view, event) => { this.catchUp(); this.trustKeys(); return this.shortcut(event); }, keyup: () => { this.catchUp(); return false; }, paste: () => { this.catchUp(); return false; }, copy: (_view, event) => { this.catchUp(); return this.copy(event, false); }, cut: (_view, event) => { this.catchUp(); return this.copy(event, true); } },
       },
     });
     this.dom = this.editor.view.dom; this.dom.messageField = this;
@@ -165,7 +165,7 @@ export class MessageField {
   /** A chip gets its size once it is drawn, and the cursor its place with it. */
   revealCaret(): void { requestAnimationFrame(() => { if (this.isConnected) this.scrollToCaret(); }); }
 
-  /** The browser tells of a moved cursor a moment later, and a key can come before that. The observer is the editor's own, only its type is missing. */
+  /** The browser tells of a moved cursor up to a frame later, and a key, or one who asks for the cursor's place, can come before that. The observer is the editor's own, only its type is missing. */
   private catchUp(): void { const { view } = this.editor; if (!view.composing) (view as unknown as { readonly domObserver: { flush(): void } }).domObserver.flush(); }
   /** For a moment after it gets the focus the editor takes a cursor at the very start for the browser's doing and puts it back. A key that goes there is the user's. */
   private trustKeys(): void { (this.editor.view as unknown as { readonly input: { lastFocus: number } }).input.lastFocus = 0; }
