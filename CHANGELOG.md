@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.33
+
+### Changed
+
+- **A link by pasting also in the answer to a question and in a note on an option:** mark words, paste an address, and the words become its link, `[words](address)`. One undo brings the words back.
+
+### Fixed
+
+- Files added to an answer stay in the order in which you added them. Before, a small file could end up in front of a larger picture. The same goes for pictures you put into the message box with **Cite**.
+
+The link by pasting and **Cite** for pictures need **Fork Features** (Settings → Connection), which is off unless you turned it on. Everything else is for everyone.
+
 ## 0.3.32 — Release
 
 The first version on the release channel since 0.3.15. Coming from there, you also get everything listed below for 0.3.16 to 0.3.31.
