@@ -9,7 +9,11 @@ import type { TranscriptItem, WireTurnItem } from "./bridge.js";
 export type QuestionItem = Extract<WireTurnItem, { readonly type: "user_input_request" }>;
 type MessageItem = Extract<WireTurnItem, { readonly type: "user_message" }>;
 /** What the agent gets as the answer: the message's id and its text. */
-export interface GivenAnswer { readonly id: string; readonly text: string }
+export interface GivenAnswer {
+  readonly id: string; readonly text: string;
+  /** It never waited in the queue, so it says what was answered. */
+  readonly neverQueued?: true;
+}
 /** Where the question stands. Its row can be in a part of the history that is not loaded. */
 export interface QuestionSource { readonly sourceThreadId: string; readonly itemId: string }
 export interface AnsweredPlace {
@@ -33,14 +37,12 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const withoutQuotes = (text: string) => oneLine(text.split("\n").filter((line) => !line.startsWith(">")).join("\n"));
 const quoted = (text: string) => text.split("\n").map((line) => line === "" ? ">" : `> ${line}`).join("\n");
 /** Whether the message says what the question holds. Another client can edit an answer that waits in the queue, which changes only the message. */
-function saysAnswer({ text }: GivenAnswer, { id, questions, questionAnswer }: Pick<QuestionItem, "id" | "questions" | "questionAnswer">): boolean {
-  if (!questionAnswer) return true;
+function saysAnswer({ text, neverQueued }: GivenAnswer, { id, questions, questionAnswer }: Pick<QuestionItem, "id" | "questions" | "questionAnswer">): boolean {
+  if (!questionAnswer || neverQueued) return true;
   const replies = questionAnswerEntries(questionAnswer as Parameters<typeof questionAnswerEntries>[0], questions as Parameters<typeof questionAnswerEntries>[1]).flatMap(({ id, question = "", value, noneSelected, attachments }) => {
     const options = questions.find((entry) => entry.id === id)?.options ?? [], answer = noneSelected ? "None selected" : typeof value === "string" || Array.isArray(value) ? readableAnswer(options, value as string | string[]).trim() : "";
     return answer || attachments.length ? [{ answer, quote: quoted([question, ...(options.length ? [`Options: ${options.map(({ label }) => label).join(" · ")}`] : [])].join("\n\n")) }] : [];
   });
-  // Given to an agent that waited, or by a server older than the quoted form, which can leave out the notes.
-  if (questions.some(({ question }) => text.startsWith(`${question}\n`))) return replies.every(({ answer }) => answer === "None selected" || oneLine(text).includes(oneLine(answer.split("\n\n")[0]!)));
   const whole = `${replies.map(({ answer, quote }) => answer ? `${answer}\n\n${quote}` : quote).join("\n\n")}\n>\n> Asked in item ${id}`;
   return oneLine(text) === oneLine(whole) || !text.includes(replies.at(-1)?.quote ?? "") && withoutQuotes(text) === withoutQuotes(replies.map(({ answer }) => answer).join("\n\n"));
 }
@@ -72,7 +74,7 @@ export function answerIdOfRow({ item }: Pick<Row, "item">): string | null {
 }
 /** `merged`: the row is not shown, as the question shows its answer. `waiting`: the answer in the queue, which can be in no row yet. */
 export function answeredPlace(row: Row, other: Row | undefined, waiting?: GivenAnswer): AnsweredPlace | "merged" | null {
-  const { item } = row, source = (from: Row) => ({ sourceThreadId: from.sourceThreadId, itemId: from.sourceItemId ?? from.item.id }), givenIn = ({ messageId, text }: MessageItem): GivenAnswer => ({ id: messageId, text });
+  const { item } = row, source = (from: Row) => ({ sourceThreadId: from.sourceThreadId, itemId: from.sourceItemId ?? from.item.id }), givenIn = ({ messageId, text, inputIntent }: MessageItem): GivenAnswer => ({ id: messageId, text, ...(inputIntent === "steer" || inputIntent === "turn_start" ? { neverQueued: true } : {}) });
   if (item.type === "user_input_request") {
     const message = other?.item.type === "user_message" ? other.item : undefined, given = waiting ?? (message && givenIn(message)), card = item.questionAnswer ? cardOfAnswer(given, item) : null; if (!card?.questions.length) return null;
     const place = { card, question: source(row), item, ...(given ? { given } : {}) }, waits = !!waiting || !!message && waitsInQueue(message);

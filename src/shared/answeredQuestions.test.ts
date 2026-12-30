@@ -45,9 +45,11 @@ test("An answer that another client changed is shown as it goes out, not as it w
   const alone = withAnsweredQuestions([answer("two", { text })], none)[0]!.answered!; assert.equal(answeredLines(wholePlace(alone, question("one").item as QuestionItem)).answer, "Elm, and “after all” · gate.png");
   // Nothing of the question is left in it.
   assert.equal(answeredLines(withAnsweredQuestions([question("one"), answer("two", { text: "Neither, a beech." })], none)[1]!.answered!).answer, "Neither, a beech. · gate.png");
-  assert.equal(answeredLines(withAnsweredQuestions([question("one")], new Map([["async-answer:ask", "Which tree?\nElm"]]))[0]!.answered!).answer, "Which tree? Elm · gate.png", "Also when the new text begins with the question");
-  // What a server wrote for an agent that waited, or before there was a quote, is no change.
-  for (const text of ["Which tree?\nOak\n\nby the gate", "Which tree?\nOptions:\n- Oak: Slow.\nAnswer: Oak"]) assert.deepEqual(places([question("one"), answer("one", { text })]), [["thread:question-one", "answer", undefined]]);
+  const either = question("one", { questions: [{ id: "tree", header: "Tree", question: "Oak or Elm?", options: [{ label: "Oak", description: "" }, { label: "Elm", description: "" }] }], questionAnswer: { requestId: "ask", answers: { tree: "Oak" }, attachmentsByQuestionId: {} } });
+  assert.equal(answeredLines(withAnsweredQuestions([either], new Map([["async-answer:ask", "Oak or Elm?\nElm"]]))[0]!.answered!).answer, "Oak or Elm? Elm", "Also when the new text begins with the question");
+  for (const inputIntent of ["queued_turn", "promoted_queued_to_steer"]) assert.equal(answeredLines(withAnsweredQuestions([either, answer("one", { inputIntent, text: "Oak or Elm?\nElm" })], none)[1]!.answered!).answer, "Oak or Elm? Elm", inputIntent);
+  // What a server wrote for an agent that waited is no change, however it is worded: it never was in the queue.
+  for (const text of ["Which tree?\nOak\n\nby the gate", "Which tree?\nOptions:\n- Oak: Slow.\nAnswer: Oak"]) assert.deepEqual(places([question("one"), answer("one", { text, inputIntent: "steer" })]), [["thread:question-one", "answer", undefined]]);
 });
 test("An answer whose question is not loaded never shows what is meant for the agent, and nothing of the user's is cut", () => {
   const text = "Anywhere\n\n> Where?\n\nOak\n\n> Which tree?\n>\n> Options: Oak · Elm\n>\n> Asked in item question-one", [open] = withAnsweredQuestions([answer("two", { text })], none);
