@@ -723,6 +723,13 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation status and notifications
 
+#### Unreleased — files stand in the order in which they were added
+
+- Files added to an answer or a note stand, and are sent, in the order in which they were added. Before, the one that was read first came first, so a small text file could pass a picture. They are still read at the same time; each waits for its turn to join (`join` in `questionCards.ts`). A file behind one that takes long therefore shows a little later.
+- Pictures that come back together with an undo keep their order the same way. One that was removed by itself and comes back still goes to the end.
+- The message box had this fault only for pictures put in with **Cite**, which are drawn first. They now wait for each other too. Pasted, dropped and picked files get their place before they are read.
+- Validation: `verify-fork-question.mjs` and `verify-fork-add-to-chat.mjs`, which hold back the first file. Both failed before.
+
 #### v0.3.30 — answered questions as one button
 
 - As in mt3 0.1.18-rev.11: an answered question is one centered button with the question, and below it what was picked, written, noted and attached. A click opens the card as it was answered, only to read: all options with their notes, the own words, the files, and the text and pictures beside the question. Several questions have a tab each.

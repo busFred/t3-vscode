@@ -704,17 +704,21 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   };
   const openQuote = (citation: AssistantCitation) => window.dispatchEvent(new CustomEvent("t3-open-citation", { detail: citation }));
   // "Cite" on a picture: into this draft, wherever the user is once the picture is ready, and its description opens. An open question takes it into its answer instead.
-  const addPicture = useRef((_: Promise<File>): boolean => false); addPicture.current = (coming) => {
+  // Several stand in the order in which they were cited, whichever is ready first.
+  const cited = useRef<Promise<void>>(Promise.resolve()), addPicture = useRef((_: Promise<File>): boolean => false); addPicture.current = (coming) => {
     if (disabled) return false;
     const { activeThreadId } = state, clicked = inputSelection();
     showMessage.current(); field.current?.focus(); markTouched(); setAttachmentError(null);
-    void trackAttachmentWork(draftKey, coming.then(async (file) => { await compareHeldPictures(draftKey, file).catch(() => undefined); return new Promise<void>((done) => afterComposing(() => {
+    const ready = coming.then(async (file) => { await compareHeldPictures(draftKey, file).catch(() => undefined); return file; });
+    const placed = Promise.all([ready, cited.current]).then(([file]) => new Promise<{ readonly uploaded?: Promise<void> }>((done) => afterComposing(() => {
       const shown = mounted.current && liveDraftKey.current === draftKey, input = shown ? field.current : null, at = input ? { start: input.selectionStart, end: input.selectionEnd } : readDraftSelection(draftKey) ?? clicked;
       const added = (cursor: number, keys: ReadonlyArray<string>) => { if (shown && liveDraftKey.current === draftKey) { setCursor(cursor); placeCursor(cursor); describe(keys); } };
       const held = borrowFocus(() => citeHeldPicture(draftKey, file, at.end));
-      if (held) { added(held.cursor, held.named ? [] : [held.key]); done(); return; }
-      done(pasteAttachments(draftKey, [file], activeThreadId, at, added, DESCRIBED, true).catch((cause: unknown) => showError(cause instanceof Error ? cause.message : String(cause))));
-    })); }).catch(() => undefined));
+      if (held) { added(held.cursor, held.named ? [] : [held.key]); done({}); return; }
+      done({ uploaded: pasteAttachments(draftKey, [file], activeThreadId, at, added, DESCRIBED, true).catch((cause: unknown) => showError(cause instanceof Error ? cause.message : String(cause))) });
+    })));
+    cited.current = Promise.allSettled([cited.current, placed]).then(() => undefined);
+    void trackAttachmentWork(draftKey, placed.then(({ uploaded }) => uploaded).catch(() => undefined));
     return true;
   };
   useEffect(() => { const add = (event: Event) => { if (addPicture.current((event as CustomEvent<Promise<File>>).detail)) event.preventDefault(); }; window.addEventListener("t3-add-to-message", add); return () => window.removeEventListener("t3-add-to-message", add); }, []);

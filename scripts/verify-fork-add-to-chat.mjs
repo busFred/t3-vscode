@@ -57,6 +57,13 @@ export async function verifyForkAddToChat(page, evidence) {
   const other = await page.evaluate(() => { const { activeThreadId, pending, threads } = window.__state; window.__before = { activeThreadId, pending }; const other = threads.find(thread => thread.id !== activeThreadId).id; window.__replace({ activeThreadId: other, pending: { approvals: [], userInputs: [], secrets: [] } }); return other; });
   await page.waitForFunction(() => document.querySelector('[aria-label="Message"]').value !== 'Here'); await ready(); await page.waitForTimeout(400); assert.equal(await pictures(), 0, `Not into ${other}`);
   await page.evaluate(() => { window.__fast(); window.__replace(window.__before); }); await page.waitForFunction(() => /^Here.*plan/.test(document.querySelector('[aria-label="Message"]').value)); assert.equal(await pictures(), 1);
+  // Two that are cited one after the other stand in that order, also when the second is ready first. So do a picture and a file that are pasted.
+  await message.fill(''); await message.focus(); await page.evaluate(() => {
+    const draw = (name, color) => new Promise(done => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 20; const brush = canvas.getContext('2d'); brush.fillStyle = color; brush.fillRect(0, 0, 20, 20); canvas.toBlob(blob => done(new File([blob], name, { type: 'image/png' }))); });
+    const add = detail => window.dispatchEvent(new CustomEvent('t3-add-to-message', { detail, cancelable: true })); add(new Promise(done => { window.__late = () => done(draw('earlier.png', 'red')); })); add(draw('later.png', 'blue'));
+  });
+  await page.waitForTimeout(400); await page.evaluate(() => window.__late()); await page.waitForFunction(() => /earlier/.test(document.querySelector('[aria-label="Message"]').value) && /later/.test(document.querySelector('[aria-label="Message"]').value)); assert.match(await page.locator('[aria-label="Message"]').inputValue(), /earlier\.png.*later\.png/, 'Cited in this order');
+  await page.waitForTimeout(200); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await message.fill('');
   await page.evaluate(state => window.__replace({ fork: undefined, answering: undefined, ...state }), original);
   console.log('PASS: Cite on text and pictures goes at once into the message or the open answer, one undo step each; the chip goes back to its message and its pencil comments.');
 }

@@ -21,14 +21,14 @@ const whyOf = (cause: unknown) => cause instanceof Error ? cause.message : Strin
  */
 type Unsaved = { readonly edit: Exclude<AnswerEdit, { type: "show" }>; readonly revision?: number; from?: HeldChoice; before?: Unsaved | undefined; refused?: true };
 /** Outside the card, which goes with its chat: an edit stays, with why it was refused, until the extension has it or it is discarded. */
-interface Card { /** Pictures that an edit took from the answer, by key, for its undo. One without a file is still being read and does not come back by itself. */ readonly taken: Map<string, TakenFile>; /** Pictures on their way back: a redo can come before the answer shows them. */ readonly returning: Map<string, TakenFile>; /** Files that are being read. */ readonly reading: Map<string, ReadingFile>; edits: Readonly<Record<string, Unsaved>>; error: string | null; /** The newest the extension is known to have. */ newest: Pick<HeldAnswer, "revision" | "answers">; queue: Promise<unknown> }
+interface Card { /** Pictures that an edit took from the answer, by key, for its undo. One without a file is still being read and does not come back by itself. */ readonly taken: Map<string, TakenFile>; /** Pictures on their way back: a redo can come before the answer shows them. */ readonly returning: Map<string, TakenFile>; /** Files that are being read. */ readonly reading: Map<string, ReadingFile>; edits: Readonly<Record<string, Unsaved>>; error: string | null; /** The newest the extension is known to have. */ newest: Pick<HeldAnswer, "revision" | "answers">; queue: Promise<unknown>; /** Until every file added so far has had its turn. */ joined: Promise<void> }
 type FileOfAnswer = HeldAnswer["files"][number];
 interface TakenFile { readonly file?: FileOfAnswer; readonly base64?: Promise<string> }
 interface ReadingFile { readonly question: string; readonly option?: string | undefined; readonly picture: boolean }
 const NOTHING = { revision: 0, answers: {} };
 const cards = new Map<string, Card>(), draws = new Set<() => void>();
 const cardId = (machine: string, threadId: string, requestId: string) => JSON.stringify([machine, threadId, firstRequestId(requestId)]);
-function cardOf(id: string): Card { let card = cards.get(id); if (!card) cards.set(id, card = { taken: new Map(), returning: new Map(), reading: new Map(), edits: {}, error: null, newest: NOTHING, queue: Promise.resolve() }); return card; }
+function cardOf(id: string): Card { let card = cards.get(id); if (!card) cards.set(id, card = { taken: new Map(), returning: new Map(), reading: new Map(), edits: {}, error: null, newest: NOTHING, queue: Promise.resolve(), joined: Promise.resolve() }); return card; }
 const keyOf = (edit: Unsaved["edit"]) => edit.type === "answer" ? `answer:${edit.question}` : `file:${edit.type === "add" ? edit.file.key : edit.key}`;
 const open = (card: Card) => Object.values(card.edits).filter(({ revision }) => revision === undefined).map(({ edit, from }) => edit.type === "answer" && from ? { ...edit, from } : edit);
 type UnsavedAnswers = NonNullable<ChatPosition["unsaved"]>;
@@ -74,6 +74,11 @@ export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadI
     edits.add(work); void work.catch((cause: unknown) => change({ error: whyOf(cause) })).finally(() => edits.delete(work));
     return work;
   };
+  /** Files stand in the order in which they were added, whichever is read first. `edit` is asked when it is this one's turn. */
+  const join = <Read,>(read: Promise<Read>, edit: (read: Read) => AnswerEdit | null): Promise<void> => {
+    const turn = Promise.all([read, card.joined]).then(([ready]) => edit(ready)), sent = send(turn);
+    card.joined = Promise.allSettled([card.joined, turn]).then(() => undefined); return sent;
+  };
   const again = (own: Unsaved) => send(own.edit.type === "answer" ? { type: "answer", question: own.edit.question, answer: current(own) } : own.edit);
   const refused = () => Object.values(card.edits).filter((own) => own.refused);
   /** The extension has all this card shows: what is still on its way first, then once more what was refused. */
@@ -92,12 +97,12 @@ export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadI
     /** The pictures among them, by their keys, for the undo of the field they came into. */
     add: (question: string, all: ReadonlyArray<File | Promise<File>>, option?: string): ReadonlyArray<string> => all.flatMap((one) => {
       const key = crypto.randomUUID(), picture = one instanceof Promise || plannedFile(one).type.startsWith("image/"); card.reading.set(key, { question, option, picture });
-      void send(read(one).then(([ready, data]) => {
-        const file = { key, question, name: ready.name || "image.png", type: ready.type, ...(option === undefined ? {} : { option }) };
+      void join(read(one), ([ready, data]) => {
+        card.reading.delete(key); const file = { key, question, name: ready.name || "image.png", type: ready.type, ...(option === undefined ? {} : { option }) };
         // Taken meanwhile: it waits for the undo, and does not come back by itself.
         if (card.taken.has(key)) { card.taken.set(key, { file, base64: Promise.resolve(data) }); return null; }
-        return { type: "add" as const, base64: data, file };
-      }).finally(() => { card.reading.delete(key); })).catch(() => undefined);
+        return { type: "add", base64: data, file };
+      }).catch(() => { card.reading.delete(key); });
       return picture ? [key] : [];
     }),
     /** The pictures of one field: of an option's note, or of the whole answer. */
@@ -110,7 +115,7 @@ export function useHeldAnswer(state: HostStateSnapshot, machine: string, threadI
         if (joins) {
           card.taken.delete(key); if (!taken?.file || !taken.base64) continue;
           const { file } = taken; card.returning.set(key, taken);
-          void send(taken.base64.then((data) => card.taken.has(key) ? null : { type: "add", base64: data, file })).catch(() => undefined).finally(() => { if (card.returning.get(key) === taken) card.returning.delete(key); }); continue;
+          void join(taken.base64, (data) => card.taken.has(key) ? null : { type: "add", base64: data, file }).catch(() => undefined).finally(() => { if (card.returning.get(key) === taken) card.returning.delete(key); }); continue;
         }
         const back = card.returning.get(key); if (back) { card.returning.delete(key); card.taken.set(key, back); void send({ type: "remove", key }).catch(() => undefined); continue; }
         const known = shown.find((entry) => entry.key === key); if (taken || !known && !card.reading.has(key)) continue;

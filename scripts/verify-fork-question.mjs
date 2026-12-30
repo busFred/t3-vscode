@@ -114,11 +114,15 @@ export async function verifyForkQuestion(page, evidence) {
   await field.press('Control+z'); assert.equal(await field.inputValue(), ''); await field.pressSequentially('As before');
   // A pasted picture and a dropped file go with the answer.
   const give = (type, target) => target.evaluate((node, type) => {
-    const data = new DataTransfer(); data.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0))], type === 'paste' ? 'shot.png' : 'notes.txt', { type: type === 'paste' ? 'image/png' : 'text/plain' }));
-    node.dispatchEvent(type === 'paste' ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }) : new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+    const data = new DataTransfer(); data.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0))], type === 'paste' ? 'shot.png' : type === 'drop' ? 'notes.txt' : 'second.png', { type: type === 'drop' ? 'text/plain' : 'image/png' }));
+    node.dispatchEvent(type !== 'drop' ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }) : new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
   }, type);
-  await give('paste', field); await give('drop', field);
-  await page.waitForFunction(() => [...document.querySelectorAll('.answer-files .composer-chip')].length === 2 && true);
+  // The picture takes longer to read than the file added after it, and still stands first. One taken back before its turn stays away until it is made again.
+  const shownFiles = () => page.evaluate(() => [...document.querySelectorAll('.answer-files .composer-chip')].length);
+  await page.evaluate(() => { const read = FileReader.prototype.readAsDataURL, waiting = []; FileReader.prototype.readAsDataURL = function (file) { if (file.name === 'shot.png') waiting.push(() => read.call(this, file)); else read.call(this, file); }; window.__reads = () => waiting.length; window.__readOn = () => { FileReader.prototype.readAsDataURL = read; for (const go of waiting.splice(0)) go(); }; });
+  await give('paste', field); await give('drop', field); await give('paste second', field); await page.waitForFunction(() => window.__reads() === 1); await page.waitForTimeout(200); await field.press('Control+z'); await page.evaluate(() => window.__readOn());
+  await page.waitForFunction(() => window.__held.ask.files.length === 2); await page.waitForTimeout(200); assert.deepEqual(await page.evaluate(() => window.__held.ask.files.map(({ name }) => name)), ['shot.png', 'notes.txt'], 'In the order in which they were added'); assert.equal(await shownFiles(), 2);
+  await field.press('Control+y'); await page.waitForFunction(() => window.__held.ask.files.map(({ name }) => name).join() === 'shot.png,notes.txt,second.png'); await field.press('Control+z'); await page.waitForFunction(() => window.__held.ask.files.length === 2); await page.waitForFunction(() => document.querySelectorAll('.answer-files .composer-chip').length === 2);
   assert.equal(await page.evaluate(() => window.__requests.some(request => request.method === 'uploadAttachment' && request.params.name === 'shot.png')), false, 'The extension uploads it, with the answer');
   if (evidence) await page.screenshot({ path: `${evidence}/fork-question-page.png` });
   await sheet.getByRole('button', { name: 'Back to the card' }).click(); await sheet.waitFor({ state: 'detached' });
