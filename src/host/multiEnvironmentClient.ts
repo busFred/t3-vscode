@@ -372,10 +372,11 @@ export class MultiEnvironmentClient {
       const { client, generation, state } = remote;
       if (state === "expired") return environmentId;
       if (state === "connected" && client && await withTimeout(client.snapshotShell(), REMOTE_REFRESH_TIMEOUT_MS).then(() => true, () => false)) return null;
-      // While a machine stops, the old state still stands: only another client than the silent one counts as an answer.
+      // While a machine stops, its old state still stands, so the client that gave no answer never counts as one.
+      const silent = state === "connected" ? client : null;
       let from = generation;
       if (remote.generation === generation && remote.state !== "connecting") { this.reconnectRemote(environmentId); from = generation + 2; }
-      const answered = () => remote.state === "connected" && remote.client !== null && remote.client !== client;
+      const answered = () => remote.state === "connected" && remote.client !== null && remote.client !== silent;
       const gaveUp = () => remote.generation >= from && remote.state !== "connected" && remote.state !== "connecting";
       while (!answered() && !gaveUp() && !this.disposed && this.remotes.get(environmentId) === remote && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
       return answered() || !remote.record.enabled || this.remotes.get(environmentId) !== remote ? null : environmentId;

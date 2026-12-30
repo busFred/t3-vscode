@@ -554,6 +554,40 @@ test("A reconnect by hand during a check does not pass for an answer", async () 
   await r.multi.dispose();
 });
 
+test("A check waits for a try that is already running, whether it succeeds or fails", async () => {
+  for (const works of [true, false]) {
+    const r = await rig({ reconnectDelayMs: 400 });
+    const first = await pair(r, "a", shell([], [], 3)), retry = new FakeClient(shell([], [], 4), "retry");
+    const connect = retry.connect.bind(retry);
+    let go = () => {};
+    const allowed = new Promise<void>((resolve) => { go = resolve; });
+    if (!works) retry.connectError = new Error("No route to host");
+    retry.connect = async (...args) => { await allowed; await connect(...args); };
+    r.queue.push(retry);
+    first.close();
+    await until(() => r.remotes.length === 2 && r.multi.remoteStatuses()[0]!.state === "connecting", "the retry runs");
+    const check = r.multi.checkRemotes(2000), begun = Date.now();
+    go();
+    assert.deepEqual(await check, works ? [] : ["a"]);
+    assert.ok(Date.now() - begun < 1500, "It does not wait for its limit");
+    await r.multi.dispose();
+  }
+});
+
+test("A check tries a machine that is away at once, and leaves one that is turned off alone", async () => {
+  const r = await rig({ reconnectDelayMs: 60_000 });
+  const first = await pair(r, "a", shell([], [], 3));
+  first.close();
+  await until(() => r.multi.remoteStatuses()[0]!.state === "error", "away");
+  r.queue.push(new FakeClient(shell([], [], 4), "back"));
+  assert.deepEqual(await r.multi.checkRemotes(2000), []);
+  assert.equal(r.multi.remoteStatuses()[0]!.state, "connected");
+  await r.multi.setRemoteEnvironments([record("a", { enabled: false })]);
+  assert.deepEqual(await r.multi.checkRemotes(2000), []);
+  assert.equal(r.remotes.length, 2);
+  await r.multi.dispose();
+});
+
 test("A connected machine reports the version it runs now, not the one it was paired with", async () => {
   const r = await rig();
   const fake = await pair(r, "a", shell([], [], 3), { serverVersion: "0.1.18-rev.9" });
