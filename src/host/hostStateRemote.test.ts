@@ -208,7 +208,7 @@ test("An account without an address belongs to its machine: a choice made here n
   const f = await fixture(); t.after(f.cleanup);
   const muse = (name: string) => ({ ...provider, displayName: name, auth: { status: "authenticated" as const }, usageLimits: { checkedAt: "2026-01-01T00:00:00Z", windows: [{ id: "weekly", kind: "weekly" as const, label: "Week", usedPercent: 10 }] } });
   // The hub is this computer's in every conversation, and so are its accounts.
-  const hub = { id: "proxy", kind: "cliProxyApi", label: "Hub", status: "ok", accounts: [{ id: "work.json", driver: provider.driver, label: "work", usageLimits: muse("").usageLimits }] };
+  const hub = { id: "proxy", kind: "cliproxy", label: "Hub", checkedAt: "2026-01-01T00:00:00Z", accounts: [{ id: "work.json", driver: provider.driver, label: "work", usageLimits: muse("").usageLimits }] };
   f.client.config = { ...f.client.config, providers: [muse("Personal")], usageLimitSources: [hub] } as never;
   f.client.remoteProviders = { ...f.client.remoteProviders, providers: [muse("Company")] } as never;
   const account = () => usageAccounts(f.host.snapshot()).find(({ instanceIds }) => instanceIds.length > 0)!;

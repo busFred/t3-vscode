@@ -28,11 +28,11 @@ function usageMachine(state: HostStateSnapshot): { readonly environmentId: strin
 export function limitPresentations(state: HostStateSnapshot): LimitPresentations {
   const { environment: here, providers, usageLimitSources } = state, machine = usageMachine(state);
   if (!here || !machine) return new Map();
-  const of = ({ environmentId, label }: typeof machine, serverConfig: Partial<Pick<HostStateSnapshot, "providers" | "usageLimitSources">>) =>
-    [environmentId as EnvironmentId, { entry: { target: { label } }, serverConfig: { providers: [], ...serverConfig } }] as const;
+  const of = ({ environmentId, label }: typeof machine, serverConfig: Pick<HostStateSnapshot, "providers"> & { readonly usageLimitSources?: HostStateSnapshot["usageLimitSources"] | undefined }) =>
+    [environmentId as EnvironmentId, { entry: { target: { label } }, serverConfig }] as const;
   // The usage hubs are always this computer's.
   return machine.environmentId === here.environmentId ? new Map([of(here, { providers, usageLimitSources })])
-    : new Map([of(machine, { providers }), of(here, { usageLimitSources })]);
+    : new Map([of(machine, { providers }), of(here, { providers: [], usageLimitSources })]);
 }
 const identity = (driver: string, email: string | undefined, fingerprint: string | undefined, fallback: string) =>
   email?.trim() ? `${driver}:email:${email.trim().toLowerCase()}` : fingerprint ? `${driver}:credential:${fingerprint}` : fallback;
