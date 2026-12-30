@@ -8,7 +8,7 @@ import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/provi
 import { type OrchestrationV2ThreadStreamItem, type OrchestrationV2TurnItem, type OrchestrationV2ProjectedTurnItem, type OrchestrationV2RuntimeRequest } from "@t3tools/contracts/orchestrationV2";
 import { v2Now, v2Project, v2ThreadShell, v2Projection } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { HostState, type HostTransport } from "./hostState.js";
-import { FakeTransport, provider, server, credentials, harness, publishText } from "./testing/fakeTransport.js";
+import { FakeTransport, provider, server, credentials, harness, publishText, viewsHarness } from "./testing/fakeTransport.js";
 import type { HostStateSnapshot } from "../shared/bridge.js";
 
 function waitFor(host: HostState, predicate: (state: HostStateSnapshot) => boolean) {
@@ -647,6 +647,15 @@ test("An answered question is read whole from its machine, and its pictures belo
   await assert.rejects(host.chatAsset(id, source, { kind: "attachment", attachmentId: "another" }), /does not belong/);
   await assert.rejects(host.answeredQuestion(id, { sourceThreadId: "elsewhere", itemId: "question" }), /another session/);
   client.getTurnItem = (async () => ({ item: null })) as never; await assert.rejects(host.answeredQuestion(id, source), /not on its machine/);
+});
+test("What one session opened gives its pictures to that session only", async (t) => {
+  const { host, client } = await viewsHarness(); t.after(() => host.dispose()); host.registerView("other"); await host.selectThread("second", "other"); await host.selectThread("first"); publishText(client, "first", "Here", 1);
+  const row = (await client.getThreadProjection("first")).visibleTurnItems[0]!, source = { sourceThreadId: "first", itemId: "asked" }, picture = { kind: "attachment", attachmentId: "file" } as const;
+  const projection = await client.getThreadProjection("second"); client.threadHandlers.get("second")!({ kind: "snapshot", snapshotSequence: 9, projection: { ...projection, visibleTurnItems: [{ ...row, sourceItemId: "elsewhere" as never }] } });
+  client.getTurnItem = (async () => ({ item: { ...row.item, id: "asked", type: "user_input_request", requestId: "ask", questions: [], questionAnswer: { requestId: "ask", answers: {}, attachmentsByQuestionId: { tree: [{ type: "image", id: "file", name: "a.png", mimeType: "image/png", sizeBytes: 1 }] } } } })) as never;
+  client.createAssetUrl = (async () => ({ url: "http://127.0.0.1/x", expiresAt: Date.now() + 60_000 })) as never;
+  await host.answeredQuestion("first", source); await host.chatAsset("first", source, picture); await assert.rejects(host.chatAsset("second", source, picture, "other"), /no longer available/);
+  await host.answeredQuestion("second", source); await host.chatAsset("second", source, picture, "other");
 });
 test("A switched-away thread cannot overwrite the current view through a late callback", async (t) => {
   const { host, client } = await harness(); t.after(() => host.dispose());

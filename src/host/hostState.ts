@@ -385,8 +385,8 @@ export class HostState {
   private readonly encodedItems = new WeakMap<OrchestrationV2TurnItem, Omit<TranscriptItem, "key" | "sourceThreadId">>();
   private readonly transcriptRows = new WeakMap<TranscriptItem["item"], TranscriptItem>();
   private readonly projectQuestionHistory = createQuestionHistoryProjector();
-  /** Read by `chatAsset`, which must find a picture in the question it belongs to. */
-  private readonly openedQuestions = new Map<string, Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>>();
+  /** Read by `chatAsset`, which must find a picture in the question it belongs to, and only for the session `id` that opened it. */
+  private readonly openedQuestions = new Map<string, { readonly id: string; readonly sourceThreadId: string; readonly item: Extract<OrchestrationV2TurnItem, { type: "user_input_request" }> }>();
   private readonly pathIdentities = new Map<string, string>();
   private readonly workspaceRefreshes = new Map<string, Promise<unknown>>();
   private worktreeRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -3990,7 +3990,7 @@ export class HostState {
     if (source.sourceThreadId !== id && !this.boundThread(id)?.projection?.visibleTurnItems.some((row) => row.sourceThreadId === source.sourceThreadId)) throw new Error("This question belongs to another session.");
     const { item } = await this.client.getTurnItem(source.sourceThreadId, source.itemId);
     if (item?.type !== "user_input_request") throw new Error("This question is not on its machine any more.");
-    const key = JSON.stringify([source.sourceThreadId, item.id]); this.openedQuestions.delete(key); this.openedQuestions.set(key, item);
+    const key = JSON.stringify([id, source.sourceThreadId, item.id]); this.openedQuestions.delete(key); this.openedQuestions.set(key, { id, sourceThreadId: source.sourceThreadId, item });
     if (this.openedQuestions.size > 32) this.openedQuestions.delete(this.openedQuestions.keys().next().value!);
     return encodeTurnItem(item);
   }
@@ -4435,7 +4435,7 @@ export class HostState {
     this.requireView(viewId); this.requireThread(id);
     const row = this.boundThread(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === source.sourceThreadId
       && (row.sourceItemId === source.itemId || row.item.type === "user_input_request" && row.item.requestId === source.itemId));
-    const opened = [...this.openedQuestions].find(([key, item]) => (JSON.parse(key) as string[])[0] === source.sourceThreadId && (item.id === source.itemId || item.requestId === source.itemId))?.[1];
+    const opened = [...this.openedQuestions.values()].find((entry) => entry.id === id && entry.sourceThreadId === source.sourceThreadId && (entry.item.id === source.itemId || entry.item.requestId === source.itemId))?.item;
     if (!row && !opened && reference.kind === "attachment" && source.sourceThreadId === id) {
       const guestShare = this.boundThread(id)?.projection?.thread.guestShare;
       const message = guestShare?.messages.find((message) => message.id === source.itemId && message.status === "pending");
