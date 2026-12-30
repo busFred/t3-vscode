@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.30
+
+Works best with mt3 0.1.18-rev.11. Older versions and official T3 Code work as they did with 0.3.29.
+
+### Answered questions
+
+- **An answered question is one button in the chat**, with the question and your answer. Click it to open the card as you answered it: choices, notes, your words, files and pictures. Nothing in it can be changed.
+- **Where the agent went on before you answered**, the question says so and has **Go to the answer**. The opened answer has **Go to the question**.
+- The words that T3 Code adds for the agent no longer stand in the chat, the queue, search or a copy.
+
+### Links
+
+- **Paste a web address over marked words to make them a link.** Ctrl+Shift+V (Cmd+Shift+V on macOS) replaces the words instead. This works in the message box, not yet in answers and notes.
+- A web address you type or paste shows as a link.
+
+### Figures
+
+- **New kinds of figures**: maps, histograms, box plots, points, log axes and several plots in one. **Table** has a table for each plot.
+- A figure whose numbers are in a file says so and shows its source.
+
 ## 0.3.29
 
 Works best with mt3 0.1.18-rev.6. Older versions and official T3 Code work as they did with 0.3.28; what they lack stays hidden.
