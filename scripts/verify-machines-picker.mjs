@@ -1,6 +1,6 @@
 /** Native Machines, usage and Sessions checks in disposable VS Code storage, with deterministic T3 fixtures. */
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -213,7 +213,67 @@ try {
   await page.mouse.move(box.x + 100, box.y + 60, { steps: 5 });
   await onHover("Week · 54% left");
   await other.screenshot({ path: join(evidence, "09-usage-hover-claude.png"), animations: "disabled" });
-  console.log(`PASS: native Machines picker, live status, keyboard selection, Back, item actions, masked pairing, and a usage hover that stays still and switches providers. Evidence: ${evidence}`);
+
+  // The machines' item: a bare icon while all is well, words and a first block for the machine that needs the user.
+  const machines = page.locator('.statusbar-item[id="hungtienhuang.t3-vscode.t3-vscode.machines"]');
+  const words = async () => (await machines.innerText()).trim();
+  const machineHover = async (text) => {
+    await page.mouse.move(400, 300);
+    await page.locator(".monaco-hover").waitFor({ state: "hidden" });
+    await machines.hover();
+    const shown = page.locator(".monaco-hover").filter({ hasText: text });
+    await shown.waitFor();
+    return shown;
+  };
+  const click = async (text, name) => { await (await machineHover(text)).getByRole("link", { name, exact: true }).click(); };
+  const lines = async box => (await box.innerText()).split("\n").map(line => line.trim()).filter(Boolean);
+  const shoot = async (box, name) => {
+    const top = await box.boundingBox(), bar = await page.locator(".part.statusbar").boundingBox();
+    const x = Math.max(0, top.x - 40), y = top.y - 16;
+    await page.screenshot({ path: join(evidence, name), animations: "disabled", clip: { x, y, width: bar.x + bar.width - x, height: bar.y + bar.height - y } });
+  };
+  const tell = value => writeFile(dir("render.json"), JSON.stringify(value));
+  assert.ok((await machines.boundingBox()).x < (await meter.boundingBox()).x, "Machines stand left of the usage");
+  assert.equal(await words(), "");
+  const fine = await machineHover("All 3 machines are connected");
+  assert.deepEqual(await lines(fine), ["All 3 machines are connected", "Studio workstation", "Build workstation", "Render server", "Machines in T3 Code · Check now"]);
+  await shoot(fine, "10-machines-fine.png");
+  await (await machineHover("All 3 machines")).evaluate(element => { element.dataset.kept = "machines"; });
+  await rm(dir("calm")); await rm(dir("busy")); await writeFile(dir("busy"), "");
+  await until("the second busy phase to end", () => stat(dir("calm")).catch(() => undefined));
+  assert.equal(await page.locator('.monaco-hover[data-kept="machines"]').count(), 1, "State changes without a new machine state must not redraw the window");
+
+  await tell({ state: "error", error: "No route to host", awaySince: Date.now() - 20_000 });
+  await delay(1000);
+  assert.equal(await words(), "", "A short break does not show");
+  await machines.getByText("Render server away").waitFor();
+  const gone = await machineHover("Render server is away");
+  assert.match((await lines(gone))[1], /^Last seen \d{4}-\d\d-\d\d \d\d:\d\d$/);
+  await shoot(gone, "11-machines-away.png");
+  await click("Render server is away", "Ignore until it is back");
+  assert.deepEqual(await until("ignoring", () => seen("setIgnored")), ["setIgnored", "render", true]);
+  await tell({ state: "error", awaySince: Date.now() - 60_000, ignoredStatus: "reconnecting" });
+  await until("a bare icon again", async () => await words() === "");
+  await shoot(await machineHover("2 of 3 machines are connected"), "12-machines-ignored.png");
+
+  await writeFile(dir("light"), "");
+  await page.locator(".monaco-workbench.vs").waitFor();
+  await tell({ serverVersion: "0.1.15" });
+  await machines.getByText("Render server: update").waitFor();
+  const old = await machineHover("Render server needs an update");
+  assert.equal((await lines(old))[1], "It has 0.1.15, the others have 0.1.16");
+  await shoot(old, "13-machines-update-light.png");
+  await click("Render server needs an update", "Update it in T3 Code");
+  await until("T3 Code's page", () => seen("openMachines"));
+  await click("Render server needs an update", "Check now");
+  await until("a check", () => seen("check"));
+  await page.locator(".statusbar-item").getByText("All 3 machines answered").waitFor();
+  await tell({ state: "expired", error: "This pairing expired." });
+  await machines.getByText("Render server: signed out").waitFor();
+  await shoot(await machineHover("Render server signed VS Code out"), "14-machines-signed-out-light.png");
+  await click("Render server signed VS Code out", "Sign in again");
+  assert.deepEqual(await until("signing in", () => seen("signIn")), ["signIn", "render"]);
+  console.log(`PASS: native Machines picker, the machines' item in the bar at the bottom, live status, keyboard selection, Back, item actions, masked pairing, and a usage hover that stays still and switches providers. Evidence: ${evidence}`);
 } catch (error) {
   console.error(`Isolated VS Code fixture: ${scratch}\n${output.slice(-5000)}`);
   await page?.screenshot({ path: dir("failure.png") }).catch(() => {});

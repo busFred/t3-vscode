@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { appendFile, watch, writeFile } from "node:fs/promises";
+import { appendFile, readFile, watch, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { existsSync } from "node:fs";
@@ -15,6 +15,7 @@ import { HostState } from "../src/host/hostState.js";
 import { BridgeHandler, WebviewRegistry } from "../src/host/bridge.js";
 import { T3WebviewProvider } from "../src/host/editorProvider.js";
 import { createMachinesPicker } from "../src/host/machinesPicker.js";
+import { MachineStatusBar } from "../src/host/machineStatusBar.js";
 import { UsageStatusBar } from "../src/host/usageStatusBar.js";
 import { PICK_USAGE_PROVIDER, TOGGLE_USAGE_CHOICES } from "../src/shared/usageHover.js";
 import type { HostStateSnapshot } from "../src/shared/bridge.js";
@@ -64,11 +65,13 @@ export async function activate(context: vscode.ExtensionContext) {
       updatedAt: DateTime.makeUnsafe(at(-0.8)), runningSubagentCount: 0 },
   ] };
   let connecting = true;
+  /** What the check says about the Render server. */
+  let told: object = {};
   client.remoteStatuses = () => [
     { environmentId: "build", label: "Build workstation", httpBaseUrl: "https://build.example.test", enabled: true,
       state: "connected", expiresAt: null, serverVersion: "0.1.16" },
     { environmentId: "render", label: "Render server", httpBaseUrl: "https://render.example.test", enabled: true,
-      state: connecting ? "connecting" : "connected", expiresAt: null, serverVersion: "0.1.16" },
+      state: connecting ? "connecting" : "connected", expiresAt: null, serverVersion: "0.1.16", ...told },
   ];
   let links = [peer("build", "Build workstation", "approval-required", "reachable"),
     peer("review", "Review VM", "read-only", "unreachable")];
@@ -85,6 +88,10 @@ export async function activate(context: vscode.ExtensionContext) {
   const webview = new T3WebviewProvider(context.extensionUri, registry, bridge, host);
   const saved = new Map<string, unknown>();
   const meters = new UsageStatusBar(() => host.snapshot(), async () => {}, () => false, { get: <T>(key: string) => saved.get(key) as T | undefined, update: async (key, value) => { saved.set(key, value); } });
+  const machineBar = new MachineStatusBar({ state: () => host.snapshot(), managed: () => true,
+    storage: { get: <T>(key: string, fallback?: T) => (saved.get(key) ?? fallback) as T, update: async (key, value) => { saved.set(key, value); } },
+    check: () => record("check"), open: () => record("openMachines"), signIn: (id) => record("signIn", id),
+    setIgnored: (id, ignored) => record("setIgnored", id, ignored) });
   const projectMachines = {
     title: "Dashboard", present: ["build"], clones: [],
     targets: [{ environmentId: "render", label: "Render server", available: true, defaultDestination: "~/code/dashboard" }],
@@ -109,15 +116,20 @@ export async function activate(context: vscode.ExtensionContext) {
   const off = host.onDidChangeState(state => {
     bridge.pushState();
     void vscode.commands.executeCommand("setContext", "t3-vscode.machinesStatus", state.environments?.indicator);
-    meters.update();
+    meters.update(); machineBar.update();
   });
   const stop = new AbortController();
   const watchChanges = async () => {
     for await (const { filename } of watch(scratch, { signal: stop.signal })) {
       if (filename === "busy" && existsSync(join(scratch, filename))) {
         // As while agents work: many state changes that leave the usage as it is.
-        for (let step = 0; step < 40; step++) { meters.update(); await delay(50); }
+        for (let step = 0; step < 40; step++) { meters.update(); machineBar.update(); await delay(50); }
         await writeFile(join(scratch, "calm"), "");
+      }
+      if (filename === "light") await vscode.workspace.getConfiguration("workbench").update("colorTheme", "Light Modern", vscode.ConfigurationTarget.Global);
+      if (filename === "render.json") {
+        // Written in two steps, the file can be empty for a moment.
+        try { told = JSON.parse(await readFile(join(scratch, filename), "utf8")) as object; host.remoteEnvironmentsChanged(); } catch { /* the next change has it */ }
       }
       if (filename !== "connect" || !existsSync(join(scratch, filename))) continue;
       connecting = false;
@@ -133,7 +145,7 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand(PICK_USAGE_PROVIDER, (driver?: unknown) => meters.pickProvider(driver)),
     ...["openWebUi", "settings", "reconnect", "showUsage", "configureUsage"]
       .map(command => vscode.commands.registerCommand(`t3-vscode.${command}`, () => {})),
-    meters, { dispose: off }, { dispose: () => { stop.abort(); void host.dispose(); } },
+    meters, machineBar, { dispose: off }, { dispose: () => { stop.abort(); void host.dispose(); } },
   );
 }
 

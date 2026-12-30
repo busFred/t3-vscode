@@ -17,7 +17,7 @@ import { resolveSnoozePresets } from "@t3tools/client-runtime/state/thread-settl
 import { BridgeHandler, WebviewRegistry } from "./host/bridge.js";
 import { HostState, SIDEBAR_VIEW_ID } from "./host/hostState.js";
 import { appUsesHome, resolveT3Home } from "./host/serverDiscovery.js";
-import { startT3 } from "./host/serverStart.js";
+import { MACHINES_APP_LINK, startT3 } from "./host/serverStart.js";
 import { SecretCredentialStore } from "./host/sessionStore.js";
 import { T3Client } from "./host/t3Client.js";
 import { coalescedRun } from "./host/coalescedRun.js";
@@ -35,6 +35,7 @@ import { editorReference, fileReference } from "./host/editorReference.js";
 import { registerNativeDiff } from "./host/nativeDiff.js";
 import { PICK_USAGE_PROVIDER, TOGGLE_USAGE_CHOICES } from "./shared/usageHover.js";
 import { readRefreshSettings, UsageStatusBar } from "./host/usageStatusBar.js";
+import { MachineStatusBar } from "./host/machineStatusBar.js";
 import { InputNotificationTracker } from "./host/inputNotifications.js";
 import { TaskOriginStore } from "./host/taskOrigins.js";
 import { ModelPreferenceStore } from "./host/modelPreferenceStore.js";
@@ -89,10 +90,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const modelPreferences = new ModelPreferenceStore(context.globalState);
   const taskOrigins = new TaskOriginStore(context.globalState);
   let workspaces: ReturnType<typeof createWorkspaceCommands> | undefined;
+  // A link opens the app on the computer showing this window, so only a local window may use it.
+  const openApp = appUsesHome(home) && !vscode.env.remoteName && vscode.env.uiKind === vscode.UIKind.Desktop
+    ? (link: string) => vscode.env.openExternal(vscode.Uri.parse(link)) : null;
   hostState = new HostState({ log: output, deviceKey: () => catalog.deviceKey(),
-    // A link opens the app on the computer showing this window, so only a local window may use it.
-    startServer: () => startT3({ home, openApp: appUsesHome(home) && !vscode.env.remoteName && vscode.env.uiKind === vscode.UIKind.Desktop
-      ? link => vscode.env.openExternal(vscode.Uri.parse(link)) : null }),
+    startServer: () => startT3({ home, openApp }),
     // Also there for a window without a folder.
     answerStore: { saved: () => context.workspaceState.get("questionAnswers", []), save: (all) => { context.workspaceState.update("questionAnswers", all).then(undefined, () => output.warn("Half-finished answers could not be saved.")); } },
     // The host name as well: some builds of VS Code have the same id everywhere.
@@ -145,6 +147,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const showSettings = () => vscode.commands.executeCommand("workbench.action.openSettings", `@ext:${context.extension.id}`);
   let provider: T3WebviewProvider;
   const meters = new UsageStatusBar(() => hostState!.snapshot(registry.focusedViewId), async (instanceId) => { await hostState?.refreshUsage(instanceId); }, () => hostState?.busy ?? false, context.globalState);
+  const machineBar = new MachineStatusBar({
+    state: () => host.snapshot(), managed: () => machinesInT3Code, storage: context.globalState,
+    check: () => client.checkRemotes(),
+    open: async () => {
+      if (!machinesInT3Code) { await showMachines(); return; }
+      // The app where there is one, else its Machines page in the browser.
+      if (openApp && await client.hasDesktopApp()) { await openApp(MACHINES_APP_LINK); return; }
+      await vscode.env.openExternal(vscode.Uri.parse(host.machinesPageUrl()));
+    },
+    setIgnored: (environmentId, ignored) => catalog.setIgnored(environmentId, ignored ? "reconnecting" : null),
+    signIn: (environmentId) => environmentControls.signInAgain(environmentId),
+  });
   const bridge = new BridgeHandler(hostState, registry, showSettings, undefined, registerNativeDiff(context), {
     openSessionTab: (threadId, preview, sourceViewId) => provider.openSession(threadId, preview, sourceViewId),
     keepTab: (id) => provider.keepTab(id),
@@ -202,7 +216,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       machinePeerScope = peerScope;
       scheduleMachinePeers();
     }
-    meters.update();
+    meters.update(); machineBar.update(state);
     for (const thread of notifications.update(state)) {
       void nativeUi.showInformationMessage(`T3 VSCode: "${thread.title || "Untitled session"}" needs ${thread.pendingRuntimeRequest?.kind === "user_input" ? "your input" : "your approval"}.`, "Open session").then(async (choice) => {
         if (choice !== "Open session" || !hostState?.snapshot().threads.some((item) => item.id === thread.id)) return;
@@ -222,7 +236,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider("t3.session", provider, { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false }),
     vscode.window.registerWebviewPanelSerializer("t3Panel", provider),
-    meters, { dispose: unlisten }, { dispose: unfocus },
+    meters, machineBar, { dispose: unlisten }, { dispose: unfocus },
     { dispose: () => { unready(); clearTimeout(peerRefreshTimer); } },
     vscode.window.registerWebviewViewProvider("t3.chat", {
       resolveWebviewView: view => provider.resolveChatView(view),

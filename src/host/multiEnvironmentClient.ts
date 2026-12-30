@@ -24,6 +24,8 @@ export interface RemoteEnvironmentStatus {
   readonly environmentId: string; readonly label: string; readonly httpBaseUrl: string;
   readonly enabled: boolean; readonly state: RemoteConnectionState; readonly error?: string; readonly serverVersion?: string;
   readonly expiresAt: number | null; readonly ignoredStatus?: IgnorableEnvironmentStatus;
+  /** Out of reach since then, over all tries until it is back. */
+  readonly awaySince?: number;
 }
 export interface ThreadEnvironment { readonly environmentId: string; readonly label: string }
 type RemoteClient = Partial<Pick<T3Client, "sessionDrafts" | "sessionUpdates" | "subscribePromptSuggestion" | "pathMetadata" | "mintPeerPairingCode" | "forceStopThread" | "listPeerLinks" | "updateSettings" | "threadHandoffOptions" | "threadHandoffStart" | "threadHandoffAdopt" | "storePastedSecret" | "readFolderStatus" | "moveThreadToNewWorktree" | "moveThreadToProject">> & Pick<T3Client, "pullRequestRequest" | "createGuestShare" | "connect" | "disconnect" | "connected" | "onClose" | "onConfig" | "config" | "snapshotShell" | "subscribeShell" | "subscribeThread"
@@ -40,6 +42,7 @@ interface Remote {
   subscription: Subscription | null; state: RemoteConnectionState; error?: string; retry: ReturnType<typeof setTimeout> | null; attempts: number; generation: number;
   /** Key-bound sessions only: the next renewal, and the one in flight so concurrent callers share it. */
   renewal?: ReturnType<typeof setTimeout> | null; renewing?: Promise<void> | null; renewedAt?: number | undefined;
+  awaySince?: number;
 }
 /** Renew a key-bound token this long before it expires, and retry a failed renewal this often. */
 const RENEW_BEFORE_MS = 5 * 60_000, RENEW_RETRY_MS = 60_000, TOKEN_SKEW_MS = 60_000, RENEW_JITTER_MS = 20_000;
@@ -72,6 +75,8 @@ const KEY_UNREADABLE = "This computer's sign-in key for that machine is unreadab
 const KEY_BOUND_ENDED = "This machine signed this computer out, or it went unused for 30 days. Pair it again with a new link.";
 // Connection errors can quote the socket URL; never surface its ticket or token.
 const describeError = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause)).replace(/([?&#](?:wsTicket|token|access_token|dpop)=)[^&#\s]+/gi, "$1…");
+/** A pairing keeps the version of its first day; a connected machine says what it runs now. */
+const versionNow = (serverVersion: string | undefined) => serverVersion ? { serverVersion } : {};
 const REMOTE_REFRESH_TIMEOUT_MS = 5000;
 const withTimeout = <A>(promise: Promise<A>, ms: number): Promise<A> => new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error("Timed out.")), ms); timer.unref?.();
@@ -131,10 +136,10 @@ export class MultiEnvironmentClient {
 
   // ---- Remote environments ----
   remoteStatuses(): ReadonlyArray<RemoteEnvironmentStatus> {
-    return [...this.remotes.values()].map(({ record, state, error }) => ({ environmentId: record.environmentId, label: record.label, httpBaseUrl: record.httpBaseUrl,
+    return [...this.remotes.values()].map(({ record, state, error, awaySince, client }) => ({ environmentId: record.environmentId, label: record.label, httpBaseUrl: record.httpBaseUrl,
       // A key-bound session renews itself, so its short token life is no pairing deadline.
-      enabled: record.enabled, state, expiresAt: record.auth === "dpop" ? null : record.expiresAt, ...(error ? { error } : {}), ...(record.serverVersion ? { serverVersion: record.serverVersion } : {}),
-      ...(record.ignoredStatus ? { ignoredStatus: record.ignoredStatus } : {}) }));
+      enabled: record.enabled, state, expiresAt: record.auth === "dpop" ? null : record.expiresAt, ...(error ? { error } : {}), ...versionNow(client?.config?.environment?.serverVersion ?? record.serverVersion),
+      ...(record.ignoredStatus ? { ignoredStatus: record.ignoredStatus } : {}), ...(awaySince === undefined ? {} : { awaySince }) }));
   }
   /** Reconciles live connections with the catalog: removed or disabled entries disconnect, new or re-paired ones connect. */
   async setRemoteEnvironments(records: ReadonlyArray<RemoteEnvironmentRecord>): Promise<void> {
@@ -149,7 +154,7 @@ export class MultiEnvironmentClient {
       const changed = (record.accessToken !== remote.record.accessToken && !renewed) || record.httpBaseUrl !== remote.record.httpBaseUrl || record.auth !== remote.record.auth
         || (record.auth === "dpop" && pairingId(record) !== pairingId(remote.record));
       remote.record = record;
-      if (!record.enabled) { await this.stopRemote(remote); remote.state = "disabled"; delete remote.error; }
+      if (!record.enabled) { await this.stopRemote(remote); remote.state = "disabled"; delete remote.error; delete remote.awaySince; }
       else if (changed || remote.state === "disabled") { await this.stopRemote(remote); this.startRemote(remote); }
     }
     for (const record of records) {
@@ -201,7 +206,7 @@ export class MultiEnvironmentClient {
           this.emitMerged();
         });
         if (!current()) { await subscription(); await client.disconnect(); return; }
-        remote.subscription = subscription; remote.state = "connected"; remote.attempts = 0;
+        remote.subscription = subscription; remote.state = "connected"; remote.attempts = 0; delete remote.awaySince;
         this.log?.info(`${source} connected (${action})`);
         if (remote.record.auth === "dpop") this.scheduleRenewal(remote, generation);
         client.onClose = () => { if (current()) void this.remoteClosed(remote, generation, "Connection lost."); };
@@ -321,7 +326,7 @@ export class MultiEnvironmentClient {
     // A replacement connection may have started (and even connected) while unsubscribing.
     if (remote.generation !== generation) return;
     // Sessions stay listed while reconnecting; commands report the machine as disconnected.
-    remote.client = null; remote.state = "error"; remote.error = reason;
+    remote.client = null; remote.state = "error"; remote.error = reason; remote.awaySince ??= Date.now();
     // Schedule the retry before telling listeners: a listener that throws must not stop reconnects for good (T3 0.1.11).
     if (!this.disposed && remote.record.enabled) {
       const delay = Math.min(this.reconnectDelayMs * 2 ** remote.attempts, 60_000); remote.attempts += 1;
@@ -357,6 +362,17 @@ export class MultiEnvironmentClient {
     for (const remote of this.remotes.values()) if (remote.record.enabled && remote.state !== "connected" && remote.state !== "connecting") {
       void this.stopRemote(remote).then(() => { if (!this.disposed) this.startRemote(remote); this.onRemoteStatus?.(); });
     }
+  }
+
+  /** Asks every machine for an answer now: one that gives none reconnects, and one out of reach is tried again. */
+  async checkRemotes(): Promise<void> {
+    await Promise.all([...this.remotes].map(async ([environmentId, remote]) => {
+      const { client, generation, state } = remote;
+      if (!remote.record.enabled || state === "expired") return;
+      if (state !== "connected" || !client) { this.reconnectRemote(environmentId); return; }
+      const answered = await withTimeout(client.snapshotShell(), REMOTE_REFRESH_TIMEOUT_MS).then(() => true, () => false);
+      if (!answered && remote.generation === generation) this.reconnectRemote(environmentId);
+    }));
   }
 
   // ---- Merged shell ----
@@ -615,6 +631,8 @@ export class MultiEnvironmentClient {
 
   // ---- Local-only operations: project setup, checkouts, settings, schedules ----
   listPeerLinkNames() { return this.primary.listPeerLinkNames(); }
+  /** False also when the server cannot say, so that the browser page is opened instead. */
+  hasDesktopApp(): Promise<boolean> { return withTimeout(this.primary.hasDesktopApp(), REMOTE_REFRESH_TIMEOUT_MS).catch(() => false); }
   pairLinkedClient(environmentId: import("@t3tools/contracts/baseSchemas").EnvironmentId) { return this.primary.pairLinkedClient(environmentId); }
   listPeerLinks(threadId?: string) {
     const client = threadId ? this.forThread(threadId) : this.primary;

@@ -20,7 +20,7 @@ export function registerEnvironmentCommands(input: {
   readonly managedInT3Code?: () => boolean;
   readonly signIn?: (environmentId: string) => Promise<boolean>;
   readonly linkedMachines?: () => ReadonlyArray<Pick<import("@t3tools/contracts/peerLink").PeerLinkSummary, "environmentId" | "label" | "urls">>;
-}): { readonly addMachine: (input: unknown) => Promise<void>; readonly environmentAction: (action: string, environmentId?: string) => Promise<void>; readonly clearRecoveredIgnores: () => void; readonly disposables: vscode.Disposable[] } {
+}): { readonly addMachine: (input: unknown) => Promise<void>; readonly environmentAction: (action: string, environmentId?: string) => Promise<void>; readonly clearRecoveredIgnores: () => void; readonly signInAgain: (environmentId: string) => Promise<void>; readonly disposables: vscode.Disposable[] } {
   const { catalog, client } = input;
   // Machines that renew sessions get one bound to this computer's key; older machines keep 30-day bearer pairings.
   const pairingDeps: Partial<EnvironmentPairingDeps> = { bootstrapDpop: async (request) => bootstrapDpopSession({ ...request, deviceKey: await catalog.deviceKey() }) };
@@ -162,7 +162,13 @@ export function registerEnvironmentCommands(input: {
       if (recovered && status.ignoredStatus === "reconnecting") void catalog.setIgnored(status.environmentId, null).catch(() => undefined);
     }
   };
-  return { addMachine, environmentAction, clearRecoveredIgnores, disposables: [
+  /** A sign-in through T3 Code's own link where there is one, else a new pairing link. */
+  const signInAgain = async (environmentId: string) => {
+    const linked = input.linkedMachines?.().find((link) => link.environmentId === environmentId);
+    const label = client.remoteStatuses().find((status) => status.environmentId === environmentId)?.label ?? linked?.label ?? "that machine";
+    if (managed() && linked) await signIn(environmentId, label); else await addEnvironment(linked);
+  };
+  return { addMachine, environmentAction, clearRecoveredIgnores, signInAgain, disposables: [
     vscode.commands.registerCommand("t3-vscode.addEnvironment", () => addEnvironment()),
     vscode.commands.registerCommand("t3-vscode.manageEnvironments", manageEnvironments),
   ] };

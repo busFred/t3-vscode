@@ -1360,13 +1360,14 @@ export class HostState {
       const detail = status === "expiring" && entry.expiresAt !== null ? expiryLabel(entry.expiresAt, now) : status === "reconnecting" || status === "expired" ? entry.error : undefined;
       const config = this.client.configForEnvironment?.(entry.environmentId);
       return { environmentId: entry.environmentId, label: entry.label, host: hostOf(entry.httpBaseUrl), status, expiresAt: entry.expiresAt,
-        ignored: entry.ignoredStatus === status, ...(entry.state === "connected" && config?.environment?.capabilities?.environmentName === true && this.client.settingsWritable?.(entry.environmentId) !== false ? { canRename: true } : {}), ...(this.client.configForEnvironment?.(entry.environmentId)?.managedPolicy?.organization ? { managedOrganization: this.client.configForEnvironment!(entry.environmentId)!.managedPolicy!.organization } : {}), ...(entry.serverVersion ? { serverVersion: entry.serverVersion } : {}), ...(detail ? { detail } : {}) };
+        ignored: entry.ignoredStatus === status, ...(entry.state === "connected" && config?.environment?.capabilities?.environmentName === true && this.client.settingsWritable?.(entry.environmentId) !== false ? { canRename: true } : {}), ...(this.client.configForEnvironment?.(entry.environmentId)?.managedPolicy?.organization ? { managedOrganization: this.client.configForEnvironment!(entry.environmentId)!.managedPolicy!.organization } : {}), ...(entry.serverVersion ? { serverVersion: entry.serverVersion } : {}), ...(detail ? { detail } : {}),
+        ...(entry.awaySince === undefined ? {} : { awaySince: entry.awaySince, ignoresAway: entry.ignoredStatus === "reconnecting" }) };
     });
     const indicator = environmentIndicator(this.phase, rows.map((row, index) => ({
       ...row, disconnected: statuses[index]?.state === "error",
     })), peers);
     return { environments: { rows, indicator,
-      ...(descriptor && this.server ? { local: { label: this.localLabel() ?? descriptor.label, host: hostOf(this.server.origin), serverVersion: descriptor.serverVersion,
+      ...(descriptor && this.server ? { local: { label: this.localLabel() ?? descriptor.label, host: hostOf(this.server.origin), serverVersion: this.client.config?.environment?.serverVersion ?? descriptor.serverVersion,
         ...(this.client.connected && this.client.config?.environment?.capabilities?.environmentName === true && grantsSettingsWrite(this.localScopes) ? { canRename: true } : {}) } } : {}) } };
   }
   /** T3 0.1.15 renames a machine live; its config carries the current name, discovery only the one it started with. */
@@ -5013,6 +5014,8 @@ export class HostState {
     const environmentId = this.remoteThread(threadId)?.environmentId ?? this.server.descriptor.environmentId;
     return hostedThreadLink({ environmentId: EnvironmentId.make(environmentId), threadId: ThreadId.make(threadId) });
   }
+  /** T3 Code's own Machines page in the browser. */
+  machinesPageUrl(): string { return new URL("/settings/connections", this.webUiUrl()).href; }
   webUiUrl(viewId = SIDEBAR_VIEW_ID): string {
     if (!this.server || this.phase !== "ready") throw new Error("Connect to a local T3 Code server first.");
     const origin = this.server.runtime?.devUrl || this.server.origin;

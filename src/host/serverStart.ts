@@ -8,6 +8,8 @@ import { runT3Command, type PairingCommandRuntime } from "./pairing.js";
 const COMMAND_TIMEOUT_MS = 30_000;
 /** Opens the desktop app, or brings it forward. It carries no request. */
 export const DESKTOP_APP_LINK = "t3code://app/";
+/** The same, at Settings → Machines in versions that know the page; the others only come forward. */
+export const MACHINES_APP_LINK = `${DESKTOP_APP_LINK}settings/connections`;
 
 export type StartOutcome = "service" | "app" | "unavailable";
 

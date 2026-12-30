@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.31
+
+### Machines in the bar at the bottom
+
+- **An icon left of the usage shows how your other machines are.** It is a bare icon while all is well, and says what is wrong when a machine needs you: away for more than 30 seconds, signed out, or on an older version than the others.
+- **Rest the mouse on it** for the details: when the machine was last seen, how many of its sessions wait for it, and which machines are connected.
+- **Check now** asks every machine for an answer. **Ignore until it is back** keeps the bar quiet about a machine you turned off yourself.
+- It shows only if you have other machines. To hide it, right-click the bar.
+
+### Fixed
+
+- The details of a machine showed the T3 Code version of the day you added it, not the one it runs now.
+
 ## 0.3.30
 
 Works best with mt3 0.1.18-rev.11. Older versions and official T3 Code work as they did with 0.3.29.

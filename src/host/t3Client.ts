@@ -279,6 +279,12 @@ export class T3Client {
     const denial = peerLinksDenial(this.config);
     if (denial) throw new Error(denial);
   }
+  /** The desktop app beside the background service; without a service, the app itself is taken to be the server. */
+  async hasDesktopApp(): Promise<boolean> {
+    const session = this.requireSession();
+    if (!this.server?.runtime.serviceManaged) return true;
+    return await this.run(session.client[WS_METHODS.serverGetDesktopApp]({})) !== null;
+  }
   async listPeerLinks() {
     this.requirePeerLinks();
     return this.run(this.requireSession().client[WS_METHODS.peerLinksList]({}).pipe(

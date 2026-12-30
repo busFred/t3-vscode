@@ -22,6 +22,10 @@ export interface EnvironmentRow {
   readonly ignored: boolean;
   /** Connected to a server that takes a new name (T3 0.1.15). */
   readonly canRename?: boolean;
+  /** Out of reach since then; kept while a new try runs. */
+  readonly awaySince?: number;
+  /** The user ignored this outage; unlike `ignored`, it stays so while a new try runs. */
+  readonly ignoresAway?: boolean;
 }
 
 /** T3 pairings last a fixed 30 days; warn during the last three. */

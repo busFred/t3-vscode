@@ -59,7 +59,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Open Web UI](#open-web-ui) | Opens the current conversation in the system default browser. | v0.0.7 | v0.1.10 |
 | [Broadcast mode](#broadcast-mode) | Beta: masks detected emails, IP addresses, API keys and amounts on screen while sharing it. | v0.3.21 | v0.3.21 |
 | [Local connection and pairing](#local-connection-and-pairing) | Discovers and pairs with a local server, starts an installed T3 Code, supports Windows CLI launchers and reports the failed connection stage. | v0.0.1 | v0.3.22 |
-| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names; with the fork from 0.1.17-rev.4, T3 Code's own Machines page does. | v0.3.0 | v0.3.23 |
+| [Remote environments](#remote-environments) | A native Machines picker shows health and manages pairing, agent access, remote projects and machine names; with the fork from 0.1.17-rev.4, T3 Code's own Machines page does. An item in the status bar names the machine that needs the user. | v0.3.0 | v0.3.31 |
 | [Managed policy](#managed-policy) | Shows the managing organization and applies server policy restrictions. | v0.3.7 | v0.3.7 |
 | [Missing-server setup](#missing-server-setup) | Guides first connection, distinguishes failures and opens Sessions directly; background service is optional. | v0.0.1 | v0.1.13 |
 | [Settings organization](#settings-organization) | Groups native settings into Appearance, Reading, Composer, Usage, Refresh and Connection, including fork opt-in. | v0.0.9 | v0.3.26 |
@@ -3173,6 +3173,19 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
 - Keep local discovery through the T3 home unchanged. Add pairing of other machines by link; see [Remote environments](#remote-environments).
 
 ### Remote environments
+
+#### v0.3.31 — machines in the status bar
+
+- One item left of the usage meters. The owner chose this version (December 30, 2026): a bare icon until a machine needs
+  something, and a hover that begins with that machine. Not behind Fork Features; absent without other machines.
+- A machine is away after 30 seconds out of reach, counted over all tries (`awaySince`), because each new try passes
+  through "connecting". When a machine was last seen is kept in the global state, so a restart does not forget it.
+- Versions are compared among connected machines and this computer, mt3 releases and official ones apart from each other.
+  The version comes from the running server; before, the one stored on pairing was shown.
+- **Ignore until it is back** is the same choice as **Ignore warning** in the Machines picker.
+- With machines managed in T3 Code the links open the desktop app with `t3code://app/settings/connections` (versions that
+  do not know the page only come forward), or the page in the browser where there is no app.
+- Validation: `machineStatus.test.ts`, `multiEnvironmentClient.test.ts`, `scripts/verify-machines-picker.mjs`.
 
 #### v0.3.23 — a chat's data belongs to the machine it came from
 

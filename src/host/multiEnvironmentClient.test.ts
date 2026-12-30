@@ -491,6 +491,46 @@ test("reconnectRemote retries an expired remote", async () => {
   assert.equal(good.connects, 1);
 });
 
+test("An outage keeps its beginning over every try and ends when the machine is back", async () => {
+  const r = await rig({ reconnectDelayMs: 1 });
+  const first = await pair(r, "a", shell([project("p-a")], [thread("t-a", "p-a")], 3));
+  const status = () => r.multi.remoteStatuses()[0]!;
+  assert.equal(status().awaySince, undefined);
+  const broken = new FakeClient(shell([], [], 0), "broken"), back = new FakeClient(shell([project("p-a")], [], 4), "back");
+  broken.connectError = new Error("No route to host");
+  r.queue.push(broken);
+  first.close();
+  await until(() => status().awaySince !== undefined, "outage noted");
+  const since = status().awaySince;
+  await until(() => broken.connects === 1 && status().state === "error", "first try failed");
+  assert.equal(status().awaySince, since);
+  r.queue.push(back);
+  await until(() => status().state === "connected", "machine back");
+  assert.equal(status().awaySince, undefined);
+  await r.multi.dispose();
+});
+
+test("A check asks connected machines and reconnects the one that gives no answer", async () => {
+  const r = await rig();
+  const good = await pair(r, "good", shell([], [], 3)), bad = await pair(r, "bad", shell([project("p-b")], [thread("t-b", "p-b")], 3));
+  bad.snapshotShell = async () => { throw new Error("socket closed"); };
+  r.queue.push(new FakeClient(shell([project("p-b")], [thread("t-b", "p-b")], 4), "bad again"));
+  await r.multi.checkRemotes();
+  await until(() => r.remotes.length === 3 && r.multi.remoteStatuses().every(({ state }) => state === "connected"), "reconnected");
+  assert.equal(good.connects, 1);
+  assert.equal(good.disconnects, 0);
+  assert.equal(bad.disconnects, 1);
+  await r.multi.dispose();
+});
+
+test("A connected machine reports the version it runs now, not the one it was paired with", async () => {
+  const r = await rig();
+  const fake = await pair(r, "a", shell([], [], 3), { serverVersion: "0.1.18-rev.9" });
+  Object.assign(fake, { config: { environment: { serverVersion: "0.1.18-rev.11" } } });
+  assert.equal(r.multi.remoteStatuses()[0]!.serverVersion, "0.1.18-rev.11");
+  await r.multi.dispose();
+});
+
 test("A non-authentication connect failure is retried until it succeeds", async () => {
   const r = await rig({ reconnectDelayMs: 5 });
   const failing = new FakeClient(shell([project("p-a")], [thread("t-a", "p-a")], 1), "bad"); failing.connectError = new Error("ECONNREFUSED");
