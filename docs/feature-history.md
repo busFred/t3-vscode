@@ -735,7 +735,7 @@ Session resources retain the current History selection for restoration. Opening 
 - Trap: the chat gets a closed question without its texts and pictures, and from an older page not at all. The card asks its machine for the whole question (`answeredQuestion`), and `chatAsset` finds the pictures in what was opened, for the session that opened it.
 - Search asks the server to count with `agentText: "buttons"`, as the app does, so both read the same parts. An answer that its question shows has no row, so it is no result, also when one of the two is on a page that only the search has read. An older server counts the message for the agent instead; the total is then that of the results that can be gone to. Among the messages of the filter, a question counts as the agent's and an answer as the user's. While a chat is searched, the buttons show question and answer in full.
 - A question that comes while one is being read does not lay itself over it.
-- Validation: `answeredQuestions.test.ts`, `hostState.test.ts`, `verify-answered-questions.mjs`, and `verify-live-answers.ts` against a real mt3 0.1.18-rev.11 server.
+- Validation: `answeredQuestions.test.ts`, `sessionSearch.test.ts`, `conversationActivity.test.ts`, `hostState.test.ts`, `verify-answered-questions.mjs`, and `verify-live-answers.ts` against a real mt3 0.1.18-rev.11 server.
 
 #### v0.3.28 — the question's window can be maximized, and can leave VS Code's
 

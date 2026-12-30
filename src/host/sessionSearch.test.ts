@@ -206,3 +206,41 @@ test("Stream navigation beyond 17 entries retains every rendered-text match", as
   const match = job.state.matches[0]!;
   assert.equal(job.previews([match.id])[0]!.text, "hello world");
 });
+
+/** A question answered in its own turn, with the text for the agent, and one answered in the next turn. */
+async function answeredChat() {
+  const made = await viewsHarness(), { client } = made; publishText(client, "first", "Before", 1);
+  const projection = await client.getThreadProjection("first"), base = projection.visibleTurnItems[0]!, row = (id: string, runId: string, more: object) => ({ ...base, sourceItemId: id, item: { ...base.item, id, runId, ...more } }) as unknown as typeof base;
+  const ask = (id: string, runId: string) => row(id, runId, { type: "user_input_request", requestId: id, questions: [{ id: "tree", header: "Tree", question: "Which elm?", options: [{ label: "Wych elm", description: "Tall." }] }], questionAnswer: { requestId: id, answers: { tree: "Wych elm" }, attachmentsByQuestionId: {} } });
+  const give = (id: string, runId: string) => row(`${id}-given`, runId, { type: "user_message", messageId: `async-answer:${id}`, createdBy: "user", creationSource: "web", inputIntent: "turn_start", attachments: [], text: `Wych elm\n\n> Which elm?\n>\n> Options: Wych elm\n>\n> Asked in item ${id}` });
+  return { ...made, projection, rows: { here: ask("here", "one"), hereGiven: give("here", "one"), later: ask("later", "one"), laterGiven: give("later", "two") } };
+}
+const elm = { ...options, query: "elm" }, keysOf = (host: { snapshot: () => { sessionSearch?: { matches: ReadonlyArray<{ rowKey: string }> } | null } }) => host.snapshot().sessionSearch!.matches.map(({ rowKey }) => rowKey);
+test("An answer that its question shows is no result of its own, whichever of the two is found first", async (t) => {
+  const { host, client, projection, rows: { here, hereGiven, later, laterGiven } } = await answeredChat(); t.after(() => host.dispose());
+  // The answer is in the chat, its question on an older page.
+  client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 2, projection: { ...projection, visibleTurnItems: [hereGiven, later, laterGiven] }, historyCursor: "before", hasMoreHistory: true }); client.getHistory = async () => ({ snapshotSequence: 2, items: [here], nextCursor: null, hasMoreHistory: false });
+  const wanted = ["first:here", "first:here", "first:later", "first:later-given", "first:later-given"];
+  for (const more of [{}, { scope: "all" as const }, { caseSensitive: true, scope: "text" as const, sources: ["user", "assistant"] as const }]) {
+    host.searchSession("first", { ...elm, ...more }); await until(() => host.snapshot().sessionSearch?.scanning === false);
+    assert.deepEqual(keysOf(host), wanted, JSON.stringify(more)); assert.equal(host.snapshot().sessionSearch!.total, wanted.length);
+  }
+  for (const { id } of host.snapshot().sessionSearch!.matches) host.revealSessionMatch(id);
+  host.searchSession("first", { ...elm, query: "Asked in item" }); await until(() => host.snapshot().sessionSearch?.scanning === false); assert.equal(host.snapshot().sessionSearch!.total, 0);
+});
+test("With a server that counts the message for the agent, the count is that of the results, and all are reached", async (t) => {
+  const { host, client, projection, rows } = await answeredChat(); t.after(() => host.dispose());
+  client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 2, projection: { ...projection, visibleTurnItems: Object.values(rows) } });
+  host.searchSession("first", { ...elm, scope: "text", sources: ["user", "assistant"] }); await until(() => client.threadSearches.length === 1);
+  // Three times in each message, and twice on each question.
+  const entry = (entryId: string, startIndex: number, count: number) => ({ entryId, runId: null, startIndex, count }), all = [entry("here", 0, 2), entry("async-answer:here", 2, 3), entry("later", 5, 2), entry("async-answer:later", 7, 3)];
+  client.threadSearches[0]![2]({ snapshotSequence: 2, totalMatches: 10, activeIndex: 0, match: null, navigation: all.slice(0, 2) }); await until(() => client.threadSearches.length === 2); assert.equal(client.threadSearches[1]![4], 5, "It goes on where the server's own count is");
+  client.threadSearches[1]![2]({ snapshotSequence: 2, totalMatches: 10, activeIndex: 5, match: null, navigation: all.slice(1) }); await until(() => host.snapshot().sessionSearch?.scanning === false);
+  assert.deepEqual(keysOf(host), ["first:here", "first:here", "first:later", "first:later-given", "first:later-given"]); assert.equal(host.snapshot().sessionSearch!.total, 5); assert.equal(host.snapshot().sessionSearch!.error, undefined);
+});
+test("A server that names one match at a time is asked for each of them", async (t) => {
+  const { host, client, projection, rows } = await answeredChat(); t.after(() => host.dispose());
+  client.threadHandlers.get("first")!({ kind: "snapshot", snapshotSequence: 2, projection: { ...projection, visibleTurnItems: Object.values(rows) } }); host.searchSession("first", { ...elm, scope: "text", sources: ["user", "assistant"] });
+  for (const [index, [entryId, occurrence]] of ([["here", 0], ["here", 1], ["async-answer:here", 0]] as const).entries()) { await until(() => client.threadSearches.length === index + 1); client.threadSearches[index]![2]({ snapshotSequence: 2, totalMatches: 3, activeIndex: index, match: { entryId: entryId as never, runId: null, occurrence } }); }
+  await until(() => host.snapshot().sessionSearch?.scanning === false); assert.equal(host.snapshot().sessionSearch!.error, undefined); assert.deepEqual(keysOf(host), ["first:here", "first:here"]); assert.equal(host.snapshot().sessionSearch!.total, 2);
+});

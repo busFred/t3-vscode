@@ -1,16 +1,18 @@
 import type { OrchestrationV2ThreadProjection, OrchestrationV2ThreadHistoryPage, OrchestrationV2SearchThreadResult } from "@t3tools/contracts/orchestrationV2";
 import { searchableMessageSegments, searchablePlanSegments } from "@t3tools/shared/threadFindText";
 import { findThreadSearchOccurrences } from "@t3tools/shared/threadSearch";
-import { answeredSegments } from "../shared/answeredQuestions.js";
+import { answeredSegments, answerIdOfRow } from "../shared/answeredQuestions.js";
 import type { TranscriptItem } from "../shared/bridge.js";
 import { findSessionMatches, searchableFields, type SessionSearchOptions, type SessionSearchState } from "../shared/sessionSearch.js";
 import { sessionSearchPreview, type SessionSearchPreview } from "../shared/sessionSearchPresentation.js";
 
 export type SearchRow = OrchestrationV2ThreadProjection["visibleTurnItems"][number];
 const key = (row: SearchRow) => `${row.sourceThreadId}:${row.sourceItemId}`;
+const pairId = ({ item }: SearchRow): string | null => item.type === "user_message" || item.type === "user_input_request" ? answerIdOfRow({ item: item as unknown as TranscriptItem["item"] }) : null;
 interface SearchSources {
   cwd?: string | undefined;
-  present: (row: SearchRow) => TranscriptItem;
+  /** `other`: the question of an answer, or the answer to a question, when this search knows it. The chat can show one of the two alone. */
+  present: (row: SearchRow, other?: SearchRow) => TranscriptItem;
   history: (cursor: string) => Promise<OrchestrationV2ThreadHistoryPage>;
   detail: (row: SearchRow) => Promise<SearchRow>;
 }
@@ -32,6 +34,8 @@ export class SessionSearchJob {
   private readonly streamText = new Map<string, string>();
   readonly historyPages = new Map<string, readonly SearchRow[]>();
   readonly rows = new Map<string, SearchRow>();
+  /** Questions and their answers, by the id of the answer's message. */
+  private readonly pairs = new Map<string, { question?: SearchRow; answer?: SearchRow }>();
   private readonly originals = new Map<string, SearchRow>();
   private readonly found = new Map<string, ReturnType<typeof findSessionMatches>>();
   private readonly pending = new Map<string, SearchRow>();
@@ -50,21 +54,31 @@ export class SessionSearchJob {
     const wanted = new Set(ids), matches = this.state.matches.filter((match) => wanted.has(match.id));
     return matches.flatMap((match) => {
       const row = this.rows.get(match.rowKey);
-      const source = row && searchableFields(this.sources!.present(row), this.options.scope).find((entry) => entry.field === match.field);
+      const source = row && searchableFields(this.present(row), this.options.scope).find((entry) => entry.field === match.field);
       return source ? [sessionSearchPreview(this.streamText.get(match.rowKey) ?? source.text, match)] : [];
     });
+  }
+  private present(row: SearchRow): TranscriptItem { return this.sources!.present(row, this.otherOf(row)); }
+  private otherOf(row: SearchRow): SearchRow | undefined {
+    const id = pairId(row), pair = id === null ? undefined : this.pairs.get(id); return row.item.type === "user_input_request" ? pair?.answer : pair?.question;
+  }
+  /** Before any of them is searched, so that an answer and its question are told apart whichever comes first. */
+  private pair(rows: Iterable<SearchRow>): void {
+    for (const row of rows) { const id = pairId(row); if (id !== null) this.pairs.set(id, { ...this.pairs.get(id), [row.item.type === "user_input_request" ? "question" : "answer"]: row }); }
   }
   private async index(original: SearchRow): Promise<void> {
     const rowKey = key(original);
     this.originals.set(rowKey, original);
-    let row = original, presented = this.sources!.present(row);
+    let row = original, presented = this.present(row);
     if (this.options.scope === "all" && presented.needsDetail) {
       row = await this.sources!.detail(row);
       if (this.cancelled) return;
-      presented = this.sources!.present(row);
+      presented = this.present(row);
     }
     this.rows.set(rowKey, row);
     this.found.set(rowKey, findSessionMatches(presented, this.options));
+    // The other one can have been searched before this one was known.
+    const other = this.otherOf(row), known = other && this.rows.get(key(other)); if (known) this.found.set(key(known), findSessionMatches(this.present(known), this.options));
   }
   private publish(): void {
     const matches: SessionSearchState["matches"][number][] = []; let total = 0;
@@ -89,7 +103,7 @@ export class SessionSearchJob {
     if (this.cancelled || this.refreshing) return;
     this.refreshing = true;
     try {
-      const batch = [...this.pending.values()]; this.pending.clear();
+      const batch = [...this.pending.values()]; this.pending.clear(); this.pair(batch);
       for (const row of batch) {
         if (this.cancelled) return;
         if (!this.rows.has(key(row))) this.order.push(key(row));
@@ -102,7 +116,7 @@ export class SessionSearchJob {
   }
   /** Resolve the stream's message locations using history pages without replacing the visible tail. */
   async stream(initial: ReadonlyArray<SearchRow>, cursor: string | null, sources: SearchSources, subscribe: FindSubscribe): Promise<void> {
-    this.sources = sources; this.streaming = true;
+    this.sources = sources; this.streaming = true; this.pair(initial);
     const cached = new Map(initial.map(row => [key(row), row]));
     const entries = new Map<string, { startIndex: number; count: number }>();
     const seenCursors = new Set<string>();
@@ -118,6 +132,7 @@ export class SessionSearchJob {
         seenCursors.add(cursor);
         const page = await sources.history(cursor);
         if (this.cancelled) return;
+        this.pair(page.items);
         for (const item of page.items) { cached.set(key(item), item); this.historyPages.set(key(item), page.items); }
         cursor = page.hasMoreHistory ? page.nextCursor : null;
         row = [...cached.values()].find(row => entryId(row) === id);
@@ -127,13 +142,15 @@ export class SessionSearchJob {
     };
     const receive = async (result: OrchestrationV2SearchThreadResult, current: number) => {
       if (this.cancelled || current !== generation) return;
-      const navigation = result.navigation ?? (result.match ? [{ ...result.match, startIndex: 0, count: 1 }] : []);
+      // A server that names only the match itself is asked for one after the other.
+      const navigation = result.navigation ?? (result.match ? [{ entryId: result.match.entryId, startIndex: Math.max(0, result.activeIndex - result.match.occurrence), count: result.match.occurrence + 1 }] : []);
       for (const entry of navigation) entries.set(entry.entryId, entry);
-      for (const entry of navigation) {
-        const row = await resolve(entry.entryId); if (this.cancelled || current !== generation || !row) return;
-        this.rows.set(key(row), row);
-        const item = row.item;
-        const answered = sources.present(row).answered, segments = answered ? answeredSegments(answered) : item.type === "proposed_plan" ? searchablePlanSegments(item.markdown, sources.cwd)
+      const found: SearchRow[] = [];
+      for (const entry of navigation) { const row = await resolve(entry.entryId); if (this.cancelled || current !== generation || !row) return; this.rows.set(key(row), row); found.push(row); }
+      // A page that came just now can have brought the question of an answer that was read alone.
+      for (const row of new Set([...found, ...[...this.rows.values()].filter((row) => pairId(row) !== null)])) {
+        const { item } = row, presented = this.present(row);
+        const { answered } = presented, segments = presented.merged ? [] : answered ? answeredSegments(answered) : item.type === "proposed_plan" ? searchablePlanSegments(item.markdown, sources.cwd)
           : item.type === "user_message" || item.type === "assistant_message" ? searchableMessageSegments({ role: item.type === "user_message" ? "user" : "assistant", text: item.text,
             streaming: item.type === "assistant_message" && item.streaming, ...(item.type === "user_message" ? { context: item.context } : {}) }, sources.cwd) ?? [] : [];
         const text = segments.join("\n"), matches: SessionSearchState["matches"][number][] = [];
@@ -142,7 +159,7 @@ export class SessionSearchJob {
           for (const start of findThreadSearchOccurrences(segment, this.options.query).slice(0, Math.max(0, 20_000 - matches.length))) {
             const at = offset + start;
             matches.push({ id: `${key(row)}:text:${at}`, rowKey: key(row), field: "text", start: at, end: at + this.options.query.length,
-              occurrence: matches.length, snippet: text.slice(Math.max(0, at - 55), at + this.options.query.length + 85), kind: item.type.replaceAll("_", " "), timestamp: sources.present(row).item.startedAt });
+              occurrence: matches.length, snippet: text.slice(Math.max(0, at - 55), at + this.options.query.length + 85), kind: item.type.replaceAll("_", " "), timestamp: presented.item.startedAt });
           }
           offset += segment.length + 1;
         }
@@ -152,16 +169,18 @@ export class SessionSearchJob {
         const row = [...this.rows.values()].find(row => entryId(row) === id);
         return row ? this.found.get(key(row))?.matches.filter(match => match.field === "text") ?? [] : [];
       }).slice(0, 20_000);
-      this.state = { ...this.state, matches, total: result.totalMatches, scanning: result.complete === false,
+      let covered = 0;
+      for (const entry of [...entries.values()].sort((a, b) => a.startIndex - b.startIndex)) {
+        if (entry.startIndex > covered) break;
+        covered = Math.max(covered, entry.startIndex + entry.count);
+      }
+      // A server that does not know how answers are drawn counts other parts. What counts in the end is what can be gone to.
+      const all = result.complete !== false && covered >= result.totalMatches && matches.length < 20_000;
+      this.state = { ...this.state, matches, total: all ? matches.length : result.totalMatches, scanning: result.complete === false,
         scannedItems: cached.size, revision: (this.state.revision ?? 0) + 1 };
       this.update();
       // The RPC exposes at most 17 neighboring entries. Request the first uncovered index.
       if (result.complete !== false && matches.length < 20_000) {
-        let covered = 0;
-        for (const entry of [...entries.values()].sort((a, b) => a.startIndex - b.startIndex)) {
-          if (entry.startIndex > covered) break;
-          covered = Math.max(covered, entry.startIndex + entry.count);
-        }
         if (covered < result.totalMatches) {
           if (nextIndex === covered) throw new Error("Search navigation did not advance. Refresh the search.");
           nextIndex = covered; this.state = { ...this.state, scanning: true }; this.update();
@@ -182,6 +201,7 @@ export class SessionSearchJob {
       for (const row of rows) if (cached.get(key(row)) !== row) { cached.set(key(row), row); changed = true; }
       if (changed) {
         if (this.timer) clearTimeout(this.timer);
+        this.pair(rows);
         this.timer = setTimeout(() => {
           this.timer = undefined; entries.clear(); nextIndex = undefined;
           this.state = { ...this.state, scanning: true }; this.update();
@@ -197,6 +217,7 @@ export class SessionSearchJob {
     try {
       if (hasMoreHistory && !cursor) throw new Error("Older history is unavailable; the match count is incomplete.");
       while (!this.cancelled) {
+        this.pair(batch);
         const added = batch.filter((row) => !this.rows.has(key(row))).map(key);
         this.order = [...added, ...this.order];
         for (const original of batch) {

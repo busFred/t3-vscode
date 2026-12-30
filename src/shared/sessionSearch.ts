@@ -17,6 +17,7 @@ export function searchPattern(options: SessionSearchOptions): RegExp {
 }
 export function searchableFields(row: TranscriptItem, scope: SessionSearchOptions["scope"]): ReadonlyArray<{ field: string; text: string }> {
   const item = row.item;
+  if (row.merged) return [];
   if (row.answered) return [{ field: "text", text: answeredSegments(row.answered).join("\n") }];
   if (item.type === "assistant_message") return [{ field: "text", text: item.text }];
   if (item.type === "user_message") {
@@ -52,7 +53,8 @@ export function matchesSearchFilters(row: TranscriptItem, options: SessionSearch
   const source: SearchSource = item.type === "user_message" ? "user" : item.type === "assistant_message" || item.type === "proposed_plan" ? "assistant"
     : item.type === "reasoning" ? "thought" : item.type === "command_execution" || item.type === "dynamic_tool" ? "tools"
     : item.type === "file_change" || item.type === "file_search" ? "files" : "other";
-  if (options.sources && !options.sources.includes(source)) return false;
+  // Among the messages both count, as in a search that the server does: the question as the agent's, the answer as the user's.
+  if (options.sources && !options.sources.includes(source) && !(row.answered && options.sources.includes(row.answered.as === "asked" ? "assistant" : "user"))) return false;
   if (!options.content?.length) return true;
   const text = searchableFields(row, options.scope).map(field => field.text).join("\n");
   const attachments = item.type === "user_message" ? item.attachments : [];

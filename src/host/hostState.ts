@@ -4009,13 +4009,14 @@ export class HostState {
     const visible = new Set(this.visibleThreads().map((thread) => thread.id));
     return result.matches.filter((match) => visible.has(match.threadId));
   }
-  /** For search: an answered question reads as the chat shows it. */
-  private answeredIn(rows: OrchestrationV2ThreadProjection["visibleTurnItems"], row: OrchestrationV2ThreadProjection["visibleTurnItems"][number]): Pick<TranscriptItem, "answered"> {
-    const present = (entry: typeof row) => ({ key: `${entry.sourceThreadId}:${entry.sourceItemId}`, sourceThreadId: entry.sourceThreadId, sourceItemId: entry.sourceItemId, item: this.presentItem(entry.item).item });
+  /** For search: an answered question reads as the chat shows it, and an answer that the question shows has no row of its own. */
+  private answeredIn(projection: OrchestrationV2ThreadProjection | null, row: SearchRow, known?: SearchRow): Pick<TranscriptItem, "answered" | "merged"> {
+    const present = (entry: SearchRow) => ({ key: `${entry.sourceThreadId}:${entry.sourceItemId}`, sourceThreadId: entry.sourceThreadId, sourceItemId: entry.sourceItemId, item: this.presentItem(entry.item).item });
     const isRequest = row.item.type === "user_input_request"; if (!isRequest && !(row.item.type === "user_message" && isAnswerMessageId(row.item.messageId))) return {};
     const own = present(row), id = answerIdOfRow(own); if (!id) return {};
-    const other = rows.find(({ item }) => isRequest ? item.type === "user_message" && item.messageId === id : item.type === "user_input_request" && answerMessageId(item) === id), place = answeredPlace(own, other && present(other));
-    return place && place !== "merged" ? { answered: place } : {};
+    const other = known ?? projection?.visibleTurnItems.find(({ item }) => isRequest ? item.type === "user_message" && item.messageId === id : item.type === "user_input_request" && answerMessageId(item) === id), waits = projection ? deriveThreadQueueWorkflowState(projection).queuedRuns.find(({ run }) => run.userMessageId === id) : undefined;
+    const place = answeredPlace(own, other && present(other), waits && { id, text: waits.text });
+    return place === "merged" ? { merged: true } : place ? { answered: place } : {};
   }
   cancelSessionSearch(viewId = SIDEBAR_VIEW_ID): void {
     this.sessionSearches.get(viewId)?.cancel();
@@ -4047,7 +4048,7 @@ export class HostState {
     this.sessionSearches.set(viewId, job); this.emit();
     const sources = {
       cwd: this.referenceRoot(viewId) ?? undefined,
-      present: (row: SearchRow) => ({ key: `${row.sourceThreadId}:${row.sourceItemId}`, sourceThreadId: row.sourceThreadId, sourceItemId: row.sourceItemId, visibility: row.visibility, ...this.presentItem(row.item), ...this.answeredIn(state.projection?.visibleTurnItems ?? [], row) }),
+      present: (row: SearchRow, other?: SearchRow) => ({ key: `${row.sourceThreadId}:${row.sourceItemId}`, sourceThreadId: row.sourceThreadId, sourceItemId: row.sourceItemId, visibility: row.visibility, ...this.presentItem(row.item), ...this.answeredIn(state.projection, row, other) }),
       history: (cursor: string) => this.client.getHistory(id, cursor),
       detail: async (row: SearchRow) => { const result = await this.client.getTurnItem(row.sourceThreadId, row.sourceItemId); if (!result.item) throw new Error("Some activity details could not be loaded; the match count is incomplete."); return { ...row, item: result.item }; },
     };

@@ -306,6 +306,8 @@ export interface TranscriptItem {
   readonly fromOther?: boolean;
   /** Set by the page and by search, not sent: an answered question, or the message with its answer. */
   readonly answered?: import("./answeredQuestions.js").AnsweredPlace;
+  /** Set by search: the chat has no row for it, as the question shows this answer. */
+  readonly merged?: true;
   readonly revertTurnCount?: number;
 }
 /** Kept per-thread after "Edit from here" so files can still be restored once the conversation has moved on. */
