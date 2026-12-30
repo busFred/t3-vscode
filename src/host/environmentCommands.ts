@@ -10,7 +10,7 @@ import * as nativeUi from "./nativeUi.js";
 import { EnvironmentCatalog, EnvironmentPairingError, pairRemoteEnvironment, type EnvironmentPairingDeps } from "./environmentCatalog.js";
 import type { MultiEnvironmentClient } from "./multiEnvironmentClient.js";
 import { environmentDisplayStatus } from "../shared/environmentStatus.js";
-import { ignoreChange } from "../shared/environmentActions.js";
+import { ignoreChange, recoveredIgnores } from "../shared/environmentActions.js";
 
 const stateLabel = { connecting: "Connecting…", connected: "Connected", error: "Reconnecting…", expired: "Expired", disabled: "Disabled" } as const;
 
@@ -151,16 +151,9 @@ export function registerEnvironmentCommands(input: {
       if (choice === "Pair again") await addEnvironment();
     }).catch(() => undefined);
   };
-  /** An ignored outage ends when this window sees its machine come back, so a later failure counts again. */
   const previousStates = new Map<string, string>();
   const clearRecoveredIgnores = () => {
-    for (const status of client.remoteStatuses()) {
-      // A retry passes through "connecting"; only the last settled state tells whether the machine recovered.
-      if (status.state === "connecting") continue;
-      const recovered = previousStates.get(status.environmentId) === "error" && status.state === "connected";
-      previousStates.set(status.environmentId, status.state);
-      if (recovered && status.ignoredStatus === "reconnecting") void catalog.setIgnored(status.environmentId, null).catch(() => undefined);
-    }
+    for (const environmentId of recoveredIgnores(previousStates, client.remoteStatuses())) void catalog.setIgnored(environmentId, null).catch(() => undefined);
   };
   /** A sign-in through T3 Code's own link where there is one, else a new pairing link. */
   const signInAgain = async (environmentId: string) => {

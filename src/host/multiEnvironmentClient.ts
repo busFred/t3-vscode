@@ -77,7 +77,7 @@ const KEY_BOUND_ENDED = "This machine signed this computer out, or it went unuse
 const describeError = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause)).replace(/([?&#](?:wsTicket|token|access_token|dpop)=)[^&#\s]+/gi, "$1…");
 /** A pairing keeps the version of its first day; a connected machine says what it runs now. */
 const versionNow = (serverVersion: string | undefined) => serverVersion ? { serverVersion } : {};
-const REMOTE_REFRESH_TIMEOUT_MS = 5000;
+const REMOTE_REFRESH_TIMEOUT_MS = 5000, CHECK_LIMIT_MS = 15_000;
 const withTimeout = <A>(promise: Promise<A>, ms: number): Promise<A> => new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error("Timed out.")), ms); timer.unref?.();
   promise.then((value) => { clearTimeout(timer); resolve(value); }, (cause: unknown) => { clearTimeout(timer); reject(cause); });
@@ -364,15 +364,21 @@ export class MultiEnvironmentClient {
     }
   }
 
-  /** Asks every machine for an answer now: one that gives none reconnects, and one out of reach is tried again. */
-  async checkRemotes(): Promise<void> {
-    await Promise.all([...this.remotes].map(async ([environmentId, remote]) => {
+  /** Asks every machine for an answer now and tries those again that give none. Resolves with the ones that still did not answer. */
+  async checkRemotes(limitMs = CHECK_LIMIT_MS): Promise<ReadonlyArray<string>> {
+    const deadline = Date.now() + limitMs;
+    const answers = await Promise.all([...this.remotes].map(async ([environmentId, remote]) => {
+      if (!remote.record.enabled) return null;
       const { client, generation, state } = remote;
-      if (!remote.record.enabled || state === "expired") return;
-      if (state !== "connected" || !client) { this.reconnectRemote(environmentId); return; }
-      const answered = await withTimeout(client.snapshotShell(), REMOTE_REFRESH_TIMEOUT_MS).then(() => true, () => false);
-      if (!answered && remote.generation === generation) this.reconnectRemote(environmentId);
+      if (state === "expired") return environmentId;
+      if (state === "connected" && client && await withTimeout(client.snapshotShell(), REMOTE_REFRESH_TIMEOUT_MS).then(() => true, () => false)) return null;
+      // A stop and a start each raise the generation; until the start, the old state still stands.
+      let from = generation;
+      if (remote.generation === generation && remote.state !== "connecting") { this.reconnectRemote(environmentId); from = generation + 2; }
+      while (!this.disposed && (remote.generation < from || remote.state === "connecting") && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
+      return remote.generation >= from && remote.state === "connected" ? null : environmentId;
     }));
+    return answers.filter((id) => id !== null);
   }
 
   // ---- Merged shell ----

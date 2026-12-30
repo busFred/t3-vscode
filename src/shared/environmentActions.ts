@@ -30,6 +30,20 @@ export function environmentRowActions(row: Pick<EnvironmentRow, "status" | "igno
   }
 }
 
+/**
+ * Machines whose ignored outage is over: this window sees them connected and did not a moment ago, so a later outage counts again.
+ * It also ends one that was over before this window started. `previous` keeps the last settled state of each machine.
+ */
+export function recoveredIgnores(previous: Map<string, string>, statuses: ReadonlyArray<{ readonly environmentId: string; readonly state: string; readonly ignoredStatus?: string }>): string[] {
+  return statuses.flatMap(({ environmentId, state, ignoredStatus }) => {
+    // A retry passes through "connecting"; only the last settled state tells whether the machine recovered.
+    if (state === "connecting") return [];
+    const back = state === "connected" && previous.get(environmentId) !== "connected";
+    previous.set(environmentId, state);
+    return back && ignoredStatus === "reconnecting" ? [environmentId] : [];
+  });
+}
+
 /** The status to store in the catalog for an ignore or unignore (null clears it); throws when there is nothing to ignore. */
 export function ignoreChange(action: "ignore" | "unignore", shown: EnvironmentDisplayStatus | undefined): "reconnecting" | "expiring" | "expired" | null {
   if (action === "unignore") return null;

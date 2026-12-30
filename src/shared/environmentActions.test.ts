@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { environmentRowActions, ignoreChange } from "./environmentActions.js";
+import { environmentRowActions, ignoreChange, recoveredIgnores } from "./environmentActions.js";
 import type { EnvironmentDisplayStatus } from "./environmentStatus.js";
 
 const actions = (status: EnvironmentDisplayStatus, ignored = false) => environmentRowActions({ status, ignored });
@@ -39,4 +39,14 @@ test("ignoreChange stores the shown problem, clears on unignore and refuses heal
   assert.equal(ignoreChange("unignore", undefined), null);
   assert.throws(() => ignoreChange("ignore", "connected"), /nothing to ignore/);
   assert.throws(() => ignoreChange("ignore", undefined), /nothing to ignore/);
+});
+
+test("An ignored outage ends when this window sees the machine back, also one that was over before it started", () => {
+  const machine = (state: string) => [{ environmentId: "attic", state, ignoredStatus: "reconnecting" }];
+  assert.deepEqual(recoveredIgnores(new Map(), machine("connected")), ["attic"], "Back before this window started");
+  const previous = new Map<string, string>();
+  assert.deepEqual(recoveredIgnores(previous, machine("error")), []);
+  assert.deepEqual(recoveredIgnores(previous, machine("connecting")), []);
+  assert.deepEqual(recoveredIgnores(previous, machine("connected")), ["attic"]);
+  assert.deepEqual(recoveredIgnores(previous, machine("connected")), [], "Another window ignored a new outage that this one has not noticed yet");
 });

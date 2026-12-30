@@ -515,11 +515,27 @@ test("A check asks connected machines and reconnects the one that gives no answe
   const good = await pair(r, "good", shell([], [], 3)), bad = await pair(r, "bad", shell([project("p-b")], [thread("t-b", "p-b")], 3));
   bad.snapshotShell = async () => { throw new Error("socket closed"); };
   r.queue.push(new FakeClient(shell([project("p-b")], [thread("t-b", "p-b")], 4), "bad again"));
-  await r.multi.checkRemotes();
-  await until(() => r.remotes.length === 3 && r.multi.remoteStatuses().every(({ state }) => state === "connected"), "reconnected");
+  // Closing the old connection takes a moment, in which the machine must not count as answering.
+  const disconnect = bad.disconnect.bind(bad);
+  bad.disconnect = async () => { await new Promise((resolve) => setTimeout(resolve, 60)); await disconnect(); };
+  assert.deepEqual(await r.multi.checkRemotes(), [], "It answers after the reconnect");
+  assert.equal(r.remotes.length, 3);
   assert.equal(good.connects, 1);
   assert.equal(good.disconnects, 0);
   assert.equal(bad.disconnects, 1);
+  await r.multi.dispose();
+});
+
+test("A check names the machines that still give no answer, also while the old connection hangs", async () => {
+  const r = await rig({ reconnectDelayMs: 60_000 });
+  const bad = await pair(r, "bad", shell([], [], 3)), stuck = await pair(r, "stuck", shell([], [], 3));
+  for (const machine of [bad, stuck]) machine.snapshotShell = async () => { throw new Error("socket closed"); };
+  stuck.disconnect = () => new Promise(() => {});
+  const again = new FakeClient(shell([], [], 0), "bad again");
+  again.connectError = new Error("No route to host");
+  r.queue.push(again);
+  assert.deepEqual([...await r.multi.checkRemotes(500)].sort(), ["bad", "stuck"]);
+  stuck.disconnect = async () => {};
   await r.multi.dispose();
 });
 

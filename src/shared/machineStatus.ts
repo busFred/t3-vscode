@@ -91,7 +91,7 @@ export function machineStatus(state: StatusInput, seen: Readonly<Record<string, 
   return { total: rows.length + 1 - off.length, issues, connected, connecting, off, ignored, nextChange };
 }
 
-const several: Record<Problem, string> = { signedOut: "signed out", away: "away", expiring: "sign in soon", update: "need an update" };
+const several: Record<Problem, string> = { signedOut: "need a new sign-in", away: "away", expiring: "sign in soon", update: "need an update" };
 
 /** Beside the icon in the bar: nothing while all is well. */
 export function machineStatusText({ issues }: MachineStatus): string {
@@ -100,14 +100,14 @@ export function machineStatusText({ issues }: MachineStatus): string {
   if (issues.length > 1) return issues.every(({ problem }) => problem === first.problem) ? `${issues.length} machines ${several[first.problem]}` : `${issues.length} machines need you`;
   switch (first.problem) {
     case "away": return `${first.label} away`;
-    case "signedOut": return `${first.label}: signed out`;
+    case "signedOut": return `${first.label}: sign in`;
     case "expiring": return `${first.label}: sign in soon`;
     case "update": return `${first.label}: update`;
   }
 }
 
 const heading: Record<Problem, (label: string) => string> = {
-  away: (label) => `${label} is away`, signedOut: (label) => `${label} signed VS Code out`,
+  away: (label) => `${label} is away`, signedOut: (label) => `${label} needs a new sign-in`,
   expiring: (label) => `${label} needs a new sign-in soon`, update: (label) => `${label} needs an update`,
 };
 export const machineStatusSummary = ({ issues, total, connected }: MachineStatus): string =>

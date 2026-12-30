@@ -217,9 +217,17 @@ try {
   // The machines' item: a bare icon while all is well, words and a first block for the machine that needs the user.
   const machines = page.locator('.statusbar-item[id="hungtienhuang.t3-vscode.t3-vscode.machines"]');
   const words = async () => (await machines.innerText()).trim();
+  const moves = [];
   const machineHover = async (text) => {
-    await page.mouse.move(400, 300);
-    await page.locator(".monaco-hover").waitFor({ state: "hidden" });
+    // VS Code draws an open hover anew when its text changes; when the mouse leaves just then, it closes on the next movement.
+    await until("the hover to close", async () => {
+      await page.mouse.move(400, 300);
+      await delay(400);
+      if (!await page.locator(".monaco-hover").isVisible()) return true;
+      moves.push(text);
+      const box = await page.locator(".monaco-hover").boundingBox();
+      if (box) await page.mouse.move(box.x + 20, box.y + 12, { steps: 3 });
+    });
     await machines.hover();
     const shown = page.locator(".monaco-hover").filter({ hasText: text });
     await shown.waitFor();
@@ -268,11 +276,16 @@ try {
   await click("Render server needs an update", "Check now");
   await until("a check", () => seen("check"));
   await page.locator(".statusbar-item").getByText("All 3 machines answered").waitFor();
+  await tell({ silent: true });
+  await until("all machines connected", async () => await words() === "");
+  await click("All 3 machines are connected", "Check now");
+  await page.locator(".statusbar-item").getByText("Render server did not answer").waitFor();
   await tell({ state: "expired", error: "This pairing expired." });
-  await machines.getByText("Render server: signed out").waitFor();
-  await shoot(await machineHover("Render server signed VS Code out"), "14-machines-signed-out-light.png");
-  await click("Render server signed VS Code out", "Sign in again");
+  await machines.getByText("Render server: sign in").waitFor();
+  await shoot(await machineHover("Render server needs a new sign-in"), "14-machines-signed-out-light.png");
+  await click("Render server needs a new sign-in", "Sign in again");
   assert.deepEqual(await until("signing in", () => seen("signIn")), ["signIn", "render"]);
+  if (moves.length) console.log(`Closed by a second movement: ${moves.join(", ")}`);
   console.log(`PASS: native Machines picker, the machines' item in the bar at the bottom, live status, keyboard selection, Back, item actions, masked pairing, and a usage hover that stays still and switches providers. Evidence: ${evidence}`);
 } catch (error) {
   console.error(`Isolated VS Code fixture: ${scratch}\n${output.slice(-5000)}`);

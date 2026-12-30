@@ -90,7 +90,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const meters = new UsageStatusBar(() => host.snapshot(), async () => {}, () => false, { get: <T>(key: string) => saved.get(key) as T | undefined, update: async (key, value) => { saved.set(key, value); } });
   const machineBar = new MachineStatusBar({ state: () => host.snapshot(), managed: () => true,
     storage: { get: <T>(key: string, fallback?: T) => (saved.get(key) ?? fallback) as T, update: async (key, value) => { saved.set(key, value); } },
-    check: () => record("check"), open: () => record("openMachines"), signIn: (id) => record("signIn", id),
+    check: async () => { await record("check"); return "silent" in told ? ["render"] : []; }, open: () => record("openMachines"), signIn: (id) => record("signIn", id),
     setIgnored: (id, ignored) => record("setIgnored", id, ignored) });
   const projectMachines = {
     title: "Dashboard", present: ["build"], clones: [],

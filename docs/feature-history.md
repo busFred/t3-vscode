@@ -3182,7 +3182,8 @@ The T3 VSCode output channel records connections, closures, ping timeouts, pairi
   through "connecting". When a machine was last seen is kept in the global state, so a restart does not forget it.
 - Versions are compared among connected machines and this computer, mt3 releases and official ones apart from each other.
   The version comes from the running server; before, the one stored on pairing was shown.
-- **Ignore until it is back** is the same choice as **Ignore warning** in the Machines picker.
+- **Ignore until it is back** is the same choice as **Ignore warning** in the Machines picker. It ends when a window sees the machine
+  connected, also when it came back while VS Code was closed.
 - With machines managed in T3 Code the links open the desktop app with `t3code://app/settings/connections` (versions that
   do not know the page only come forward), or the page in the browser where there is no app.
 - Validation: `machineStatus.test.ts`, `multiEnvironmentClient.test.ts`, `scripts/verify-machines-picker.mjs`.

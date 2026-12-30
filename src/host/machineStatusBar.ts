@@ -4,14 +4,15 @@ import * as nativeUi from "./nativeUi.js";
 import type { HostStateSnapshot } from "../shared/bridge.js";
 import { CHECK_MACHINES, IGNORE_MACHINE, machineStatus, machineStatusHover, machineStatusSummary, machineStatusText, OPEN_MACHINES, SIGN_IN_MACHINE } from "../shared/machineStatus.js";
 
-const SEEN = "machinesLastSeen", SAVE_SEEN_EVERY_MS = 10 * 60_000, CHECK_LIMIT_MS = 15_000;
+const SEEN = "machinesLastSeen", SAVE_SEEN_EVERY_MS = 10 * 60_000;
 
 interface MachineStatusActions {
   readonly state: () => HostStateSnapshot;
   /** Machines are added and removed in T3 Code itself. */
   readonly managed: () => boolean;
   readonly storage: Pick<vscode.Memento, "get" | "update">;
-  readonly check: () => Promise<void>;
+  /** Resolves with the machines that did not answer. */
+  readonly check: () => Promise<ReadonlyArray<string>>;
   readonly open: () => Promise<void>;
   readonly setIgnored: (environmentId: string, ignored: boolean) => Promise<void>;
   readonly signIn: (environmentId: string) => Promise<void>;
@@ -22,7 +23,7 @@ export class MachineStatusBar implements vscode.Disposable {
   private readonly input: MachineStatusActions;
   private item: vscode.StatusBarItem | undefined;
   private shown = "";
-  private seen: Record<string, number>;
+  private seen: Readonly<Record<string, number>> = {};
   private savedAt = 0;
   private readonly up = new Set<string>();
   private nextChange: number | null = null;
@@ -32,7 +33,6 @@ export class MachineStatusBar implements vscode.Disposable {
 
   constructor(input: MachineStatusActions) {
     this.input = input;
-    this.seen = { ...input.storage.get<Record<string, number>>(SEEN, {}) };
     const command = (id: string, run: (...args: ReadonlyArray<unknown>) => Promise<void>) => vscode.commands.registerCommand(id, async (...args: unknown[]) => {
       try { await run(...args); }
       catch (cause) { void nativeUi.showErrorMessage(cause instanceof Error ? cause.message : String(cause)); }
@@ -49,19 +49,17 @@ export class MachineStatusBar implements vscode.Disposable {
   /** Notes when each machine was last there. Saved now and then as well, for the time after a restart. */
   private noteSeen(state: HostStateSnapshot, now: number): void {
     let changed = false;
-    for (const { environmentId, status, awaySince } of state.environments?.rows ?? []) {
-      if (status === "connected" || status === "expiring") { this.up.add(environmentId); this.seen[environmentId] = now; }
-      else if (this.up.delete(environmentId)) { this.seen[environmentId] = awaySince ?? now; changed = true; }
-    }
-    if (!changed && (now - this.savedAt < SAVE_SEEN_EVERY_MS || !this.up.size)) return;
-    this.savedAt = now;
-    const known = new Set(state.environments?.rows.map((row) => row.environmentId));
     // Another window may have seen a machine later than this one.
     const saved = this.input.storage.get<Record<string, number>>(SEEN, {});
-    this.seen = Object.fromEntries([...known].flatMap((id) => {
-      const at = Math.max(this.seen[id] ?? 0, saved[id] ?? 0);
-      return at ? [[id, at]] : [];
+    this.seen = Object.fromEntries((state.environments?.rows ?? []).flatMap(({ environmentId, status, awaySince }) => {
+      let here = this.seen[environmentId] ?? 0;
+      if (status === "connected" || status === "expiring") { this.up.add(environmentId); here = now; }
+      else if (this.up.delete(environmentId)) { here = awaySince ?? now; changed = true; }
+      const at = Math.max(here, saved[environmentId] ?? 0);
+      return at ? [[environmentId, at]] : [];
     }));
+    if (!changed && (now - this.savedAt < SAVE_SEEN_EVERY_MS || !this.up.size)) return;
+    this.savedAt = now;
     void this.input.storage.update(SEEN, this.seen);
   }
 
@@ -101,15 +99,10 @@ export class MachineStatusBar implements vscode.Disposable {
     if (this.checking) return;
     this.checking = true;
     try {
-      await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "Checking your machines" }, async () => {
-        await this.input.check();
-        const until = Date.now() + CHECK_LIMIT_MS;
-        const trying = () => this.input.state().environments?.rows.some(({ status }) => status === "connecting");
-        while (trying() && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 200));
-      });
-      const state = this.input.state(), rows = state.environments?.rows.filter(({ status }) => status !== "disabled") ?? [];
-      const missing = rows.filter(({ status }) => status !== "connected" && status !== "expiring");
-      vscode.window.setStatusBarMessage(nativeUi.mask(!missing.length ? `All ${rows.length + 1} machines answered` : missing.length === 1 ? `${missing[0]!.label} did not answer` : `${missing.length} machines did not answer`), 5000);
+      const missing = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "Checking your machines" }, () => this.input.check());
+      const rows = this.input.state().environments?.rows ?? [], first = rows.find(({ environmentId }) => environmentId === missing[0]);
+      vscode.window.setStatusBarMessage(nativeUi.mask(!missing.length ? `All ${rows.filter(({ status }) => status !== "disabled").length + 1} machines answered`
+        : missing.length === 1 && first ? `${first.label} did not answer` : `${missing.length} machines did not answer`), 5000);
     } finally { this.checking = false; }
   }
 

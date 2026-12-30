@@ -65,7 +65,7 @@ test("Several machines are counted", () => {
   assert.equal(read([away("Attic"), away("Build")]).text, "2 machines away");
   assert.equal(read([away("Attic"), row("Build", { serverVersion: "0.1.18-rev.9" })]).text, "2 machines need you");
   const signedOut = read([row("Build", { serverVersion: "0.1.18-rev.9" }), row("Attic", { status: "expired", detail: "This pairing expired." })]);
-  assert.ok(signedOut.plain.indexOf("Attic signed VS Code out") < signedOut.plain.indexOf("Build needs an update"), "The one nobody can use comes first");
+  assert.ok(signedOut.plain.indexOf("Attic needs a new sign-in") < signedOut.plain.indexOf("Build needs an update"), "The one nobody can use comes first");
 });
 
 test("A machine's name cannot add links, icons or images", () => {
