@@ -56,9 +56,14 @@ function AnswerFiles({ files, place, threadId }: { readonly files: ReturnType<ty
     : <span key={file.id} className="composer-chip" title={file.name}><FileIcon size={13} /><span>{file.name}</span></span>)}</div> : null;
 }
 
-/** The questions of an answer whose question is not loaded: what the message tells of them. */
-const questionsOf = ({ item, card }: AnsweredPlace): ReadonlyArray<Pick<QuestionItem["questions"][number], "id" | "header" | "question" | "context" | "multiSelect"> & { readonly options: ReadonlyArray<{ readonly label: string; readonly description?: string | undefined; readonly preview?: string | undefined }> }> =>
-  item?.questions ?? card.questions.map(({ id, header, question, options }, index) => ({ id, header: header ?? `Question ${index + 1}`, question, options, multiSelect: options.filter(({ picked }) => picked).length > 1 }));
+/** What a click in the queue opens, which stands beside the chat. */
+export const openAnswered = (place: AnsweredPlace): void => { window.dispatchEvent(new CustomEvent("t3-open-answered", { detail: place })); };
+
+/** The questions as they were asked, and by what the answer tells where the question is not loaded or does not have them. */
+const questionsOf = ({ item, card }: AnsweredPlace): ReadonlyArray<Pick<QuestionItem["questions"][number], "id" | "header" | "question" | "context" | "multiSelect"> & { readonly options: ReadonlyArray<{ readonly label: string; readonly description?: string | undefined; readonly preview?: string | undefined }> }> => {
+  const asked = item?.questions.some(({ id }) => card.questions.some((question) => question.id === id)) ? item.questions : [];
+  return [...asked, ...card.questions.flatMap(({ id, header, question, options }, index) => asked.some((entry) => entry.id === id) ? [] : [{ id, header: header ?? `Question ${index + 1}`, question, options, multiSelect: options.filter(({ picked }) => picked).length > 1 }])];
+};
 
 export function FrozenCard({ place: shown, state, threadId, readPlace, onGoToQuestion, onClose }: {
   readonly place: AnsweredPlace; readonly state: HostStateSnapshot; readonly threadId: string;

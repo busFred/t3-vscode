@@ -56,7 +56,7 @@ try {
     await until(`an answer about ${words}`, () => new RegExp(`CODE=${words}\\b`, "i").test(replies()), 240_000); await idle();
     const said = replies(); assert.match(said, new RegExp(`QUOTE=.*${words}-line`, "i")); assert.match(said, /COLOR=red/i);
     // In the chat it is one button, without the words for the agent, and opens with its files.
-    const rows = withAnsweredQuestions(h.snapshot().transcript, new Set()), of = rows.flatMap(({ answered }) => answered && firstRequestId(answered.item?.requestId ?? answered.card.requestId) === firstRequestId(prompt.requestId) ? [answered] : []), shown = of.find(({ as }) => as === "answer");
+    const rows = withAnsweredQuestions(h.snapshot().transcript, new Map()), of = rows.flatMap(({ answered }) => answered && firstRequestId(answered.item?.requestId ?? answered.card.requestId) === firstRequestId(prompt.requestId) ? [answered] : []), shown = of.find(({ as }) => as === "answer");
     assert.ok(shown, "an answered question"); for (const place of of) assert.doesNotMatch([...Object.values(answeredLines(place)), answeredText(place)].join("\n"), /Asked in item|\[T3 Code/);
     const whole = await h.answeredQuestion(thread, shown.question); assert.ok(whole.type === "user_input_request" && whole.questionAnswer);
     const files = Object.values(whole.questionAnswer.attachmentsByQuestionId).flat(), picture = files.find(({ mimeType }) => mimeType === "image/png"); assert.deepEqual(files.map(({ name }) => name).sort(), ["codeword.txt", "square.png"]);

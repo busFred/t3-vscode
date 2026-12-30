@@ -9,7 +9,7 @@ import { holdsAnything } from "../../shared/heldAnswers";
 import { forgetUnsaved } from "../questionCards";
 import { firstRequestId, isClosedQuestion } from "../../shared/reopenedQuestions";
 import { LinkRequestCard } from "./LinkRequestCard";
-import { answeredPlace, answeredText, withAnsweredQuestions, type AnsweredPlace, type QuestionItem, type QuestionSource } from "../../shared/answeredQuestions";
+import { answeredText, wholePlace, withAnsweredQuestions, type AnsweredPlace, type QuestionItem, type QuestionSource } from "../../shared/answeredQuestions";
 import { AnsweredButton, AnsweredContext, FindActiveContext, FrozenCard, type AnsweredActions } from "./AnsweredCard";
 import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import { McpAppFrame } from "./McpAppFrame";
@@ -21,7 +21,8 @@ import { TranscriptColumns } from "./TranscriptColumns";
 import { LegendList, type LegendListRef, type OnViewableItemsChangedInfo } from "@legendapp/list/react";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { BrainIcon, CheckIcon, ChevronRightIcon, CopyIcon, FileIcon, PencilIcon, GitForkIcon, GlobeIcon, SearchIcon, TerminalIcon, Undo2Icon, WrenchIcon, ArrowRightLeftIcon, KeyRoundIcon, MinusIcon, XIcon, ReplyIcon } from "lucide-react";
-import type { HostStateSnapshot, TranscriptItem, WireTurnItem } from "../../shared/bridge";
+import { Events, type HostStateSnapshot, type TranscriptItem, type WireTurnItem } from "../../shared/bridge";
+import { bridge } from "../bridge-client";
 import { RestorePreview } from "./RestorePreview";
 import { RemoteSessionContext, useRemoteSession } from "../remoteSession";
 import { useActions } from "../actions";
@@ -195,11 +196,6 @@ function ClosedQuestion({ item, threadId }: { readonly item: QuestionItem; reado
     <button type="button" className="btn" disabled={opening} title={byMessage ? "Opens the question again. The agent gets your answer as a message." : "The agent no longer waits for this question. Your answer goes out as an ordinary message that quotes it."}
       onClick={() => { setOpening(true); openWhenItComes(item.requestId); void run("reopenQuestion", { threadId, requestId: item.requestId }).then((ok) => { if (!ok) neverCame(item.requestId); setOpening(false); }); }}>Answer after all</button></section>;
 }
-/** The same place, read from the whole question. */
-function wholePlace(place: AnsweredPlace, item: QuestionItem): AnsweredPlace {
-  const at = { sourceThreadId: place.question.sourceThreadId, sourceItemId: place.question.itemId }, read = answeredPlace({ key: "whole", ...at, item }, undefined);
-  return read && read !== "merged" ? { ...place, item, card: read.card } : { ...place, item };
-}
 const AnsweringContext = createContext<HostStateSnapshot["answering"]>(undefined);
 /** Under a question that closed with an answer still here. Nothing moves until one of these is clicked. */
 function UnsentAnswer({ item, threadId }: { readonly item: QuestionItem; readonly threadId: string }) {
@@ -355,8 +351,8 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   const id = state.activeThreadId;
   const list = useRef<LegendListRef>(null);
   // An answer that waits in the queue can be in no row yet.
-  const queuedAnswers = (state.queue?.entries ?? []).flatMap(({ answer }) => answer ? [answer.messageId] : []).join("\n");
-  const transcript = useMemo(() => withAnsweredQuestions(finalResponseCheckpoints(state.transcript), new Set(queuedAnswers.split("\n").filter(Boolean))), [state.transcript, queuedAnswers]);
+  const queuedAnswers = JSON.stringify((state.queue?.entries ?? []).flatMap(({ answer, text }) => answer ? [[answer.messageId, text]] : []));
+  const transcript = useMemo(() => withAnsweredQuestions(finalResponseCheckpoints(state.transcript), new Map(JSON.parse(queuedAnswers) as Array<[string, string]>)), [state.transcript, queuedAnswers]);
   const boundaries = useMemo(() => responseBoundaries(transcript), [transcript]);
   const displayCache = useRef(new Map<string, DisplayRow>());
   const baseRows = useMemo(() => {
@@ -509,6 +505,11 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   const names = useRef(state.threads); names.current = state.threads;
   const answeredActions = useMemo<AnsweredActions>(() => ({ open: setOpened, goToRow: (key) => { setWanted(null); toRow.current(key); }, nameOf: (threadId) => names.current.find((thread) => thread.id === threadId)?.title }), []);
   useEffect(() => { setOpened(null); setWanted(null); }, [id]);
+  // The queue opens one too, and a question that is asked for by itself takes its place.
+  useEffect(() => {
+    const open = (event: Event) => setOpened((event as CustomEvent<AnsweredPlace>).detail), off = bridge.on(Events.openQuestion, () => setOpened(null));
+    window.addEventListener("t3-open-answered", open); return () => { off(); window.removeEventListener("t3-open-answered", open); };
+  }, []);
   // The question can stand in a part of the history that is not loaded: page by page until it is there.
   useEffect(() => {
     if (!wanted || !id || state.history.loading) return;
@@ -712,5 +713,5 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
       </div>}
     />
     {leading > 0 && columns && listNode && chatColumns ? <TranscriptColumns lookOf={lookOf} controller={columns} scrollNode={listNode} rows={rows} count={leading} width={chatColumns.layout.width} stride={chatColumns.layout.stride} composerInset={composerInset} header={header} renderRow={renderItem} /> : null}
-  </div></RowStates.Provider></SubagentState></ReplyContext.Provider></RemoteSessionContext.Provider>{opened ? <FrozenCard place={opened} state={state} threadId={id} readPlace={wholePlace} onGoToQuestion={opened.message ? (question) => { setOpened(null); pagesAsked.current = 0; setWanted(question); } : undefined} onClose={() => setOpened(null)} /> : null}</FindActiveContext.Provider></AnsweredContext.Provider></AnsweringContext.Provider></ReopenContext.Provider></RevealContext.Provider></SearchTargetContext.Provider></ModelNamesContext.Provider>;
+  </div></RowStates.Provider></SubagentState></ReplyContext.Provider></RemoteSessionContext.Provider>{opened ? <FrozenCard place={opened} state={state} threadId={id} readPlace={wholePlace} onGoToQuestion={opened.message || !opened.item ? (question) => { setOpened(null); pagesAsked.current = 0; setWanted(question); } : undefined} onClose={() => setOpened(null)} /> : null}</FindActiveContext.Provider></AnsweredContext.Provider></AnsweringContext.Provider></ReopenContext.Provider></RevealContext.Provider></SearchTargetContext.Provider></ModelNamesContext.Provider>;
 }

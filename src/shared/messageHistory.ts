@@ -1,10 +1,10 @@
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import { ComposerContextId, type OrchestrationMessageContext, type ResponseContextRecord, type ThreadContextRecord } from "@t3tools/contracts/composerContext";
-import { answeredCardOfMessage } from "@t3tools/shared/agentText";
 import { indexOfStandaloneTerminalLabel, legacyReviewCommentSpans } from "@t3tools/shared/composerContextLegacy";
 import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT, collectComposerContextReferences, formatComposerContextReference, machineFileCopyIds, replaceComposerContextReferences, toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
 import { collectComposerInlineTokens, restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
 import { trimMessageText } from "@t3tools/shared/model";
+import { cardOfAnswerText } from "./answeredQuestions.js";
 import { stripRenderedAssistantQuotes } from "./assistantQuoteText.js";
 import type { TranscriptItem } from "./bridge.js";
 import { assistantQuoteLabel, fileReferenceLink, freeFileToken, syncAssistantQuoteLabels, type ComposerContext, type FileReference } from "./composerContext.js";
@@ -119,7 +119,7 @@ export function sentMessages(rows: ReadonlyArray<TranscriptItem>): ReadonlyArray
   const sent: SentMessage[] = [];
   for (const { item, fromOther, key } of rows) {
     if (item.type !== "user_message" || fromOther) continue;
-    const card = answeredCardOfMessage({ id: item.messageId, text: item.text });
+    const card = cardOfAnswerText({ id: item.messageId, text: item.text });
     const recalled = recallMessage(item.messageId, card ? card.questions.map(({ words }) => words).filter(Boolean).join("\n\n") : item.text, item.context?.records);
     if (!recalled.text) continue;
     if (sent.at(-1)?.text === recalled.text) sent.pop();

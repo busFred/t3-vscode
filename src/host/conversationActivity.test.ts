@@ -111,3 +111,14 @@ test("Waiting messages go out together, all or one author's", async (t) => {
   await host.queueAction("first", "together", undefined, undefined, undefined, undefined, "agents"); const command = client.commands.at(-1)!; assert.ok(command.type === "queue.send-together" && command.choice === "agents");
   await assert.rejects(host.queueAction("first", "together", undefined, undefined, undefined, undefined, "theirs"), /together/);
 });
+test("An answer in the queue is shown as it will be sent, with the card to open", () => {
+  const projection = activityFixture("first"), messageId = projection.runs.find(({ id }) => id === "queued-first-1")!.userMessageId, source = projection.visibleTurnItems[0]!;
+  const quote = "> Which tree?\n>\n> Options: Oak · Elm\n>\n> Asked in item asked", item = { ...source.item, id: "asked", type: "user_input_request", requestId: "ask", questions: [{ id: "tree", header: "Tree", question: "Which tree?", options: [{ label: "Oak", description: "" }, { label: "Elm", description: "" }] }],
+    questionAnswer: { requestId: "ask", answers: { tree: "Oak" }, attachmentsByQuestionId: {} } };
+  const queued = (text: string, asked = true) => { const id = "async-answer:ask"; return conversationActivity({ ...projection, runs: projection.runs.map((run) => run.userMessageId === messageId ? { ...run, userMessageId: id } : run), messages: projection.messages.map((message) => message.id === messageId ? { ...message, id, text } : message),
+    visibleTurnItems: asked ? [{ ...source, sourceItemId: "asked", item }] : [] } as never).queue!.entries[0]!.answer!; };
+  const picked = (answer: ReturnType<typeof queued>) => answer.place?.card.questions[0]!.options.filter(({ picked }) => picked).map(({ label }) => label);
+  assert.deepEqual([queued(`Oak\n\n${quote}`).text, picked(queued(`Oak\n\n${quote}`))], ["Oak", ["Oak"]]); assert.deepEqual([queued(`Elm\n\n${quote}`).text, picked(queued(`Elm\n\n${quote}`))], ["Elm", ["Elm"]], "changed elsewhere");
+  const alone = queued(`Elm\n\n${quote}`, false); assert.deepEqual([alone.text, alone.place?.question.itemId], ["Elm", "asked"]); assert.equal(queued("Something else", false).place, undefined, "nothing to open");
+  assert.doesNotThrow(() => JSON.stringify(alone));
+});

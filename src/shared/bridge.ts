@@ -272,8 +272,8 @@ export interface ConversationQueue {
 export type QueuedSendChoice = import("@t3tools/contracts/orchestrationV2").QueuedSendChoice;
 export interface QueuedEntry {
   readonly runId: string; readonly text: string; readonly attachmentNames: ReadonlyArray<string>;
-  /** Set for the answer to a question: its message, and what it says without the words meant for the agent. */
-  readonly answer?: { readonly messageId: string; readonly text: string };
+  /** Set for the answer to a question: its message, what it says without the words meant for the agent, and the card to open. */
+  readonly answer?: { readonly messageId: string; readonly text: string; readonly place?: import("./answeredQuestions.js").AnsweredPlace };
   /** Who wrote it, and only from a server that sends one author's messages together. */
   readonly author?: "you" | "guest" | "agent" | "automation" | "t3code";
   /** Not sent while someone edits it, or while an earlier message is being edited. */

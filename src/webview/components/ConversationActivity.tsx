@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import { CheckIcon, ChevronDownIcon, BotIcon, CircleDotIcon, CircleIcon, CornerUpRightIcon, GripVerticalIcon, HourglassIcon, ListOrderedIcon, ListTodoIcon, PencilIcon, PlayIcon, TerminalIcon, UserRoundIcon, UsersIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, BotIcon, CircleDotIcon, CircleIcon, CornerUpRightIcon, GripVerticalIcon, HourglassIcon, ListOrderedIcon, ListTodoIcon, PencilIcon, PlayIcon, SquareArrowOutUpRightIcon, TerminalIcon, UserRoundIcon, UsersIcon, XIcon } from "lucide-react";
 import { waitingSummary } from "../../shared/sessionTree";
 import type { ConversationQueue, HostStateSnapshot, QueuedEntry, QueuedSendChoice } from "../../shared/bridge";
 import { bridge } from "../bridge-client";
@@ -8,6 +8,7 @@ import { RowMenu } from "./RowMenu";
 import { useActions } from "../actions";
 import { HarmButton } from "../secondClick";
 import { BackgroundWorkBar } from "./BackgroundWorkBar";
+import { openAnswered } from "./AnsweredCard";
 import { useDateTimeFormat } from "../timeFormat";
 import { editableText, readableText } from "../../shared/pictureLabels";
 import { keepsTypedKeys } from "../../shared/questionShortcuts";
@@ -122,10 +123,12 @@ export function ConversationActivity({ state, sendHeadNow: composerSendHead, dra
           }}><GripVerticalIcon size={13} /></button>}
           {entry.author ? <QueuedAuthor author={entry.author} /> : null}
           {editing?.id === entry.runId ? <div className="queue-editor"><textarea aria-label="Edit queued message" value={editing.text} disabled={busy === entry.runId} onChange={(event) => setEditing({ ...editing, text: event.target.value })} />{editing.seen && entry.editHold !== "edited" ? <p role="status">Editing, but it can be sent before you save</p> : null}<div><button className="btn" onClick={endEdit}>Cancel</button><button className="btn primary" disabled={busy !== null || !editing.text.trim()} onClick={() => { void action("edit", entry.runId, { text: editing.restore(editing.text), ...(editing.writtenAt ? { writtenAt: editing.writtenAt } : {}) }).then((ok) => { if (ok) setEditing(null); }); }}>Save queued message</button></div></div>
-            : <><span className="queued-preview" title={`${entry.answer?.text ?? readableText(entry.text)}${entry.attachmentNames.length ? `\n${entry.attachmentNames.join(", ")}` : ""}`}>{entry.attachmentNames.length ? <small>{entry.attachmentNames.length} attachment{entry.attachmentNames.length > 1 ? "s" : ""} · </small> : null}{entry.answer?.text ?? readableText(entry.text)}</span>
+            : <><span className="queued-preview" title={`${(entry.answer?.place && entry.answer.text) ?? readableText(entry.text)}${entry.attachmentNames.length ? `\n${entry.attachmentNames.join(", ")}` : ""}`}>{entry.attachmentNames.length ? <small>{entry.attachmentNames.length} attachment{entry.attachmentNames.length > 1 ? "s" : ""} · </small> : null}{(entry.answer?.place && entry.answer.text) ?? readableText(entry.text)}</span>
               {hold === "edited" ? <><span className="queue-note">Being edited</span><button className="text-button" title="Edited in another window or device. Stop to send it as it reads here" disabled={busy !== null} onClick={() => { void action("release", entry.runId); }}>Stop editing</button></> : <>
               {hold === "behind" ? <span className="queue-note">Waits for the edit above</span> : null}
-              <button className="icon-button" aria-label="Edit queued message" disabled={busy !== null} onClick={() => beginEdit(entry)}><PencilIcon size={13} /></button>
+              {/* An edit would change the text for the agent, and not the question that the chat shows. */}
+              {entry.answer?.place ? <button className="icon-button" aria-label="Open the answered question" title="Open the answered question" onClick={() => openAnswered(entry.answer!.place!)}><SquareArrowOutUpRightIcon size={13} /></button>
+                : <button className="icon-button" aria-label="Edit queued message" disabled={busy !== null} onClick={() => beginEdit(entry)}><PencilIcon size={13} /></button>}
               {queue.canSendNow || queue.canSteer ? <button className="queue-steer" aria-label="Send queued message now" title={`${queue.canSendNow ? "Start a turn with this message" : "Send into the current turn"}${entry === head ? " (Ctrl+Enter)" : ""}`} aria-keyshortcuts={entry === head ? `Control+Enter ${isMac ? "Meta" : "Control"}+Shift+Enter` : undefined} disabled={busy !== null} onClick={() => { void action(queue.canSendNow ? "start" : "steer", entry.runId); }}><CornerUpRightIcon size={13} /><span>Send now</span>{entry === head ? <span className="queue-keys" aria-hidden="true">{sendNowKeys.map((part) => <kbd key={part}>{part}</kbd>)}</span> : null}</button> : null}
               <HarmButton className="icon-button" target={entry.runId} hint="Still waiting. Click again to remove the message." aria-label="Cancel queued message" disabled={busy !== null} onConfirm={() => { void action("cancel", entry.runId); }}><XIcon size={13} /></HarmButton></>}</>}
         </div>; })}

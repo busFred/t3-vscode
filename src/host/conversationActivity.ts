@@ -2,8 +2,9 @@ import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchest
 import { deriveThreadQueueWorkflowState, queuedSendChoices } from "@t3tools/client-runtime/state/thread-workflows";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
-import { answeredCardOfMessage, answeredCardText, answerMessageId, isAnswerMessageId } from "@t3tools/shared/agentText";
+import { answeredCardText, answerMessageId, isAnswerMessageId } from "@t3tools/shared/agentText";
 import * as DateTime from "effect/DateTime";
+import { cardOfAnswer, type QuestionItem } from "../shared/answeredQuestions.js";
 import { machineFileCopyIds } from "../shared/machineFiles.js";
 import type { ConversationQueue, ConversationTasks, QueuedEntry } from "../shared/bridge.js";
 
@@ -21,9 +22,11 @@ export function queueFor(queue: ConversationQueue | null, can: { readonly hold: 
 }
 function queuedAnswer(messageId: string | null, text: string, projection: OrchestrationV2ThreadProjection): Pick<QueuedEntry, "answer"> {
   if (messageId === null || !isAnswerMessageId(messageId)) return {};
-  const asked = projection.visibleTurnItems.find(({ item }) => item.type === "user_input_request" && answerMessageId(item) === messageId)?.item;
-  const card = answeredCardOfMessage({ id: messageId, text }, asked?.type === "user_input_request" ? asked : undefined);
-  return card ? { answer: { messageId, text: answeredCardText(card) } } : {};
+  const row = projection.visibleTurnItems.find(({ item }) => item.type === "user_input_request" && answerMessageId(item) === messageId), given = { id: messageId, text };
+  const card = cardOfAnswer(given, row?.item as unknown as QuestionItem | undefined);
+  if (!card?.questions.length) return { answer: { messageId, text } };
+  // The time is not known in the page's form, and nobody asks for it: it is the time now.
+  return { answer: { messageId, text: answeredCardText(card), place: { as: "answer", card: { ...card, answeredAt: null }, given, question: { sourceThreadId: row?.sourceThreadId ?? projection.thread.id, itemId: row?.sourceItemId ?? card.itemId } } } };
 }
 export function conversationActivity(projection: OrchestrationV2ThreadProjection | null | undefined): { queue: ConversationQueue | null; tasks: ConversationTasks | null } {
   if (!projection) return { queue: null, tasks: null };
