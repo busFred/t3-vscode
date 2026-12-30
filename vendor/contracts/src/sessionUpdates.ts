@@ -35,6 +35,8 @@ export const SessionUpdateRow = Schema.Struct({
   /** Null once the owner has opened the page as it is. */
   mark: Schema.NullOr(SessionUpdateMark),
   isSettled: Schema.Boolean,
+  /** Only on a settled page, so an app that does not know the archive lists it as settled. */
+  isArchived: Schema.optionalKey(Schema.Boolean),
   /** The page's last change by an agent. */
   updatedAt: IsoDateTime,
   /** Grows with every change by an agent, so an open page knows when to open again. */
@@ -102,6 +104,7 @@ export const SessionUpdateOpenResult = Schema.Struct({
   title: Schema.String,
   mark: Schema.NullOr(SessionUpdateMark),
   isSettled: Schema.Boolean,
+  isArchived: Schema.optionalKey(Schema.Boolean),
   updatedAt: IsoDateTime,
   revision: PositiveInt,
   marksSince: NonNegativeInt,
@@ -121,6 +124,8 @@ export type SessionUpdateMarkUnreadInput = typeof SessionUpdateMarkUnreadInput.T
 export const SessionUpdateSetSettledInput = Schema.Struct({
   ...pageTarget,
   isSettled: Schema.Boolean,
+  /** With `isSettled`, also puts the page in the archive (capability `sessionUpdateArchive`). */
+  isArchived: Schema.optionalKey(Schema.Boolean),
 });
 export type SessionUpdateSetSettledInput = typeof SessionUpdateSetSettledInput.Type;
 

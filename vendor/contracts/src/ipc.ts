@@ -82,8 +82,10 @@ export const TrayMark = Schema.Struct({
   connected: Schema.Boolean,
   /** That sessions wait, drawn to lie over the icon at each size. Empty for none. */
   badges: Schema.Array(Schema.Struct({ size: Schema.Number, png: Schema.Uint8Array })),
-  /** How many sessions wait, for the hint at the icon. Missing in older pages. */
+  /** How many sessions wait for an answer, for the hint at the icon. Missing in older pages. */
   waiting: Schema.optional(Schema.Number),
+  /** How many are done and not seen. */
+  finished: Schema.optional(Schema.Number),
   /** Every workspace, in the order the tray window has them. */
   workspaces: Schema.Array(
     Schema.Struct({ id: WorkspaceMarkId, name: Schema.String, png: Schema.Uint8Array }),
@@ -1535,6 +1537,11 @@ export interface DesktopBridge {
   onSnapShotEvent: (listener: (event: DesktopSnapShotEvent) => void) => () => void;
   onQuitShortcut: (listener: (event: QuitShortcutHintEvent) => void) => () => void;
   getWindowFullscreenState: () => boolean;
+  /**
+   * Whether a laptop that folds stands as a laptop. `false` also where it cannot fold, `null` where
+   * the system does not tell. Absent in older versions.
+   */
+  isInLaptopPosition?: () => Promise<boolean | null>;
   /** Hears the main window, or only the thread pop-out `threadPopoutName`. */
   onWindowFullscreenStateChange: (
     listener: (fullscreen: boolean) => void,

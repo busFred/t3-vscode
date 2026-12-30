@@ -712,6 +712,7 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .figure-sheet :is(button, .figure-plot):focus-visible { outline: 2px solid #000; outline-offset: -2px; }
 .figure-sheet > .visual-tools { margin-bottom: 5px; }.figure-views { display: flex; margin-inline-end: auto; }.figure-view { padding: 0 6px; border: 0; border-bottom: 2px solid transparent; background: transparent; font-size: 0.75rem; line-height: 20px; }.figure-view[aria-pressed="true"] { border-bottom-color: currentColor; font-weight: 600; }
 .figure-drawing { position: relative; user-select: none; }.figure-drawing > svg { display: block; }.figure-plot, .figure-name { position: absolute; padding: 0; border: 0; background: transparent; }
+.figure-reading { position: absolute; inset: 0; overflow: visible; pointer-events: none; }.figure-table-title { margin: 8px 0 4px; }
 .figure-letters { font: 13px / 17px "Liberation Serif", "Times New Roman", serif; }.figure-caption { margin-top: 6px; padding: 0 2px; }.figure-count::before { content: counter(figure); }
 .figure-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); user-select: none; }
 .figure-table { overflow-x: auto; }.figure-table table { width: 100%; border-collapse: collapse; border-block: 1.2px solid #000; font: inherit; white-space: nowrap; }

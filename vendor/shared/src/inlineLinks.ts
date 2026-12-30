@@ -1,5 +1,6 @@
 import { parse, postprocess, preprocess } from "micromark";
 import { decodeString } from "micromark-util-decode-string";
+import { isWebUrl } from "./url.ts";
 
 export interface InlineMarkdownLink {
   readonly start: number;
@@ -43,4 +44,20 @@ export function inlineMarkdownLinks(text: string): InlineMarkdownLink[] {
     }
   }
   return links;
+}
+
+// What GFM lets stand before a bare address, without the one of `[words](address)`.
+const BARE_ADDRESS = /(?<![^\s*_~(])(?<!\]\()https?:\/\/[^\s<>"`]+/giu;
+
+/** The web addresses written without Markdown, up to the punctuation of the sentence around them. */
+export function bareWebAddresses(text: string): Array<{ start: number; end: number }> {
+  if (!text.includes("://")) return [];
+  return [...text.matchAll(BARE_ADDRESS)].flatMap(({ 0: found, index }) => {
+    let address = found;
+    while (/[?!.,:;*_~')\]}]$/u.test(address)) {
+      if (address.endsWith(")") && address.split("(").length >= address.split(")").length) break;
+      address = address.slice(0, -1);
+    }
+    return isWebUrl(address) ? [{ start: index, end: index + address.length }] : [];
+  });
 }

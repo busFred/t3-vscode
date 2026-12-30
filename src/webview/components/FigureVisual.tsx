@@ -1,7 +1,7 @@
-import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { createContext, createElement, Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { ChartLineIcon, CodeIcon, Maximize2Icon } from "lucide-react";
 import type { Figure, PlotFigure } from "../../../vendor/shared/src/figure.ts";
-import type { FigureDrawing, FigureElement, MeasureFigureText } from "../../../vendor/shared/src/figureDrawing.ts";
+import type { FigureArea, FigureDrawing, FigureElement, MeasureFigureText } from "../../../vendor/shared/src/figureDrawing.ts";
 import { codeBlockSource } from "../../shared/codeBlock";
 import { diagramSource, figureNumbers } from "../textFlags";
 import { ExpandedVisual } from "./ChatMedia";
@@ -78,7 +78,8 @@ function Sheet({ engine, source, figure, number, tools }: { readonly engine: Eng
       {asTable ? <div className="figure-letters figure-table"><Numbers engine={engine} figure={figure} /></div> : <>
         {drawing ? <div className="figure-drawing" style={{ height: drawing.height }}>
           {drawnElement(drawing.svg, 0)}
-          {drawing.plot && isPlot ? <PlotArea engine={engine} figure={figure} plot={drawing.plot} at={at} setAt={setAt} hidden={hidden} /> : null}
+          {drawing.areas.length ? <ReadingAreas engine={engine} drawing={drawing} sansFont={frame.sansFont} /> : null}
+          {drawing.plot && (figure.kind === "lines" || figure.kind === "bars") ? <PlotArea engine={engine} figure={figure} plot={drawing.plot} at={at} setAt={setAt} hidden={hidden} /> : null}
           {drawing.names.map(({ name, left, top, width, height }) => { const label = `${hidden.has(name) ? "Show" : "Hide"} ${name}`; return <button key={name} type="button" className="figure-name" title={label} aria-label={label} style={{ left, top, width, height }} onClick={() => toggleName(name)} onPointerEnter={() => setFocus(name)} onPointerLeave={() => setFocus(null)} />; })}
         </div> : null}
         <div className="figure-spoken"><Numbers engine={engine} figure={figure} /></div>
@@ -106,7 +107,27 @@ function PlotArea({ engine, figure, plot, at, setAt, hidden }: { readonly engine
   return <div className="figure-plot" role="slider" tabIndex={0} aria-label={figure.caption} aria-valuemin={1} aria-valuemax={last + 1} aria-valuenow={(at ?? 0) + 1} aria-valuetext={engine.figureReading(figure, at ?? 0, hidden)}
     style={{ left: plot.left, top: plot.top, width: plot.width, height: plot.height }} onPointerDown={follow} onPointerMove={follow} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onKeyDown={keys} />;
 }
+/** A map or a spread: a box beside the mouse, or the place the arrow keys reached, tells the values there. */
+function ReadingAreas({ engine, drawing, sansFont }: { readonly engine: Engine; readonly drawing: FigureDrawing; readonly sansFont: string }) {
+  const [at, setAt] = useState<{ readonly area: number; readonly index: number } | null>(null), area = at ? drawing.areas[at.area] : undefined, reading = area && at && at.index < area.count ? area.reading(at.index) : null;
+  return <>{drawing.areas.map((one, index) => <ReadingArea key={index} area={one} at={at?.area === index && at.index < one.count ? at.index : null} setAt={(next) => setAt(next === null ? null : { area: index, index: next })} />)}
+    {reading ? <svg aria-hidden="true" className="figure-reading" width={drawing.width} height={drawing.height} fontFamily={engine.FIGURE_FONT} fontSize={13}>{drawnElement(engine.drawReading(reading, drawing, measureWith(sansFont, engine.FIGURE_FONT)), 0)}</svg> : null}</>;
+}
+function ReadingArea({ area, at, setAt }: { readonly area: FigureArea; readonly at: number | null; readonly setAt: (at: number | null) => void }) {
+  const last = area.count - 1, { title, lines } = area.reading(at ?? 0);
+  const follow = (event: PointerEvent<HTMLElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    setAt(area.nearest(area.left + ((event.clientX - box.left) / box.width) * area.width, area.top + ((event.clientY - box.top) / box.height) * area.height));
+  };
+  const keys = (event: KeyboardEvent) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ...(area.stride > 0 ? { ArrowUp: -area.stride, ArrowDown: area.stride } : {}) }[event.key], next = event.key === "Home" ? 0 : event.key === "End" ? last : step === undefined ? undefined : at === null ? 0 : at + step;
+    if (next !== undefined) { if (next >= 0 && next <= last) setAt(next); } else if (event.key === "Escape" && at !== null) setAt(null); else return;
+    event.preventDefault(); event.stopPropagation();
+  };
+  return <div className="figure-plot" role="slider" tabIndex={0} aria-label={area.name || "Values"} aria-valuemin={1} aria-valuemax={area.count} aria-valuenow={(at ?? 0) + 1} aria-valuetext={[title, ...lines].filter(Boolean).join(", ")}
+    style={{ left: area.left, top: area.top, width: area.width, height: area.height }} onPointerDown={follow} onPointerMove={follow} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onKeyDown={keys} />;
+}
 function Numbers({ engine, figure }: { readonly engine: Engine; readonly figure: Figure }) {
-  const [head = [], ...rows] = engine.figureTable(figure);
-  return <table><thead><tr>{head.map((name, index) => <th key={index} scope="col">{name}</th>)}</tr></thead><tbody>{rows.map((cells, row) => <tr key={row}>{cells.map((cell, index) => <td key={index}>{cell}</td>)}</tr>)}</tbody></table>;
+  return engine.figureTables(figure).map(({ title, rows: [head = [], ...rows] }, table) => <Fragment key={table}>{title ? <div className="figure-table-title">{title}</div> : null}
+    <table><thead><tr>{head.map((name, index) => <th key={index} scope="col">{name}</th>)}</tr></thead><tbody>{rows.map((cells, row) => <tr key={row}>{cells.map((cell, index) => <td key={index}>{cell}</td>)}</tr>)}</tbody></table></Fragment>);
 }

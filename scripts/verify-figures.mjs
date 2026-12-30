@@ -20,6 +20,30 @@ Drawing  running  5 of 8  09:40
 Docs     waiting  -       -
 
 Kind: work`;
+const MAP = `Share after one hour.
+
+Row  A    B    C
+1    0.1  0.2  0.3
+0    0.4  0.5  0.6
+
+Kind: map
+Axis: Share (no unit)`;
+const PANELS = `Time to open in two lists. Average of 3 starts.
+
+Kind: lines
+Axis: Time (seconds)
+
+(a) Small
+
+Files  Full  Parts
+100    1.0   0.9
+200    2.4   1.0
+
+(b) Large
+
+Files  Full  Parts
+100    2.0   1.9
+200    4.4   2.0`;
 const BROKEN = PLOT.replace('Axis: Time (seconds)\n', ''), FENCE = '```', fenced = source => `${FENCE}figure\n${source}\n${FENCE}`;
 const TEXT = ['Opening got faster:', fenced(PLOT), 'Where the work stands:', fenced(WORK), 'The last word.'].join('\n\n');
 
@@ -81,6 +105,11 @@ export async function verifyFigures(page, evidence) {
   // Two in a row stand side by side; an unfinished one is code; one that cannot be drawn says why above its code.
   await show([fenced(PLOT), fenced(PLOT.replace('a chat', 'a list')), 'After them.'].join('\n\n')); await count(sheets, 2); const [left, right] = await page.locator('.figure-visual').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON())); assert.ok(left.top === right.top && left.right < right.left, 'Side by side'); if (evidence) { await page.waitForTimeout(150); await page.screenshot({ path: `${evidence}/figure-pair.png` }); }
   await show(TEXT.slice(0, TEXT.indexOf('Parts: reads')), { streaming: true }); await count(sheets, 0); await count(blocks, 1);
+  // A map tells the value of a cell under the pointer or with the arrow keys, panels have a table each, and numbers in a file stay as code.
+  await show(fenced(MAP)); await count(sheets, 1, 'A map'); const cells = plot.getByRole('slider'); await cells.focus(); await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await plot.locator('.figure-reading').waitFor();
+  assert.match(await cells.getAttribute('aria-valuetext'), /0\.2/); if (evidence) await page.screenshot({ path: `${evidence}/figure-map.png` }); await page.keyboard.press('Escape'); await count(plot.locator('.figure-reading'), 0);
+  await show(fenced(PANELS)); await count(sheets, 1, 'Two panels'); await plot.getByRole('button', { name: 'Table' }).click(); await count(plot.locator('.figure-table table'), 2); assert.match((await plot.locator('.figure-table-title').allTextContents()).join('|'), /Small.*\|.*Large/); if (evidence) await page.screenshot({ path: `${evidence}/figure-panels-table.png` });
+  await show(fenced('Share after one hour.\n\nFile: /tmp/grid.csv\nKind: map\nAxis: Share (no unit)\nRows: Row, 1 to 0\nColumns: Column')); await page.getByText('Unable to draw this figure: Its numbers are in a file').waitFor(); await count(blocks, 1);
   await show(`Too short:\n\n${fenced(BROKEN)}`); await page.getByText('Unable to draw this figure:').waitFor(); await count(blocks, 1); assert.equal(await sheets.count(), 0); assert.equal(await blocks.locator('code').textContent(), `${BROKEN}\n`);
 
   page.off('request', note); await page.evaluate(([state, className, style]) => { document.body.className = className; document.documentElement.style.cssText = style; window.__replace({ figures: undefined, ...state }); }, [original.state, original.className, original.style]); await page.setViewportSize(viewport);

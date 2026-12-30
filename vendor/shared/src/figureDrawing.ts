@@ -5,37 +5,53 @@
  */
 import type {
   Figure,
-  FigureNumber,
+  FigureColors,
   FigureSeries,
   FigureValue,
   FigureWorkState,
   PlotFigure,
   WorkFigure,
 } from "./figure.ts";
+import {
+  bar,
+  DASHES,
+  drawGoal,
+  drawSteps,
+  drawXLabels,
+  element,
+  errorBar,
+  estimateWidth,
+  FIGURE_FONT,
+  type FigureBox,
+  type FigureElement,
+  figureValueText,
+  FILLED,
+  GRAY,
+  isNumeric,
+  label,
+  LETTER,
+  LINE,
+  mark,
+  type MeasureFigureText,
+  PALE,
+  path,
+  plotSamples,
+  rangeText,
+  round,
+  SANS_FONT,
+  SMALL,
+  stepLabel,
+  stepWidth,
+  withMinus,
+  withUnit,
+  wrap,
+} from "./figureElements.ts";
+import { drawPanels, drawSingle, type FigureArea, type FigureReading } from "./figureLayout.ts";
+import { logTicks } from "./figureNumbers.ts";
 
-export interface FigureElement {
-  readonly tag: "svg" | "g" | "path" | "rect" | "circle" | "text" | "tspan";
-  readonly attributes: Readonly<Record<string, string | number>>;
-  readonly children: ReadonlyArray<FigureElement | string>;
-}
-
-export const FIGURE_FONT = '"Liberation Serif", "Times New Roman", serif';
-const SANS_FONT = "system-ui, sans-serif";
-
-export interface FigureFont {
-  readonly size: number;
-  readonly isBold?: boolean;
-  /** The letters of a work list. */
-  readonly isSans?: boolean;
-}
-export type MeasureFigureText = (text: string, font: FigureFont) => number;
-
-export interface FigureBox {
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-}
+export { FIGURE_FONT, type FigureElement, type MeasureFigureText } from "./figureElements.ts";
+export { figureLatex, figureTables } from "./figureText.ts";
+export { drawReading, type FigureArea, figureColorsOf } from "./figureLayout.ts";
 
 export interface FigureDrawing {
   readonly width: number;
@@ -45,6 +61,8 @@ export interface FigureDrawing {
   readonly plot: (FigureBox & { readonly at: ReadonlyArray<number> }) | null;
   /** Where the names stand that hide and show their values. */
   readonly names: ReadonlyArray<FigureBox & { readonly name: string }>;
+  /** The parts whose values stand in a box beside the mouse, drawn by `drawReading`. */
+  readonly areas: ReadonlyArray<FigureArea>;
   /** What the drawing needs said in its caption. */
   readonly notes: ReadonlyArray<string>;
 }
@@ -62,96 +80,18 @@ export interface FigureDrawingOptions {
   /** The name whose values stay dark while the others turn pale. */
   readonly focus?: string | null;
   readonly maxHeight?: number;
+  /** The colors of its maps; without, those of the block, else the ones that suit the numbers. */
+  readonly colors?: FigureColors | null;
 }
 
-const LETTER = 13;
-const SMALL = 12;
-const LINE = 17;
-const GRAY = "#555";
-const PALE = 0.22;
+/** A panel has no names of its own and stands in line with its neighbors. */
+export interface PlotPanel {
+  readonly boxHeight: number;
+}
+
 /** From here on the names stand at the right of the drawing. */
 const SIDE_LEGEND_FROM = 470;
 const SAMPLE = 34;
-
-const round = (value: number) => Math.round(value * 100) / 100;
-
-const element = (
-  tag: FigureElement["tag"],
-  attributes: FigureElement["attributes"],
-  ...children: ReadonlyArray<FigureElement | string>
-): FigureElement => ({ tag, attributes, children });
-
-const path = (d: string, attributes: FigureElement["attributes"] = {}) =>
-  element("path", { d, fill: "none", stroke: "#000", "stroke-width": 0.8, ...attributes });
-
-const label = (
-  text: string,
-  x: number,
-  y: number,
-  attributes: FigureElement["attributes"] = {},
-): FigureElement => element("text", { x: round(x), y: round(y), ...attributes }, text);
-
-/** Close to the widths of Times, for a place without a page. */
-const estimateWidth: MeasureFigureText = (text, { size, isBold, isSans }) => {
-  let width = 0;
-  for (const letter of text) {
-    if (/[\s.,;:'|!iljtf()[\]/I-]/.test(letter)) width += 0.32;
-    else if (/[mwMW%@]/.test(letter)) width += 0.86;
-    else if (/[A-Z]/.test(letter)) width += 0.68;
-    else if (/[a-z]/.test(letter)) width += 0.46;
-    else if (letter < "\u0250") width += 0.5;
-    else width += 1;
-  }
-  return width * size * (isBold ? 1.06 : 1) * (isSans ? 1.1 : 1);
-};
-
-/** Lines of at most `room`; a word that alone is wider is cut. */
-function wrap(
-  text: string,
-  room: number,
-  font: FigureFont,
-  measure: MeasureFigureText,
-  indent = 0,
-): string[] {
-  const lines: string[] = [];
-  let line = "";
-  const free = () => room - (lines.length === 0 ? indent : 0);
-  for (let word of text.split(" ").filter((part) => part !== "")) {
-    const longer = line === "" ? word : `${line} ${word}`;
-    if (measure(longer, font) <= free()) {
-      line = longer;
-      continue;
-    }
-    if (line !== "" || (indent > 0 && lines.length === 0)) lines.push(line);
-    while (measure(word, font) > room && word.length > 1) {
-      let cut = Math.max(1, Math.floor((word.length * room) / measure(word, font)));
-      while (cut > 1 && measure(word.slice(0, cut), font) > room) cut -= 1;
-      lines.push(word.slice(0, cut));
-      word = word.slice(cut);
-    }
-    line = word;
-  }
-  if (line !== "" || lines.length === 0) lines.push(line);
-  return lines;
-}
-
-const withMinus = (text: string) => text.replaceAll("-", "−");
-const isCurrency = (unit: string) => /^[$€£]$/.test(unit);
-
-function withUnit(text: string, unit: string): string {
-  if (unit === "") return withMinus(text);
-  if (isCurrency(unit)) return withMinus(unit + text);
-  return `${withMinus(text)}${unit === "%" ? "" : " "}${unit}`;
-}
-
-const figureValueText = (value: FigureValue, unit: string) =>
-  `${value.isEstimate ? "~" : ""}${withUnit(value.text, unit)}`;
-
-const rangeText = (range: { low: FigureNumber; high: FigureNumber }, unit: string) =>
-  `${isCurrency(unit) ? unit : ""}${withMinus(range.low.text)} to ${withUnit(range.high.text, unit)}`;
-
-const isNumeric = (text: string) => /^[-−+]?[\d,]*\.?\d+$/.test(text);
-const xNumber = (text: string) => Number(text.replaceAll(",", "").replace("−", "-"));
 
 /** `At 3,000 sessions, 3 runs each`. */
 function positionText(figure: PlotFigure, at: number): string {
@@ -199,14 +139,15 @@ interface Ticks {
 }
 
 function valueTicks(figure: PlotFigure): Ticks {
-  let min = Infinity;
-  let max = -Infinity;
+  let min = figure.goal?.value ?? Infinity;
+  let max = figure.goal?.value ?? -Infinity;
   for (const series of figure.series)
     for (const value of series.values) {
       if (value === null) continue;
       min = Math.min(min, value.value, value.range?.low.value ?? Infinity);
       max = Math.max(max, value.value, value.range?.high.value ?? -Infinity);
     }
+  if (figure.log.y) return { ...logTicks(min, max, 6), exponent: 0 };
   const isFlat = max - min <= 1e-9 * Math.max(Math.abs(min), Math.abs(max));
   // Values far from zero and close together show their differences; the axis says where it starts.
   if (figure.kind === "bars" || isFlat || (min > 0 && min < max / 2)) min = Math.min(0, min);
@@ -237,178 +178,6 @@ function valueTicks(figure: PlotFigure): Ticks {
       ).replace(/^−(?=[0.]+$)/, ""),
     })),
   };
-}
-
-const DASHES = ["", "5 3", "1.5 2.5", "8 3 2 3", "11 4", "3 3", "8 3 2 3 2 3", "5 2.5 1.5 2.5"];
-/** Whether a mark is filled; where a figure has estimates, hollow means one. */
-const FILLED = [true, false, false, true, false, true, false, true];
-
-function mark(series: number, x: number, y: number, isFilled: boolean): FigureElement {
-  const look = {
-    fill: isFilled ? "#000" : "#fff",
-    stroke: "#000",
-    "stroke-width": 1,
-  };
-  const shape = (d: string) => element("path", { d: `M${round(x)} ${round(y)}${d}z`, ...look });
-  switch (series) {
-    case 0:
-      return element("circle", { cx: round(x), cy: round(y), r: isFilled ? 3.2 : 2.9, ...look });
-    case 1:
-      return shape("m-3.2 -3.2h6.4v6.4h-6.4");
-    case 2:
-      return shape("m0 -4l4 7.2h-8");
-    case 3:
-      return shape("m0 -4.4l4 4.4l-4 4.4l-4 -4.4");
-    case 4:
-      return shape("m0 4l4 -7.2h-8");
-    case 5:
-      return shape("m-4 -1.6h8v3.2h-8");
-    case 6:
-      return shape("m-1.6 -4h3.2v8h-3.2");
-    default:
-      return shape("m-3.6 -3.6h7.2l-7.2 7.2h7.2");
-  }
-}
-
-/** Slanted lines cut to a box. A pattern would need an id, and those clash between figures. */
-function hatch(box: FigureBox, slant: 1 | -1, step = 6): string {
-  const { left, top, width, height } = box;
-  const [right, bottom] = [left + width, top + height];
-  const sums = slant === 1 ? [left + top, right + bottom] : [left - bottom, right - top];
-  let d = "";
-  for (let sum = Math.ceil(sums[0]! / step) * step; sum < sums[1]!; sum += step) {
-    const from = Math.max(left, slant === 1 ? sum - bottom : sum + top);
-    const to = Math.min(right, slant === 1 ? sum - top : sum + bottom);
-    const y = (x: number) => round(slant === 1 ? sum - x : x - sum);
-    if (to > from) d += `M${round(from)} ${y(from)}L${round(to)} ${y(to)}`;
-  }
-  return d;
-}
-
-function straightLines(box: FigureBox, isLevel: boolean, step = 4): string {
-  const [from, length] = isLevel ? [box.top, box.height] : [box.left, box.width];
-  let d = "";
-  for (let at = Math.ceil((from + 0.5) / step) * step; at < from + length; at += step)
-    d += isLevel
-      ? `M${round(box.left)} ${at}h${round(box.width)}`
-      : `M${at} ${round(box.top)}v${round(box.height)}`;
-  return d;
-}
-
-const BAR_FILLS = ["#4a4a4a", "#fff", "#fff", "#c4c4c4", "#fff", "#fff", "#fff", "#fff"];
-
-function bar(series: number, box: FigureBox, isEstimate: boolean): FigureElement[] {
-  const outline = {
-    x: round(box.left),
-    y: round(box.top),
-    width: round(box.width),
-    height: round(box.height),
-    stroke: "#000",
-    "stroke-width": 0.8,
-  };
-  if (isEstimate) return [element("rect", { ...outline, fill: "#fff", "stroke-dasharray": "3 2" })];
-  const lines =
-    series === 1
-      ? hatch(box, 1)
-      : series === 4
-        ? hatch(box, -1)
-        : series === 5
-          ? hatch(box, 1) + hatch(box, -1)
-          : series === 6 || series === 7
-            ? straightLines(box, series === 6)
-            : "";
-  return [
-    element("rect", { ...outline, fill: BAR_FILLS[series] ?? "#fff" }),
-    ...(lines === "" ? [] : [path(lines, { "stroke-width": 0.9 })]),
-  ];
-}
-
-const errorBar = (x: number, low: number, high: number) =>
-  `M${round(x)} ${round(low)}V${round(high)}M${round(x - 3)} ${round(low)}h6M${round(x - 3)} ${round(high)}h6`;
-
-interface XLabels {
-  readonly elements: ReadonlyArray<FigureElement>;
-  readonly shown: ReadonlySet<number>;
-  readonly height: number;
-}
-
-/** The names below the axis: on one or two lines, upright when they need more, or some of them. */
-function drawXLabels(
-  names: ReadonlyArray<string>,
-  xOf: (index: number) => number,
-  slot: number,
-  bottom: number,
-  right: number,
-  measure: MeasureFigureText,
-): XLabels {
-  const font = { size: LETTER };
-  const widest = Math.max(
-    ...[...names]
-      .sort((a, b) => b.length - a.length)
-      .slice(0, 12)
-      .map((name) => measure(name, font)),
-  );
-  const row = (shown: ReadonlyArray<number>, lines: (index: number) => ReadonlyArray<string>) => ({
-    shown: new Set(shown),
-    height: 14 * Math.max(...shown.map((index) => lines(index).length)) + 4,
-    elements: shown.flatMap((index) =>
-      lines(index).map((line, at) =>
-        label(
-          withMinus(line),
-          Math.min(xOf(index), right - measure(line, font) / 2),
-          bottom + 14 + at * 14,
-          { "text-anchor": "middle" },
-        ),
-      ),
-    ),
-  });
-  const all = names.map((_, index) => index);
-  if (widest <= slot - 6) return row(all, (index) => [names[index]!]);
-  const areNumbers = names.every(isNumeric);
-  if (!areNumbers && slot >= 30) {
-    const wrapped = names.map((name) => wrap(name, slot - 6, font, measure));
-    const hasCutWord = names.some((name, index) => wrapped[index]!.join(" ") !== name);
-    if (!hasCutWord && wrapped.every((lines) => lines.length <= 2))
-      return row(all, (index) => wrapped[index]!);
-  }
-  if (!areNumbers && slot >= 16) {
-    const wrapped = names.map((name) =>
-      wrap(name, 110, font, measure).slice(0, Math.max(1, Math.floor(slot / 14))),
-    );
-    return {
-      shown: new Set(all),
-      height: 8 + Math.max(...wrapped.flat().map((line) => measure(line, font))),
-      elements: wrapped.flatMap((lines, index) =>
-        lines.map((line, at) => {
-          const x = round(xOf(index) + 4 + (at - (lines.length - 1) / 2) * 14);
-          return element(
-            "text",
-            { transform: `translate(${x} ${round(bottom + 7)}) rotate(-90)`, "text-anchor": "end" },
-            line,
-          );
-        }),
-      ),
-    };
-  }
-  const every = Math.max(1, Math.ceil((widest + 12) / slot));
-  let shown = all.filter((index) => index % every === 0);
-  if (areNumbers) {
-    const numbers = names.map(xNumber);
-    const steps = [1, 2, 5].flatMap((factor) =>
-      Array.from({ length: 12 }, (_, power) => factor * 10 ** (power - 3)),
-    );
-    // Round numbers read better than every seventh one, where they stand as evenly.
-    for (const step of steps.sort((a, b) => a - b)) {
-      const roundOnes = all.filter(
-        (index) => Math.abs(numbers[index]! / step - Math.round(numbers[index]! / step)) < 1e-6,
-      );
-      const gaps = roundOnes.slice(1).map((index, at) => index - roundOnes[at]!);
-      if (roundOnes.length < 3 || Math.min(...gaps) < every) continue;
-      if (Math.max(...gaps) <= every * 5 && new Set(gaps).size === 1) shown = roundOnes;
-      break;
-    }
-  }
-  return row(shown, (index) => [names[index]!]);
 }
 
 interface Legend {
@@ -609,7 +378,8 @@ function drawPlot(
   figure: PlotFigure,
   options: FigureDrawingOptions,
   measure: MeasureFigureText,
-): Omit<FigureDrawing, "svg"> & { readonly elements: ReadonlyArray<FigureElement> } {
+  panel: PlotPanel | null = null,
+) {
   const { width } = options;
   const { series, x: names, kind } = figure;
   const font = { size: LETTER };
@@ -619,6 +389,7 @@ function drawPlot(
   const isPale = (one: FigureSeries) => options.focus != null && options.focus !== one.name;
   const hasEstimates = series.some((one) => one.values.some((value) => value?.isEstimate));
   const isSide =
+    panel === null &&
     series.length > 1 &&
     width >= SIDE_LEGEND_FROM &&
     (!isBars || series.some((one) => one.meaning !== ""));
@@ -635,13 +406,14 @@ function drawPlot(
   const plotWidth = isSide ? width - legendWidth - 14 : width;
   const { low, high, ticks, exponent } = valueTicks(figure);
   const boxHeight =
+    panel?.boxHeight ??
     Math.round(Math.min(options.maxHeight ?? 230, Math.max(176, plotWidth * 0.5))) - 48;
   const axisLines = wrap(figure.axis, boxHeight + 20, font, measure).slice(0, 3);
   const top = exponent === 0 ? 8 : 24;
   const bottom = top + boxHeight;
   const left = Math.max(
     44,
-    axisLines.length * 15 + 9 + Math.max(...ticks.map((tick) => measure(tick.text, font))),
+    axisLines.length * 15 + 9 + Math.max(...ticks.map((tick) => stepWidth(tick.text, measure))),
   );
   const right = plotWidth - 8;
   const slot = (right - left) / count;
@@ -651,9 +423,21 @@ function drawPlot(
     : count === 1
       ? right - left
       : (right - left - 2 * inset) / (count - 1);
+  const xLog =
+    isBars || figure.xValues === null
+      ? null
+      : logTicks(figure.xValues[0]!, figure.xValues.at(-1)!, (right - left) / 50);
+  const placeOf = (value: number, from: number, to: number, isLog: boolean) =>
+    isLog ? Math.log(value / from) / Math.log(to / from) : (value - from) / (to - from);
+  const xAt = (value: number) =>
+    left + placeOf(value, xLog!.low, xLog!.high, true) * (right - left);
   const xOf = (index: number) =>
-    isBars ? left + slot * (index + 0.5) : left + inset + spacing * index;
-  const yOf = (value: number) => bottom - ((value - low) / (high - low)) * boxHeight;
+    xLog !== null
+      ? xAt(figure.xValues![index]!)
+      : isBars
+        ? left + slot * (index + 0.5)
+        : left + inset + spacing * index;
+  const yOf = (value: number) => bottom - placeOf(value, low, high, figure.log.y) * boxHeight;
 
   const elements: FigureElement[] = [];
   const at = options.at ?? null;
@@ -684,12 +468,14 @@ function drawPlot(
   for (const { value, text } of ticks) {
     const y = round(yOf(value));
     if (y < bottom - 1 && y > top + 1) tickMarks += `M${left} ${y}h4M${round(right)} ${y}h-4`;
-    elements.push(label(text, left - 5, y + 4, { "text-anchor": "end" }));
+    elements.push(stepLabel(text, left - 5, y + 4, { "text-anchor": "end" }));
   }
-  const labels = drawXLabels(names, xOf, spacing, bottom, plotWidth, measure);
+  const labels =
+    xLog === null
+      ? drawXLabels(names, xOf, spacing, bottom, plotWidth, measure)
+      : drawSteps(xLog.ticks, xAt, bottom, plotWidth, measure);
   if (!isBars)
-    for (const index of labels.shown)
-      tickMarks += `M${round(xOf(index))} ${bottom}v-4M${round(xOf(index))} ${top}v4`;
+    for (const x of labels.places) tickMarks += `M${round(x)} ${bottom}v-4M${round(x)} ${top}v4`;
   elements.push(path(tickMarks, { "stroke-width": 0.7 }), ...labels.elements);
   if (low < 0 && high > 0)
     elements.push(path(`M${left} ${round(yOf(0))}H${round(right)}`, { "stroke-width": 0.6 }));
@@ -721,6 +507,7 @@ function drawPlot(
   const barWidth = Math.min(30, (slot * 0.66) / series.length);
   const isThin = isBars && barWidth < 4;
   let hasShading = false;
+  const isPlainBand = figure.isBand && series.length === 1 && !hasEstimates;
   series.forEach((one, index) => {
     if (hidden.has(one.name)) return;
     const parts: FigureElement[] = [];
@@ -761,7 +548,9 @@ function drawPlot(
       }
     } else {
       const { line, area } = linePaths(one.values, xOf, yOf, right - left);
-      if (isDense && area !== "") {
+      if (figure.isBand && area !== "")
+        parts.push(path(area, { stroke: "none", fill: "#257de0", "fill-opacity": 0.22 }));
+      else if (isDense && area !== "") {
         hasShading = true;
         parts.push(path(area, { stroke: "none", fill: "#000", "fill-opacity": 0.14 }));
       }
@@ -781,12 +570,17 @@ function drawPlot(
         const isAlone = one.values[i - 1] == null && one.values[i + 1] == null;
         const x = xOf(i);
         const y = yOf(value.value);
-        if (!isDense && value.range !== null && value.range.low.value < value.range.high.value)
+        if (
+          !isDense &&
+          !figure.isBand &&
+          value.range !== null &&
+          value.range.low.value < value.range.high.value
+        )
           errors += errorBar(x, yOf(value.range.low.value), yOf(value.range.high.value));
         const isShown =
           (i + Math.floor((index * every) / series.length)) % every === 0 ||
           (spacing >= 3 && (isAlone || value.isEstimate));
-        if (isShown)
+        if (isShown && !(isPlainBand && !isAlone))
           marks.push(mark(index, x, y, hasEstimates ? !value.isEstimate : FILLED[index]!));
         // No line leads to it, so without a dot it could not be seen.
         else if (isAlone) dots += `M${round(x - 1)} ${round(y)}h2`;
@@ -797,6 +591,12 @@ function drawPlot(
     }
     elements.push(element("g", isPale(one) ? { opacity: PALE } : {}, ...parts));
   });
+  const box = { left, top, width: right - left, height: boxHeight };
+  const samples =
+    figure.goal === null && panel === null ? [] : plotSamples(figure, hidden, xOf, yOf, isBars);
+  const goal =
+    figure.goal === null ? null : drawGoal(figure.goal, figure.unit, box, yOf, samples, measure);
+  if (goal !== null) elements.push(...goal.elements);
 
   let height = bottom + labels.height;
   if (figure.xLabel !== "")
@@ -805,6 +605,18 @@ function drawPlot(
       elements.push(label(line, (left + right) / 2, height, { "text-anchor": "middle" }));
     }
   height += 5;
+  if (panel !== null)
+    return {
+      elements,
+      width,
+      height,
+      names: [],
+      notes: plotNotes(),
+      areas: [],
+      plot: { ...box, at: names.map((_, index) => xOf(index)) },
+      samples: [...samples, ...(goal?.samples ?? [])],
+      reading,
+    };
   const below = { left, top: height + 2, width: width - left };
   const legend =
     series.length === 1
@@ -820,20 +632,33 @@ function drawPlot(
   elements.push(...legend.elements);
   height = isSide ? Math.max(height, legend.height + 4) : height + 2 + legend.height;
 
-  const estimatesShow = isBars ? !isThin : spacing >= 3;
   return {
     elements,
     width,
     height,
     names: legend.names,
-    plot: {
-      left,
-      top,
-      width: right - left,
-      height: boxHeight,
-      at: names.map((_, index) => xOf(index)),
-    },
-    notes: [
+    plot: { ...box, at: names.map((_, index) => xOf(index)) },
+    areas: [],
+    notes: plotNotes(),
+    samples,
+    reading,
+  };
+
+  function reading(index: number): FigureReading {
+    return {
+      mark: path(`M${round(xOf(index))} ${top}V${bottom}`, { stroke: "#777" }),
+      at: [xOf(index), top + 6],
+      title: positionText(figure, index),
+      lines: series.map((one) => {
+        const value = one.values[index] ?? null;
+        const range = value?.range ? ` (${rangeText(value.range, figure.unit)})` : "";
+        return `${one.name} ${value === null ? "no value" : figureValueText(value, figure.unit)}${range}`;
+      }),
+    };
+  }
+  function plotNotes() {
+    const estimatesShow = isBars ? !isThin : spacing >= 3;
+    return [
       ...(hasEstimates
         ? [
             !estimatesShow
@@ -844,9 +669,11 @@ function drawPlot(
           ]
         : []),
       ...(hasShading ? ["The bars are drawn as shading."] : []),
-    ],
-  };
+      ...(figure.isBand ? ["Pale band: the ranges."] : []),
+    ];
+  }
 }
+export type DrawPlot = typeof drawPlot;
 
 /**
  * The line through the values, broken where one is missing, and the area between their ranges.
@@ -1014,14 +841,24 @@ function drawWork(
   return { elements, height: y };
 }
 
+function drawAny(
+  figure: Exclude<Figure, WorkFigure>,
+  options: FigureDrawingOptions,
+  measure: MeasureFigureText,
+): Omit<FigureDrawing, "svg"> & { readonly elements: ReadonlyArray<FigureElement> } {
+  if (figure.kind === "panels") return drawPanels(figure, options, measure, drawPlot);
+  if (figure.kind === "lines" || figure.kind === "bars") return drawPlot(figure, options, measure);
+  return drawSingle(figure, options, measure);
+}
+
 /** A figure for this width. With `number`, the caption stands below it as `Fig. n.` */
 export function drawFigure(figure: Figure, options: FigureDrawingOptions): FigureDrawing {
   const measure = options.measure ?? estimateWidth;
   const width = Math.max(120, options.width);
   const isWork = figure.kind === "work";
   const drawn = isWork
-    ? { ...drawWork(figure, width, measure), width, names: [], plot: null, notes: [] }
-    : drawPlot(figure, { ...options, width }, measure);
+    ? { ...drawWork(figure, width, measure), width, names: [], plot: null, areas: [], notes: [] }
+    : drawAny(figure, { ...options, width }, measure);
   const elements = isWork
     ? [element("g", { "font-family": options.sansFont ?? SANS_FONT }, ...drawn.elements)]
     : [...drawn.elements];
@@ -1049,6 +886,7 @@ export function drawFigure(figure: Figure, options: FigureDrawingOptions): Figur
     height,
     names: drawn.names,
     plot: drawn.plot,
+    areas: drawn.areas,
     notes: drawn.notes,
     svg: element(
       "svg",
@@ -1080,132 +918,4 @@ export function figureSvg(node: FigureElement | string): string {
     .map(([name, value]) => ` ${name}="${escapeXml(String(value))}"`)
     .join("");
   return `<${node.tag}${attributes}>${node.children.map(figureSvg).join("")}</${node.tag}>`;
-}
-
-/** The numbers as lines of cells; the first line is the head. */
-export function figureTable(figure: Figure): ReadonlyArray<ReadonlyArray<string>> {
-  if (figure.kind === "work")
-    return [
-      ["Work", "State", "Done", "Since"],
-      ...figure.rows.map((row) => [
-        row.meaning === "" ? row.name : `${row.name}: ${row.meaning}`,
-        row.state,
-        row.done === null ? "" : `${row.done.count} of ${row.done.total}`,
-        row.since,
-      ]),
-    ];
-  const cell = (value: FigureValue | null) =>
-    value === null
-      ? "–"
-      : figureValueText(value, "") +
-        (value.range === null
-          ? ""
-          : ` (${withMinus(value.range.low.text)} to ${withMinus(value.range.high.text)})`);
-  return [
-    [figure.xLabel, ...figure.series.map((series) => series.name)],
-    ...figure.x.map((x, index) => [
-      withMinus(isNumeric(x) ? x : "") || x,
-      ...figure.series.map((series) => cell(series.values[index] ?? null)),
-    ]),
-  ];
-}
-
-const LATEX_LETTERS: Readonly<Record<string, string>> = {
-  "\\": "\\textbackslash{}",
-  "~": "\\textasciitilde{}",
-  "^": "\\textasciicircum{}",
-  "±": "$\\pm$",
-  "×": "$\\times$",
-  "°": "$^\\circ$",
-  µ: "$\\mu$",
-  μ: "$\\mu$",
-  "−": "$-$",
-};
-const latex = (text: string) =>
-  text.replace(/[\\~^±×°µμ−]|[&%$#_{}]/g, (letter) => LATEX_LETTERS[letter] ?? `\\${letter}`);
-
-const LATEX_LINES = [
-  "solid, mark=*",
-  "dashed, mark=square*, mark options={solid, fill=white}",
-  "dotted, mark=triangle*, mark options={solid, fill=white}",
-  "dashdotted, mark=diamond*",
-  "loosely dashed, mark=o, mark options={solid}",
-  "densely dashed, mark=pentagon*, mark options={solid}",
-  "dashdotdotted, mark=star, mark options={solid}",
-  "densely dashdotted, mark=x, mark options={solid}",
-];
-const LATEX_BARS = [
-  "fill=black!70",
-  "pattern=north east lines",
-  "fill=white",
-  "fill=black!25",
-  "pattern=north west lines",
-  "pattern=crosshatch",
-  "pattern=horizontal lines",
-  "pattern=vertical lines",
-];
-
-/** The figure as pgfplots, for a paper. */
-export function figureLatex(figure: PlotFigure): string {
-  const isBars = figure.kind === "bars";
-  const every = Math.ceil(figure.x.length / 8);
-  const shown = figure.x.map((_, index) => index).filter((index) => index % every === 0);
-  const hasEstimates = figure.series.some((one) => one.values.some((value) => value?.isEstimate));
-  const plots = figure.series.flatMap((one, index) => {
-    const rows = one.values.map((value, at) => {
-      if (value === null) return `    ${at + 1} nan 0 0`;
-      const low = value.range === null ? 0 : value.value - value.range.low.value;
-      const high = value.range === null ? 0 : value.range.high.value - value.value;
-      const short = (number: number) => String(Number(number.toPrecision(12)));
-      return `    ${at + 1} ${short(value.value)} ${short(high)} ${short(low)}`;
-    });
-    return [
-      `  \\addplot[black, ${(isBars ? LATEX_BARS : LATEX_LINES)[index]}, error bars/.cd, y dir=both, y explicit]`,
-      "    table[x=x, y=y, y error plus=high, y error minus=low] {",
-      "    x y high low",
-      ...rows,
-      "  };",
-      ...(figure.series.length > 1 ? [`  \\addlegendentry{${latex(one.name)}}`] : []),
-    ];
-  });
-  const caption = [
-    figure.caption,
-    ...(hasEstimates ? ["Some values are estimates."] : []),
-    ...figure.series.flatMap((one) =>
-      one.meaning === "" ? [] : [`${one.name}: ${one.meaning.replace(/\.$/, "")}.`],
-    ),
-  ].join(" ");
-  return [
-    `% \\usepackage{pgfplots} \\pgfplotsset{compat=1.17}${isBars ? " \\usetikzlibrary{patterns}" : ""}`,
-    "\\begin{figure}",
-    "\\centering",
-    "\\begin{tikzpicture}",
-    "\\begin{axis}[",
-    "  width=\\columnwidth, height=0.62\\columnwidth,",
-    ...(isBars
-      ? ["  ybar, bar width=8pt, enlarge x limits=0.15, ymin=0,"].map((line) =>
-          figure.series.some((one) =>
-            one.values.some(
-              (value) => value !== null && Math.min(value.value, value.range?.low.value ?? 0) < 0,
-            ),
-          )
-            ? line.replace(" ymin=0,", "")
-            : line,
-        )
-      : []),
-    ...(figure.xLabel === "" ? [] : [`  xlabel={${latex(figure.xLabel)}},`]),
-    `  ylabel={${latex(figure.axis)}},`,
-    `  xtick={${shown.map((index) => index + 1).join(",")}},`,
-    `  xticklabels={${shown.map((index) => `{${latex(figure.x[index]!)}}`).join(",")}},`,
-    "  unbounded coords=jump, tick align=inside,",
-    "  legend style={draw=none, font=\\small, at={(0.5,-0.3)}, anchor=north}, legend cell align=left,",
-    `  legend columns=2,${isBars ? " area legend," : ""}`,
-    "]",
-    ...plots,
-    "\\end{axis}",
-    "\\end{tikzpicture}",
-    `\\caption{${latex(caption)}}`,
-    "\\end{figure}",
-    "",
-  ].join("\n");
 }

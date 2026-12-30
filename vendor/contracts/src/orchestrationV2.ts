@@ -1433,6 +1433,8 @@ const PendingBackgroundTaskFields = {
    * sign-in link. The thread asks for input instead of showing Working; the wake stays automatic.
    */
   needsUserAction: Schema.optional(Schema.Literal(true)),
+  /** What the user must do and where, in the agent's words. Only beside `needsUserAction`. */
+  userAction: Schema.optional(TrimmedNonEmptyString),
   /** When `needsUserAction` was last turned on, stamped by the projection. */
   needsUserActionAt: Schema.optional(IsoDateTime),
 };
@@ -2957,6 +2959,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   /** Excludes wakes and agent messages that advance latestUserMessageAt through the user role. */
   latestUserAuthoredMessageAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   hasActionableProposedPlan: Schema.Boolean,
+  /** How far the agent's latest to-do list is. Absent without one, or from older servers. */
+  todoProgress: Schema.optional(Schema.Struct({ done: NonNegativeInt, total: NonNegativeInt })),
   pendingBackgroundTasks: Schema.optional(Schema.Array(OrchestrationV2PendingBackgroundTask)).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
@@ -3054,6 +3058,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   hasActionableProposedPlan: Schema.optionalKey(
     OrchestrationV2ThreadShell.fields.hasActionableProposedPlan,
   ),
+  todoProgress: OrchestrationV2ThreadShell.fields.todoProgress,
   pendingBackgroundTasks: Schema.optionalKey(Schema.Array(OrchestrationV2PendingBackgroundTask)),
   runningSubagentCount: OrchestrationV2ThreadShell.fields.runningSubagentCount,
   providerInstanceHistory: Schema.optionalKey(Schema.Array(ProviderInstanceId)),
@@ -3171,6 +3176,11 @@ export const OrchestrationV2ShellSnapshot = Schema.Struct({
   eventLogId: EventLogId,
   projects: Schema.Array(OrchestrationProjectShell),
   olderSettled: Schema.optionalKey(OrchestrationV2OlderSettledThreads),
+  /**
+   * With `omitIdleSubagents`: the threads that have subagents, whether listed or left out, so a
+   * list can offer to show them without reading each family. Absent from older servers.
+   */
+  threadsWithSubagents: Schema.optionalKey(Schema.Array(ThreadId)),
 });
 export type OrchestrationV2ShellSnapshot = typeof OrchestrationV2ShellSnapshot.Type;
 
@@ -4791,6 +4801,8 @@ export const OrchestrationV2PromptSuggestion = Schema.NullOr(
 export type OrchestrationV2PromptSuggestion = typeof OrchestrationV2PromptSuggestion.Type;
 
 export const OrchestrationV2GetArchivedShellSnapshotInput = Schema.Struct({
+  /** Fills `counts` and leaves the lists empty. A server that does not know it sends the lists. */
+  countsOnly: Schema.optionalKey(Schema.Boolean),
   compactShell: Schema.optionalKey(Schema.Boolean),
   compactIds: Schema.optionalKey(Schema.Boolean),
 });
@@ -4803,6 +4815,7 @@ export const OrchestrationV2ArchivedShellSnapshot = withCompactShellWire(
     snapshotSequence: NonNegativeInt,
     projects: Schema.Array(OrchestrationProjectShell),
     threads: Schema.Array(OrchestrationV2ThreadShell),
+    counts: Schema.optionalKey(Schema.Array(OrchestrationV2OlderSettledCount)),
     compactShell: CompactShellMarker,
     idTable: IdTableMarker,
   }),

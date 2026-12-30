@@ -442,6 +442,9 @@ export type LayoutMode = typeof LayoutMode.Type;
 /** Where a project's color shows: its icon, also its rows in the session list, or nowhere. */
 export const ProjectColorMode = Schema.Literals(["icon", "icon-and-row", "none"]);
 export type ProjectColorMode = typeof ProjectColorMode.Type;
+/** Where the VS Code-like layout lists snoozed, settled and archived sessions. */
+export const SessionShelvesPlace = Schema.Literals(["projects", "bottom"]);
+export type SessionShelvesPlace = typeof SessionShelvesPlace.Type;
 
 export const ChatWidth = Schema.Literals(["comfortable", "wide", "full"]);
 export type ChatWidth = typeof ChatWidth.Type;
@@ -487,6 +490,10 @@ export const WaitMinutes = Schema.Int.check(
 /** What the columns button in a chat changes unless the user switches it there. */
 export const ChatColumnsButtonScope = Schema.Literals(["tab", "every"]);
 export type ChatColumnsButtonScope = typeof ChatColumnsButtonScope.Type;
+
+/** Where a click opens an update page: beside its session's chat, or as a tab of its own. */
+export const UpdatePageClick = Schema.Literals(["chat", "tab"]);
+export type UpdatePageClick = typeof UpdatePageClick.Type;
 
 /** How wide inline HTML previews grow: "chat" keeps them in the chat column. */
 export const HtmlPreviewWidth = Schema.Literals(["chat", "wide", "full"]);
@@ -639,6 +646,10 @@ export const ClientSettingsFields = Schema.Struct({
   ),
   chatColumnsButtonScope: ChatColumnsButtonScope.pipe(
     Schema.withDecodingDefault(Effect.succeed("tab" as const)),
+  ),
+  /** Only for the layout with tabs. */
+  updatePageClick: UpdatePageClick.pipe(
+    Schema.withDecodingDefault(Effect.succeed("chat" as const)),
   ),
   /** Characters per line below which a chat that does not keep its columns has too little room. */
   chatMinLineWidth: ChatMinLineWidth.pipe(
@@ -885,6 +896,9 @@ export const ClientSettingsFields = Schema.Struct({
   ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   sidebarProjectSortOrder: SidebarProjectSortOrder.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_PROJECT_SORT_ORDER)),
+  ),
+  sessionShelvesPlace: SessionShelvesPlace.pipe(
+    Schema.withDecodingDefault(Effect.succeed("projects" as const)),
   ),
   projectColorMode: ProjectColorMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("icon" as const)),

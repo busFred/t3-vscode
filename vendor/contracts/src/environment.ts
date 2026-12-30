@@ -248,6 +248,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Keeps the pages agents write about a session's topics (`sessionUpdates.*`).
       A fork capability: upstream never sets it. */
   sessionUpdates: Schema.optionalKey(Schema.Boolean),
+  /** `sessionUpdates.setSettled` takes `isArchived`; older servers drop it and only settle.
+      A fork capability: upstream never sets it. */
+  sessionUpdateArchive: Schema.optionalKey(Schema.Boolean),
   /** Takes `queued-run.hold-for-edit`, so a queued message waits while it is edited.
       A fork capability: upstream never sets it. */
   queuedRunEditHold: Schema.optionalKey(Schema.Boolean),
