@@ -464,9 +464,12 @@ export class MessageField {
     this.replace(start, end, room?.text ?? this.roomed(text), undefined, along.pictures.length ? [{ pictureIds: along.pictures, joins: true }] : []);
     return true;
   }
-  /** An address over marked words makes them its link, as one step. False where they cannot be one, as over a line's end, in code or over another link. */
+  /** An address over marked words makes them its link, as one step. False where they cannot be one, as over a line's end, in a code block, or where they touch a link that is there. */
   private linkMarked(address: string): boolean {
-    const { state } = this.editor, { selection, doc } = state, linked = selection instanceof TextSelection ? linkSelectedWords(state.tr, address) : null; if (!linked) return false;
+    const { state } = this.editor, { selection, doc } = state, { start, end } = this.marked(), { code } = state.schema.marks, touched = (link: { readonly start: number; readonly end: number }) => link.start < end && link.end > start;
+    // The shared function would put a link into a link. An address in code is none.
+    if (inlineMarkdownLinks(this.value).some(touched) || !(code && doc.rangeHasMark(selection.from, selection.to, code)) && bareWebAddresses(this.value).some(touched)) return false;
+    const linked = selection instanceof TextSelection ? linkSelectedWords(state.tr, address) : null; if (!linked) return false;
     // As one replacement, so that a step forward puts the cursor behind the link again. Nothing leaves the text, so no picture leaves with it.
     const [from, a, b] = difference(doc, linked.doc)!, step = state.tr.replace(from, a, linked.doc.slice(from, b));
     this.run(() => this.dispatch(closeHistory(step.setSelection(TextSelection.create(step.doc, linked.selection.from)).setMeta(SETTLED, true)).scrollIntoView(), true)); this.revealCaret(); return true;

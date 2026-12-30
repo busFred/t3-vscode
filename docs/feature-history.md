@@ -1122,7 +1122,8 @@ Session resources retain the current History selection for restoration. Opening 
 #### v0.3.30 — links by pasting
 
 - As in mt3 0.1.18-rev.11: an address pasted over marked words makes them its link, `[words](address)`, and a bare address is drawn as a link once the cursor has left it. What is sent and copied stays Markdown.
-- Words that cannot be a link are replaced, as before: over another link, over a line's end, in code, with Ctrl+Shift+V, or when more than an address is pasted.
+- Words that cannot be a link are replaced, as before: where they touch a link or an address that is there, over a line's end, in a code block, with Ctrl+Shift+V, or when more than an address is pasted. Words in inline code become a link that keeps the code, as in mt3.
+- The shared `linkSelectedWords` would put a link into a link when words inside one are marked, so `MessageField` refuses that before it.
 - The link goes in as one replacement of the words, not as two insertions around them: after undo, redo, undo and redo the cursor would else stand inside the link. Each paste is one undo step and one redo step, by itself, and nothing beside the text (pictures, a draft's time) changes with it.
 - Only the message box does this. The answer to a question and an option's note are plain text fields.
 - Validation: `verify-message-links.mjs`, `verify-composer-undo.ts` and `verify-native-undo.mjs`, which pastes from the computer's clipboard in both kinds of tabs.
