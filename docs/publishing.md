@@ -2,7 +2,7 @@
 
 Current owner policy: build local installers after implementation and review; packaging gives no permission to publish. Since December 29, 2026 every finished change is released on GitHub without asking again, with the next patch version and as a normal release, not a prerelease (see AGENTS.md). On the Marketplace publish only the exact version and channel the owner authorizes; each permission covers that version and channel only. The sections below record them.
 
-Current release checkpoint: v0.3.33 is released on GitHub (December 30, 2026) and not on the Marketplace, where v0.3.32 is on the stable release channel and v0.3.31 on the prerelease channel (both December 30, 2026), each with a tag and a GitHub release. The sections below have all earlier ones.
+Current release checkpoint: v0.3.33 is on the stable release channel and v0.3.31 on the prerelease channel (both December 30, 2026), each with a tag and a GitHub release. The sections below have all earlier ones.
 
 ## Version policy
 
@@ -452,9 +452,9 @@ The README names no version (owner request, November 3, 2026): the Marketplace l
 - Passed typecheck, 1,126 unit tests, the browser checks, `verify-views.ts` and worktrees, and live answers and requests against v0.1.18-rev.2. The native undo gate was accepted for the packaged commit without a waiver. Not tried on the final source: older and official servers, Windows, two physical machines.
 - The prerelease installer has 58 files, version 0.3.25, publisher `hungtienhuang`, `preview: true`. SHA-256 `78571e7c46f07f663924b7f11f9efef80db52a66e06c16d7ea1d43d266b9468e`.
 
-## 0.3.33 GitHub release
+## 0.3.33 release-channel publication
 
-- Released on GitHub on December 30, 2026 under the owner's standing rule for finished changes. Not on the Marketplace: that needs the owner's yes for this version and channel.
+- Released on GitHub on December 30, 2026 at 16:36 ET under the owner's standing rule for finished changes. The owner then chose the Marketplace's release channel for this version; `vsce publish` without `--pre-release` reported success at 16:38 ET with the same file, over IPv4 (the `NODE_OPTIONS` of 0.3.23).
 - Annotated tag `v0.3.33`; the installer was packaged from `c9f0c75`, and the tagged commit differs only in this file. The bundled packages are those of 0.3.32.
 - Reviews by GPT-6.3 Astra: not approved at `d6cd3a6` (an undo could swap two pictures, and undo, redo, undo could send one twice) and at `88b07d3` (two windows on one question could swap two files), approved for packaging at `f55e20d`. Since then only the changelog and this file changed.
 - Passed typecheck, 1,270 unit tests, the seven browser parts, `verify-composer-undo.ts` and `verify-views.ts`, and the native undo gate for the packaged source without a waiver. The gate has two new parts, for an answer and for a note.
