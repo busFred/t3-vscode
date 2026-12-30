@@ -1,5 +1,5 @@
 /** Half-finished answers to agents' questions. This is their one owner: views show what stands here and send edits. Files are only in memory. */
-import type { AnswerEdit, HeldAnswer, HeldChoice, HeldFile } from "../shared/heldAnswers.js";
+import { withFile, type AnswerEdit, type HeldAnswer, type HeldChoice, type HeldFile } from "../shared/heldAnswers.js";
 import { firstRequestId } from "../shared/reopenedQuestions.js";
 
 /** `machine` is the one the card shows: another one with the same chat never gets these. */
@@ -65,7 +65,7 @@ export class HeldAnswers<Attachment> {
     const lost = edit.type === "add" ? entry.files.find((file) => !file.bytes && file.question === edit.file.question && file.option === edit.file.option && file.name === edit.file.name) : undefined;
     const change = edit.type === "answer" ? { answers: { ...entry.answers, [edit.question]: edit.answer } }
       : { files: edit.type === "remove" ? entry.files.filter(({ key }) => key !== edit.key)
-        : [...entry.files.filter((file) => file !== lost), { ...edit.file, bytes: Buffer.from(edit.base64, "base64") }] };
+        : withFile(entry.files.filter((file) => file !== lost), { ...edit.file, bytes: Buffer.from(edit.base64, "base64") }, edit.before) };
     this.put({ ...entry, ...change, revision: ++this.revisions, updatedAt: Date.now() }); return this.revisions;
   }
   private current(entry: Entry, revision: number): void {

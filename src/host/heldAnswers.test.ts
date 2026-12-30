@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { reopenedRequestId } from "@t3tools/contracts/orchestrationV2";
 import { CommandId } from "@t3tools/contracts/baseSchemas";
-import { answerWords, type AnswerEdit } from "../shared/heldAnswers.js";
+import { answerWords, parseAnswerEdit, type AnswerEdit } from "../shared/heldAnswers.js";
 import { AnswerRefused, HeldAnswers, type AnswerPort, type AnswerRef } from "./heldAnswers.js";
 
 const ref: AnswerRef = { machine: "here", threadId: "t", requestId: "ask" }, still = () => {};
@@ -21,6 +21,13 @@ test("Nothing leaves before Submit; a file taken out never does", async () => {
   const { answers, log, edit, at } = book(); const revision = edit(file("a"), text("one"), { type: "remove", key: "a" }, file("b")); assert.deepEqual(log.uploads, []);
   const sent: unknown[] = []; await answers.submit(ref, revision, still, async (...all) => { sent.push(all); });
   assert.deepEqual([sent, log, at()], [[[{ q: { customAnswer: "one" } }, { q: ["up-b"] }]], { uploads: ["here:b:b"], released: [], saved: [] }, undefined]);
+});
+
+test("A file goes to its place, and one that comes twice stands there once", () => {
+  const { edit, at } = book(), before = (key: string, ...before: string[]): AnswerEdit => ({ ...file(key) as Extract<AnswerEdit, { type: "add" }>, before }), keys = () => at()!.files.map(({ key }) => key);
+  edit(before("c", "gone"), before("a", "b", "c")); assert.deepEqual(keys(), ["a", "c"]); edit(before("b", "c"), file("d")); assert.deepEqual(keys(), ["a", "b", "c", "d"]);
+  edit(before("a", "b", "c", "d"), { type: "remove", key: "b" }, before("b", "c"), file("d")); assert.deepEqual(keys(), ["a", "b", "c", "d"]);
+  assert.deepEqual(parseAnswerEdit(before("a", "b")), before("a", "b")); assert.throws(() => parseAnswerEdit({ ...before("a"), before: [1] }), /Invalid answer/);
 });
 
 test("Of two views only the one that has seen everything can change or send", async () => {

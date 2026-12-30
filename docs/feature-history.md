@@ -725,10 +725,11 @@ Session resources retain the current History selection for restoration. Opening 
 
 #### Unreleased — files stand in the order in which they were added
 
-- Files added to an answer or a note stand, and are sent, in the order in which they were added. Before, the one that was read first came first, so a small text file could pass a picture. They are still read at the same time; each waits for its turn to join (`join` in `questionCards.ts`). A file behind one that takes long therefore shows a little later.
-- Pictures that come back together with an undo keep their order the same way. One that was removed by itself and comes back still goes to the end.
-- The message box had this fault only for pictures put in with **Cite**, which are drawn first. They now wait for each other too. Pasted, dropped and picked files get their place before they are read.
-- Validation: `verify-fork-question.mjs` and `verify-fork-add-to-chat.mjs`, which hold back the first file. Both failed before.
+- Files added to an answer or a note stand, and are sent, in the order in which they were added. Before, the one that was read first came first, so a small text file could pass a picture.
+- A file gets its place when it is added (`order` in `questionCards.ts`) and keeps it, however long it takes to read and however often undo and redo take it away and bring it back. Nothing waits: each goes to the extension with the keys of the files added after it, and `withFile` in `heldAnswers.ts` puts it before the first of them that is there. A picture that was removed therefore also comes back to its place, not to the end.
+- Trap: undo, redo and undo again can come before a picture's bytes are there. Only the newest way back adds it, and the extension never keeps a file twice.
+- The message box had this fault only for pictures put in with **Cite**, which are drawn first. They now wait for each other. Pasted, dropped and picked files get their place before they are read.
+- Validation: `heldAnswers.test.ts`, `verify-answer-files.mjs`, `verify-fork-question.mjs` and `verify-fork-add-to-chat.mjs`, which hold back the first file. All three browser checks failed before.
 
 #### v0.3.30 — answered questions as one button
 
