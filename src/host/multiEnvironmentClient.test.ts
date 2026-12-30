@@ -539,6 +539,21 @@ test("A check names the machines that still give no answer, also while the old c
   await r.multi.dispose();
 });
 
+test("A reconnect by hand during a check does not pass for an answer", async () => {
+  const r = await rig({ reconnectDelayMs: 60_000 });
+  const bad = await pair(r, "bad", shell([], [], 3));
+  let fail = () => {};
+  bad.snapshotShell = () => new Promise((_resolve, reject) => { fail = () => reject(new Error("socket closed")); });
+  bad.disconnect = () => new Promise((resolve) => setTimeout(resolve, 150));
+  const again = new FakeClient(shell([], [], 0), "bad again");
+  again.connectError = new Error("No route to host");
+  r.queue.push(again);
+  const check = r.multi.checkRemotes(2000);
+  r.multi.reconnectRemote("bad"); fail();
+  assert.deepEqual(await check, ["bad"]);
+  await r.multi.dispose();
+});
+
 test("A connected machine reports the version it runs now, not the one it was paired with", async () => {
   const r = await rig();
   const fake = await pair(r, "a", shell([], [], 3), { serverVersion: "0.1.18-rev.9" });
