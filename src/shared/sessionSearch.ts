@@ -1,6 +1,7 @@
 import { htmlVisual } from "./chatVisuals.js";
 import { renderedMessageText } from "./assistantQuoteText.js";
 import { searchablePictureText, sentPicturesByFile } from "./pictureLabels.js";
+import { answeredSegments } from "./answeredQuestions.js";
 import type { TranscriptItem } from "./bridge.js";
 
 export const SEARCH_SOURCES = ["user", "assistant", "tools", "thought", "files", "other"] as const;
@@ -16,6 +17,7 @@ export function searchPattern(options: SessionSearchOptions): RegExp {
 }
 export function searchableFields(row: TranscriptItem, scope: SessionSearchOptions["scope"]): ReadonlyArray<{ field: string; text: string }> {
   const item = row.item;
+  if (row.answered) return [{ field: "text", text: answeredSegments(row.answered).join("\n") }];
   if (item.type === "assistant_message") return [{ field: "text", text: item.text }];
   if (item.type === "user_message") {
     const pictures = sentPicturesByFile(item.text, item.context);

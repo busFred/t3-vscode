@@ -631,6 +631,23 @@ test("Full detail requested before a same-revision snapshot still fills the trim
   const again = host.snapshot().transcript[0]!;
   assert.ok(again.item.type === "reasoning"); assert.equal(again.item.text, "Checking the config in full");
 });
+test("An answered question is read whole from its machine, and its pictures belong to it", async (t) => {
+  const { host, client } = await harness(); t.after(() => host.dispose());
+  const id = v2ThreadShell.id, picture = { type: "image", id: "answer-file", name: "gate.png", mimeType: "image/png", sizeBytes: 9 };
+  const { text: _text, ...base } = message("question", "") as OrchestrationV2TurnItem & { text: string };
+  const item = { ...base, type: "user_input_request", requestId: "ask", questions: [{ id: "tree", header: "Tree", question: "Which tree?", options: [], context: [{ type: "markdown", markdown: "![plan](/tmp/plan.png)" }] }],
+    questionAnswer: { requestId: "ask", answers: { tree: "Oak" }, attachmentsByQuestionId: { tree: [picture] } } } as unknown as OrchestrationV2TurnItem;
+  const source = { sourceThreadId: id, itemId: "question" }, made: unknown[] = [];
+  client.createAssetUrl = (async (resource: unknown) => { made.push(resource); return { url: "http://127.0.0.1/x", expiresAt: Date.now() + 60_000 }; }) as never;
+  await assert.rejects(host.chatAsset(id, source, { kind: "attachment", attachmentId: "answer-file" }), /does not belong/, "unknown before it is opened");
+  client.getTurnItem = (async () => ({ item })) as never;
+  const whole = await host.answeredQuestion(id, source); assert.ok(whole.type === "user_input_request" && whole.questions[0]?.context?.length === 1);
+  await host.chatAsset(id, source, { kind: "attachment", attachmentId: "answer-file" }); assert.equal((made[0] as { attachmentId: string }).attachmentId, "answer-file");
+  await host.chatAsset(id, { sourceThreadId: id, itemId: "ask" }, { kind: "media", path: "/tmp/plan.png" }); assert.equal((made[1] as { path: string }).path, "/tmp/plan.png");
+  await assert.rejects(host.chatAsset(id, source, { kind: "attachment", attachmentId: "another" }), /does not belong/);
+  await assert.rejects(host.answeredQuestion(id, { sourceThreadId: "elsewhere", itemId: "question" }), /another session/);
+  client.getTurnItem = (async () => ({ item: null })) as never; await assert.rejects(host.answeredQuestion(id, source), /not on its machine/);
+});
 test("A switched-away thread cannot overwrite the current view through a late callback", async (t) => {
   const { host, client } = await harness(); t.after(() => host.dispose());
   const oldHandler = client.threadHandlers.get(v2ThreadShell.id)!;

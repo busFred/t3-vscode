@@ -77,8 +77,8 @@ export function collapseOnEscape(event: KeyboardEvent<HTMLElement>, open: boolea
 }
 
 /** What the agent put on the card for the reader to decide by, and what they asked meanwhile (fork 0.1.17-rev.4). */
-export function QuestionContext({ parts, threadId, requestId }: { readonly parts: ThreadPendingUserInput["context"]; readonly threadId: string; readonly requestId: string }) {
-  const source = useMemo(() => ({ sourceThreadId: threadId, itemId: requestId }), [threadId, requestId]);
+export function QuestionContext({ parts, threadId, requestId, sourceThreadId = threadId }: { readonly parts: ThreadPendingUserInput["context"]; readonly threadId: string; readonly requestId: string; /** Where it was asked, when that is another session. */ readonly sourceThreadId?: string }) {
+  const source = useMemo(() => ({ sourceThreadId, itemId: requestId }), [sourceThreadId, requestId]);
   return parts?.map((part, index) => {
     if (part.type === "markdown") return <ChatMarkdown key={index} text={part.markdown} threadId={threadId} assetSource={source} />;
     const page = readHtmlRenderReference(part);

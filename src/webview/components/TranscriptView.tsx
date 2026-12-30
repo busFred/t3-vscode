@@ -9,6 +9,8 @@ import { holdsAnything } from "../../shared/heldAnswers";
 import { forgetUnsaved } from "../questionCards";
 import { firstRequestId, isClosedQuestion } from "../../shared/reopenedQuestions";
 import { LinkRequestCard } from "./LinkRequestCard";
+import { answeredPlace, answeredText, withAnsweredQuestions, type AnsweredPlace, type QuestionItem, type QuestionSource } from "../../shared/answeredQuestions";
+import { AnsweredButton, AnsweredContext, FindActiveContext, FrozenCard, type AnsweredActions } from "./AnsweredCard";
 import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import { McpAppFrame } from "./McpAppFrame";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
@@ -78,7 +80,7 @@ function ReplyButton({ row }: { row: TranscriptItem }) {
   return <button className="icon-button reply-button" title={hint} aria-label={hint} onClick={() => replies.reply(row)}><ReplyIcon size={13} /></button>;
 }
 /** "Edit from here" (conversation-only rewind) and "Restore files to this point" (extension-owned git restore) on a user message. */
-function RevertActions({ row, threadId, timestamp, copyText }: { row: TranscriptItem; threadId: string; timestamp: string | null; copyText: string }) {
+function RevertActions({ row, threadId, timestamp, copyText, around }: { row: TranscriptItem; threadId: string; timestamp: string | null; copyText: string; /** Where the buttons go instead of the row under a message. */ around?: (actions: ReactNode) => ReactNode }) {
   const run = useActions();
   const remote = useRemoteSession();
   const [confirming, setConfirming] = useRowState(`edit:${row.key}`, false);
@@ -86,7 +88,7 @@ function RevertActions({ row, threadId, timestamp, copyText }: { row: Transcript
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The footer always carries the timestamp and copy; the pencil and return icons only join it when a checkpoint exists.
-  const footer = (actions: ReactNode) => <div className="response-actions user-message-footer"><MessageTimestamp value={timestamp} />{actions}<CopyButton text={copyText} /><ReplyButton row={row} /></div>;
+  const footer = around ?? ((actions: ReactNode) => <div className="response-actions user-message-footer"><MessageTimestamp value={timestamp} />{actions}<CopyButton text={copyText} /><ReplyButton row={row} /></div>);
   if (row.revertTurnCount === undefined) return footer(null);
   const itemId = row.sourceItemId ?? row.item.id;
   const rewind = () => {
@@ -186,13 +188,17 @@ const WorkGroup = memo(function WorkGroup({ rows, threadId, environmentId }: { r
 /** Closed questions of this conversation can be answered after all. */
 /** With fork features off only a question that still has an answer here. */
 const ReopenContext = createContext<"all" | "held" | null>(null);
-type QuestionItem = Extract<WireTurnItem, { readonly type: "user_input_request" }>;
 /** A question that closed without an answer, and the way back to it. */
 function ClosedQuestion({ item, threadId }: { readonly item: QuestionItem; readonly threadId: string }) {
   const run = useActions(), [opening, setOpening] = useState(false), byMessage = item.responseMode === "message";
   return <section className="question-history closed-question"><div><strong>{item.questions[0]?.question.split("\n\n")[0]}</strong><p className="subtle">{byMessage ? "You dismissed this question." : "This question got no answer."}</p></div>
     <button type="button" className="btn" disabled={opening} title={byMessage ? "Opens the question again. The agent gets your answer as a message." : "The agent no longer waits for this question. Your answer goes out as an ordinary message that quotes it."}
       onClick={() => { setOpening(true); openWhenItComes(item.requestId); void run("reopenQuestion", { threadId, requestId: item.requestId }).then((ok) => { if (!ok) neverCame(item.requestId); setOpening(false); }); }}>Answer after all</button></section>;
+}
+/** The same place, read from the whole question. */
+function wholePlace(place: AnsweredPlace, item: QuestionItem): AnsweredPlace {
+  const at = { sourceThreadId: place.question.sourceThreadId, sourceItemId: place.question.itemId }, read = answeredPlace({ key: "whole", ...at, item }, undefined);
+  return read && read !== "merged" ? { ...place, item, card: read.card } : { ...place, item };
 }
 const AnsweringContext = createContext<HostStateSnapshot["answering"]>(undefined);
 /** Under a question that closed with an answer still here. Nothing moves until one of these is clicked. */
@@ -260,6 +266,8 @@ const TurnContent = memo(function TurnContent({ row, threadId, environmentId, as
     if (!fork || !images.length) return <div className="attachments">{files.map(show)}</div>;
     return <><SentPictures count={images.length}>{images.map(show)}</SentPictures>{others.length ? <div className="attachments">{others.map(show)}</div> : null}</>;
   };
+  const { answered } = row;
+  if (answered && item.type === "user_message") return <article className="message" data-item-type={item.type}><ModelSwitchRow item={item} /><RevertActions row={row} threadId={threadId} timestamp={item.startedAt} copyText={answeredText(answered)} around={(actions) => <AnsweredButton place={answered} actions={actions} />} /></article>;
   switch (item.type) {
     case "user_message": return <article className="message user-message" data-item-type={item.type}><ModelSwitchRow item={item} /><div className="user-bubble">{item.inputIntent === "steer" ? <span className="steer-label">↪ Steer</span> : null}{attachments(item)}{sent.text || !sent.references.length ? markdown(stripRenderedAssistantQuotes(sent.text)) : null}<MessageReferences references={sent.references} scope={row.key} threadId={threadId} /></div>{/* Copy and search keep the sent payload: a row hides the snapshot from the page, not from the user. */}<RevertActions row={row} threadId={threadId} timestamp={item.startedAt} copyText={readableText(renderedMessageText(item.text))} /></article>;
     case "assistant_message": return <article className="message assistant-message" data-item-type={item.type}>
@@ -279,6 +287,7 @@ const TurnContent = memo(function TurnContent({ row, threadId, environmentId, as
     case "user_input_request": {
       const unsent = row.sourceThreadId === threadId && item.status !== "pending" && item.status !== "waiting" ? <UnsentAnswer item={item} threadId={threadId} /> : null;
       if (reopens && row.sourceThreadId === threadId && isClosedQuestion(item) && (reopens === "all" || answering?.held[firstRequestId(item.requestId)])) return <><ClosedQuestion item={item} threadId={threadId} />{unsent}</>;
+      if (answered) return <><AnsweredButton place={answered} />{unsent}</>;
       return <><section className="question-history">{item.questions.map((question) => <div key={question.id}><strong>{question.question}</strong>{item.questionAnswer?.answers[question.id] !== undefined ? <p>{shownAnswer(question.options, item.questionAnswer.answers[question.id])}</p> : <p className="subtle">{item.status === "pending" || item.status === "waiting" ? "Answer below to continue." : item.status}</p>}</div>)}</section>{unsent}</>;
     }
     case "link_request": return <LinkRequestCard key={item.id} item={item} visibility={row.visibility ?? (row.sourceThreadId === threadId ? "local" : "inherited")} />;
@@ -345,7 +354,9 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   const run = useActions();
   const id = state.activeThreadId;
   const list = useRef<LegendListRef>(null);
-  const transcript = useMemo(() => finalResponseCheckpoints(state.transcript), [state.transcript]);
+  // An answer that waits in the queue can be in no row yet.
+  const queuedAnswers = (state.queue?.entries ?? []).flatMap(({ answer }) => answer ? [answer.messageId] : []).join("\n");
+  const transcript = useMemo(() => withAnsweredQuestions(finalResponseCheckpoints(state.transcript), new Set(queuedAnswers.split("\n").filter(Boolean))), [state.transcript, queuedAnswers]);
   const boundaries = useMemo(() => responseBoundaries(transcript), [transcript]);
   const displayCache = useRef(new Map<string, DisplayRow>());
   const baseRows = useMemo(() => {
@@ -492,6 +503,20 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
       requestAnimationFrame(verify);
     }).catch(() => setNavigationNotice("Could not jump to this message. Try again."));
   }, [rows, onNavigate]);
+  // An answered question, opened to read. It stands outside the rows, which come and go as the chat scrolls.
+  const [opened, setOpened] = useState<AnsweredPlace | null>(null), [wanted, setWanted] = useState<QuestionSource | null>(null), pagesAsked = useRef(0);
+  const toRow = useRef(jump); toRow.current = jump;
+  const names = useRef(state.threads); names.current = state.threads;
+  const answeredActions = useMemo<AnsweredActions>(() => ({ open: setOpened, goToRow: (key) => { setWanted(null); toRow.current(key); }, nameOf: (threadId) => names.current.find((thread) => thread.id === threadId)?.title }), []);
+  useEffect(() => { setOpened(null); setWanted(null); }, [id]);
+  // The question can stand in a part of the history that is not loaded: page by page until it is there.
+  useEffect(() => {
+    if (!wanted || !id || state.history.loading) return;
+    const row = transcript.find((row) => row.item.type === "user_input_request" && row.sourceThreadId === wanted.sourceThreadId && (row.sourceItemId ?? row.item.id) === wanted.itemId);
+    if (row) { setWanted(null); jump(row.key); return; }
+    if (state.history.hasMore && !state.history.error && pagesAsked.current < 20) { pagesAsked.current += 1; void run("loadHistory", { threadId: id }); return; }
+    setWanted(null); setNavigationNotice("The question could not be found in this chat.");
+  }, [wanted, id, transcript, state.history.loading, state.history.hasMore, state.history.error, run, jump]);
   const latest = () => {
     navigation.current += 1;
     onNavigate?.(); setFollowEnd(true); setNavigationNotice(null);
@@ -667,7 +692,7 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
   if (!state.transcript.length && citationTarget && citationTarget.threadId === id) return <div className="chat-empty"><p role="status">{citationNotice ?? "Opening the source message…"}</p></div>;
   if (!id || (!state.transcript.length && !state.threadLoading && !working)) return <div className="chat-empty"><T3VSCodeIcon className="empty-wordmark" /><h1>What would you like to build?</h1><p>Start a conversation with an agent, or open a thread from your projects.</p></div>;
   if (state.threadLoading && !state.transcript.length && !working) return <div className="chat-empty"><p>Loading conversation…</p></div>;
-  return <ModelNamesContext.Provider value={modelNames}><SearchTargetContext.Provider value={searchTarget ?? null}><RevealContext.Provider value={reveal}><ReopenContext.Provider value={canReopen}><AnsweringContext.Provider value={state.answering}><RemoteSessionContext.Provider value={state.remoteSession?.label ?? null}><ReplyContext.Provider value={replies}><SubagentState value={subagentState}><RowStates.Provider value={leading > 0 ? several.current!.rowStates : null}><div ref={viewportRef} className="transcript-container" {...(leading > 0 ? { onToggleCapture: mirrorDetails } : {})} data-message-navigation={exchanges.length >= 2 ? state.messageNavigation ?? "left" : "off"} data-assistant-citation-viewport="" aria-label="Conversation"
+  return <ModelNamesContext.Provider value={modelNames}><SearchTargetContext.Provider value={searchTarget ?? null}><RevealContext.Provider value={reveal}><ReopenContext.Provider value={canReopen}><AnsweringContext.Provider value={state.answering}><AnsweredContext.Provider value={answeredActions}><FindActiveContext.Provider value={!!searchOptions?.query}><RemoteSessionContext.Provider value={state.remoteSession?.label ?? null}><ReplyContext.Provider value={replies}><SubagentState value={subagentState}><RowStates.Provider value={leading > 0 ? several.current!.rowStates : null}><div ref={viewportRef} className="transcript-container" {...(leading > 0 ? { onToggleCapture: mirrorDetails } : {})} data-message-navigation={exchanges.length >= 2 ? state.messageNavigation ?? "left" : "off"} data-assistant-citation-viewport="" aria-label="Conversation"
     onPointerDown={startReading} onKeyDown={startReading} onTouchStart={(event) => { if (!onRail(event.target)) navigation.current += 1; startReading(); }} onWheel={(event) => { if (!onRail(event.target)) navigation.current += 1; startReading(); if (event.deltaY < 0) loadEarlierAtTop(); }}>
     {citationTarget && citationTarget.threadId === id && citationNotice ? <div className="citation-source-notice" role="status">{citationNotice}</div> : null}
     {navigationNotice ? <div className="citation-source-notice" role="status">{navigationNotice}</div> : null}
@@ -687,5 +712,5 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
       </div>}
     />
     {leading > 0 && columns && listNode && chatColumns ? <TranscriptColumns lookOf={lookOf} controller={columns} scrollNode={listNode} rows={rows} count={leading} width={chatColumns.layout.width} stride={chatColumns.layout.stride} composerInset={composerInset} header={header} renderRow={renderItem} /> : null}
-  </div></RowStates.Provider></SubagentState></ReplyContext.Provider></RemoteSessionContext.Provider></AnsweringContext.Provider></ReopenContext.Provider></RevealContext.Provider></SearchTargetContext.Provider></ModelNamesContext.Provider>;
+  </div></RowStates.Provider></SubagentState></ReplyContext.Provider></RemoteSessionContext.Provider>{opened ? <FrozenCard place={opened} state={state} threadId={id} readPlace={wholePlace} onGoToQuestion={opened.message ? (question) => { setOpened(null); pagesAsked.current = 0; setWanted(question); } : undefined} onClose={() => setOpened(null)} /> : null}</FindActiveContext.Provider></AnsweredContext.Provider></AnsweringContext.Provider></ReopenContext.Provider></RevealContext.Provider></SearchTargetContext.Provider></ModelNamesContext.Provider>;
 }

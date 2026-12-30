@@ -1,6 +1,7 @@
 import type { OrchestrationV2ThreadProjection, OrchestrationV2ThreadHistoryPage, OrchestrationV2SearchThreadResult } from "@t3tools/contracts/orchestrationV2";
 import { searchableMessageSegments, searchablePlanSegments } from "@t3tools/shared/threadFindText";
 import { findThreadSearchOccurrences } from "@t3tools/shared/threadSearch";
+import { answeredSegments } from "../shared/answeredQuestions.js";
 import type { TranscriptItem } from "../shared/bridge.js";
 import { findSessionMatches, searchableFields, type SessionSearchOptions, type SessionSearchState } from "../shared/sessionSearch.js";
 import { sessionSearchPreview, type SessionSearchPreview } from "../shared/sessionSearchPresentation.js";
@@ -132,7 +133,7 @@ export class SessionSearchJob {
         const row = await resolve(entry.entryId); if (this.cancelled || current !== generation || !row) return;
         this.rows.set(key(row), row);
         const item = row.item;
-        const segments = item.type === "proposed_plan" ? searchablePlanSegments(item.markdown, sources.cwd)
+        const answered = sources.present(row).answered, segments = answered ? answeredSegments(answered) : item.type === "proposed_plan" ? searchablePlanSegments(item.markdown, sources.cwd)
           : item.type === "user_message" || item.type === "assistant_message" ? searchableMessageSegments({ role: item.type === "user_message" ? "user" : "assistant", text: item.text,
             streaming: item.type === "assistant_message" && item.streaming, ...(item.type === "user_message" ? { context: item.context } : {}) }, sources.cwd) ?? [] : [];
         const text = segments.join("\n"), matches: SessionSearchState["matches"][number][] = [];

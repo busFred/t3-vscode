@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { drawIn, THEMES } from './checkThemes.mjs';
+
+/** Answered questions: one button where the answer stands, the card as it was answered, and the ways between question and answer. */
+export async function verifyAnsweredQuestions(page, evidence) {
+  const original = await page.evaluate(() => window.__state), viewport = page.viewportSize(), button = name => page.getByRole('button', { name, exact: true });
+  await page.setViewportSize({ width: 1000, height: 760 });
+  await page.evaluate(() => {
+    const { user, assistant } = window.__fixtures, threadId = window.__state.activeThreadId, at = '2026-12-29T20:06:00.000Z', base = { ...user.item, threadId, status: 'completed', startedAt: at, completedAt: at, updatedAt: at };
+    const file = (id, name, mimeType) => ({ type: mimeType.startsWith('image/') ? 'image' : 'file', id, name, mimeType, sizeBytes: 9 }), row = (id, item) => ({ key: `${threadId}:${id}`, sourceThreadId: threadId, sourceItemId: id, toolLabel: null, output: null, needsDetail: false, item: { ...base, id, ...item } });
+    const context = [{ type: 'markdown', markdown: '**The gate** is 3 m wide.\n\n| Tree | Width |\n| --- | --- |\n| Oak | 20 m |\n| Elm | 12 m |' }];
+    const ask = (id, runId, questions, answers, files, more) => { const full = { type: 'user_input_request', runId, requestId: `ask-${id}`, questions, questionAnswer: { requestId: `ask-${id}`, answers, attachmentsByQuestionId: files }, ...more }; (window.__whole ??= {})[id] = row(id, full).item; return row(id, { ...full, questions: questions.map(({ context: _, ...rest }) => rest) }); };
+    const said = (id, text, runId = 'run-three') => ({ ...assistant, key: `${threadId}:${id}`, sourceThreadId: threadId, sourceItemId: id, item: { ...assistant.item, id, runId, threadId, messageId: id, text } });
+    const tree = { id: 'tree', header: 'Tree', question: 'Which tree goes beside the gate?', options: [{ label: 'Oak', description: 'Slow, and stays for long.' }, { label: 'Elm', description: 'Quick.' }], context };
+    const here = ask('here', 'run-one', [tree], { tree: 'Oak\n\nNote on "Elm" (not chosen): too wide for us\n\nand by the fence' }, { tree: [file('gate', 'gate.png', 'image/png'), file('list', 'list.txt', 'text/plain')] });
+    const later = ask('later', 'run-one', [{ ...tree, id: 'path', header: 'Path', question: 'Which path?', options: [{ label: 'Gravel', description: 'Cheap.' }, { label: 'Stone', description: 'Lasts.' }] }, { id: 'day', header: 'Day', question: 'Which day?', options: [] }], { path: 'Stone', day: 'Monday' }, {}, { responseMode: 'message' });
+    const words = '> Which path?\n>\n> Options: Gravel · Stone\n\nMonday\n\n> Which day?\n>\n> Asked in item later', message = row('given', { type: 'user_message', runId: 'run-two', messageId: 'async-answer:ask-later', createdBy: 'user', creationSource: 'web', inputIntent: 'turn', text: `Stone\n\n${words}`, attachments: [] });
+    window.__rows = { here, later, message, said, more: Array.from({ length: 30 }, (_, index) => said(`said-${index}`, `Report ${index}. ${'A longer line of text. '.repeat(20)}`, `run-of-${index}`)) }; window.__requests = [];
+    window.__mentionAnswers = ({ method, params }) => method !== 'answeredQuestion' ? undefined : window.__failWhole ? undefined : window.__whole[params.itemId];
+    window.__replace({ fork: { window: 'one', groups: [] }, pending: { approvals: [], userInputs: [], secrets: [] }, history: { hasMore: false, loading: false, error: null }, transcript: [said('first', 'Two questions about the garden.', 'run-one'), here, later, message, said('last', 'Done as you said.')] });
+  });
+  const cards = page.locator('.transcript-list .answered-card'), sheet = page.locator('.question-page.answered');
+  const count = async (locator, wanted, what) => { for (let i = 0; i < 120 && await locator.count() !== wanted; i++) await page.waitForTimeout(25); assert.equal(await locator.count(), wanted, what); };
+
+  // One centered button each, with nothing of the words for the agent; the question that did not wait says where its answer is.
+  await count(cards, 3, 'Answered in its turn, asked, and answered later'); const chat = await page.locator('.transcript-list').innerText(); assert.doesNotMatch(chat, /Asked in item|Options:/);
+  assert.match(await cards.nth(0).innerText(), /Which tree goes beside the gate\?\s+Oak, and “and by the fence” · too wide for us · gate\.png · list\.txt/); assert.match(await cards.nth(1).innerText(), /2 questions\s+Asked here, answered later\s+Go to the answer/); assert.match(await cards.nth(2).innerText(), /2 questions answered/);
+  const place = await cards.nth(0).evaluate(card => { const { left, right, width } = card.getBoundingClientRect(), room = card.parentElement.getBoundingClientRect(); return { off: Math.abs(left - room.left - (room.right - right)), share: width / room.width, radius: getComputedStyle(card).borderRadius }; }); assert.ok(place.off < 2 && place.share > .6 && place.share < .8, JSON.stringify(place)); assert.equal(place.radius, '0px');
+  if (evidence) { for (const theme of Object.keys(THEMES)) { await drawIn(page, theme); await page.screenshot({ path: `${evidence}/answered-${theme}.png` }); } await drawIn(page); }
+  await cards.nth(0).hover(); await cards.nth(0).getByRole('button', { name: 'Copy question and answer' }).click(); assert.match(await page.evaluate(() => window.__requests.findLast(({ method }) => method === 'copyText').params.text), /^Which tree goes beside the gate\?\nOak\n\nNote on "Elm"/); await count(sheet, 0, 'Its own buttons do not open it');
+
+  // The card: read whole from its machine, everything as it was given and nothing to change.
+  const open = button('Open the answered question: Which tree goes beside the gate?'); await open.click(); await sheet.waitFor(); await sheet.getByText('is 3 m wide').waitFor();
+  assert.deepEqual(await sheet.locator('.question-option').evaluateAll(all => all.map(one => [one.querySelector('strong').textContent, one.querySelector('input').checked])), [['Oak', true], ['Elm', false]]);
+  const elm = await sheet.locator('.question-option').nth(1).boundingBox(); await page.mouse.click(elm.x + 9, elm.y + 14); assert.deepEqual(await sheet.locator('.question-option input').evaluateAll(all => all.map(one => one.checked)), [true, false], 'Nothing can be changed');
+  assert.equal(await sheet.locator('p[aria-label="Note on Elm"]').innerText(), 'too wide for us'); assert.match(await sheet.locator('.answered-own').innerText(), /Your words\s+and by the fence\s+list\.txt/); await sheet.locator('.answered-files img').waitFor();
+  assert.deepEqual(await page.evaluate(() => { const { sourceThreadId, itemId, reference } = window.__requests.findLast(({ method }) => method === 'chatAsset').params; return [sourceThreadId === window.__state.activeThreadId, itemId, reference.attachmentId]; }), [true, 'here', 'gate']);
+  assert.match(await sheet.locator('.question-asked').innerText(), /^answered 2026-12-29/); assert.equal(await sheet.locator('textarea, .request-actions, .question-dismiss').count(), 0); assert.equal(await button('Go to the question').count(), 0, 'It was answered where it was asked');
+  if (evidence) { for (const theme of Object.keys(THEMES)) { await drawIn(page, theme); await page.screenshot({ path: `${evidence}/answered-open-${theme}.png` }); } await drawIn(page); }
+  assert.equal(await page.evaluate(() => document.getElementById('root').inert), true);
+  await sheet.locator('.answered-files .image-preview-button').click(); await page.locator('.visual-expanded').waitFor(); await page.keyboard.press('Escape'); await page.locator('.visual-expanded').waitFor({ state: 'detached' }); assert.equal(await sheet.count(), 1, 'Escape closed the picture only');
+  await sheet.focus(); await page.keyboard.press('Escape'); await count(sheet, 0); assert.equal(await page.evaluate(() => document.getElementById('root').inert), false); assert.equal(await page.evaluate(() => document.activeElement?.className), 'answered-open', 'The button has the keyboard again');
+
+  // Several questions have a tab each. A question that comes meanwhile does not lay itself over it.
+  await button('Open the answered question: 2 questions answered').click(); await sheet.waitFor(); await page.getByRole('tab', { name: 'Day, answered' }).click(); await sheet.locator('.answered-own').getByText('Monday').waitFor();
+  await page.evaluate(() => window.__replace({ questionOpensAs: 'window', answering: { machine: 'far', files: true, held: {} }, pending: { approvals: [], secrets: [], userInputs: [{ requestId: 'new', createdAt: new Date().toISOString(), responseCapability: 'live', dismissible: true, questions: [{ id: 'q', header: 'New', question: 'And now?', options: [] }] }] } })); await page.waitForTimeout(300); await count(page.locator('.question-page'), 1, 'Only the one that is being read');
+  await page.evaluate(() => window.__replace({ questionOpensAs: 'card', answering: undefined, pending: { approvals: [], userInputs: [], secrets: [] } }));
+
+  // To the question and back to the answer, over a long chat; also when the question is on a page that is not loaded.
+  const rows = order => page.evaluate(order => { const { here, later, message, said, more } = window.__rows; window.__replace({ transcript: order === 'whole' ? [said('first', 'Start.', 'run-one'), later, ...more, message, said('last', 'Done.')] : [...more, message, said('last', 'Done.')], history: { hasMore: order !== 'whole', loading: false, error: null } });
+    // Page by page and with time in between, as from a machine.
+    const pages = [[said('older', 'Older.', 'run-zero'), ...more.map(row => ({ ...row, key: `${row.key}-older`, sourceItemId: `${row.sourceItemId}-older`, item: { ...row.item, id: `${row.item.id}-older` } }))], [said('first', 'Start.', 'run-one'), here, later]]; window.__pages = 0; window.__own ??= window.__mentionAnswers;
+    window.__mentionAnswers = order === 'whole' ? window.__own : (request) => request.method !== 'loadHistory' ? window.__own(request) : new Promise(done => { const page = pages[window.__pages++] ?? []; setTimeout(() => { window.__replace({ history: { hasMore: true, loading: true, error: null } }); setTimeout(() => { window.__replace({ transcript: [...page, ...window.__state.transcript], history: { hasMore: window.__pages < 2, loading: false, error: null } }); done(null); }, 80); }, 80); }); }, order);
+  const inView = async (name) => { const found = button(name); await found.waitFor(); await page.waitForFunction(label => { const box = document.querySelector(`button[aria-label="${label}"]`)?.getBoundingClientRect(); return box && box.top >= 0 && box.bottom <= innerHeight; }, name); };
+  await rows('whole'); await sheet.getByRole('button', { name: 'Go to the question' }).click(); await count(sheet, 0); await inView('Open the answered question: 2 questions'); await button('Go to the answer').click(); await inView('Open the answered question: 2 questions answered');
+  await rows('part'); await count(button('Go to the answer'), 0); await button('Open the answered question: 2 questions answered').click(); await sheet.getByRole('button', { name: 'Go to the question' }).click(); await inView('Open the answered question: 2 questions'); assert.equal(await page.evaluate(() => window.__pages), 2, 'Each page is asked for once');
+
+  // One that waits in the queue has nowhere to go yet. Without the machine the card shows what the chat has.
+  await page.evaluate(() => { const { later } = window.__rows; window.__mentionAnswers = window.__own; window.__failWhole = true; window.__replace({ transcript: [later], history: { hasMore: false, loading: false, error: null }, queue: { activeRunId: 'run-one', canSteer: false, canReorder: false, held: false, entries: [{ runId: 'waits', text: 'Stone\n\n> Which path?\n>\n> Asked in item later', attachmentNames: [], answer: { messageId: 'async-answer:ask-later', text: 'Stone' } }] } }); });
+  await page.getByText('Answered, waits for the turn to end').waitFor(); assert.equal(await button('Go to the answer').count(), 0); assert.equal(await page.getByText('Asked in item').count(), 0, 'Nor in the queue');
+  await page.evaluate(() => { window.__replace({ queue: undefined, transcript: [window.__rows.here] }); }); await page.setViewportSize({ width: 380, height: 700 }); await open.click(); await sheet.waitFor(); assert.ok(await sheet.evaluate(node => node.scrollWidth <= node.clientWidth)); if (evidence) await page.screenshot({ path: `${evidence}/answered-open-narrow.png` }); await button('Close').click(); if (evidence) await page.screenshot({ path: `${evidence}/answered-narrow.png` });
+
+  await page.evaluate((state) => { delete window.__mentionAnswers; delete window.__own; delete window.__failWhole; window.__replace({ fork: undefined, questionOpensAs: undefined, answering: undefined, ...state }); }, original); await page.setViewportSize(viewport);
+  console.log('PASS: An answered question is one button that opens the card as it was answered, with the ways between question and answer.');
+}

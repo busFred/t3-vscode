@@ -467,7 +467,7 @@ export class T3Client {
     return this.run(this.requireSession().client[WS_METHODS.scheduledTasksRunNow]({ id: ScheduledTaskId.make(id) }));
   }
   searchThreadStream(id: string, query: string, handler: (result: OrchestrationV2SearchThreadResult) => void, onError: (message: string) => void, index?: number): Promise<Subscription> {
-    const stream = this.requireSession().client[V2.searchThreadStream]({ threadId: threadId(id), query, ...(index === undefined ? {} : { index }) }).pipe(
+    const stream = this.requireSession().client[V2.searchThreadStream]({ threadId: threadId(id), query, agentText: "buttons", ...(index === undefined ? {} : { index }) }).pipe(
       Stream.catch((cause) => { onError(String(cause)); return Stream.empty; }));
     return this.subscribe(stream, handler);
   }

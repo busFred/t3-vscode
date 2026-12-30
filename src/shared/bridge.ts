@@ -45,7 +45,7 @@ export const Methods = {
   newThread: "newThread", newChatTab: "newChatTab", chooseProject: "chooseProject", chooseMachine: "chooseMachine", startClone: "startClone", cloneAction: "cloneAction", listCopyableFiles: "listCopyableFiles", startPairing: "startPairing", reconnect: "reconnect",
   setModel: "setModel", setModelOption: "setModelOption", toggleFavoriteModel: "toggleFavoriteModel", setModelVisibility: "setModelVisibility", moveModel: "moveModel", reorderModel: "reorderModel", setModes: "setModes", openSettings: "openSettings", focusView: "focusView", blurView: "blurView", interrupt: "interrupt", forceStop: "forceStop",
   respondToRequest: "respondToRequest", answerSecretRequest: "answerSecretRequest", answerLinkRequest: "answerLinkRequest", refreshPeerLinks: "refreshPeerLinks", dismissRequest: "dismissRequest", reopenQuestion: "reopenQuestion", editAnswer: "editAnswer", answerFile: "answerFile", submitAnswer: "submitAnswer", deleteAnswer: "deleteAnswer",
-  loadHistory: "loadHistory", loadItemDetail: "loadItemDetail",
+  loadHistory: "loadHistory", loadItemDetail: "loadItemDetail", answeredQuestion: "answeredQuestion",
   createGuestShare: "createGuestShare", threadAction: "threadAction", forkFromResponse: "forkFromResponse", forkLatest: "forkLatest", openLink: "openLink", startServer: "startServer", copyText: "copyText", codeTheme: "codeTheme", saveImage: "saveImage", openImage: "openImage", openInTab: "openInTab", openSessionTab: "openSessionTab", keepTab: "keepTab", openTaskManager: "openTaskManager", closeTaskTab: "closeTaskTab", closeChatTab: "closeChatTab",
   searchThreads: "searchThreads", composerSuggestions: "composerSuggestions", mentionScope: "mentionScope", machineFileState: "machineFileState", openTurnDiff: "openTurnDiff", turnDiffSummary: "turnDiffSummary", openMergeDiff: "openMergeDiff", refreshUsage: "refreshUsage",
   queueAction: "queueAction", saveSessionDraft: "saveSessionDraft", draftAction: "draftAction", openSessionDraft: "openSessionDraft", removeOpenedDraft: "removeOpenedDraft", takeUnsent: "takeUnsent", readUnsent: "readUnsent", keepUnsent: "keepUnsent", dropUnsent: "dropUnsent", reorderPins: "reorderPins", stopSubagent: "stopSubagent", nameStop: "nameStop",
@@ -272,6 +272,8 @@ export interface ConversationQueue {
 export type QueuedSendChoice = import("@t3tools/contracts/orchestrationV2").QueuedSendChoice;
 export interface QueuedEntry {
   readonly runId: string; readonly text: string; readonly attachmentNames: ReadonlyArray<string>;
+  /** Set for the answer to a question: its message, and what it says without the words meant for the agent. */
+  readonly answer?: { readonly messageId: string; readonly text: string };
   /** Who wrote it, and only from a server that sends one author's messages together. */
   readonly author?: "you" | "guest" | "agent" | "automation" | "t3code";
   /** Not sent while someone edits it, or while an earlier message is being edited. */
@@ -302,6 +304,8 @@ export interface TranscriptItem {
   readonly canRevert?: boolean;
   /** True on a user message that an agent, a scheduled task or a guest sent. */
   readonly fromOther?: boolean;
+  /** Set by the page and by search, not sent: an answered question, or the message with its answer. */
+  readonly answered?: import("./answeredQuestions.js").AnsweredPlace;
   readonly revertTurnCount?: number;
 }
 /** Kept per-thread after "Edit from here" so files can still be restored once the conversation has moved on. */

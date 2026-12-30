@@ -637,6 +637,7 @@ export class BridgeHandler {
         case "dismissRequest": await this.hostState.dismissRequest(id(), stringParam(params, "requestId")); break;
         case "loadHistory": await this.hostState.loadHistory(id()); break;
         case "loadItemDetail": await this.hostState.loadItemDetail(id(), stringParam(params, "sourceThreadId"), stringParam(params, "itemId")); break;
+        case "answeredQuestion": return { id: message.id, result: await this.hostState.answeredQuestion(id(), { sourceThreadId: stringParam(params, "sourceThreadId"), itemId: stringParam(params, "itemId") }) };
         case "createGuestShare": return { id: message.id, result: await this.hostState.createGuestShare(id()) };
         case "threadAction":
           if (params.title !== undefined && typeof params.title !== "string") throw new Error("Invalid thread title.");

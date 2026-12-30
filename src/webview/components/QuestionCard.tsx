@@ -26,7 +26,7 @@ import { useDateTimeFormat } from "../timeFormat";
 import { putAway, writesElsewhere } from "../borrowedFocus";
 import { messageField } from "../messageEditor/fieldInPage";
 import { notePictures, type FieldPictures } from "../ownUndo";
-import { ownQuestion, questionPageShown, untilNextChoice } from "../questionPlaces";
+import { answeredCardShown, ownQuestion, questionPageShown, untilNextChoice } from "../questionPlaces";
 import { collapseOnEscape, CustomAnswer, QuestionContext, RequestHeading, useAnswerKeys, type Turn } from "./questionParts";
 
 type Question = ThreadPendingUserInput["questions"][number];
@@ -55,7 +55,7 @@ function DismissQuestion({ disabled, reopens, onDismiss }: { readonly disabled: 
 }
 
 /** Copy and Cite for text selected in what a question shows. */
-function CitableContent({ children, field }: { readonly children: ReactNode; readonly field: () => HTMLTextAreaElement | null }) {
+export function CitableContent({ children, field }: { readonly children: ReactNode; readonly field: () => HTMLTextAreaElement | null }) {
   const run = useActions(), root = useRef<HTMLDivElement>(null), [menu, setMenu] = useState<RowMenuRequest | null>(null);
   return <div ref={root} data-select-all onContextMenu={(event) => {
     const selection = getSelection(), range = selection?.rangeCount ? selection.getRangeAt(0) : null;
@@ -69,9 +69,9 @@ function CitableContent({ children, field }: { readonly children: ReactNode; rea
 
 const COUNTS = ["", "", "both", "all three", "all four", "all five"];
 /** The question's own part first. What all of them share was read with the first one, so later ones have it folded. */
-function Context({ prompt, question, index, threadId }: { readonly prompt: ThreadPendingUserInput; readonly question: Question; readonly index: number; readonly threadId: string }) {
-  const own = question.context?.length ? <QuestionContext parts={question.context} threadId={threadId} requestId={prompt.requestId} /> : null;
-  const shared = prompt.context?.length ? <QuestionContext parts={prompt.context} threadId={threadId} requestId={prompt.requestId} /> : null;
+export function Context({ prompt, question, index, threadId, sourceThreadId = threadId }: { readonly prompt: Pick<ThreadPendingUserInput, "context"> & { readonly requestId: string; readonly questions: ReadonlyArray<Pick<Question, "context">> }; readonly question: Pick<Question, "context">; readonly index: number; readonly threadId: string; readonly sourceThreadId?: string }) {
+  const own = question.context?.length ? <QuestionContext parts={question.context} threadId={threadId} sourceThreadId={sourceThreadId} requestId={prompt.requestId} /> : null;
+  const shared = prompt.context?.length ? <QuestionContext parts={prompt.context} threadId={threadId} sourceThreadId={sourceThreadId} requestId={prompt.requestId} /> : null;
   if (!shared) return own;
   if (prompt.questions.length === 1) return <>{shared}{own}</>;
   return <>{own}{index > 0 && own ? <details className="question-shared"><summary>What {COUNTS[prompt.questions.length] ?? `all ${prompt.questions.length}`} questions are about</summary>{shared}</details> : <div className={own ? "question-shared" : undefined}>{shared}</div>}</>;
@@ -177,7 +177,7 @@ export function QuestionCard({ state, machine, prompt, threadId, open, folded, s
   };
   /** A note or words of the user's own in this card. The field counts also while the keyboard is out of the window, as when the setting is changed. */
   const writesHere = () => { const used = usedAnswerField(); return !!used && !!root.current?.contains(used) && (used.matches(".question-note") || used.value !== (seeds[question.id]?.customAnswer ?? "")); };
-  useOpensLarge(fork && (open || large) && state.questionOpensAs === "window", large, { machine, threadId, requestId }, () => writesHere() || writesElsewhere(null) && !document.activeElement?.closest(".composer-box") && !root.current?.contains(document.activeElement), enlarge);
+  useOpensLarge(fork && (open || large) && state.questionOpensAs === "window", large, { machine, threadId, requestId }, () => writesHere() || answeredCardShown() || writesElsewhere(null) && !document.activeElement?.closest(".composer-box") && !root.current?.contains(document.activeElement), enlarge);
   const tabs = <div className="question-tabs" role="tablist" aria-label="Questions" onKeyDown={(event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault(); const next = (index + (event.key === "ArrowRight" ? 1 : questions.length - 1)) % questions.length;

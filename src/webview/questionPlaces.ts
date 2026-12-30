@@ -20,6 +20,8 @@ export function showPage(next: string | null): void { page = next; pageWatchers.
 export const watchPage = (look: () => void) => { pageWatchers.add(look); return () => { pageWatchers.delete(look); }; };
 /** Whether one stands over the chat now; it can be on its way without its question. */
 export const questionPageShown = (): boolean => typeof document !== "undefined" && document.querySelector(".question-page, .question-plain-page") !== null;
+/** An answered question is open to read. */
+export const answeredCardShown = (): boolean => document.querySelector(".question-page.answered") !== null;
 /** The question that this page stands for alone, in a window of its own. The extension writes it into the page, as the move to that window loads it anew. */
 export const ownQuestion = (): QuestionPlace | null => { const own = typeof document === "undefined" ? undefined : document.body.dataset.question; return own ? JSON.parse(own) as QuestionPlace : null; };
 /** An editor tab was opened for this question. */

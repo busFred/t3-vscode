@@ -84,7 +84,7 @@ import { turnItemNeedsDetailFetch, turnItemOutputImages, turnItemOutputText } fr
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import type { ChildRequestSummary, AddMachineTarget, MachineChoice, MachineClone, RemoteCheckouts, ThreadSummary, HostStateSnapshot, HostPhase, ModelSelection, TranscriptItem, RequestResponse, SecretRequestAnswerParams, ConversationDraft, ProjectSelection, ProjectSummary, FavoriteModel, ComposerSuggestion, ThreadSearchMatch, RewindMarker, RestoreResult, RestorePreview } from "../shared/bridge.js";
+import type { ChildRequestSummary, AddMachineTarget, MachineChoice, MachineClone, RemoteCheckouts, ThreadSummary, HostStateSnapshot, HostPhase, ModelSelection, TranscriptItem, WireTurnItem, RequestResponse, SecretRequestAnswerParams, ConversationDraft, ProjectSelection, ProjectSummary, FavoriteModel, ComposerSuggestion, ThreadSearchMatch, RewindMarker, RestoreResult, RestorePreview } from "../shared/bridge.js";
 import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT, threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
 import { parseSideChatMessage, sideChatBlockCode, sideChatBlockMessage, type SideChatBlock } from "../shared/sideChats.js";
@@ -122,6 +122,8 @@ import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import { canSnooze, effectiveSnoozed, threadWokeAt, isThreadWokeUnseen } from "@t3tools/client-runtime/state/thread-settled";
 import { unseenRun } from "../shared/threadAttention.js";
 import { ThreadVisits } from "./threadVisits.js";
+import { answeredPlace, answerIdOfRow } from "../shared/answeredQuestions.js";
+import { answerMessageId, isAnswerMessageId } from "@t3tools/shared/agentText";
 import { htmlVisual, type ChatAssetReference, type ChatAssetSource } from "../shared/chatVisuals.js";
 import { resolveMessageNavigation, type MessageNavigationPlacement } from "../shared/messageNavigation.js";
 import { resolveSendShortcut } from "../shared/sendShortcut.js";
@@ -383,6 +385,8 @@ export class HostState {
   private readonly encodedItems = new WeakMap<OrchestrationV2TurnItem, Omit<TranscriptItem, "key" | "sourceThreadId">>();
   private readonly transcriptRows = new WeakMap<TranscriptItem["item"], TranscriptItem>();
   private readonly projectQuestionHistory = createQuestionHistoryProjector();
+  /** Read by `chatAsset`, which must find a picture in the question it belongs to. */
+  private readonly openedQuestions = new Map<string, Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>>();
   private readonly pathIdentities = new Map<string, string>();
   private readonly workspaceRefreshes = new Map<string, Promise<unknown>>();
   private worktreeRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -3980,6 +3984,16 @@ export class HostState {
       visibleTurnItems: current.projection.visibleTurnItems.map((candidate) => sameRevision(candidate) ? { ...candidate, item: fullItem } : candidate) };
     this.emit();
   }
+  /** An answered question with its texts and pictures: the chat has it without them, and one of an older page not at all. */
+  async answeredQuestion(id: string, source: ChatAssetSource): Promise<WireTurnItem> {
+    this.requireThread(id);
+    if (source.sourceThreadId !== id && !this.boundThread(id)?.projection?.visibleTurnItems.some((row) => row.sourceThreadId === source.sourceThreadId)) throw new Error("This question belongs to another session.");
+    const { item } = await this.client.getTurnItem(source.sourceThreadId, source.itemId);
+    if (item?.type !== "user_input_request") throw new Error("This question is not on its machine any more.");
+    const key = JSON.stringify([source.sourceThreadId, item.id]); this.openedQuestions.delete(key); this.openedQuestions.set(key, item);
+    if (this.openedQuestions.size > 32) this.openedQuestions.delete(this.openedQuestions.keys().next().value!);
+    return encodeTurnItem(item);
+  }
   workspaceForThread(id?: string): string | null {
     const thread = this.findThread(id);
     if (id && !thread) throw new Error("This thread is not available in the current workspace.");
@@ -3994,6 +4008,14 @@ export class HostState {
     this.requireView(viewId);
     const visible = new Set(this.visibleThreads().map((thread) => thread.id));
     return result.matches.filter((match) => visible.has(match.threadId));
+  }
+  /** For search: an answered question reads as the chat shows it. */
+  private answeredIn(rows: OrchestrationV2ThreadProjection["visibleTurnItems"], row: OrchestrationV2ThreadProjection["visibleTurnItems"][number]): Pick<TranscriptItem, "answered"> {
+    const present = (entry: typeof row) => ({ key: `${entry.sourceThreadId}:${entry.sourceItemId}`, sourceThreadId: entry.sourceThreadId, sourceItemId: entry.sourceItemId, item: this.presentItem(entry.item).item });
+    const isRequest = row.item.type === "user_input_request"; if (!isRequest && !(row.item.type === "user_message" && isAnswerMessageId(row.item.messageId))) return {};
+    const own = present(row), id = answerIdOfRow(own); if (!id) return {};
+    const other = rows.find(({ item }) => isRequest ? item.type === "user_message" && item.messageId === id : item.type === "user_input_request" && answerMessageId(item) === id), place = answeredPlace(own, other && present(other));
+    return place && place !== "merged" ? { answered: place } : {};
   }
   cancelSessionSearch(viewId = SIDEBAR_VIEW_ID): void {
     this.sessionSearches.get(viewId)?.cancel();
@@ -4025,7 +4047,7 @@ export class HostState {
     this.sessionSearches.set(viewId, job); this.emit();
     const sources = {
       cwd: this.referenceRoot(viewId) ?? undefined,
-      present: (row: SearchRow) => ({ key: `${row.sourceThreadId}:${row.sourceItemId}`, sourceThreadId: row.sourceThreadId, sourceItemId: row.sourceItemId, visibility: row.visibility, ...this.presentItem(row.item) }),
+      present: (row: SearchRow) => ({ key: `${row.sourceThreadId}:${row.sourceItemId}`, sourceThreadId: row.sourceThreadId, sourceItemId: row.sourceItemId, visibility: row.visibility, ...this.presentItem(row.item), ...this.answeredIn(state.projection?.visibleTurnItems ?? [], row) }),
       history: (cursor: string) => this.client.getHistory(id, cursor),
       detail: async (row: SearchRow) => { const result = await this.client.getTurnItem(row.sourceThreadId, row.sourceItemId); if (!result.item) throw new Error("Some activity details could not be loaded; the match count is incomplete."); return { ...row, item: result.item }; },
     };
@@ -4413,7 +4435,8 @@ export class HostState {
     this.requireView(viewId); this.requireThread(id);
     const row = this.boundThread(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === source.sourceThreadId
       && (row.sourceItemId === source.itemId || row.item.type === "user_input_request" && row.item.requestId === source.itemId));
-    if (!row && reference.kind === "attachment" && source.sourceThreadId === id) {
+    const opened = [...this.openedQuestions].find(([key, item]) => (JSON.parse(key) as string[])[0] === source.sourceThreadId && (item.id === source.itemId || item.requestId === source.itemId))?.[1];
+    if (!row && !opened && reference.kind === "attachment" && source.sourceThreadId === id) {
       const guestShare = this.boundThread(id)?.projection?.thread.guestShare;
       const message = guestShare?.messages.find((message) => message.id === source.itemId && message.status === "pending");
       const attachment = message?.attachments?.find((attachment) => attachment.id === reference.attachmentId);
@@ -4422,8 +4445,8 @@ export class HostState {
       this.requireView(viewId); this.requireThread(id);
       return result;
     }
-    if (!row) throw new Error("The visual's message is no longer available. Load its history and try again.");
-    const item = row.item;
+    if (!row && !opened) throw new Error("The visual's message is no longer available. Load its history and try again.");
+    const item = opened ?? row!.item;
     let resource: Parameters<HostTransport["createAssetUrl"]>[0];
     if (reference.kind === "html") {
       const visual = item.type === "user_input_request" ? questionContextParts(item).flatMap(part => part.type === "html" && part.attachmentId === reference.attachmentId ? [part] : [])[0]
@@ -4442,7 +4465,7 @@ export class HostState {
       if (!image) throw new Error("This image does not belong to the selected tool result.");
       resource = image;
     } else if (reference.kind === "attachment") {
-      const attachment = item.type === "user_message" ? item.attachments.find((entry) => entry.id === reference.attachmentId) : null;
+      const attachments = item.type === "user_message" ? item.attachments : item.type === "user_input_request" ? Object.values(item.questionAnswer?.attachmentsByQuestionId ?? {}).flat() : [], attachment = attachments.find((entry) => entry.id === reference.attachmentId);
       if (!attachment) throw new Error("This attachment does not belong to the selected message.");
       resource = { _tag: "attachment", attachmentId: attachment.id, fileName: attachment.name, mimeType: attachment.mimeType, disposition: "inline" };
     } else {
