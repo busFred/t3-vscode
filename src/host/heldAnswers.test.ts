@@ -23,11 +23,13 @@ test("Nothing leaves before Submit; a file taken out never does", async () => {
   assert.deepEqual([sent, log, at()], [[[{ q: { customAnswer: "one" } }, { q: ["up-b"] }]], { uploads: ["here:b:b"], released: [], saved: [] }, undefined]);
 });
 
-test("A file goes to its place, and one that comes twice stands there once", () => {
-  const { edit, at } = book(), before = (key: string, ...before: string[]): AnswerEdit => ({ ...file(key) as Extract<AnswerEdit, { type: "add" }>, before }), keys = () => at()!.files.map(({ key }) => key);
-  edit(before("c", "gone"), before("a", "b", "c")); assert.deepEqual(keys(), ["a", "c"]); edit(before("b", "c"), file("d")); assert.deepEqual(keys(), ["a", "b", "c", "d"]);
-  edit(before("a", "b", "c", "d"), { type: "remove", key: "b" }, before("b", "c"), file("d")); assert.deepEqual(keys(), ["a", "b", "c", "d"]);
-  assert.deepEqual(parseAnswerEdit(before("a", "b")), before("a", "b")); assert.throws(() => parseAnswerEdit({ ...before("a"), before: [1] }), /Invalid answer/);
+test("Files stand in the order in which they were added, each once, whichever view sends them and when", () => {
+  const { edit, at } = book(), added = (key: string, added: number): AnswerEdit => { const add = file(key) as Extract<AnswerEdit, { type: "add" }>; return { ...add, file: { ...add.file, added } }; }, keys = () => at()!.files.map(({ key }) => key);
+  // The second one is there first, is taken out by another view, and comes back after the first one.
+  edit(added("b", 2), { type: "remove", key: "b" }, added("a", 1), added("b", 2), added("c", 3)); assert.deepEqual(keys(), ["a", "b", "c"]); edit(added("a", 1)); assert.deepEqual(keys(), ["a", "b", "c"]);
+  // Of an older state: in front, in their own order.
+  edit(file("old"), file("older")); assert.deepEqual(keys(), ["old", "older", "a", "b", "c"]);
+  assert.deepEqual([parseAnswerEdit(added("a", 1)), parseAnswerEdit(file("old"))], [added("a", 1), file("old")]); assert.throws(() => parseAnswerEdit(added("a", Number.NaN)), /Invalid answer/);
 });
 
 test("Of two views only the one that has seen everything can change or send", async () => {

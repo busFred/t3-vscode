@@ -65,7 +65,7 @@ export class HeldAnswers<Attachment> {
     const lost = edit.type === "add" ? entry.files.find((file) => !file.bytes && file.question === edit.file.question && file.option === edit.file.option && file.name === edit.file.name) : undefined;
     const change = edit.type === "answer" ? { answers: { ...entry.answers, [edit.question]: edit.answer } }
       : { files: edit.type === "remove" ? entry.files.filter(({ key }) => key !== edit.key)
-        : withFile(entry.files.filter((file) => file !== lost), { ...edit.file, bytes: Buffer.from(edit.base64, "base64") }, edit.before) };
+        : withFile(entry.files.filter((file) => file !== lost), { ...edit.file, bytes: Buffer.from(edit.base64, "base64") }) };
     this.put({ ...entry, ...change, revision: ++this.revisions, updatedAt: Date.now() }); return this.revisions;
   }
   private current(entry: Entry, revision: number): void {

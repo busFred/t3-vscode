@@ -11,7 +11,7 @@ export function answerStore() {
       if (params.revision !== (answer?.revision ?? 0)) return { error: 'This answer was changed in another place. Look at it again.' };
       revision++;
       if (edit.type === 'answer') change({ revision, answers: { ...answer?.answers, [edit.question]: edit.answer } });
-      if (edit.type === 'add') { const files = [...answer?.files ?? []], at = files.findIndex(({ key }) => edit.before?.includes(key)); files.splice(at < 0 ? files.length : at, 0, edit.file); change({ revision, files, base64: { ...answer?.base64, [edit.file.key]: edit.base64 } }); }
+      if (edit.type === 'add') change({ revision, files: [...answer?.files ?? [], edit.file].sort((one, other) => (one.added ?? 0) - (other.added ?? 0)), base64: { ...answer?.base64, [edit.file.key]: edit.base64 } });
       if (edit.type === 'remove') change({ revision, files: answer.files.filter(file => file.key !== edit.key) });
       return { result: revision };
     }

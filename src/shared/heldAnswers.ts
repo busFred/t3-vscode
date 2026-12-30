@@ -2,7 +2,7 @@ import { own, type OptionNotes } from "./optionNotes.js";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 /** What was typed and chosen for one question. */
 export type HeldChoice = Pick<PendingUserInputDraftAnswer, "customAnswer" | "selectedOptionValues"> & { /** Beside single options, by their values. */ readonly notes?: OptionNotes };
-export interface HeldFile { readonly key: string; readonly question: string; readonly name: string; readonly type: string; /** It stands under the note on this option. */ readonly option?: string }
+export interface HeldFile { readonly key: string; readonly question: string; readonly name: string; readonly type: string; /** It stands under the note on this option. */ readonly option?: string; /** The moment it was added, which is its place. Views run on one computer, so on one clock. */ readonly added?: number }
 /** Names of the files under notes of one question, for its answer. */
 export function noteFiles(files: ReadonlyArray<HeldFile>, question: string): { readonly noteFiles?: Readonly<Record<string, ReadonlyArray<string>>> } {
   const all = new Map<string, string[]>();
@@ -43,14 +43,12 @@ export interface Answering {
 }
 export type AnswerEdit =
   | { readonly type: "answer"; readonly question: string; readonly answer: HeldChoice; /** What it was made from, for a view that kept it. */ readonly from?: HeldChoice }
-  | { readonly type: "add"; readonly file: HeldFile; readonly base64: string; /** Keys of the files added after it, which it stands before. */ readonly before?: ReadonlyArray<string> }
+  | { readonly type: "add"; readonly file: HeldFile; readonly base64: string }
   | { readonly type: "remove"; readonly key: string }
   | { readonly type: "show"; readonly index: number };
-/** With this file at its place, and never twice. */
-export function withFile<File extends { readonly key: string }>(files: ReadonlyArray<File>, file: File, before: ReadonlyArray<string> = []): ReadonlyArray<File> {
-  const others = files.filter(({ key }) => key !== file.key), at = others.findIndex(({ key }) => before.includes(key));
-  return at < 0 ? [...others, file] : [...others.slice(0, at), file, ...others.slice(at)];
-}
+/** In the order in which they were added, and never one twice. Those of an older state, which do not know when, come first. */
+export const withFile = <File extends HeldFile>(files: ReadonlyArray<File>, file: File): ReadonlyArray<File> =>
+  [...files.filter(({ key }) => key !== file.key), file].sort((one, other) => (one.added ?? 0) - (other.added ?? 0));
 export const holdsAnything = (answer: HeldAnswer | undefined): answer is HeldAnswer => !!answer && (answer.files.some((file) => !file.missing) || Object.values(answer.answers).some((entry) => !!entry.customAnswer?.trim() || !!entry.selectedOptionValues?.length || Object.keys(entry.notes ?? {}).length > 0));
 const isText = (value: unknown): value is string => typeof value === "string";
 /** From a renderer, so checked. */
@@ -62,7 +60,7 @@ export function parseAnswerEdit(value: unknown): AnswerEdit {
       return { type: "answer", question: edit.question, answer: { ...(isText(customAnswer) ? { customAnswer } : {}), ...(selectedOptionValues ? { selectedOptionValues: selectedOptionValues as string[] } : {}), ...(notes ? { notes: notes as OptionNotes } : {}) } };
   }
   const file = edit.file as Record<string, unknown> | undefined;
-  if (edit.type === "add" && file && isText(file.key) && isText(file.question) && isText(file.name) && isText(file.type) && isText(edit.base64) && (file.option === undefined || isText(file.option)) && (edit.before === undefined || Array.isArray(edit.before) && edit.before.every(isText))) return { type: "add", base64: edit.base64, ...(edit.before ? { before: edit.before as string[] } : {}), file: { key: file.key, question: file.question, name: file.name, type: file.type, ...(isText(file.option) ? { option: file.option } : {}) } };
+  if (edit.type === "add" && file && isText(file.key) && isText(file.question) && isText(file.name) && isText(file.type) && isText(edit.base64) && (file.option === undefined || isText(file.option)) && (file.added === undefined || Number.isFinite(file.added))) return { type: "add", base64: edit.base64, file: { key: file.key, question: file.question, name: file.name, type: file.type, ...(isText(file.option) ? { option: file.option } : {}), ...(file.added === undefined ? {} : { added: Number(file.added) }) } };
   if (edit.type === "remove" && isText(edit.key)) return { type: "remove", key: edit.key };
   if (edit.type === "show" && Number.isSafeInteger(edit.index) && Number(edit.index) >= 0) return { type: "show", index: Number(edit.index) };
   throw new Error("Invalid answer.");

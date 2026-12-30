@@ -18,13 +18,13 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
 | [Conversation search](#conversation-search) | Searches native thread titles and message snippets. | v0.0.1 | v0.1.22 |
 | [Find in session](#find-in-session) | Progressive message-text and full-history occurrence search, persistent filters and collapsible Above/Side results. | v0.1.13 | v0.3.30 |
-| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers, and answered questions as one button that opens the card as it was answered, and question cards with files, notes per option and a large view that can be a VS Code window of its own. | v0.0.1 | v0.3.30 |
+| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers, and answered questions as one button that opens the card as it was answered, and question cards with files, notes per option and a large view that can be a VS Code window of its own. | v0.0.1 | v0.3.33 |
 | [Link requests](#link-requests) | Review or decline requests to link environments. | v0.3.7 | v0.3.7 |
 | [Message navigation rail](#message-navigation-rail) | Previews (with send time) and jumps between exchanges in the current conversation, centred in the whole conversation; earlier pages load at the top. | v0.0.8 | v0.3.24 |
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.24 |
 | [Subagent conversations](#subagent-conversations) | Nested local and remote child conversations in Sessions and Worktrees with a route back to the parent. | v0.0.1 | v0.3.25 |
 | [Untouched chat cleanup](#untouched-chat-cleanup) | Removes untouched root/worktree chats while retaining drafts and setup attempts for retry. | v0.0.8 | v0.2.0 |
-| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels, links and formatted Markdown inside the text, list numbers a right-click sets, label words edited in place, and tables. | v0.0.1 | v0.3.30 |
+| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels, links and formatted Markdown inside the text, list numbers a right-click sets, label words edited in place, and tables. | v0.0.1 | v0.3.33 |
 | [Context window meter](#context-window-meter) | Ring + percent after the model and mode showing live provider usage against the model's context window. | v0.2.2 | v0.3.24 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths; with fork features, filters by kind and machine that the arrow keys change. | v0.0.6 | v0.3.27 |
 | [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; Alt+Enter sends and closes the tab; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together; what is typed and not sent follows to the person's other computers, and two such texts can be joined. | v0.0.6 | v0.3.27 |
@@ -723,10 +723,10 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Conversation status and notifications
 
-#### Unreleased — files stand in the order in which they were added
+#### v0.3.33 — files stand in the order in which they were added
 
 - Files added to an answer or a note stand, and are sent, in the order in which they were added. Before, the one that was read first came first, so a small text file could pass a picture.
-- A file gets its place when it is added (`order` in `questionCards.ts`) and keeps it, however long it takes to read and however often undo and redo take it away and bring it back. Nothing waits: each goes to the extension with the keys of the files added after it, and `withFile` in `heldAnswers.ts` puts it before the first of them that is there. A picture that was removed therefore also comes back to its place, not to the end.
+- A file keeps the moment when it was added (`added` in `HeldFile`), and the extension and the views keep the list sorted by it (`withFile`). So nothing waits, and a file has the same place however long it takes to read: after undo and redo, in the other view of the same question, and when it was refused or the chat moved. A file of an older state has no such moment and stands in front.
 - Trap: undo, redo and undo again can come before a picture's bytes are there. Only the newest way back adds it, and the extension never keeps a file twice.
 - The message box had this fault only for pictures put in with **Cite**, which are drawn first. They now wait for each other. Pasted, dropped and picked files get their place before they are read.
 - Validation: `heldAnswers.test.ts`, `verify-answer-files.mjs`, `verify-fork-question.mjs` and `verify-fork-add-to-chat.mjs`, which hold back the first file. All three browser checks failed before.
@@ -1131,7 +1131,7 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Compact composer
 
-#### Unreleased — links by pasting in answers and notes
+#### v0.3.33 — links by pasting in answers and notes
 
 - An address pasted over marked words makes them its link also in the answer to a question and in the note on an option, as in mt3. One undo brings the words back, marked as they were. It belongs to Fork Features, like the other formatting of these two fields.
 - They stay plain text fields: the Markdown `[words](address)` shows, and the cursor stands right behind it. `linkMarkdown` in `composerEditing.ts` makes the link and `markdownField.ts` puts it in as one step of the field's own undo.
