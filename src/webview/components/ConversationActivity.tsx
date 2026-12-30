@@ -6,9 +6,10 @@ import { bridge } from "../bridge-client";
 import { latestHostState } from "../latestHostState";
 import { RowMenu } from "./RowMenu";
 import { useActions } from "../actions";
+import { chatAway } from "../borrowedFocus";
 import { HarmButton } from "../secondClick";
-import { BackgroundWorkBar } from "./BackgroundWorkBar";
 import { openAnswered } from "./AnsweredCard";
+import { BackgroundWorkBar } from "./BackgroundWorkBar";
 import { useDateTimeFormat } from "../timeFormat";
 import { editableText, readableText } from "../../shared/pictureLabels";
 import { keepsTypedKeys } from "../../shared/questionShortcuts";
@@ -95,7 +96,7 @@ export function ConversationActivity({ state, sendHeadNow: composerSendHead, dra
   };
   if (composerSendHead) composerSendHead.current = sendHead;
   sendHeadNow.current = (event) => {
-    if (!head || !queue || event.defaultPrevented || event.key !== "Enter" || event.altKey || event.isComposing || keepsTypedKeys(event.target)) return;
+    if (!head || !queue || event.defaultPrevented || event.key !== "Enter" || event.altKey || event.isComposing || chatAway() || keepsTypedKeys(event.target)) return;
     if (!(event.ctrlKey && !event.metaKey && !event.shiftKey) && !((event.ctrlKey || event.metaKey) && event.shiftKey)) return;
     event.preventDefault();
     sendHead(event.repeat);

@@ -16,7 +16,7 @@ export function limitNativeMenu(): () => void {
     if (event.key.toLowerCase() !== "a" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || isField(event.target)) return;
     // VS Code would run its own Select All for a key it hears of.
     event.preventDefault(); event.stopImmediatePropagation();
-    const content = (event.target instanceof Element ? event.target.closest("[data-select-all]") : null) ?? document.querySelector("[data-select-all]") ?? document.querySelector(".transcript-list");
+    const content = (event.target instanceof Element ? event.target.closest("[data-select-all]") : null) ?? document.querySelector(".question-page [data-select-all]") ?? document.querySelector("[data-select-all]") ?? document.querySelector(".transcript-list");
     if (content) getSelection()?.selectAllChildren(content);
   };
   allow(false);

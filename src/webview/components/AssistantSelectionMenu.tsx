@@ -4,6 +4,7 @@ import { CopyIcon, QuoteIcon } from "lucide-react";
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useActions } from "../actions";
+import { isAway } from "../borrowedFocus";
 import { ForkFeatures } from "../forkFeatures";
 import { assistantQuoteMenuItems, CITE_ACTION_LABEL, clampMenuPosition, QUOTE_TOO_LONG_LABEL, type AssistantQuoteMenuAction } from "../../shared/assistantQuoteMenu";
 import { algorithmSelection, isInFigure, selectionMarkdown } from "../selectionMarkdown";
@@ -62,7 +63,7 @@ export function AssistantSelectionMenu({ viewport, onQuote }: { readonly viewpor
       setTarget({ citation: captured.citation, markdown: captured.markdown, algorithm: captured.algorithm, anchor: captured.anchor, x: event.clientX, y: event.clientY });
     };
     const keys = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
+      if (event.defaultPrevented || isAway(viewport) || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
       if (event.target instanceof Element && event.target.closest("input,textarea,[contenteditable=true],.katex")) return;
       const live = captureSelectedCitation(viewport, window.getSelection());
       if (!live && (!(event.target instanceof Node) || !viewport.contains(event.target))) return;
@@ -76,7 +77,7 @@ export function AssistantSelectionMenu({ viewport, onQuote }: { readonly viewpor
     // sidebar view does, so a selection there copies nothing. Doing it ourselves works on both surfaces
     // and only fires when nothing else (an input, a textarea, an editable field) already owns the key.
     const copy = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "c") return;
+      if (event.defaultPrevented || isAway(viewport) || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "c") return;
       if (event.target instanceof Element && event.target.closest("input,textarea,[contenteditable=true]")) return;
       const selection = window.getSelection();
       if (!selection || selection.rangeCount === 0) return;

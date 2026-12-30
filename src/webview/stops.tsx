@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState, type ComponentProps } from "react";
 import { useActions } from "./actions";
 import { bridge } from "./bridge-client";
+import { chatAway } from "./borrowedFocus";
 import { HarmButton, SecondClicks } from "./secondClick";
 
 /** What a Stop ends: the agent's own turn, `everything` under it too, or one helper of it. */
@@ -29,7 +30,7 @@ const ESCAPE_CONFIRM_MS = 2_000;
 const OPEN = `:is(.chat-header, .composer-dock) :is([aria-expanded="true"]:not(.queue-section > *, .queue-head > .activity-summary, .drafts-section > *, .tasks-section > *, .formatting-more), details[open]),
   #root [role="dialog"], .session-find, .pending-requests > :not(.question-card:not(.secret-card)), section[data-v2-item-type="link_request"], .queue-editor, .revert-confirm, .restore-preview`;
 /** The only place where Escape can mean the agent: the user writes, and nothing else is there that it could be meant for. */
-const onlyWriting = (): boolean => !!document.activeElement?.closest('.composer-field, .answer-box, .question-note-box') && !document.getElementById("root")?.inert && !document.querySelector(OPEN)
+const onlyWriting = (): boolean => !!document.activeElement?.closest('.composer-field, .answer-box, .question-note-box') && !chatAway() && !document.querySelector(OPEN)
   && [...document.body.children].every((part) => part.id === "root" || part.getClientRects().length === 0);
 /**
  * Escape stops the agent only when it is pressed twice while the user only writes, and nothing used either press, by `preventDefault` or

@@ -32,6 +32,8 @@ export function borrowFocus<T>(run: () => T): T {
 }
 export const AWAY = "[hidden], [inert]";
 export const isAway = (field: Element): boolean => field.closest(AWAY) !== null;
+/** Something is open over the whole chat, so no key may do anything there. */
+export const chatAway = (): boolean => !!document.getElementById("root")?.inert;
 /** Makes a part inert, or usable again. `data-away` says so too, as beside every `hidden`: it still tells what is wanted while the part is lifted. */
 export function putAway(part: HTMLElement, away: boolean): void { part.inert = away; part.toggleAttribute("data-away", away); }
 /** Makes the fields reachable for an instant; nothing is drawn in between. The result puts back what is still meant to be away: it can have come back meanwhile. */

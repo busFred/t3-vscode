@@ -11,7 +11,7 @@ import { TurnAnnouncer } from "./TurnAnnouncer";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { withAssistantCitationComment } from "../../shared/messageCitations.js";
 import { readDraft, updateDraft, type ComposerDraft } from "../composerDrafts";
-import { isAway } from "../borrowedFocus";
+import { chatAway, isAway } from "../borrowedFocus";
 import { messageField } from "../messageEditor/fieldInPage";
 import { aroundLabels } from "../../shared/composerAttachments";
 import { insertAssistantQuote, syncAssistantQuoteLabels, type AssistantQuoteContext, type ComposerContext } from "../../shared/composerContext";
@@ -111,7 +111,7 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   const thread = state.threads.find((item) => item.id === state.activeThreadId);
   const parent = (thread?.relationshipToParent === "subagent" || thread?.relationshipToParent === "side-chat") ? state.threads.find((entry) => entry.id === thread.parentThreadId) : undefined;
   const project = state.projects.find((item) => item.id === (thread?.projectId ?? state.draft.projectId));
-  return <div className="chat-view" onKeyDownCapture={(event) => { if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f" && thread) { event.preventDefault(); event.stopPropagation(); setHistoryOpen(false); setFindOpen(true); } }}>
+  return <div className="chat-view" onKeyDownCapture={(event) => { if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f" && thread && !chatAway()) { event.preventDefault(); event.stopPropagation(); setHistoryOpen(false); setFindOpen(true); } }}>
     {move.popup}
     <main {...(secondary ? { role: "tabpanel", id: "chat-panel", "aria-labelledby": bridge.chatId } : {})} className="chat-main" data-reading-layout="one" data-thread-id={state.activeThreadId ?? ""} onPointerDown={(event) => { if ((event.target as Element).closest(".composer-box")) setCitationTarget(null); }} onFocusCapture={(event) => { if ((event.target as Element).closest(".composer-box")) { setCitationTarget(null); setAnswerField(null); } }}>
       <header className="chat-header" onContextMenu={event => move.open(event, secondary ? bridge.chatId : undefined)}>

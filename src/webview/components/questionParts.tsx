@@ -6,6 +6,7 @@ import { answerKeySubmits, type SendShortcut } from "../../shared/sendShortcut";
 import { keyBesideAnswer } from "../../shared/questionShortcuts";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { HtmlVisual } from "./HtmlVisual";
+import { isAway } from "../borrowedFocus";
 import { useOwnUndo, type FieldPictures } from "../ownUndo";
 
 const isMac = navigator.userAgent.includes("Mac");
@@ -30,10 +31,11 @@ export function useAnswerKeys(active: boolean, optionCount: number, field: () =>
   useEffect(() => {
     if (!active) return;
     const press = (event: globalThis.KeyboardEvent) => {
+      const place = within(); if (place && isAway(place)) return;
       const box = field(), result = keyBesideAnswer(event, optionCount, box && !box.disabled ? box.value : null);
       if (result === null) return;
       if (result === "type") {
-        if (!within()?.contains(event.target as Node)) return;
+        if (!place?.contains(event.target as Node)) return;
         // The key itself lands where the focus is once this returns.
         box!.focus(); box!.setSelectionRange(box!.value.length, box!.value.length); return;
       }

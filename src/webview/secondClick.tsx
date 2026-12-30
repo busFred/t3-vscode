@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { chatAway } from "./borrowedFocus";
 
 /** Whether a button that stops or removes asks first: with Fork Features on, and not turned off in T3 Code's settings. */
 export const SecondClicks = createContext(false);
@@ -39,7 +40,7 @@ export function HarmButton({ target, hint, onAsk, onConfirm, className = "", chi
 }
 
 /** Something stands over the chat and is closed first, also when the focus is not in it. */
-export const overChat = () => document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], dialog[open]') !== null || !!document.getElementById("root")?.inert;
+export const overChat = () => document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], dialog[open]') !== null || chatAway();
 /**
  * What shows over the chat without the focus in it, as after hovering, closes on Escape from wherever the focus is, before what lies below.
  * `close` says false when there was nothing. One press closes one thing.

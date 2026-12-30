@@ -72,7 +72,7 @@ import { ComposerRow } from "./ComposerRow";
 import { CloneBanner, MachineChip, draftMachineAway, draftSendBlock } from "./MachineChip";
 import { activeWorktreePreparations, WorktreePreparation } from "./WorktreePreparation";
 import { composerKeyIntent, composerShortcutHints } from "../../shared/sendShortcut";
-import { afterComposing, borrowFocus, isAway, isComposing, writesElsewhere } from "../borrowedFocus";
+import { afterComposing, borrowFocus, chatAway, isAway, isComposing, writesElsewhere } from "../borrowedFocus";
 import { useFieldIsOpen } from "../openFields";
 import { nextActiveSession } from "../../shared/sessionTree";
 import { groupsSessions } from "../../shared/projectGroups";
@@ -845,7 +845,7 @@ export function Composer({ state, onEditCitation, onUsage, onSelectionChange: no
   const stepEffort = useRef<(direction: 1 | -1) => void>(() => undefined);
   stepEffort.current = (direction) => {
     // A typed Ultrathink is the prompt's own text; stepping away would rewrite the draft.
-    if (optionsDisabled || disabled || promptEffort) return;
+    if (optionsDisabled || disabled || promptEffort || chatAway()) return;
     const next = steppedEffort(effort, effortValue, direction);
     if (next) chooseEffort(next);
   };
