@@ -24,7 +24,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.24 |
 | [Subagent conversations](#subagent-conversations) | Nested local and remote child conversations in Sessions and Worktrees with a route back to the parent. | v0.0.1 | v0.3.25 |
 | [Untouched chat cleanup](#untouched-chat-cleanup) | Removes untouched root/worktree chats while retaining drafts and setup attempts for retry. | v0.0.8 | v0.2.0 |
-| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels, links and formatted Markdown inside the text, list numbers a right-click sets, label words edited in place, and tables. | v0.0.1 | Unreleased |
+| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels, links and formatted Markdown inside the text, list numbers a right-click sets, label words edited in place, and tables. | v0.0.1 | v0.3.34 |
 | [Context window meter](#context-window-meter) | Ring + percent after the model and mode showing live provider usage against the model's context window. | v0.2.2 | v0.3.24 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths; with fork features, filters by kind and machine that the arrow keys change. | v0.0.6 | v0.3.27 |
 | [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; Alt+Enter sends and closes the tab; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together; what is typed and not sent follows to the person's other computers, and two such texts can be joined. | v0.0.6 | v0.3.27 |
@@ -47,7 +47,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.22 |
 | [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.21 |
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.25 |
-| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover, where a list picks a provider or one account. | v0.0.7 | Unreleased |
+| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover, where a list picks a provider or one account. | v0.0.7 | v0.3.34 |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | v0.3.20 |
 | [Editor references](#editor-references) | Inserts file ranges, words of a PDF (as their LaTeX line when the source is there), and with fork features whole files and folders, with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.3.28 |
@@ -1131,7 +1131,7 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Compact composer
 
-#### Unreleased — the box knows at once where a key took the cursor
+#### v0.3.34 — the box knows at once where a key took the cursor
 
 - `verify-fork-recall.mjs` failed now and then with "The cursor stays at the start". Nothing had moved the cursor back: the browser tells
   of a moved cursor up to a frame later, and until then `MessageField` said the old place. It now looks when the key is let go, by the
@@ -2663,7 +2663,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Status bar meters
 
-#### Unreleased — one account in the usage box
+#### v0.3.34 — one account in the usage box
 
 - The list under the heading also has the single accounts of a provider, when it has several, below the provider's row. The meter and
   the box then show that account alone, whatever **Configure Status Meters** says. It is offered with a single provider too.
