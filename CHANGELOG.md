@@ -7,6 +7,7 @@ The first version on the release channel since 0.3.15. Coming from there, you al
 ### Fixed
 
 - The last line of a paragraph takes in a word that nearly fits, instead of leaving it alone on the next line.
+- The text of an option in a question card no longer jumps once when the card opens.
 
 ## 0.3.31
 

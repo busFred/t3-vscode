@@ -2033,7 +2033,9 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 - The last line of a paragraph moves closer together, by no more than any other line may, rather than leave one word
   behind. Before, it was never allowed to, so one pixel too much sent a word to the next line. As in mt3 0.1.18-rev.13.
-- Validation: `justifiedText.test.ts`.
+- A width that changes by less than 0.1 px sets no text again. An option's box is as wide as its own text makes it, so
+  setting its lines changed the width by 1/32 px, and the text was taken apart and set once more after 0.15 s.
+- Validation: `justifiedText.test.ts`, `verify-even-edges.mjs`.
 
 #### v0.3.29 — even edges
 

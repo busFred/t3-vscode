@@ -103,9 +103,11 @@ export async function verifyEvenEdges(page, evidence) {
   await show(ANSWER, true); await fitted(8); await show(ANSWER, false); await fitted(0); assert.equal(await marks.count(), 0); assert.equal(await answer.textContent(), plain.all.at(-2));
 
   // A question card: its background, the question and the text of an option.
+  await page.evaluate(() => { window.__heights = []; const start = performance.now(), look = () => { const height = document.querySelector('.question-card small:has([data-justify])')?.offsetHeight; if (height && window.__heights.at(-1) !== height) window.__heights.push(height); if (performance.now() - start < 3000) requestAnimationFrame(look); }; look(); });
   await page.evaluate(([words]) => window.__replace({ justifiedText: true, pending: { approvals: [], secrets: [], userInputs: [{ requestId: 'edges', createdAt: '2026-10-06T12:00:00Z', responseCapability: 'live', dismissible: false, questions: [{ id: 'way', header: 'Way', question: `Which way should the client take from now on? ${words}`, multiSelect: false, context: [{ type: 'markdown', markdown: words }], options: [{ label: 'Resume', description: words, value: 'resume' }, { label: 'Reload', description: 'Simple', value: 'reload' }] }] }] } }), [WORDS]);
   const card = page.locator('.question-card'); await card.waitFor(); const closed = page.locator('.question-card.collapsed .request-heading'); if (await closed.count()) await closed.click();
   await card.locator('small').first().waitFor(); await page.waitForFunction(() => document.querySelectorAll('.question-card [data-justified]').length === 3);
+  await page.waitForTimeout(600); assert.equal((await page.evaluate(() => window.__heights)).length, 1, 'The text of an option is set once and does not jump');
   for (const part of ['.markdown', 'legend', 'small']) assert.equal(await card.locator(`${part} [data-justified]`).count(), 1, part);
   assert.equal(await card.locator('small').first().textContent(), WORDS); assert.equal(await card.locator('small').last().textContent(), 'Simple'); assert.equal(await card.getByRole('radio', { name: `Resume ${WORDS}` }).count(), 1);
   if (evidence) { await page.setViewportSize({ width: 460, height: 1400 }); await page.waitForTimeout(400); await card.screenshot({ path: `${evidence}/edges-question.png` }); }

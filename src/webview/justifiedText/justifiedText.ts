@@ -14,6 +14,8 @@ import { divideWord } from "./wordDivision";
 const PARAGRAPH_SELECTOR = "[data-justify]";
 /** How long a width has to stay before its lines are fitted. */
 const REST_MS = 150;
+/** A flexible box can be this much wider or narrower by its own text; the lines still fit. */
+const SAME_WIDTH_PX = 0.1;
 const MAX_KEPT_PLANS = 2_000;
 const MAX_STREAMED_STARTS = 200;
 const START_BOXES = 6;
@@ -153,7 +155,7 @@ class JustifiedPage {
     const width = contentWidth(root.element);
     // A hidden tab has no width, and shows the same lines when it comes back.
     if (width === 0) return;
-    if (Math.abs(width - root.width) < 0.02) {
+    if (Math.abs(width - root.width) < SAME_WIDTH_PX) {
       if (!this.#resting.has(root)) this.#fit([root]);
       return;
     }
