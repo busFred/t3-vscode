@@ -34,12 +34,13 @@ const withoutQuotes = (text: string) => oneLine(text.split("\n").filter((line) =
 const quoted = (text: string) => text.split("\n").map((line) => line === "" ? ">" : `> ${line}`).join("\n");
 /** Whether the message says what the question holds. Another client can edit an answer that waits in the queue, which changes only the message. */
 function saysAnswer({ text }: GivenAnswer, { id, questions, questionAnswer }: Pick<QuestionItem, "id" | "questions" | "questionAnswer">): boolean {
-  // Given to an agent that waited, which nobody can edit, or by a server older than the quoted form.
-  if (!questionAnswer || questions.some(({ question }) => text.startsWith(`${question}\n`))) return true;
+  if (!questionAnswer) return true;
   const replies = questionAnswerEntries(questionAnswer as Parameters<typeof questionAnswerEntries>[0], questions as Parameters<typeof questionAnswerEntries>[1]).flatMap(({ id, question = "", value, noneSelected, attachments }) => {
     const options = questions.find((entry) => entry.id === id)?.options ?? [], answer = noneSelected ? "None selected" : typeof value === "string" || Array.isArray(value) ? readableAnswer(options, value as string | string[]).trim() : "";
     return answer || attachments.length ? [{ answer, quote: quoted([question, ...(options.length ? [`Options: ${options.map(({ label }) => label).join(" · ")}`] : [])].join("\n\n")) }] : [];
   });
+  // Given to an agent that waited, or by a server older than the quoted form, which can leave out the notes.
+  if (questions.some(({ question }) => text.startsWith(`${question}\n`))) return replies.every(({ answer }) => answer === "None selected" || oneLine(text).includes(oneLine(answer.split("\n\n")[0]!)));
   const whole = `${replies.map(({ answer, quote }) => answer ? `${answer}\n\n${quote}` : quote).join("\n\n")}\n>\n> Asked in item ${id}`;
   return oneLine(text) === oneLine(whole) || !text.includes(replies.at(-1)?.quote ?? "") && withoutQuotes(text) === withoutQuotes(replies.map(({ answer }) => answer).join("\n\n"));
 }

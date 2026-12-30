@@ -1,3 +1,5 @@
+import { chatAway } from "./borrowedFocus";
+
 /**
  * VS Code puts its own Cut, Copy and Paste on every spot of a webview, and its Select All takes the whole view. While
  * this is on, that menu opens only where it does something: in a text field and on selected text.
@@ -16,7 +18,7 @@ export function limitNativeMenu(): () => void {
     if (event.key.toLowerCase() !== "a" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || isField(event.target)) return;
     // VS Code would run its own Select All for a key it hears of.
     event.preventDefault(); event.stopImmediatePropagation();
-    const content = (event.target instanceof Element ? event.target.closest("[data-select-all]") : null) ?? document.querySelector(".question-page [data-select-all]") ?? document.querySelector("[data-select-all]") ?? document.querySelector(".transcript-list");
+    const content = (event.target instanceof Element ? event.target.closest("[data-select-all]") : null) ?? (chatAway() ? document.querySelector(".question-page [data-select-all], .question-page .question-page-body") : document.querySelector("[data-select-all]") ?? document.querySelector(".transcript-list"));
     if (content) getSelection()?.selectAllChildren(content);
   };
   allow(false);

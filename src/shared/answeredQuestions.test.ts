@@ -45,6 +45,7 @@ test("An answer that another client changed is shown as it goes out, not as it w
   const alone = withAnsweredQuestions([answer("two", { text })], none)[0]!.answered!; assert.equal(answeredLines(wholePlace(alone, question("one").item as QuestionItem)).answer, "Elm, and “after all” · gate.png");
   // Nothing of the question is left in it.
   assert.equal(answeredLines(withAnsweredQuestions([question("one"), answer("two", { text: "Neither, a beech." })], none)[1]!.answered!).answer, "Neither, a beech. · gate.png");
+  assert.equal(answeredLines(withAnsweredQuestions([question("one")], new Map([["async-answer:ask", "Which tree?\nElm"]]))[0]!.answered!).answer, "Which tree? Elm · gate.png", "Also when the new text begins with the question");
   // What a server wrote for an agent that waited, or before there was a quote, is no change.
   for (const text of ["Which tree?\nOak\n\nby the gate", "Which tree?\nOptions:\n- Oak: Slow.\nAnswer: Oak"]) assert.deepEqual(places([question("one"), answer("one", { text })]), [["thread:question-one", "answer", undefined]]);
 });
