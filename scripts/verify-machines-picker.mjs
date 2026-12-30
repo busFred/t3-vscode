@@ -175,10 +175,21 @@ try {
   ]);
   await hover.getByRole("link", { name: "Manage", exact: true }).waitFor();
   await hover.screenshot({ path: join(evidence, "07-usage-hover.png"), animations: "disabled" });
+  const moves = [];
+  const closeHover = async (text) => {
+    // VS Code draws an open hover anew when its text changes; when the mouse leaves just then, it closes on the next movement.
+    await until("the hover to close", async () => {
+      await page.mouse.move(400, 300);
+      await delay(400);
+      if (!await page.locator(".monaco-hover").isVisible()) return true;
+      moves.push(text);
+      const box = await page.locator(".monaco-hover").boundingBox();
+      if (box) await page.mouse.move(box.x + 20, box.y + 12, { steps: 3 });
+    });
+  };
   // A screenshot counts as the mouse leaving, so each one is followed by pointing at the meter again.
   const onHover = async (text) => {
-    await page.mouse.move(400, 300);
-    await page.locator(".monaco-hover").waitFor({ state: "hidden" });
+    await closeHover(text);
     await meter.hover();
     const shown = page.locator(".monaco-hover").filter({ hasText: text });
     await shown.waitFor();
@@ -197,7 +208,7 @@ try {
   await hover.getByRole("link", { name: /Codex · 3 accounts/ }).first().click();
   await listed.waitFor();
   const rows = await page.locator(".monaco-hover a img").evaluateAll(images => images.map(image => { const { x, y, width, height } = image.getBoundingClientRect(); return { name: image.alt, x, y, width, height }; }));
-  assert.deepEqual(rows.map(row => row.name), ["Codex · 3 accounts", "Codex · 3 accounts", "Claude · 1 account", "Automatic, chosen"]);
+  assert.deepEqual(rows.map(row => row.name), ["Codex · 3 accounts", "Codex · 3 accounts", "personal@example.test", "studio@example.test", "team@example.test", "Claude · 1 account", "Automatic, chosen"]);
   for (const [index, row] of rows.entries()) if (index) {
     assert.equal(row.x, rows[0].x); assert.ok(Math.abs(row.y - rows[index - 1].y - rows[index - 1].height) < 1, "The rows stand below each other without a gap");
   }
@@ -217,17 +228,8 @@ try {
   // The machines' item: a bare icon while all is well, words and a first block for the machine that needs the user.
   const machines = page.locator('.statusbar-item[id="hungtienhuang.t3-vscode.t3-vscode.machines"]');
   const words = async () => (await machines.innerText()).trim();
-  const moves = [];
   const machineHover = async (text) => {
-    // VS Code draws an open hover anew when its text changes; when the mouse leaves just then, it closes on the next movement.
-    await until("the hover to close", async () => {
-      await page.mouse.move(400, 300);
-      await delay(400);
-      if (!await page.locator(".monaco-hover").isVisible()) return true;
-      moves.push(text);
-      const box = await page.locator(".monaco-hover").boundingBox();
-      if (box) await page.mouse.move(box.x + 20, box.y + 12, { steps: 3 });
-    });
+    await closeHover(text);
     await machines.hover();
     const shown = page.locator(".monaco-hover").filter({ hasText: text });
     await shown.waitFor();
@@ -285,6 +287,26 @@ try {
   await shoot(await machineHover("Render server needs a new sign-in"), "14-machines-signed-out-light.png");
   await click("Render server needs a new sign-in", "Sign in again");
   assert.deepEqual(await until("signing in", () => seen("signIn")), ["signIn", "render"]);
+
+  // The single accounts of a provider, in the gray theme and in broadcast mode.
+  await writeFile(dir("gray"), "");
+  const names = () => page.locator(".monaco-hover a img").evaluateAll(images => images.map(image => image.alt));
+  /** Opens the list by its heading, which names what is shown. */
+  const openList = async (text) => { const shown = await onHover(text); await shown.locator("a img").first().click(); await page.locator(".monaco-hover").getByRole("link", { name: "Automatic" }).waitFor(); return page.locator(".monaco-hover"); };
+  const pick = async (text, name) => { await (await openList(text)).getByRole("link", { name }).last().click(); };
+  await pick("Week · 54% left", "studio@example.test");
+  await page.locator(".statusbar-item").filter({ hasText: "S 35% · W 40%" }).waitFor();
+  const one = await onHover("Week · 40% left");
+  assert.deepEqual(await names(), ["studio@example.test"]); await one.getByText("Codex · Pro", { exact: true }).waitFor();
+  await one.screenshot({ path: join(evidence, "15-usage-account-gray.png"), animations: "disabled" });
+  const all = await openList("Week · 40% left");
+  assert.deepEqual((await names()).filter(name => name.endsWith(", chosen")), ["studio@example.test, chosen"]);
+  await all.screenshot({ path: join(evidence, "16-usage-accounts-gray.png"), animations: "disabled" });
+  await writeFile(dir("broadcast"), "");
+  await until("masked accounts", async () => { await onHover("Week · 40% left"); return (await names())[0]?.startsWith("•••••"); });
+  const masked = await onHover("Week · 40% left");
+  assert.doesNotMatch(await masked.innerHTML(), /(@|%40)example/);
+  await masked.screenshot({ path: join(evidence, "17-usage-accounts-broadcast.png"), animations: "disabled" });
   if (moves.length) console.log(`Closed by a second movement: ${moves.join(", ")}`);
   console.log(`PASS: native Machines picker, the machines' item in the bar at the bottom, live status, keyboard selection, Back, item actions, masked pairing, and a usage hover that stays still and switches providers. Evidence: ${evidence}`);
 } catch (error) {

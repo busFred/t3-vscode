@@ -271,7 +271,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       catch (cause) { await nativeUi.showWarningMessage(`Could not refresh usage: ${cause instanceof Error ? cause.message : String(cause)}`); }
     }),
     vscode.commands.registerCommand(TOGGLE_USAGE_CHOICES, () => meters.toggleChoices()),
-    vscode.commands.registerCommand(PICK_USAGE_PROVIDER, (driver?: unknown) => meters.pickProvider(driver)),
+    vscode.commands.registerCommand(PICK_USAGE_PROVIDER, (driver?: unknown, account?: unknown) => meters.pickProvider(driver, account)),
     vscode.commands.registerCommand("t3-vscode.configureUsage", () => meters.configure()),
     vscode.commands.registerCommand("t3-vscode.openWebUi", async () => {
       try { await vscode.env.openExternal(vscode.Uri.parse(hostState!.webUiUrl(SIDEBAR_VIEW_ID))); }

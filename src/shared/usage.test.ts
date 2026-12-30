@@ -332,11 +332,46 @@ test("usage provider choice persists, falls back when missing and can follow con
   const choice = new UsageProviderChoice(storage);
   assert.equal(choice.resolve(groups), undefined);
   await choice.save(groups[0]!.driver);
-  assert.equal(new UsageProviderChoice(storage).resolve(groups), groups[0]);
+  assert.equal(new UsageProviderChoice(storage).resolve(groups)?.group, groups[0]);
   assert.equal(choice.resolve([]), undefined);
-  assert.equal(choice.resolve(groups), groups[0]);
+  assert.equal(choice.resolve(groups)?.group, groups[0]);
   await choice.save(undefined);
   assert.equal(choice.resolve(groups), undefined);
+});
+
+test("the hover's list offers the single accounts of a provider, remembers one, and lets go of one that is gone", async (t) => {
+  const { accountNames, usageChoices, UsageProviderChoice } = await import("./usageProviderChoice.js");
+  const { host } = await harness(); t.after(() => host.dispose());
+  const now = Date.UTC(2026, 11, 16, 12);
+  const login = (driver: string, id: string, email: string, resetIn: number, plan = "Pro") => ({ ...provider, instanceId: ProviderInstanceId.make(id), driver: ProviderDriverKind.make(driver), displayName: driver === "codex" ? "Codex" : "Claude", auth: { status: "authenticated" as const, email, label: plan },
+    usageLimits: { checkedAt: new Date(now).toISOString(), windows: [{ id: "five_hour", kind: "session" as const, label: "Session", usedPercent: 20, resetsAt: new Date(now + resetIn * 3_600_000).toISOString() }] } });
+  const groups = (...providers: ReturnType<typeof login>[]) => usageGroups({ ...host.snapshot(), providers }, now);
+  const late = login("codex", "late", "late@example.test", 4), soon = login("codex", "soon", "soon@example.test", 1), claude = login("claudeAgent", "claude", "me@example.test", 2);
+  const values = new Map<string, unknown>(), storage = { get: <T>(key: string) => values.get(key) as T | undefined, update: async (key: string, value: unknown) => { values.set(key, value); } };
+  const choice = new UsageProviderChoice(storage), keys: string[] = [], reference = (key: string) => keys.includes(key) ? keys.indexOf(key) : keys.push(key) - 1;
+  const rows = (all: ReturnType<typeof groups>, mask?: (value: string) => string) => usageChoices(all, choice.resolve(all), reference, mask).map(({ label, account, current }) => `${account === undefined ? "" : "- "}${label}${current ? " *" : ""}`);
+
+  const both = groups(late, soon, claude);
+  assert.deepEqual(rows(both), ["Codex · 2 accounts", "- soon@example.test", "- late@example.test", "Claude · 1 account", "Automatic *"], "the soonest reset first, as the bars; a single account has no row of its own");
+  assert.deepEqual(rows(groups(late, soon)), ["Codex · 2 accounts", "- soon@example.test", "- late@example.test", "Automatic *"], "one provider is enough when it has several accounts");
+  assert.deepEqual(rows(groups(claude)), [], "one account leaves nothing to choose");
+
+  const wanted = both[0]!.reporting.find(({ email }) => email === "late@example.test")!;
+  await choice.save("codex", wanted.key);
+  assert.equal(new UsageProviderChoice(storage).resolve(both)?.account, wanted, "kept over a restart");
+  assert.deepEqual(rows(both), ["Codex · 2 accounts", "- soon@example.test", "- late@example.test *", "Claude · 1 account", "Automatic"]);
+  assert.deepEqual(rows(groups(soon, claude)), ["Codex · 1 account", "Claude · 1 account", "Automatic *"], "an account that is gone: Automatic");
+  assert.equal(choice.resolve(both)?.account, wanted, "and it is back with its reports");
+  await choice.save("codex"); assert.equal(choice.resolve(both)?.account, undefined); assert.equal(choice.resolve(both)?.group.driver, "codex");
+
+  // Broadcast mode: no address in what is shown nor in a link, and still two rows to tell apart.
+  await choice.save("codex", wanted.key);
+  assert.deepEqual(rows(both, maskSensitiveText).slice(0, 3), ["Codex · 2 accounts", "- ••••• · 2", "- ••••• · 1 *"]);
+  assert.deepEqual(rows(groups(late, { ...soon, auth: { ...soon.auth, label: "Plus" } }), maskSensitiveText).slice(1, 3), ["- ••••• · Plus", "- ••••• · Pro *"]);
+  const hover = (mask: (value: string) => string) => usageHoverMarkdown({ account: wanted, group: undefined, notices: [], now, open: true, chosen: { provider: "Codex", name: accountNames(both[0]!, mask).get(wanted.key)! }, choices: usageChoices(both, choice.resolve(both), reference, mask) }, mask);
+  const readable = (text: string) => text.replace(/data:image\/svg\+xml;base64,([\w+/=]+)/g, (_, data: string) => Buffer.from(data, "base64").toString()).replace(/(%[\dA-F]{2})+/g, decodeURIComponent);
+  assert.match(readable(hover((value) => value)), /alt="late@example.test"[\s\S]*alt="late@example.test, chosen"[\s\S]*pickUsageProvider\?\["codex",\d\][\s\S]*\n\nCodex · Pro/);
+  assert.doesNotMatch(readable(hover(maskSensitiveText)), /example/); assert.match(hover(maskSensitiveText), /alt="••••• · 1, chosen"/);
 });
 
 test("a provider chosen from the hover keeps per-account display and pinned accounts within that provider", async (t) => {

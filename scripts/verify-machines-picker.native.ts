@@ -127,6 +127,8 @@ export async function activate(context: vscode.ExtensionContext) {
         await writeFile(join(scratch, "calm"), "");
       }
       if (filename === "light") await vscode.workspace.getConfiguration("workbench").update("colorTheme", "Light Modern", vscode.ConfigurationTarget.Global);
+      if (filename === "gray") await vscode.workspace.getConfiguration("workbench").update("colorCustomizations", { "statusBar.background": "#dbdbdb", "editorHoverWidget.background": "#e6e6e6", "editorHoverWidget.foreground": "#202020", "editorHoverWidget.border": "#b4b4b4" }, vscode.ConfigurationTarget.Global);
+      if (filename === "broadcast") { await vscode.workspace.getConfiguration("t3-vscode").update("broadcastMode", true, vscode.ConfigurationTarget.Global); meters.update(); }
       if (filename === "render.json") {
         // Written in two steps, the file can be empty for a moment.
         try { told = JSON.parse(await readFile(join(scratch, filename), "utf8")) as object; host.remoteEnvironmentsChanged(); } catch { /* the next change has it */ }
@@ -142,7 +144,7 @@ export async function activate(context: vscode.ExtensionContext) {
     ...["t3-vscode.showMachines", "t3-vscode.showMachines.ok", "t3-vscode.showMachines.warn", "t3-vscode.showMachines.error"]
       .map(command => vscode.commands.registerCommand(command, show)),
     vscode.commands.registerCommand(TOGGLE_USAGE_CHOICES, () => meters.toggleChoices()),
-    vscode.commands.registerCommand(PICK_USAGE_PROVIDER, (driver?: unknown) => meters.pickProvider(driver)),
+    vscode.commands.registerCommand(PICK_USAGE_PROVIDER, (driver?: unknown, account?: unknown) => meters.pickProvider(driver, account)),
     ...["openWebUi", "settings", "reconnect", "showUsage", "configureUsage"]
       .map(command => vscode.commands.registerCommand(`t3-vscode.${command}`, () => {})),
     meters, machineBar, { dispose: off }, { dispose: () => { stop.abort(); void host.dispose(); } },

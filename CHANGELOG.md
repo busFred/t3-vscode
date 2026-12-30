@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The usage window of the bar at the bottom can show one account.** Click its heading: below a provider with several accounts stands each of them. The numbers in the bar follow. If the account is gone, **Automatic** takes over until it is back.
+
 ## 0.3.33
 
 ### Changed

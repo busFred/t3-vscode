@@ -47,7 +47,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.22 |
 | [Effort and permission controls](#effort-and-permission-controls) | Reasoning, Speed and Ultracode in the model picker; all four runtime modes in the composer. | v0.0.1 | v0.3.21 |
 | [Account usage](#account-usage) | Collapsed sidebar limits per provider, pooling or splitting hub accounts, refresh time and Status meters action. | v0.0.6 | v0.3.25 |
-| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover. | v0.0.7 | v0.3.25 |
+| [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover, where a list picks a provider or one account. | v0.0.7 | Unreleased |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | v0.3.20 |
 | [Editor references](#editor-references) | Inserts file ranges, words of a PDF (as their LaTeX line when the source is there), and with fork features whole files and folders, with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.3.28 |
@@ -2662,6 +2662,16 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Only the **Per account** view folds usage windows; **Pooled** windows are one line each and no longer fold.
 
 ### Status bar meters
+
+#### Unreleased — one account in the usage box
+
+- The list under the heading also has the single accounts of a provider, when it has several, below the provider's row. The meter and
+  the box then show that account alone, whatever **Configure Status Meters** says. It is offered with a single provider too.
+- T3 Code's own usage box lists providers only, so the accounts follow its limits list: the name the user gave, else the address, in
+  the order of the bars (the soonest reset first). Rows that look the same, as all addresses do in broadcast mode, add the plan or a number.
+- An account that does not report, or belongs to another machine, gives **Automatic**. The choice is kept, so it returns with the account.
+- Trap: a row's link stands readable in the page, so it carries a number for the account, never its key, which holds the address.
+- Validation: `usage.test.ts`, and `verify-machines-picker.mjs` in real VS Code, also in a gray theme and in broadcast mode.
 
 #### v0.3.25 — the mark for an even pace (fork features)
 
