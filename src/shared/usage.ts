@@ -18,9 +18,17 @@ export interface UsageAccount extends LimitAccount {
   /** The name the user gave it in T3 Code (fork features). */
   readonly ownName?: string | undefined;
 }
+/** The machine whose accounts `state.providers` lists: the open conversation's, or the one a new conversation will run on. */
+function usageMachine(state: HostStateSnapshot): { readonly environmentId: string; readonly label: string } | undefined {
+  const chosen = state.activeThreadId ? undefined : state.draft?.environmentId;
+  const remote = state.activeThreadId ? state.remoteSession
+    : chosen ? { environmentId: chosen, label: state.environments?.rows.find((row) => row.environmentId === chosen)?.label ?? chosen } : undefined;
+  return state.environment && (remote ?? state.environment);
+}
 export function limitPresentations(state: HostStateSnapshot): LimitPresentations {
-  return state.environment ? new Map([[state.environment.environmentId as EnvironmentId, {
-    entry: { target: { label: state.environment.label } },
+  const machine = usageMachine(state);
+  return machine ? new Map([[machine.environmentId as EnvironmentId, {
+    entry: { target: { label: machine.label } },
     serverConfig: { providers: state.providers, usageLimitSources: state.usageLimitSources },
   }]]) : new Map();
 }
@@ -43,8 +51,9 @@ export function updatedAccountPins(pins: ReadonlyArray<string>, accounts: Readon
 
 /** Keep accounts separate, deduplicate shared credentials, and retain unavailable providers as “—”. */
 export function usageAccounts(state: HostStateSnapshot): ReadonlyArray<UsageAccount> {
-  if (!state.environment) return [];
-  const environmentId = state.environment.environmentId, names = state.fork?.accountNames;
+  const machine = usageMachine(state);
+  if (!machine) return [];
+  const { environmentId } = machine, names = state.fork?.accountNames;
   const accounts = new Map<string, UsageAccount>();
   const reports = [...state.providers.filter((provider) => provider.enabled).map((provider) => ({ driver: provider.driver, email: provider.auth?.email, workspaceId: provider.auth?.workspaceId, fingerprint: provider.usageLimits?.credentialFingerprint })),
     ...(state.usageLimitSources ?? []).flatMap((source) => source.accounts.map((account) => ({ driver: account.driver, email: account.email, workspaceId: account.workspaceId, fingerprint: account.usageLimits.credentialFingerprint })))];
@@ -73,7 +82,7 @@ export function usageAccounts(state: HostStateSnapshot): ReadonlyArray<UsageAcco
     const workspaceId = provider.auth?.workspaceId;
     accounts.set(key, { key, workspaceId, legacyKey: workspaceId ? identity(provider.driver, provider.auth?.email, provider.usageLimits?.credentialFingerprint, `${environmentId}:${provider.instanceId}`) : undefined, driver: provider.driver, displayName: provider.displayName || null, email: provider.auth?.email,
       plan: provider.auth?.label, accentColor: provider.accentColor, sourceLabel: null, redeem: null,
-      environments: [{ environmentId: environmentId as EnvironmentId, label: state.environment.label }],
+      environments: [{ environmentId: environmentId as EnvironmentId, label: machine.label }],
       limits: provider.usageLimits ?? { checkedAt: provider.checkedAt, windows: [] },
       instanceIds: state.providers.filter((candidate) => resolvedProviderKey(candidate) === key).map((candidate) => candidate.instanceId),
       label: `${provider.displayName || provider.instanceId}${workspaceId ? ` · ${workspaceId}` : ""}`, brand: providerBrand(provider.driver, provider.displayName) });

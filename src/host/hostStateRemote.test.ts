@@ -12,6 +12,7 @@ import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { type OrchestrationV2ShellSnapshot } from "@t3tools/contracts/orchestrationV2";
 import { v2Project, v2ThreadShell, v2ShellSnapshot } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { HostState, SIDEBAR_VIEW_ID, type HostTransport } from "./hostState.js";
+import { usageAccounts } from "../shared/usage.js";
 import type { RemoteConnectionState } from "../shared/environmentStatus.js";
 import { FakeTransport, provider, server, credentials, publishText } from "./testing/fakeTransport.js";
 
@@ -201,6 +202,21 @@ test("The active remote thread exposes remoteSession and its own providers; loca
   state = f.host.snapshot();
   assert.equal(state.remoteSession, undefined);
   assert.equal(state.providers[0]!.displayName, provider.displayName);
+});
+
+test("An account without an address belongs to its machine: a choice made here never means the one of another machine", async (t) => {
+  const f = await fixture(); t.after(f.cleanup);
+  const muse = (name: string) => ({ ...provider, displayName: name, auth: { status: "authenticated" as const }, usageLimits: { checkedAt: "2026-01-01T00:00:00Z", windows: [{ id: "weekly", kind: "weekly" as const, label: "Week", usedPercent: 10 }] } });
+  f.client.config = { ...f.client.config, providers: [muse("Personal")] } as never;
+  f.client.remoteProviders = { ...f.client.remoteProviders, providers: [muse("Company")] } as never;
+  const account = () => usageAccounts(f.host.snapshot())[0]!;
+  await f.host.chooseMachine("studio"); const inNewChat = account();
+  await f.host.selectThread("local-thread"); const local = account();
+  assert.deepEqual([local.displayName, local.environments[0]!.label], ["Personal", "Audit"]);
+  await f.host.selectThread("remote-thread"); const remote = account();
+  assert.deepEqual([remote.displayName, remote.environments[0]!.label], ["Company", "Studio Mac"]);
+  assert.notEqual(remote.key, local.key);
+  assert.equal(inNewChat.key, remote.key, "also in a new chat for that machine");
 });
 
 const STUDIO = { ...REMOTE, httpBaseUrl: "https://studio.example:8443", enabled: true, expiresAt: null } as const;
