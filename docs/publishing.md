@@ -2,7 +2,7 @@
 
 Current owner policy: build local installers after implementation and review; packaging gives no permission to publish. Since December 29, 2026 every finished change is released on GitHub without asking again, with the next patch version and as a normal release, not a prerelease (see AGENTS.md). On the Marketplace publish only the exact version and channel the owner authorizes; each permission covers that version and channel only. The sections below record them.
 
-Current release checkpoint: v0.3.33 is on the stable release channel and v0.3.31 on the prerelease channel (both December 30, 2026), each with a tag and a GitHub release. The sections below have all earlier ones.
+Current release checkpoint: v0.3.34 is on GitHub; on the Marketplace v0.3.33 is on the stable release channel and v0.3.31 on the prerelease channel (all December 30, 2026), each with a tag and a GitHub release. The sections below have all earlier ones.
 
 ## Version policy
 
@@ -451,6 +451,15 @@ The README names no version (owner request, November 3, 2026): the Marketplace l
 - Codex Astra reviewed the candidate in several rounds. Stop, Escape twice and what comes in while a message is being sent were blocked again and again until each got one rule in one place, on the advice of two independent models. The final source and the release commits were signed off. Known and left: work that starts in the instant a Stop is on its way is stopped too, because `thread.stop` cannot name a run.
 - Passed typecheck, 1,126 unit tests, the browser checks, `verify-views.ts` and worktrees, and live answers and requests against v0.1.18-rev.2. The native undo gate was accepted for the packaged commit without a waiver. Not tried on the final source: older and official servers, Windows, two physical machines.
 - The prerelease installer has 58 files, version 0.3.25, publisher `hungtienhuang`, `preview: true`. SHA-256 `78571e7c46f07f663924b7f11f9efef80db52a66e06c16d7ea1d43d266b9468e`.
+
+## 0.3.34 GitHub release
+
+- Released on GitHub, as a normal release, on December 30, 2026 under the owner's standing rule for finished changes. The Marketplace waits for the owner's yes and channel.
+- Annotated tag `v0.3.34`; the installer was packaged from `74569f7`, and the tagged commit differs only in this file. The bundled packages are those of 0.3.33.
+- Reviews by GPT-6.3 Astra: not approved at `859c2cb` (no way back to Automatic when only the chosen account reports), `8945c70` (an account without an address could mean the one of another machine) and `502a9c9` (a usage hub's accounts moved to the other machine), approved at `dff841f` and for the final `74569f7`.
+- Passed typecheck, 1,272 unit tests, the seven browser parts, `verify-composer-undo.ts` and `verify-views.ts`, and the native undo gate for the packaged source without a waiver. One browser part first failed on a busy computer (a key took 232 ms) and passed alone.
+- Not tried: Windows, macOS, the list with real accounts on two machines.
+- The installer has 313 files, version 0.3.34, publisher `hungtienhuang`, `preview: false`, no prerelease property. SHA-256 `fb9c851b17de9572bb32f76dac8cdaf62e73d912ace45f9029fbe85d23e32ef9`.
 
 ## 0.3.33 release-channel publication
 
