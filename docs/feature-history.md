@@ -33,7 +33,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description and a menu; cut, delete and × take pictures along, and undo brings them back. | v0.0.1 | v0.3.27 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.24 |
 | [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.21 |
-| [Markdown and media](#markdown-and-media) | Formatted text with even edges, code in the theme's colors, underline, tables with a copy menu, images, video and audio. | v0.0.1 | v0.3.29 |
+| [Markdown and media](#markdown-and-media) | Formatted text with even edges, code in the theme's colors, underline, tables with a copy menu, images, video and audio. | v0.0.1 | v0.3.32 |
 | [Collapsed activity](#collapsed-activity) | Timed thought/tool groups; settled rounds fold behind one toggle, keeping steer replies and answers visible. | v0.0.1 | v0.1.13 |
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
 | [Interactive HTML graphics](#interactive-html-graphics) | Displays T3's inline HTML visualizations and mockups. | v0.0.8 | v0.0.8 |
@@ -2028,6 +2028,12 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Validation: typecheck clean; 721/721 unit tests; `pnpm run build`; snapshot benchmark 400 sessions 33.4 → 3.1 ms. A differential Markdown check (20,025 generated cases, each rendered whole and split into blocks) gave identical HTML. A fresh-context Opus regression review against `ef9289a` returned APPROVE WITH NITS. Its finding was that falling back to one block remounted earlier media and diagrams; that is fixed by the tail-block rule, and the one-minute "wakes in" refresh was accepted. Its re-review: APPROVE. Not exercised in a live VS Code window. Local installer `target-installer/t3-vscode-0.3.7-perf.vsix` (manifest unchanged, unpublished, uninstalled).
 
 ### Markdown and media
+
+#### v0.3.32 — the last line of even text
+
+- The last line of a paragraph moves closer together, by no more than any other line may, rather than leave one word
+  behind. Before, it was never allowed to, so one pixel too much sent a word to the next line. As in mt3 0.1.18-rev.13.
+- Validation: `justifiedText.test.ts`.
 
 #### v0.3.29 — even edges
 

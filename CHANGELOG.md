@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.32
+
+### Fixed
+
+- The last line of a paragraph takes in a word that nearly fits, instead of leaving it alone on the next line.
+
 ## 0.3.31
 
 ### Machines in the bar at the bottom

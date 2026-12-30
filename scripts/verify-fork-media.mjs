@@ -16,8 +16,10 @@ export async function verifyForkMedia(page, evidence) {
   await shrink(); await image.hover(); await page.waitForTimeout(900);
   assert.equal(await page.locator('.hover-preview').count(), 0); assert.equal(await large.count(), 0); await away();
   await page.evaluate(() => window.__replace({ fork: { window: 'one', groups: [] } }));
-  await large.waitFor(); await page.waitForTimeout(300); await page.evaluate(() => { window.__loads = 0; });
-  const height = () => visual.locator('iframe').evaluate(element => element.getBoundingClientRect().height), before = await height();
+  await large.waitFor();
+  const height = () => visual.locator('iframe').evaluate(element => element.getBoundingClientRect().height);
+  let before = -1; for (let i = 0; i < 40; i++) { await page.waitForTimeout(300); const now = await height(); if (now === before) break; before = now; }
+  await page.evaluate(() => { window.__loads = 0; });
   await large.click(); assert.ok(await height() > before + 150, 'The page fills the view');
   await page.keyboard.press('Escape'); await large.waitFor(); assert.equal(await height(), before); assert.equal(await page.evaluate(() => window.__loads), 0, 'The page did not start again');
   await shrink(); await image.hover(); assert.equal(await page.locator('.hover-preview').count(), 0, 'Not before the pointer rests'); await page.locator('.hover-preview').waitFor();

@@ -86,6 +86,17 @@ test("Lines that are shown stay when text is added", () => {
 
 test("A word wider than the column leaves the text as it is", () => assert.equal(planLines(boxesOf(`short ${"x".repeat(60)} words`), 180), null));
 
+test("The last line moves closer together rather than leave one word behind", () => {
+  const boxes = boxesOf("I prepare it but publish nothing and it stays until you answer");
+  const whole = boxes.reduce((sum, box) => sum + box.width + box.space, 0);
+  const one = planLines(boxes, whole - 8)!;
+  assert.equal(one.lines.length, 1);
+  assert.ok(one.lines[0]!.letterSpacing < 0 && one.lines[0]!.letterSpacing >= -0.02 * LETTER);
+  // Not closer than any other line may be, and not at all with room to spare.
+  assert.equal(planLines(boxes, whole - 40)!.lines.length, 2);
+  assert.equal(planLines(boxes, whole + 1)!.lines[0]!.letterSpacing, 0);
+});
+
 test("Words are divided by US English rules, and names and short words are not", () => {
   assert.deepEqual(divideWord("notwithstanding"), ["notwith", "stand", "ing"]);
   for (const word of ["useState", "HTTP", "words", "x"]) assert.deepEqual(divideWord(word), [word]);

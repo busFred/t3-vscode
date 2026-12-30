@@ -51,6 +51,8 @@ const SHORT_LINE_COST = 2_000_000;
 // High enough that a line is rather loose than its neighbor much shorter.
 const SHORTNESS_COST = 2;
 const LONE_LAST_WORD_COST = 3_000;
+// Below a lone last word: the last line moves closer together rather than leave one behind.
+const LAST_LINE_SHRINK_COST = 1_000;
 
 const endsDivided = (box: TextBox) => box.breakAfter === "hyphen" || box.breakAfter === "dash";
 
@@ -122,11 +124,11 @@ function fitLine(sums: Sums, start: number, end: number, column: number): Fit {
 const staysShort = (fit: Fit) => fit.growth > SPACE_GROWTH || (fit.startsInCode && fit.room > 0);
 
 function lineCost(fit: Fit, isLast: boolean, boxCount: number, isFirst: boolean, column: number) {
+  if (fit.growth < -SPACE_SHRINK - 1e-6) return Infinity;
   if (isLast) {
-    if (fit.room < -0.01) return Infinity;
+    if (fit.room < -0.01) return LAST_LINE_SHRINK_COST;
     return boxCount < 2 && !isFirst ? LONE_LAST_WORD_COST : 0;
   }
-  if (fit.growth < -SPACE_SHRINK - 1e-6) return Infinity;
   if (staysShort(fit)) {
     return (
       SHORT_LINE_COST * (1 + (SHORTNESS_COST * fit.room) / column) +
@@ -143,9 +145,7 @@ function hasTooLongWord(sums: Sums, column: number) {
   let start = 0;
   for (let end = 1; end <= boxes.length; end++) {
     if (end < boxes.length && boxes[end - 1]!.breakAfter === "none") continue;
-    // The letters of the last line never move closer together.
-    const most = end === boxes.length ? column + 0.01 : (column + 1) / (1 - LETTER_CHANGE);
-    if (width[end]! - width[start]! > most) return true;
+    if (width[end]! - width[start]! > (column + 1) / (1 - LETTER_CHANGE)) return true;
     start = end;
   }
   return false;
@@ -203,8 +203,8 @@ function bestEnds(sums: Sums, column: number, from: number, dividedBefore: numbe
 
 function finishLine(sums: Sums, start: number, end: number, column: number): FittedLine {
   const plain = { start, end, letterSpacing: 0, wordSpacing: 0, short: 0 };
-  if (end === sums.boxes.length) return plain;
   const fit = fitLine(sums, start, end, column);
+  if (end === sums.boxes.length && fit.room >= -0.01) return plain;
   if (staysShort(fit)) return { ...plain, short: Math.max(0, fit.room) };
   const spaces = sums.movingSpaces[end - 1]! - sums.movingSpaces[start]!;
   const letters = sums.letters[end]! - sums.letters[start]! + spaces;

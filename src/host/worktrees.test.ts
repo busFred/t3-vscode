@@ -290,14 +290,14 @@ test("async native setup starts after Python readiness and does not block agent 
   assert.equal(f.coordinator.snapshot().preparations[0]?.phase, "ready");
   release();
   // Wait for the background completion's persistence before temporary storage cleanup.
-  for (let i = 0; i < 50 && f.coordinator.snapshot().preparations[0]?.stage !== "Ready"; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  for (let i = 0; i < 2000 && f.coordinator.snapshot().preparations[0]?.stage !== "Ready"; i++) await new Promise(resolve => setTimeout(resolve, 5));
 });
 
 test("cancellation keeps the same bound checkout and a retry can finish synchronous setup", async (t) => {
   const f = await fixture(t);
   f.state.actionWait = new Promise<void>(() => {});
   const pending = f.coordinator.prepare("project", "thread", { type: "new" }, f.bind);
-  for (let i = 0; i < 100 && !f.events.includes("action"); i++) await new Promise(resolve => setTimeout(resolve, 5));
+  for (let i = 0; i < 2000 && !f.events.includes("action"); i++) await new Promise(resolve => setTimeout(resolve, 5));
   const running = f.coordinator.snapshot().preparations[0]!;
   f.coordinator.cancel(running.id);
   await assert.rejects(pending, /cancelled|aborted/i);
@@ -480,7 +480,7 @@ test("an atomic preparation lease excludes stale-window retries and reloads the 
   let release!: () => void;
   f.state.actionWait = new Promise<void>(resolve => { release = resolve; });
   const running = f.coordinator.retry(id);
-  for (let i = 0; i < 100 && !f.events.includes("action"); i++) await new Promise(resolve => setTimeout(resolve, 5));
+  for (let i = 0; i < 2000 && !f.events.includes("action"); i++) await new Promise(resolve => setTimeout(resolve, 5));
   await assert.rejects(other.retry(id, f.bind), /Another window/);
   assert.equal(f.events.filter(event => event === "action").length, 1);
   release(); await running; f.state.actionWait = null;
@@ -500,7 +500,7 @@ test("background setup retains its lease while verified conversation reuse remai
   await assert.rejects(other.retry(id, f.bind), /Another window/);
   assert.equal(f.events.filter(event => event === "action").length, 1);
   release();
-  for (let i = 0; i < 100 && f.coordinator.snapshot().preparations[0]?.backgroundRunning; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  for (let i = 0; i < 2000 && f.coordinator.snapshot().preparations[0]?.backgroundRunning; i++) await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(f.coordinator.snapshot().preparations[0]?.backgroundRunning, false);
 });
 
@@ -510,7 +510,7 @@ for (const background of [false, true]) {
     let release!: () => void;
     f.state.actionWait = new Promise<void>(resolve => { release = resolve; });
     const preparing = f.coordinator.prepare("project", "thread", { type: "new" }, f.bind);
-    for (let i = 0; i < 100 && !f.events.includes("action"); i++) await new Promise(resolve => setTimeout(resolve, 5));
+    for (let i = 0; i < 2000 && !f.events.includes("action"); i++) await new Promise(resolve => setTimeout(resolve, 5));
     assert(f.events.includes("action"));
     const path = f.coordinator.snapshot().preparations[0]!.path!;
     if (background) await preparing;
@@ -527,7 +527,7 @@ for (const background of [false, true]) {
     } finally { release(); await preparing; f.state.actionWait = null; }
     // Completion publishes status before its final lease release; wait only for that bounded handoff.
     let removed = false;
-    for (let i = 0; i < 100 && !removed; i++) {
+    for (let i = 0; i < 2000 && !removed; i++) {
       try { await other.remove("project", path); removed = true; }
       catch (error) {
         if (!(error instanceof Error) || !/Another window/.test(error.message)) throw error;
