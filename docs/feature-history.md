@@ -17,14 +17,14 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Guest sharing](#guest-sharing) | Guest links and owner review of guest messages. | v0.3.7 | v0.3.7 |
 | [Settled and Archive](#settled-and-archive) | Separate collapsible lists for settled and archived conversations. | v0.0.6 | v0.3.7 |
 | [Conversation search](#conversation-search) | Searches native thread titles and message snippets. | v0.0.1 | v0.1.22 |
-| [Find in session](#find-in-session) | Progressive message-text and full-history occurrence search, persistent filters and collapsible Above/Side results. | v0.1.13 | v0.3.24 |
-| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers, and question cards with files, notes per option and a large view that can be a VS Code window of its own. | v0.0.1 | v0.3.28 |
+| [Find in session](#find-in-session) | Progressive message-text and full-history occurrence search, persistent filters and collapsible Above/Side results. | v0.1.13 | v0.3.30 |
+| [Conversation status and notifications](#conversation-status-and-notifications) | Immediate accepted-send status, pinned Working header, input notifications, number-key answers, and answered questions as one button that opens the card as it was answered, and question cards with files, notes per option and a large view that can be a VS Code window of its own. | v0.0.1 | v0.3.30 |
 | [Link requests](#link-requests) | Review or decline requests to link environments. | v0.3.7 | v0.3.7 |
 | [Message navigation rail](#message-navigation-rail) | Previews (with send time) and jumps between exchanges in the current conversation, centred in the whole conversation; earlier pages load at the top. | v0.0.8 | v0.3.24 |
 | [Side chats](#side-chats) | Side questions in editor tabs beside the main conversation, with composer references and nested Sessions rows. | v0.3.15 | v0.3.24 |
 | [Subagent conversations](#subagent-conversations) | Nested local and remote child conversations in Sessions and Worktrees with a route back to the parent. | v0.0.1 | v0.3.25 |
 | [Untouched chat cleanup](#untouched-chat-cleanup) | Removes untouched root/worktree chats while retaining drafts and setup attempts for retry. | v0.0.8 | v0.2.0 |
-| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels and formatted Markdown inside the text, list numbers a right-click sets, label words edited in place, and tables. | v0.0.1 | v0.3.28 |
+| [Compact composer](#compact-composer) | Permanent toolbar and checkout choice beside permissions inside the message box; undo/redo in every chat tab; T3 Code's own editor with labels, links and formatted Markdown inside the text, list numbers a right-click sets, label words edited in place, and tables. | v0.0.1 | v0.3.30 |
 | [Context window meter](#context-window-meter) | Ring + percent after the model and mode showing live provider usage against the model's context window. | v0.2.2 | v0.3.24 |
 | [Slash commands and file suggestions](#slash-commands-and-file-suggestions) | Offers provider commands, skills and files with explicit source checkout paths; with fork features, filters by kind and machine that the arrow keys change. | v0.0.6 | v0.3.27 |
 | [Queue and steer](#queue-and-steer) | The send key queues follow-ups; the opposite Ctrl/Cmd shortcut steers supported active runs, or sends and opens the next session when idle; Alt+Enter sends and closes the tab; a message can wait as a draft or go out at a set time; an edited one is kept back, and several go out together; what is typed and not sent follows to the person's other computers, and two such texts can be joined. | v0.0.6 | v0.3.27 |
@@ -38,7 +38,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
 | [Interactive HTML graphics](#interactive-html-graphics) | Displays T3's inline HTML visualizations and mockups. | v0.0.8 | v0.0.8 |
 | [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors, an expanded preview and a switch to the source. | v0.0.8 | v0.3.26 |
-| [Figures](#figures) | Draws the numbers an agent writes as a figure, with a table, the source and a large view. | v0.3.29 | v0.3.29 |
+| [Figures](#figures) | Draws the numbers an agent writes as a figure, also maps, spreads and panels, with a table, the source and a large view. | v0.3.29 | v0.3.30 |
 | [Update pages](#update-pages) | Pages an agent keeps about a topic of a session, as editor tabs and as rows below the session. | v0.3.29 | v0.3.29 |
 | [Two-column reading](#two-column-reading) | Optional message columns over one scroll position (fork features); an earlier version was removed in v0.1.10. | v0.0.9 | v0.3.23 |
 | [Workspaces](#workspaces) | T3 Code's workspaces as VS Code windows (fork features). | v0.3.23 | v0.3.23 |
@@ -688,6 +688,10 @@ Session resources retain the current History selection for restoration. Opening 
 
 ### Find in session
 
+#### v0.3.30
+
+- An answered question is found by its question and its answer, and not by the words meant for the agent. See [the button](#conversation-status-and-notifications).
+
 #### v0.3.7
 
 - Add **Message text only (progressive)**: compatible plain searches stream results from the conversation’s T3 environment and load history when a result is selected. Other searches retain the local full-history scanner.
@@ -718,6 +722,17 @@ Session resources retain the current History selection for restoration. Opening 
 - Clear highlights when the query is cleared or search closes, honor source/content/case/word filters, and retain the existing Above/Side search panel, source-only fallback and draft state.
 
 ### Conversation status and notifications
+
+#### v0.3.30 — answered questions as one button
+
+- As in mt3 0.1.18-rev.11: an answered question is one centered button with the question, and below it what was picked, written, noted and attached. A click opens the card as it was answered, only to read: all options with their notes, the own words, the files, and the text and pictures beside the question. Several questions have a tab each.
+- Where an agent went on without the answer, the place of the question says **Asked here, answered later** with **Go to the answer**, and the opened answer has **Go to the question**. A question on a page of the history that is not loaded is fetched page by page, at most 20. While the answer waits in the queue there is no place to go to yet.
+- The words that T3 Code adds for the agent (the quoted question, its options, the item id) stand nowhere any more: not in the chat, the queue, search, the message rail or a copy.
+- The rules are those of the app's `session-logic.ts`, in `src/shared/answeredQuestions.ts`; the texts are read by the shared `agentText.ts`. An answer given in the turn that asked is shown on the question and its own message is left out; an agent's answer keeps its message unless the question names that agent.
+- Trap: the chat gets a closed question without its texts and pictures, and from an older page not at all. The card asks its machine for the whole question (`answeredQuestion`), and `chatAsset` finds the pictures in what was opened.
+- Search asks the server to count with `agentText: "buttons"`, as the app does, so both read the same parts. While a chat is searched, the buttons show question and answer in full.
+- A question that comes while one is being read does not lay itself over it.
+- Validation: `answeredQuestions.test.ts`, `hostState.test.ts`, `verify-answered-questions.mjs`, and `verify-live-answers.ts` against a real mt3 0.1.18-rev.11 server.
 
 #### v0.3.28 — the question's window can be maximized, and can leave VS Code's
 
@@ -1103,6 +1118,14 @@ Session resources retain the current History selection for restoration. Opening 
 ## Composer and attachments
 
 ### Compact composer
+
+#### v0.3.30 — links by pasting
+
+- As in mt3 0.1.18-rev.11: an address pasted over marked words makes them its link, `[words](address)`, and a bare address is drawn as a link once the cursor has left it. What is sent and copied stays Markdown.
+- Words that cannot be a link are replaced, as before: over another link, over a line's end, in code, with Ctrl+Shift+V, or when more than an address is pasted.
+- The link goes in as one replacement of the words, not as two insertions around them: after undo, redo, undo and redo the cursor would else stand inside the link. Each paste is one undo step and one redo step, by itself, and nothing beside the text (pictures, a draft's time) changes with it.
+- Only the message box does this. The answer to a question and an option's note are plain text fields.
+- Validation: `verify-message-links.mjs`, `verify-composer-undo.ts` and `verify-native-undo.mjs`, which pastes from the computer's clipboard in both kinds of tabs.
 
 #### v0.3.27 — tables in the message box
 
@@ -2204,6 +2227,12 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Preserve inline or display delimiters when copying LaTeX from the floating preview.
 
 ### Figures
+
+#### v0.3.30 — maps, spreads and panels
+
+- With the shared code of mt3 0.1.18-rev.11, a figure can be a heat map, a histogram, a box plot or points, have a log axis, and hold several plots. The value under the pointer or the arrow keys stands in a box beside it, and **Table** has a table for each plot.
+- Not taken over: numbers in a file (the figure says so and shows its source), the menu for a map's colors, and the LaTeX view.
+- Validation: `figure.test.ts`, `verify-figures.mjs`.
 
 #### v0.3.29 — introduced
 
