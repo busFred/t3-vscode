@@ -452,6 +452,16 @@ The README names no version (owner request, November 3, 2026): the Marketplace l
 - Passed typecheck, 1,126 unit tests, the browser checks, `verify-views.ts` and worktrees, and live answers and requests against v0.1.18-rev.2. The native undo gate was accepted for the packaged commit without a waiver. Not tried on the final source: older and official servers, Windows, two physical machines.
 - The prerelease installer has 58 files, version 0.3.25, publisher `hungtienhuang`, `preview: true`. SHA-256 `78571e7c46f07f663924b7f11f9efef80db52a66e06c16d7ea1d43d266b9468e`.
 
+## 0.3.32 release-channel publication
+
+- The owner chose on December 30, 2026 to publish 0.3.32 on the Marketplace's release channel, for everybody; that covers this version only. It is the first one there since 0.3.15. The GitHub release falls under the owner's standing rule for finished changes. Neither is done yet.
+- Annotated tag `v0.3.32`; the installer was packaged from `f29bd6b`, and the tagged commit differs only in this file. The bundled packages are those of 0.3.31.
+- Reviews by GPT-6.3 Astra: three rounds, 9 of 10 each, the last on `f29bd6b` with approval for the release channel. It read the code for the upgrade from 0.3.15 as well.
+- **The upgrade from 0.3.15 was tried in real VS Code** with an isolated profile and server: a draft typed into a new chat of 0.3.15, then 0.3.32 installed into the same profile and started. It started without an error in its log, stayed signed in, listed the sessions, and the draft was in the message box. Earlier runs said nothing about the draft: the script had not typed it into the message box of 0.3.15, or stopped at a fault of its own before it installed 0.3.32.
+- Passed typecheck, 1,268 unit tests, `verify-composer-undo.ts`, `verify-views.ts` and the native undo gate with 61 parts for the packaged source, without a waiver. The gate passed in full at the last run; two earlier ones each lacked one part, a different one each time (the secondary side bar; a reply to another message in a session tab). Browser parts 1, 2, 6 and 7 passed at once; parts 3, 4 and 5 failed on a busy computer (4 and 5 at time limits, 3 with two files of an answer in another order) and passed when repeated alone.
+- Not tried: Windows, macOS, VS Code 1.100 with official T3 Code 0.1.5, and an installation from the Marketplace.
+- The installer has 313 files, version 0.3.32, publisher `hungtienhuang`, `preview: false`, no prerelease property. SHA-256 `57eff792ea97243683d73515a102a08cfb64b6d03570cd9189dd1f1502e481a6`.
+
 ## 0.3.31 prerelease-channel publication
 
 - Released on GitHub, as a normal release, on December 30, 2026 at 10:25 ET, under the owner's standing rule for finished changes. The owner then authorized 0.3.31 for the Marketplace's prerelease channel, and `vsce publish --pre-release` reported success at 10:41 ET with the same file, over IPv4 (the `NODE_OPTIONS` of 0.3.23).
