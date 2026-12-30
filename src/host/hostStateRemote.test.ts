@@ -207,15 +207,19 @@ test("The active remote thread exposes remoteSession and its own providers; loca
 test("An account without an address belongs to its machine: a choice made here never means the one of another machine", async (t) => {
   const f = await fixture(); t.after(f.cleanup);
   const muse = (name: string) => ({ ...provider, displayName: name, auth: { status: "authenticated" as const }, usageLimits: { checkedAt: "2026-01-01T00:00:00Z", windows: [{ id: "weekly", kind: "weekly" as const, label: "Week", usedPercent: 10 }] } });
-  f.client.config = { ...f.client.config, providers: [muse("Personal")] } as never;
+  // The hub is this computer's in every conversation, and so are its accounts.
+  const hub = { id: "proxy", kind: "cliProxyApi", label: "Hub", status: "ok", accounts: [{ id: "work.json", driver: provider.driver, label: "work", usageLimits: muse("").usageLimits }] };
+  f.client.config = { ...f.client.config, providers: [muse("Personal")], usageLimitSources: [hub] } as never;
   f.client.remoteProviders = { ...f.client.remoteProviders, providers: [muse("Company")] } as never;
-  const account = () => usageAccounts(f.host.snapshot())[0]!;
+  const account = () => usageAccounts(f.host.snapshot()).find(({ instanceIds }) => instanceIds.length > 0)!;
+  const ofHub = () => usageAccounts(f.host.snapshot()).filter(({ instanceIds }) => instanceIds.length === 0).map(({ key, label }) => [key, label]);
   await f.host.chooseMachine("studio"); const inNewChat = account();
-  await f.host.selectThread("local-thread"); const local = account();
+  await f.host.selectThread("local-thread"); const local = account(), hubHere = ofHub();
   assert.deepEqual([local.displayName, local.environments[0]!.label], ["Personal", "Audit"]);
   await f.host.selectThread("remote-thread"); const remote = account();
   assert.deepEqual([remote.displayName, remote.environments[0]!.label], ["Company", "Studio Mac"]);
   assert.notEqual(remote.key, local.key);
+  assert.equal(hubHere.length, 1); assert.deepEqual(ofHub(), hubHere, "the hub's account stays the same one");
   assert.equal(inNewChat.key, remote.key, "also in a new chat for that machine");
 });
 

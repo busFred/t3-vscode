@@ -2670,7 +2670,8 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - T3 Code's own usage box lists providers only, so the accounts follow its limits list: the name the user gave, else the address, in
   the order of the bars (the soonest reset first). Rows that look the same, as all addresses do in broadcast mode, add the plan or a number.
 - The choice is one for all machines and means the account, not the machine: signed in to it on another machine too, the box shows it
-  there as well, since its limits are the same. An account that reports no address, such as Muse's, belongs to its machine (`usageMachine`). Where it is not signed in or does not report, **Automatic** applies until it is back.
+  there as well, since its limits are the same. An account that reports no address, such as Muse's, belongs to its machine (`usageMachine`);
+  a usage hub's accounts belong to this computer in every conversation. Where it is not signed in or does not report, **Automatic** applies until it is back.
 - While something is chosen the list stays, even with one account left, because the way back to **Automatic** is in it.
 - Trap: a row's link stands readable in the page, so it carries a number for the account, never its key, which holds the address.
 - Validation: `usage.test.ts`, and `verify-machines-picker.mjs` in real VS Code, also in a gray theme and in broadcast mode.
