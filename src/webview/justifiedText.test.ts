@@ -92,6 +92,8 @@ test("The last line moves closer together rather than leave one word behind", ()
   const one = planLines(boxes, whole - 8)!;
   assert.equal(one.lines.length, 1);
   assert.ok(one.lines[0]!.letterSpacing < 0 && one.lines[0]!.letterSpacing >= -0.02 * LETTER);
+  assert.ok(one.lines[0]!.wordSpacing < 0);
+  assert.ok(Math.abs(drawn(boxes, one.lines[0]!, whole - 8).width - (whole - 8)) < 0.1);
   // Not closer than any other line may be, and not at all with room to spare.
   assert.equal(planLines(boxes, whole - 40)!.lines.length, 2);
   assert.equal(planLines(boxes, whole + 1)!.lines[0]!.letterSpacing, 0);

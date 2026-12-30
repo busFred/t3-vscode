@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.3.32
+## 0.3.32 — Release
+
+The first version on the release channel since 0.3.15. Coming from there, you also get everything listed below for 0.3.16 to 0.3.31.
 
 ### Fixed
 
