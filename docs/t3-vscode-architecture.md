@@ -91,6 +91,17 @@ Tech: TypeScript ESM, Vite for the webview bundle, `effect` (comes with vendored
 - Session trees use visible lineage only, keep forks as ordinary conversations, handle missing/cyclic parents, and preserve separate Active/Settled/Archive membership with ancestor context. Branches start collapsed independently in each section; search retains and expands matching ancestors. Subagent cards receive current child status through context without invalidating every memoized message row. Provider-native children are read-only; app-owned children can receive messages.
 - Only untouched conversations created by this host are cleanup candidates. Typing, references, attachments, sends and thread management remove candidacy. The last chat surface closes before cleanup, and a durable projection recheck protects external content/metadata; existing empty threads and disconnected cleanup remain preserved.
 
+### 6a. No microphone in a webview
+
+Checked 2026-12-30 with VS Code 1.151.1: a page of an extension cannot use the microphone, and the user cannot allow it. A button for
+speaking in the message box would therefore never work.
+
+- The frame's `allow` list has no `microphone` ([webviewElement.ts](https://github.com/microsoft/vscode/blob/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/src/vs/workbench/contrib/webview/browser/webviewElement.ts#L438-L449)),
+  and the main process refuses `media` to every `vscode-webview:` page, without asking ([app.ts](https://github.com/microsoft/vscode/blob/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/src/vs/code/electron-main/app.ts#L264-L302)). Either alone is enough.
+- Tried with a made-up microphone: VS Code's own window got it, the webview got `NotAllowedError: Permission denied`.
+- VS Code's own dictation writes only into its own fields, not into webviews ([#344887](https://github.com/microsoft/vscode/issues/344887)).
+  The request for a permission is open ([#323602](https://github.com/microsoft/vscode/issues/323602)); look there before trying again.
+
 ## 7. Migration priorities
 
 Migrate the core chat workflow first. The unfilled KEEP column does not define scope:
