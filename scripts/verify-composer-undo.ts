@@ -149,6 +149,17 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await message.press("Control+y");
   await expected("plain typed text");
 
+  // An address pasted over marked words makes them its link, and a bare one goes in as it is: one step each way, with the typing before it.
+  const pasteText = (pasted: string) => message.evaluate((field: HTMLTextAreaElement, pasted: string) => { const data = new DataTransfer(); data.setData("text/plain", pasted); field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })); }, pasted);
+  for (const [from, to, linked] of [[5, 14, "read [the notes](https://n.example) today"], [20, 20, "read the notes today https://n.example "]] as const) {
+    const typed = to === 20 ? "read the notes today " : "read the notes today"; await reset(""); await message.focus(); await message.pressSequentially(typed); await expected(typed);
+    await message.evaluate((field: HTMLTextAreaElement, [from, to]) => field.setSelectionRange(from!, to!), from === to ? [typed.length, typed.length] : [from, to]);
+    await pasteText("https://n.example"); await expected(linked); await focused();
+    for (const redo of ["Control+y", "Control+Shift+z"]) { await message.press("Control+z"); await expected(typed); await message.press(redo); await expected(linked); }
+    await message.press("Control+z"); await expected(typed); await message.press("Control+z");
+    const before = await message.inputValue(); assert.ok(before.length < typed.length && typed.startsWith(before), `the typing before the address still undoes, not ${JSON.stringify(before)}`);
+  }
+
   // A file picked through the native dialog lands while the textarea is still disabled (`picking`), so its
   // reference must be replayed once the textarea re-enables rather than falling back to a plain draft write.
   await reset(""); await message.focus();

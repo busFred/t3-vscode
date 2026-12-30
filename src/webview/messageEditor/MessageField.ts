@@ -8,8 +8,8 @@ import { CellSelection } from "@tiptap/pm/tables";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
 import { convertCodeFenceOnEnter, exitCodeBlockOnClosingFence, exitCodeBlockOnTrailingBlankLines, indentedNewlineInCodeBlock, selectionInOneCodeBlock } from "@t3tools/client-runtime/composer-editor/code-block";
 import { draftPictureMoves, moveDraftPictures, type DraftPictureMove } from "@t3tools/client-runtime/composer-editor/draft-pictures";
-import { composerLinkElements, composerLinkPosition, type ComposerLinkElements } from "@t3tools/client-runtime/composer-editor/links";
-import { inlineMarkdownLinks } from "@t3tools/shared/inlineLinks";
+import { composerLinkElements, composerLinkPosition, linkSelectedWords, type ComposerLinkElements } from "@t3tools/client-runtime/composer-editor/links";
+import { bareWebAddresses, inlineMarkdownLinks } from "@t3tools/shared/inlineLinks";
 import { collapseShownMarkdownSource } from "@t3tools/client-runtime/composer-editor/markdown-source";
 import { hasNewListNumbers, listNumberAt, markListsRebuilt, setListNumber, type ListNumberPlace } from "@t3tools/client-runtime/composer-editor/list-numbers";
 import { COMPOSER_UNDO_GROUP_DELAY, markChangeKind } from "@t3tools/client-runtime/composer-editor/undo-grouping";
@@ -70,6 +70,11 @@ interface LabelRun { readonly dom: HTMLElement; readonly id: number; readonly at
 let labelRuns = 0;
 /** A cell of a table in the text as it is now. */
 export interface TablePlace extends TableCellPlace { readonly doc: DocumentNode }
+/** Where two documents begin to differ, and where that ends in each. */
+function difference(old: DocumentNode, next: DocumentNode): readonly [start: number, end: number, nextEnd: number] | null {
+  const start = old.content.findDiffStart(next.content); if (start === null) return null;
+  const { a, b } = old.content.findDiffEnd(next.content)!, overlap = Math.max(0, start - Math.min(a, b)); return [start, a + overlap, b + overlap];
+}
 const CLOSERS: Record<string, string> = { "(": ")", "[": "]", "{": "}", "'": "'", '"': '"', "“": "”", "`": "`", "<": ">", "«": "»", "*": "*", _: "_", $: "$" };
 
 /**
@@ -180,10 +185,9 @@ export class MessageField {
       this.revealCaret(); return;
     }
     this.run(() => {
-      let tr = old.tr; const doc = buildMessage(old.schema, next, this.parts), first = old.doc.content.findDiffStart(doc.content);
-      if (first !== null) {
-        let { a, b } = old.doc.content.findDiffEnd(doc.content)!;
-        const overlap = first - Math.min(a, b); if (overlap > 0) { a += overlap; b += overlap; }
+      let tr = old.tr; const doc = buildMessage(old.schema, next, this.parts), differs = difference(old.doc, doc);
+      if (differs) {
+        const [first, a, b] = differs;
         tr.replace(first, a, doc.slice(first, b));
         // A part can fit in another way than it stood in its own document, as a line after a list.
         if (!tr.doc.eq(doc)) tr = old.tr.replaceWith(0, old.doc.content.size, doc.content);
@@ -453,15 +457,24 @@ export class MessageField {
   }
   private paste(event: ClipboardEvent): boolean {
     const along = this.readOnly || this.handlers.current.paste(event); if (along === true) return true;
+    if (!along.asText && !along.pictures.length && this.linkMarked(plainText(event.clipboardData).trim())) return true;
     const plain = plainText(event.clipboardData), code = this.editor.state.selection.$from.parent.type.spec.code, table = along.asText || code ? null : pastedTableMarkdown(plain, event.clipboardData?.getData("text/html") ?? ""), text = table ?? plain; if (!text) return true;
     if (this.pasteInTable(table ?? this.roomed(text), along.pictures)) return true;
     const at = this.marked(), room = code ? null : this.apart(text, at), { start, end } = room ?? at;
     this.replace(start, end, room?.text ?? this.roomed(text), undefined, along.pictures.length ? [{ pictureIds: along.pictures, joins: true }] : []);
     return true;
   }
-  /** As in T3 Code, a link at the end of what is pasted gets a space after it: it is drawn as its words at once, and typing goes on behind it. */
+  /** An address over marked words makes them its link, as one step. False where they cannot be one, as over a line's end, in code or over another link. */
+  private linkMarked(address: string): boolean {
+    const { state } = this.editor, { selection, doc } = state, linked = selection instanceof TextSelection ? linkSelectedWords(state.tr, address) : null; if (!linked) return false;
+    // As one replacement, so that a step forward puts the cursor behind the link again. Nothing leaves the text, so no picture leaves with it.
+    const [from, a, b] = difference(doc, linked.doc)!, step = state.tr.replace(from, a, linked.doc.slice(from, b));
+    this.run(() => this.dispatch(closeHistory(step.setSelection(TextSelection.create(step.doc, linked.selection.from)).setMeta(SETTLED, true)).scrollIntoView(), true)); this.revealCaret(); return true;
+  }
+  /** As in T3 Code, a link or an address at the end of what is pasted gets a space after it: it is drawn at once, and typing goes on behind it. */
   private roomed(text: string, at = this.editor.state.selection.from): string {
-    return text.endsWith(")") && !this.editor.state.doc.resolve(at).parent.type.spec.code && inlineMarkdownLinks(text).at(-1)?.end === text.length ? `${text} ` : text;
+    const ends = text.endsWith(")") && inlineMarkdownLinks(text).at(-1)?.end === text.length || bareWebAddresses(text).at(-1)?.end === text.length;
+    return ends && !this.editor.state.doc.resolve(at).parent.type.spec.code ? `${text} ` : text;
   }
   private copy(event: ClipboardEvent, cut: boolean): boolean {
     const { start, end } = this.marked(), { selection, tr } = this.editor.state; if (start === end || !event.clipboardData) return false;

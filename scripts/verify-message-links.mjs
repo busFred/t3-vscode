@@ -37,9 +37,33 @@ export async function verifyMessageLinks(page, evidence) {
   await message.press('Control+z'); assert.equal(await value(), `${WEB} `); await message.press('Control+z'); assert.equal(await value(), ''); await message.press('Control+y'); assert.equal(await value(), `${WEB} `);
   await message.fill('```\nab\n```'); await message.evaluate((input) => { input.focus(); input.setSelectionRange(5, 5); }); await clipboard('paste', WEB); assert.equal(await value(), `\`\`\`\na${WEB}b\n\`\`\``, 'code gets it as it came'); assert.equal(await chips.count(), 0);
 
+  // A bare address is drawn too, without the punctuation behind it, and not in code. Pasted, it is one step, and typing goes on behind it.
+  const address = 'https://a.example/b_c?d=1'; await message.fill(''); await message.fill(`see ${address}, or \`https://no.example\` ok`); await message.press('Control+End'); await shown([address]); assert.equal(await value(), `see ${address}, or \`https://no.example\` ok`);
+  await chips.nth(0).click(); assert.equal((await opened()).at(-1), address); const count = (await opened()).length;
+  await message.fill(''); await message.focus(); await page.keyboard.type('at '); await clipboard('paste', address); await shown([address]); assert.equal(await value(), `at ${address} `); await page.keyboard.type('n');
+  await message.press('Control+z'); assert.equal(await value(), `at ${address} `); await message.press('Control+z'); assert.equal(await value(), 'at '); await message.press('Control+y'); assert.equal(await value(), `at ${address} `); await shown([address]);
+
+  // Over marked words it makes them its link: one step back, one forward, and the typing around it has its own steps. What is sent is the Markdown.
+  const mark = (words) => message.evaluate((input, words) => { const at = input.value.indexOf(words); input.focus(); input.setSelectionRange(at, at + words.length); }, words);
+  const empty = () => message.evaluate(input => { input.value = ''; }), cursor = () => message.evaluate(input => input.selectionStart);
+  const over = async (text, words, pasted, wanted, drawn) => {
+    await empty(); await message.fill(text); await mark(words); await clipboard('paste', pasted); assert.equal(await value(), wanted); const caret = await cursor(); if (drawn) await shown(drawn);
+    await message.press('Control+z'); assert.equal(await value(), text, `one step back: ${words}`); await message.press('Control+Shift+z'); assert.equal(await value(), wanted, `one step forward: ${words}`); assert.equal(await cursor(), caret, `and the cursor: ${words}`); await message.press('Control+z'); assert.equal(await value(), text); await message.press('Control+y'); assert.equal(await value(), wanted); assert.ok([caret - 1, caret].includes(await cursor()), `never inside the link: ${words}`);
+  };
+  await over('see the notes ok', 'the notes', 'https://n.example/x_(y)\n', 'see [the notes](<https://n.example/x_(y)>) ok', ['the notes']);
+  await message.fill(''); await message.fill('see the notes ok'); await mark('the notes'); await clipboard('paste', 'https://n.example'); await page.keyboard.type('!'); assert.equal(await value(), 'see [the notes](https://n.example) !ok'); await message.press('Control+z'); assert.equal(await value(), 'see [the notes](https://n.example) ok'); await message.press('Control+z'); assert.equal(await value(), 'see the notes ok');
+  await over('**all of it** here', 'of it', 'https://o.example', '**all [of it](https://o.example)** here', ['of it']); await over('ends with words', 'words', 'https://e.example', 'ends with [words](https://e.example) ', ['words']);
+  await over('| a | b |\n| --- | --- |\n| one two | c |\n', 'two', 'https://t.example', '| a | b |\n| --- | --- |\n| one [two](https://t.example)  | c |\n');
+  await empty(); await message.fill('all of this'); await message.press('Control+a'); await clipboard('paste', 'https://w.example'); assert.equal(await value(), '[all of this](https://w.example) '); await message.press('Control+z'); assert.equal(await value(), 'all of this');
+  // Words that cannot be a link are replaced as before: over another link, over a line's end, in code, by a text that is more than an address, and with Ctrl+Shift+V.
+  await over('or [a](https://b.example) ok', 'or [a](https://b.example)', 'https://z.example', 'https://z.example  ok'); await over('one\ntwo', 'e\nt', 'https://z.example', 'onhttps://z.example wo'); await over('```\na word\n```', 'word', 'https://z.example', '```\na https://z.example\n```'); await over('see this', 'this', 'at https://z.example', 'see at https://z.example ');
+  await empty(); await message.fill('see this ok'); await mark('this'); await message.evaluate(field => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'V', code: 'KeyV', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))); await clipboard('paste', 'https://z.example'); assert.match(await value(), /^see https:\/\/z\.example ? ok$/);
+  await message.fill(''); await message.fill('read the notes'); await mark('the notes'); await clipboard('paste', 'https://n.example'); await page.getByRole('button', { name: 'Send message', exact: true }).click(); await page.waitForFunction(() => window.__requests.some(({ method, params }) => method === 'sendMessage' && params.text?.trim() === 'read [the notes](https://n.example)'));
+  assert.equal((await opened()).length, count, 'pasting opens nothing');
+
   // The toolbar's link shows the address that it marks for the next letters.
   await message.fill('see notes'); await message.evaluate((input) => { input.focus(); input.setSelectionRange(4, 9); }); await page.getByRole('button', { name: 'Insert Markdown link', exact: true }).click({ timeout: 4000 }); await shown([]);
-  const made = await value(), address = await message.evaluate((input) => input.value.slice(input.selectionStart, input.selectionEnd)); assert.match(made, /^see \[notes\]\(.+\)$/); assert.equal(made, `see [notes](${address})`);
+  const made = await value(), marked = await message.evaluate((input) => input.value.slice(input.selectionStart, input.selectionEnd)); assert.match(made, /^see \[notes\]\(.+\)$/); assert.equal(made, `see [notes](${marked})`);
   await page.keyboard.type('https://n.example'); assert.equal(await value(), 'see [notes](https://n.example)'); await message.press('Home'); await shown(['notes']);
 
   // Words with a style, a long one that wraps, and none beside a picture's label or a quote.
