@@ -161,6 +161,20 @@ async function findWebview(surface) {
   }
   throw new Error(`No ${surface} webview. Inspect ${profile}/logs.`);
 }
+/** The viewer of VS Code that shows a PDF with these words. */
+async function findPdf(words) {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    for (const target of (await (await fetch(`${origin}/json/list`)).json()).filter((target) => target.url.startsWith("vscode-webview:"))) {
+      const socket = new WebSocket(target.webSocketDebuggerUrl); await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+      const session = new WebviewSession(socket); await session.send("Runtime.enable");
+      for (const contextId of session.contexts) if (await session.evaluate(`document.visibilityState === "visible" && !!document.querySelector(".textLayer")?.textContent.includes(${JSON.stringify(words)})`, contextId).catch(() => false)) { session.contextId = contextId; sessions.push(session); return session; }
+      session.close();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error(`No PDF viewer shows "${words}". Inspect ${profile}/logs.`);
+}
 let browser; let workbench;
 async function chooseLiveTestModel(view, favorite = false) {
   await view.evaluate('document.querySelector(\'[aria-label="Choose model"]\').click()');
@@ -352,7 +366,7 @@ try {
     await captureReadme({ home, workbench, sidebar, findWebview, runCommand });
   } else if (undoOnly) {
     const { verifyNativeUndo } = await import('./verify-native-undo.mjs');
-    await verifyNativeUndo({ home, workbench, sidebar, findWebview, runCommand, environment, forkFeatures });
+    await verifyNativeUndo({ home, workbench, sidebar, findWebview, findPdf, runCommand, environment, forkFeatures });
     console.log('PASS: Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y undo and redo one step in a new chat panel, a session custom-editor tab and the secondary sidebar');
     // Unlocks `pnpm package` for exactly this source (scripts/nativeUndoGate.mjs).
     const { recordNativeUndoPass } = await import('./nativeUndoGate.mjs');

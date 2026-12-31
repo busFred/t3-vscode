@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as Schema from "effect/Schema";
 import { OrchestrationV2TurnItemJson } from "@t3tools/contracts/orchestrationV2";
+import { pdfOf } from "../src/host/pdfFixture.js";
 import { HostState } from "../src/host/hostState.js";
 import { T3Client } from "../src/host/t3Client.js";
 import { configureLiveTestModel } from "./liveTestModel.js";
@@ -64,7 +65,9 @@ if (process.argv.includes("--seed")) {
     const items: unknown[] = [];
     const add = (fields: Record<string, unknown>) => { const ordinal = items.length; items.push({ id: `rich-fixture-${randomUUID()}`, threadId, runId: null, nodeId: null, providerThreadId: null, providerTurnId: null, nativeItemRef: null, parentItemId: null, title: null, status: "completed", ordinal, startedAt: now, completedAt: now, updatedAt: now, ...fields }); };
     const message = (text: string, attachments: unknown[] = []) => add({ type: "user_message", messageId: randomUUID(), createdBy: "user", creationSource: "web", inputIntent: "turn_start", text, attachments });
-    for (let index = 0; index < 25; index++) { message(`Verification prompt ${index}`); add({ type: "assistant_message", messageId: randomUUID(), text: `Verification response ${index}`, streaming: false }); }
+    // The undo check quotes from it.
+    const pdf = Buffer.from(pdfOf(["Undo keeps every step", "Another page"])), pdfAttachmentId = `${threadId}-${randomUUID()}-pdf`;
+    for (let index = 0; index < 25; index++) { message(`Verification prompt ${index}`, index === 24 ? [{ type: "file", id: pdfAttachmentId, name: "undo-quote.pdf", mimeType: "application/pdf", sizeBytes: pdf.length }] : []); add({ type: "assistant_message", messageId: randomUUID(), text: `Verification response ${index}`, streaming: false }); }
     const png = await readFile(new URL("../resources/t3-extension.png", import.meta.url));
     message("Show this screenshot, the actual mockup, diagrams and ML equations.", [{ type: "image", id: imageAttachmentId, name: "screenshot.png", mimeType: "image/png", sizeBytes: png.length }]);
     for (let index = 0; index < 12; index++) add({ type: "command_execution", input: index === 0 ? "printf 'command height verification with a long single line'" : `echo verification-${index}`, output: index === 0 ? Array.from({ length: 80 }, (_, line) => `Output line ${line}`).join("\n") : `verification-${index}`, exitCode: 0 });
@@ -74,6 +77,7 @@ if (process.argv.includes("--seed")) {
     items.forEach((item) => Schema.decodeUnknownSync(OrchestrationV2TurnItemJson)(item));
     const attachments = join(home, "userdata/attachments"); await mkdir(attachments, { recursive: true });
     await writeFile(join(attachments, `${imageAttachmentId}.png`), png);
+    await writeFile(join(attachments, `${pdfAttachmentId}.pdf`), pdf);
     await writeFile(join(home, "clipboard-fixture.png"), png);
     await writeFile(join(attachments, `${htmlAttachmentId}.html`), await readFile(new URL("../docs/mockups/timeline-minimap.html", import.meta.url)));
     await writeFile(join(home, "workspace/visual-image.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80"><rect width="240" height="80" fill="#165ba8"/><text x="20" y="48" fill="white">Inline diagram</text></svg>');

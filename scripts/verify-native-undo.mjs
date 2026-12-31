@@ -47,7 +47,7 @@ export async function verifyNativeUndo(options) {
 const FRESH = 'new chat panel', EXISTING = 'session custom-editor tab', SIDEBAR = 'secondary sidebar';
 /** Every part that has to give a result. One that did not run, or stopped halfway, has failed. */
 const PARTS = [`${FRESH}: send`, `${FRESH}: picture during a refused send`, ...[FRESH, EXISTING].flatMap((view) => ['image paste/upload', 'Remove in the window', 'OS clipboard image paste/upload', 'assistant quote', 'repeated assistant quote', 'Cite', 'repeated Cite', 'comment on the chip of a Cite', 'reply to a response',
-  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal', 'address pasted over marked words', 'pasted address', 'paste into the words of a label', 'picture by its number', 'picture named by right-click'].map((part) => `${view}: ${part}`)), `${EXISTING}: text of another computer`, `${EXISTING}: both unsent texts`, `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: words of a label`, `${EXISTING}: table by the button`, `${EXISTING}: pasted table`, `${EXISTING}: right-click on a table`, `${FRESH}: address pasted over marked words of an answer`, `${FRESH}: address pasted over marked words of a note`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, ...['time of a draft', 'lines of a file that changed', 'comment on a quote', 'numbers of quotes', 'reply to another message'].map((part) => `${EXISTING}: ${part}`), `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
+  'Add to main chat', 'Add to main chat / late reveal', 'side-chat @ mention', 'editor reference / hidden tab', 'editor reference / late reveal', 'quote of an attached PDF', 'repeated quote of an attached PDF', 'the undo of the editor beside PDF quotes', 'address pasted over marked words', 'pasted address', 'paste into the words of a label', 'picture by its number', 'picture named by right-click'].map((part) => `${view}: ${part}`)), `${EXISTING}: text of another computer`, `${EXISTING}: both unsent texts`, `${EXISTING}: sent message brought back`, `${EXISTING}: cut label`, `${EXISTING}: words of a label`, `${EXISTING}: table by the button`, `${EXISTING}: pasted table`, `${EXISTING}: right-click on a table`, `${FRESH}: address pasted over marked words of an answer`, `${FRESH}: address pasted over marked words of a note`, `${EXISTING}: pictures leave with the text`, `${EXISTING}: draft taken back into the box`, ...['time of a draft', 'lines of a file that changed', 'comment on a quote', 'numbers of quotes', 'reply to another message'].map((part) => `${EXISTING}: ${part}`), `${EXISTING}: cited picture`, `${EXISTING}: cited picture again`, `${EXISTING}: long paste as a file`, `${EXISTING}: HEIC photo`, SIDEBAR];
 async function verifyUndo(options) {
   const passed = new Set(), failures = [], pass = (part, text) => { assert.ok(PARTS.includes(part), `${part} is not in the list of parts`); passed.add(part); console.log(`PASS: ${part}${text}`); };
   try { await verifyParts(options, failures, pass); } catch (error) { failures.push(error); console.error(error.message); }
@@ -67,7 +67,7 @@ const showReferenceFile = async ({ home, workbench, runCommand }) => {
   }
   await workbench.locator('.editor-instance .view-lines').filter({ visible: true }).first().click();
 };
-const clicker = (workbench) => async (view, selector, group = "left", button = "left") => {
+const clicker = (workbench) => async (view, selector, group = "left", button = "left", clickCount = 1) => {
   await workbench.bringToFront();
   await view.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'nearest',inline:'nearest'})`);
   // Revealing an Electron webview updates its compositor hit-test region asynchronously.
@@ -81,9 +81,9 @@ const clicker = (workbench) => async (view, selector, group = "left", button = "
   }).map(element => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
   const candidates = frames.filter(box => Math.abs(box.width - inner.w) < 2 && Math.abs(box.height - inner.h) < 2).sort((a, b) => a.x - b.x);
   const frame = group === "right" ? candidates.at(-1) : candidates[0]; assert.ok(frame, `webview frame for ${selector}`);
-  await workbench.mouse.click(frame.x + inner.x, frame.y + inner.y, { button });
+  await workbench.mouse.click(frame.x + inner.x, frame.y + inner.y, { button, clickCount });
 };
-async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, forkFeatures }, failures, pass) {
+async function verifyParts({ home, workbench, sidebar, findWebview, findPdf, runCommand, forkFeatures }, failures, pass) {
   await sidebar.wait('document.querySelector(".dedicated-sessions")', 60_000);
   const click = clicker(workbench);
   const instrument = (view) => view.evaluate(`(() => { window.__undoLog = [];
@@ -684,6 +684,28 @@ async function verifyParts({ home, workbench, sidebar, findWebview, runCommand, 
       await workbench.keyboard.press('Control+Home'); await workbench.keyboard.press('Shift+End');
       await lateReveal(view, () => workbench.keyboard.press('Control+k'), 'undo-reference.ts');
     });
+    // Words marked in VS Code's own viewer of a PDF that is attached to a message, while a file has a change that is not saved.
+    const code = 'const undoReference = 1;', words = 'Undo keeps every step', change = ' // mine', editor = async () => { const text = (await workbench.locator('.editor-instance .view-lines').filter({ visible: true }).first().textContent()).replaceAll('\u00a0', ' '); return text.trimEnd(); };
+    const holds = async (text, what) => { for (let tries = 0; tries < 50 && await editor() !== text; tries++) await new Promise((resolve) => setTimeout(resolve, 100)); assert.equal(await editor(), text, what); };
+    const quotePdf = async () => {
+      const count = async () => (await value(view)).split('@"undo-quote.pdf (page 1)"').length, before = await count();
+      await click(view, 'button[aria-label="Open attachment undo-quote.pdf"]');
+      const pdf = await findPdf(words); await click(pdf, '.textLayer span', 'left', 'left', 3); await pdf.wait(`getSelection().toString().includes(${JSON.stringify(words)})`, 5_000);
+      await workbench.keyboard.press('Alt+k');
+      await view.wait(`document.querySelector('${message}').messageField.value.split('@"undo-quote.pdf (page 1)"').length === ${before + 1} && document.activeElement === document.querySelector('${message}')`, 15_000);
+    };
+    try {
+      await writeFile(join(home, 'workspace/undo-reference.ts'), `${code}\n`); await openReferenceFile(); await workbench.keyboard.press('Control+Home'); await workbench.keyboard.press('End'); await workbench.keyboard.type(change, { delay: 40 });
+      await holds(code + change, 'Typed in the file'); await (await conversationTab(view)).click();
+      const pdfQuoted = await scenario(view, `${label}: quote of an attached PDF`, quotePdf);
+      if (pdfQuoted) await scenario(view, `${label}: repeated quote of an attached PDF`, quotePdf, pdfQuoted);
+      await openReferenceFile(); await holds(code + change, 'The undo of the message left the file alone');
+      await workbench.keyboard.press('Control+z'); await new Promise((resolve) => setTimeout(resolve, 500)); const undone = await editor(); assert.ok(undone.length < (code + change).length && undone.startsWith(code), `The file has its own undo: ${JSON.stringify(undone)}`);
+      await workbench.keyboard.press('Control+y'); await holds(code + change, 'Its redo');
+      for (let step = 0; step < 10 && await editor() !== code; step++) { await workbench.keyboard.press('Control+z'); await new Promise((resolve) => setTimeout(resolve, 200)); } await holds(code, 'All of it undone');
+      pass(`${label}: the undo of the editor beside PDF quotes`, '; its change stays and undoes on its own');
+      await (await conversationTab(view)).click();
+    } catch (error) { failures.push(error); console.error(`${label}: the undo of the editor beside PDF quotes: ${error.message}`); }
   };
 
   // Open the source editor once while the workbench owns focus; all later switches
