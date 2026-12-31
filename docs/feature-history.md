@@ -2839,12 +2839,15 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 #### Unreleased — PDFs of messages, and the page
 
-- The name of an attached PDF opens it in VS Code's own PDF editor, from a private copy in the temp folder, whichever machine the session runs on: in a message, in its text, in an answer and in a guest's message. Where nothing shows PDFs it goes to the browser, as VS Code would only say that the file is binary. A link to a PDF on the disk opens the same way; it used to fail as a text.
-- The reference of an attached PDF is `file:name.pdf`, without a folder, as the agent knows it by its name; the path of the copy would mislead it, above all on another machine. A click on it finds the newest PDF of that name in the session. The copy's own path tells that it is an attachment, so **Alt+K** still knows it after VS Code restored the tab.
+- The name of an attached PDF opens it in VS Code's own PDF editor, from a private copy in the extension's own storage, whichever machine the session runs on: in a message, in its text, in an answer and in a guest's message. Where nothing shows PDFs it goes to the browser, as VS Code would only say that the file is binary. A link to a PDF on the disk opens the same way; it used to fail as a text.
+- The reference of an attached PDF is `file:name.pdf?attachment=id`, without a folder, as the agent knows it by its name; the path of the copy would mislead it, above all on another machine. The id tells two versions with one name apart, and a click opens that one; a link without it, as an agent writes it, opens the newest. The copy's own path (`attached-pdfs/id/name.pdf`) tells which attachment it is, so **Alt+K** still knows it after VS Code restored the tab. Windows writes the drive letter of a path small or large, so paths are compared with `path.relative`.
+- A minute after the start, copies that no tab shows and nobody opened for a week are removed, only from that folder.
+- The page takes up to 6 s to find, so the chat is chosen when the key is pressed. If it is closed by then, nothing is added.
+- To see whether a viewer copied, the clipboard is emptied first and filled again: it can hold the same words already, from the quote before.
 - **Alt+K** names the page, for a PDF on the disk too. Viewers do not tell it, so `pdfPages.ts` searches the words in the file with pdf.js, the app's version. Words on several pages get none, and a message says so.
 - Trap: pdf.js's legacy build crashes VS Code's runtime (Electron 43.8) while it loads, and the modern one alone fails in Node 24. The legacy worker with the modern library works in both. It runs in a process of its own with a time limit, so a crash or a huge file costs only the page.
 - Different from T3 Code: for an attached PDF it does not search the LaTeX source in the workspace.
-- Validation: `pdfReference.test.ts`, `hostStateRemote.test.ts`, `verify-attached-pdf.mjs` (also native undo's steps); tried in real, hidden VS Code 1.151 from opening to the quote, with its own PDF viewer (**Alt+K** alone) and with LaTeX Workshop 9.13.4 (**Ctrl+C** first).
+- Validation: `pdfReference.test.ts`, `hostStateRemote.test.ts`, `chosenChat.test.ts`, `verify-attached-pdf.mjs`, and the undo gate, which quotes with VS Code's own viewer in both kinds of tab; tried in real, hidden VS Code 1.151 from opening to the quote, with its own PDF viewer (**Alt+K** alone) and with LaTeX Workshop 9.13.4 (**Ctrl+C** first).
 
 #### v0.3.28 — words of a PDF
 

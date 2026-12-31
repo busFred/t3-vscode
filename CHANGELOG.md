@@ -6,7 +6,7 @@
 
 - **An attached PDF opens in VS Code:** click its name in a message, in the text or in an answer. Mark words and press **Alt+K** to quote them, such as `@"notes.pdf (page 3)"`. This also works when the session runs on another computer. A new VS Code shows PDFs itself; an older one needs an extension for it, or the browser opens, as before.
 - **A page in the chat shows larger when the mouse rests on it**, like a picture. It is the same page, so what you typed stays. The chat stands still under it while the agent goes on, and catches up when you leave. While you click, type or scroll in it, it keeps its size until the mouse has left and come back. This needs **Fork Features** and the mt3 version that follows 0.1.18-rev.15; with an older one **Open large** stays the way.
-- **Alt+K** in any PDF adds the page of the marked words, when they stand in one place only.
+- **Alt+K** in any PDF adds the page of the marked words. Words that go over several pages get a range, such as `(pages 3-4)`. When the LaTeX source of the PDF is found, the reference gives its lines instead. When no page is found, or several places have the words, the words are added alone.
 
 ### Changed
 
@@ -14,6 +14,8 @@
 
 ### Fixed
 
+- A page in the chat keeps what you typed in it when you scroll away and back, or when the window gets too narrow for two columns. This holds for the page you clicked into last.
+- **Alt+K** on the same words of a PDF a second time adds the words again. Before, it could add the whole PDF.
 - With several columns, the chat no longer jumps back to a button you clicked after you scrolled away from it.
 - A chat that stands at its newest message stays there when many messages arrive at once. Before, it could stop some way above it.
 - The filter **Only those complete on this computer** in **Workspaces** also hides the open workspace when a project of it is missing.
