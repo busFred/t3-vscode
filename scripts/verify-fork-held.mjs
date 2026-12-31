@@ -13,7 +13,7 @@ export async function verifyForkHeld(page) {
   /** Lets the waiting send go on, or fail. */
   const finish = async error => { await page.waitForFunction(() => window.__heldSends.length); await page.evaluate(error => window.__heldSends.shift()(error), error); };
   const undo = async () => { await message.focus(); await page.keyboard.press('Control+z'); };
-  const fork = { window: 'one', groups: [] }, begin = async (words, on = true) => { await page.evaluate(({ state, fork }) => { window.__heldSends = []; window.__uploadDelayMs = 50; window.__replace({ tasks: undefined, queue: undefined, acknowledgedWorking: undefined, startedThreadId: undefined, ...state, fork }); }, { state: original, fork: on ? fork : undefined }); await message.waitFor(); await message.fill(words); };
+  const fork = { window: 'one', groups: [] }, begin = async (words, on = true) => { await page.evaluate(({ state, fork }) => { window.__heldSends = []; window.__uploadDelayMs = 50; window.__replace({ tasks: undefined, queue: undefined, acknowledgedWorking: undefined, startedThreadId: undefined, ...state, fork }); }, { state: original, fork: on ? fork : undefined }); await settle(200); await message.waitFor(); await message.fill(words); };
   const both = /^\[\S*\s?later\.md[^\]]*\]\([^)]*\)|later\.md/;
   /** What keeps the tab from moving. */
   const free = () => page.evaluate(() => new Promise(done => { const from = window.__requests.length; window.postMessage({ event: 'prepareChat', data: {} }, '*'); const look = setInterval(() => { const reply = window.__requests.slice(from).find(({ method }) => method === 'chatPrepared'); if (reply) { clearInterval(look); window.postMessage({ event: 'resumeChat' }, '*'); done(reply.params.error ?? 'free'); } }, 20); }));
