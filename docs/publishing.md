@@ -2,7 +2,7 @@
 
 Current owner policy: build local installers after implementation and review; packaging gives no permission to publish. Since December 29, 2026 every finished change is released on GitHub without asking again, with the next patch version and as a normal release, not a prerelease (see AGENTS.md). On the Marketplace publish only the exact version and channel the owner authorizes; each permission covers that version and channel only. The sections below record them.
 
-Current release checkpoint: v0.3.34 is on the stable release channel and v0.3.31 on the prerelease channel (both December 30, 2026), each with a tag and a GitHub release. The sections below have all earlier ones.
+Current release checkpoint: v0.3.35 is on GitHub (December 31, 2026); on the Marketplace v0.3.34 is on the stable release channel and v0.3.31 on the prerelease channel (both December 30, 2026). Each has a tag and a GitHub release. The sections below have all earlier ones.
 
 ## Version policy
 
@@ -451,6 +451,15 @@ The README names no version (owner request, November 3, 2026): the Marketplace l
 - Codex Astra reviewed the candidate in several rounds. Stop, Escape twice and what comes in while a message is being sent were blocked again and again until each got one rule in one place, on the advice of two independent models. The final source and the release commits were signed off. Known and left: work that starts in the instant a Stop is on its way is stopped too, because `thread.stop` cannot name a run.
 - Passed typecheck, 1,126 unit tests, the browser checks, `verify-views.ts` and worktrees, and live answers and requests against v0.1.18-rev.2. The native undo gate was accepted for the packaged commit without a waiver. Not tried on the final source: older and official servers, Windows, two physical machines.
 - The prerelease installer has 58 files, version 0.3.25, publisher `hungtienhuang`, `preview: true`. SHA-256 `78571e7c46f07f663924b7f11f9efef80db52a66e06c16d7ea1d43d266b9468e`.
+
+## 0.3.35 GitHub release
+
+- Released on GitHub, as a normal release, on December 31, 2026 under the owner's standing rule for finished changes. Not on the Marketplace.
+- Annotated tag `v0.3.35`; the installer was packaged from `f809d42`, and the tagged commit differs only in this file. The bundled packages are those of 0.3.34.
+- Three reviews by GPT-6.3 Astra (high): 5, 8 and 9.5 of 10, approved at `7864d6d`. After that only the version, texts and one check changed.
+- Passed typecheck, 1,280 unit tests, the seven browser parts, `verify-composer-undo.ts`, `verify-views.ts` and the native undo gate for the packaged source without a waiver. `verify-views.ts` failed between 17:00 and 18:00, when "This evening" comes before "In 1 hour" in the snooze menu; it now takes the hour by its name.
+- Not tried: Windows, macOS, a quote from LaTeX Workshop's own viewer. A click in mt3 on a quote of an attached PDF that was made here does not open the PDF there, as before.
+- The installer has 316 files (three new ones find the page in a PDF), version 0.3.35, publisher `hungtienhuang`, `preview: false`, no prerelease property. SHA-256 `e6f0a6cb98c2dbff7a73a8d5325b4bb97bd3ee387ace97f4b0ef70a372db4da0`.
 
 ## 0.3.34 release-channel publication
 
