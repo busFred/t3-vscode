@@ -32,7 +32,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.22 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description and a menu; cut, delete and × take pictures along, and undo brings them back. | v0.0.1 | v0.3.27 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.24 |
-| [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.21 |
+| [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | Unreleased |
 | [Markdown and media](#markdown-and-media) | Formatted text with even edges, code in the theme's colors, underline, tables with a copy menu, images, video and audio. | v0.0.1 | v0.3.32 |
 | [Collapsed activity](#collapsed-activity) | Timed thought/tool groups; settled rounds fold behind one toggle, keeping steer replies and answers visible. | v0.0.1 | v0.1.13 |
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
@@ -1978,6 +1978,13 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Validation: typecheck clean; 575/575 unit tests, including all eleven formats rendered for 5 April 2017; the browser fixture's date-format checks pass (`verify-ui.mjs` again stops only at the unrelated subagent-archive step). Fresh-context Sonnet regression review against `e93e17a`: APPROVE WITH NITS. Applied: removed the dead locale fallback in `sessionActivityLabel`. Kept: the Restore preview's elapsed-time ages (pre-existing rounding).
 
 ### Streaming and progressive history
+
+#### Unreleased — the newest message stays in view
+
+- When many rows came at once, the chat could stop a screen or more above its newest message. The list goes to the end it estimates and, once the rows are measured, to the real one. It gave up the second step when it took the first for the reader's own scrolling: when the first was reported late, when a place came back rounded to a whole pixel, or when the taller rows came just after the report.
+- Now the place where the list itself last put the reader as the end counts as the end until they scroll. Patched in `patches/@legendapp__list@3.3.5.patch`.
+- It showed on a fast computer, where `verifyAnsweredQuestions` failed for it after `verifyForkStopping`.
+- Validation: `verify-chat-end.mjs`, which failed every time before.
 
 #### v0.3.21
 

@@ -31,6 +31,7 @@ import { verifyQuestionWindow } from "./verify-question-window.mjs";
 import { verifyPictureLabels } from "./verify-picture-labels.mjs";
 import { verifyQuestionWhileWriting } from "./verify-question-while-writing.mjs";
 import { verifyForkQuestion } from "./verify-fork-question.mjs";
+import { verifyChatEnd } from "./verify-chat-end.mjs";
 import { verifyAttachedPdf } from "./verify-attached-pdf.mjs";
 import { verifyAnswerFiles } from "./verify-answer-files.mjs";
 import { verifyForkLate } from "./verify-fork-late.mjs";
@@ -49,7 +50,7 @@ import { verifyOnboarding } from "./verify-onboarding.mjs";
 const evidence = process.env.T3_VSCODE_UI_EVIDENCE ?? "/tmp/t3-vscode-ui";
 /** The checks after the chat view, in this order; each group is a part of its own for verify-ui-parts.mjs and takes about as long as the others. */
 const groups = [
-  [verifyForkComposer, verifyForkMentions, verifyPictureLabels, verifyMessageLinks, verifyQuestionWhileWriting], [verifyForkQuestion, verifyAnswerFiles, verifyForkAnswerUndo, verifyAttachedPdf],
+  [verifyForkComposer, verifyForkMentions, verifyPictureLabels, verifyMessageLinks, verifyQuestionWhileWriting], [verifyForkQuestion, verifyAnswerFiles, verifyForkAnswerUndo, verifyAttachedPdf, verifyChatEnd],
   [verifyForkFocus, verifyForkEscape, verifyForkLate, verifyPictureUndo, verifyUndoBelongings, verifyEvenEdges], [verifyForkHeld, verifyForkMedia, verifyReading, verifyPictureMenu, verifyMessageLists, verifyLabelWords, verifyMessageTables, verifyPseudocode, verifyFigures], [verifyForkColumns, verifyForkStopping, verifyForkAddToChat, verifyQuestionWindow, verifyAnsweredQuestions, verifyUpdatePages],
   [verifyForkMessage, verifyForkRecall, verifyForkLongPaste, verifyForkShrink, verifyForkDrafts, verifyForkUnsent, verifyForkQueue, verifyForkSessions],
 ];

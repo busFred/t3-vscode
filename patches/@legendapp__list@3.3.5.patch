@@ -1,8 +1,56 @@
 diff --git a/react.js b/react.js
-index 914d2dafaafa001c9ab6791a0a0581659295e333..4a3f19cecffdf6c734988d7c1646f5e782e1c82d 100644
+index 914d2dafaafa001c9ab6791a0a0581659295e333..ebe2463743dbeb8b6d6397d6864bc86935708f3f 100644
 --- a/react.js
 +++ b/react.js
-@@ -5689,6 +5689,11 @@ function sortDOMElements(container, indexByElement) {
+@@ -1426,6 +1426,11 @@ function listenForScrollEnd(ctx, params) {
+ }
+ 
+ // src/core/doMaintainScrollAtEnd.ts
++// T3 VSCode patch: where this list last put the reader as the end is the end for as long as they do not scroll, also when rows turn out
++// taller just after it or the place is reported late. Places come back rounded to whole pixels.
++function isScrollAt(state, place) {
++  return place !== void 0 && Math.abs(state.scroll - place) <= 1;
++}
+ function doMaintainScrollAtEnd(ctx) {
+   const state = ctx.state;
+   const {
+@@ -1434,7 +1439,7 @@ function doMaintainScrollAtEnd(ctx) {
+     refScroller,
+     props: { maintainScrollAtEnd }
+   } = state;
+-  const isWithinMaintainScrollAtEndThreshold = peek$(ctx, "isWithinMaintainScrollAtEndThreshold");
++  const isWithinMaintainScrollAtEndThreshold = peek$(ctx, "isWithinMaintainScrollAtEndThreshold") || isScrollAt(state, state.maintainedEndScroll);
+   const shouldMaintainScrollAtEnd = !!(isWithinMaintainScrollAtEndThreshold && maintainScrollAtEnd && didContainersLayout);
+   if (pendingNativeMVCPAdjust) {
+     state.pendingMaintainScrollAtEnd = shouldMaintainScrollAtEnd;
+@@ -1453,7 +1458,7 @@ function doMaintainScrollAtEnd(ctx) {
+       state.maintainingScrollAtEnd = pendingState;
+       requestAnimationFrame(() => {
+         const isStillWithinThreshold = peek$(ctx, "isWithinMaintainScrollAtEndThreshold");
+-        const didScrollSinceRequest = state.scroll !== scrollAtRequest;
++        const didScrollSinceRequest = !isScrollAt(state, scrollAtRequest) && !isScrollAt(state, state.maintainedEndScroll);
+         if (isStillWithinThreshold || !didScrollSinceRequest) {
+           state.maintainingScrollAtEnd = activeState;
+           const scroller = refScroller.current;
+@@ -1470,6 +1475,7 @@ function doMaintainScrollAtEnd(ctx) {
+             scroller == null ? void 0 : scroller.scrollToEnd({
+               animated: maintainScrollAtEnd.animated
+             });
++            state.maintainedEndScroll = maintainScrollAtEnd.animated || !scroller ? void 0 : scroller.getCurrentScrollOffset();
+           }
+           setTimeout(
+             () => {
+@@ -1905,6 +1911,9 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
+   state.scrollPrev = prevScroll;
+   state.scrollPrevTime = state.scrollTime;
+   state.scroll = newScroll;
++  if (!isScrollAt(state, state.maintainedEndScroll)) {
++    state.maintainedEndScroll = void 0;
++  }
+   state.scrollTime = currentTime;
+   const scrollDelta = Math.abs(newScroll - prevScroll);
+   const isUserScrollEvent = !!(options == null ? void 0 : options.fromNativeScrollEvent) && scrollDelta > 0.1 && !adjustChanged && scrollingTo === void 0 && !state.pendingNativeMVCPAdjust;
+@@ -5689,6 +5698,11 @@ function sortDOMElements(container, indexByElement) {
            break;
          }
        }
@@ -14,7 +62,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..4a3f19cecffdf6c734988d7c1646f5e7
        if (nextStableElement) {
          container.insertBefore(element, nextStableElement);
        } else {
-@@ -6446,8 +6451,9 @@ function ScrollAdjust() {
+@@ -6446,8 +6460,9 @@ function ScrollAdjust() {
                window.getComputedStyle(contentNode)[axis.paddingEndProp]
              );
              const temporaryPaddingEnd = `${(currentPaddingEnd || 0) + pad}px`;
@@ -26,10 +74,58 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..4a3f19cecffdf6c734988d7c1646f5e7
              scrollBy();
              if (resetPaddingRafRef.current !== void 0) {
 diff --git a/react.mjs b/react.mjs
-index 95465f2ab89ce41a10553f58af83618f7310e83c..8f0c69af36834f01df94c7e37a6b09db269f0cf8 100644
+index 95465f2ab89ce41a10553f58af83618f7310e83c..20bfcd47320b69e328205e5fb3dccca12c3d08fc 100644
 --- a/react.mjs
 +++ b/react.mjs
-@@ -5668,6 +5668,11 @@ function sortDOMElements(container, indexByElement) {
+@@ -1405,6 +1405,11 @@ function listenForScrollEnd(ctx, params) {
+ }
+ 
+ // src/core/doMaintainScrollAtEnd.ts
++// T3 VSCode patch: where this list last put the reader as the end is the end for as long as they do not scroll, also when rows turn out
++// taller just after it or the place is reported late. Places come back rounded to whole pixels.
++function isScrollAt(state, place) {
++  return place !== void 0 && Math.abs(state.scroll - place) <= 1;
++}
+ function doMaintainScrollAtEnd(ctx) {
+   const state = ctx.state;
+   const {
+@@ -1413,7 +1418,7 @@ function doMaintainScrollAtEnd(ctx) {
+     refScroller,
+     props: { maintainScrollAtEnd }
+   } = state;
+-  const isWithinMaintainScrollAtEndThreshold = peek$(ctx, "isWithinMaintainScrollAtEndThreshold");
++  const isWithinMaintainScrollAtEndThreshold = peek$(ctx, "isWithinMaintainScrollAtEndThreshold") || isScrollAt(state, state.maintainedEndScroll);
+   const shouldMaintainScrollAtEnd = !!(isWithinMaintainScrollAtEndThreshold && maintainScrollAtEnd && didContainersLayout);
+   if (pendingNativeMVCPAdjust) {
+     state.pendingMaintainScrollAtEnd = shouldMaintainScrollAtEnd;
+@@ -1432,7 +1437,7 @@ function doMaintainScrollAtEnd(ctx) {
+       state.maintainingScrollAtEnd = pendingState;
+       requestAnimationFrame(() => {
+         const isStillWithinThreshold = peek$(ctx, "isWithinMaintainScrollAtEndThreshold");
+-        const didScrollSinceRequest = state.scroll !== scrollAtRequest;
++        const didScrollSinceRequest = !isScrollAt(state, scrollAtRequest) && !isScrollAt(state, state.maintainedEndScroll);
+         if (isStillWithinThreshold || !didScrollSinceRequest) {
+           state.maintainingScrollAtEnd = activeState;
+           const scroller = refScroller.current;
+@@ -1449,6 +1454,7 @@ function doMaintainScrollAtEnd(ctx) {
+             scroller == null ? void 0 : scroller.scrollToEnd({
+               animated: maintainScrollAtEnd.animated
+             });
++            state.maintainedEndScroll = maintainScrollAtEnd.animated || !scroller ? void 0 : scroller.getCurrentScrollOffset();
+           }
+           setTimeout(
+             () => {
+@@ -1884,6 +1890,9 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
+   state.scrollPrev = prevScroll;
+   state.scrollPrevTime = state.scrollTime;
+   state.scroll = newScroll;
++  if (!isScrollAt(state, state.maintainedEndScroll)) {
++    state.maintainedEndScroll = void 0;
++  }
+   state.scrollTime = currentTime;
+   const scrollDelta = Math.abs(newScroll - prevScroll);
+   const isUserScrollEvent = !!(options == null ? void 0 : options.fromNativeScrollEvent) && scrollDelta > 0.1 && !adjustChanged && scrollingTo === void 0 && !state.pendingNativeMVCPAdjust;
+@@ -5668,6 +5677,11 @@ function sortDOMElements(container, indexByElement) {
            break;
          }
        }
@@ -41,7 +137,7 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..8f0c69af36834f01df94c7e37a6b09db
        if (nextStableElement) {
          container.insertBefore(element, nextStableElement);
        } else {
-@@ -6425,8 +6430,9 @@ function ScrollAdjust() {
+@@ -6425,8 +6439,9 @@ function ScrollAdjust() {
                window.getComputedStyle(contentNode)[axis.paddingEndProp]
              );
              const temporaryPaddingEnd = `${(currentPaddingEnd || 0) + pad}px`;
