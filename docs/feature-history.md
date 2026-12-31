@@ -2236,8 +2236,11 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 - As T3 Code does it: the page itself goes to the top layer and is scaled there, up to 1144 px of its width or the window. It never loads again or lays out anew, its place in the chat stays, and it closes like a picture: Escape, moving away, a click beside it.
 - Nothing outside a frame sees the pointer in it, so the extension asks for the page with `?t3-pointer`. The server then adds a script that reports the rest and is quiet once someone clicks, types or scrolls, until the pointer has left. An older server adds none. With that script Escape also works while the page has the focus, for **Open large** too.
+- While a page is large, also with **Open large**, the chat stands still under it: its row is held and the list does not follow new messages. Afterwards the chat goes on at its end if it stood there, except when a wheel closed the page. A `scroll` does not close it, as the chat scrolls by itself when a message above grows.
+- The list keeps the row of the page that was large last, or what was typed there would be gone after scrolling far away and back. A page that was never large is not kept.
+- With several columns the page moves together with its large frame (`.html-visual-page`, not only the `iframe`). `moveBefore` keeps an open popover open; `append` does not, so the page closes first.
 - Trap for checks: a simulated mouse does not make the chat's `:hover` true over a page that has a process of its own; a real one does. `verify-ui.mjs` therefore keeps such pages in the same process.
-- Validation: `verify-fork-media.mjs`, once also with T3 Code's own script; a real mouse on a private display for `:hover`.
+- Validation: `verify-large-page.mjs`; `verify-fork-media.mjs`, once also with T3 Code's own script; a real mouse on a private display for `:hover`.
 
 #### v0.3.23 — larger on demand (fork features)
 

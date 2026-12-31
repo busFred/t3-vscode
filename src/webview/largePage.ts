@@ -13,6 +13,23 @@ export function pageSignal(data: { readonly method?: unknown; readonly params?: 
   return data.method === "t3/notifications/keydown" && params.key === "Escape" ? "escape" : null;
 }
 
+let row: string | null = null, large = false, wheeled = false;
+const watchers = new Set<() => void>();
+const say = () => { for (const watcher of watchers) watcher(); };
+export const watchLargeRow = (watcher: () => void) => { watchers.add(watcher); return () => { watchers.delete(watcher); }; };
+/** The row whose page was large last. The list keeps it mounted, also afterwards, or what was typed there would go once the chat has moved on. */
+export const keptRow = (): string | null => row;
+/** The row whose page is large now: the chat stands still under it. */
+export const largeRow = (): string | null => large ? row : null;
+/** A wheel closed the last one: the reader goes on from there. */
+export const leftByWheel = (): boolean => wheeled;
+/** Call the result when `page` is no longer large. A page outside the chat's rows, as in a question, holds nothing. */
+export function holdRow(page: Element): () => void {
+  const own = page.closest<HTMLElement>("[data-message-key]")?.dataset.messageKey; if (own === undefined) return () => {};
+  row = own; large = true; wheeled = false; say();
+  return () => { if (row === own && large) { large = false; say(); } };
+}
+
 let shown: { readonly page: HTMLElement; readonly close: () => void } | null = null;
 /** With a page only when it is that one. True when something was closed. */
 export function closeLargePage(page?: HTMLElement | null): boolean {
@@ -28,7 +45,7 @@ function middleOf(element: Element) {
   }
   return { x: (left + right) / 2, y: (top + bottom) / 2 };
 }
-/** `page` holds only the frame, inside an element that keeps its place in the chat. */
+/** `page` holds only the frame, inside an element that keeps its place in the chat. Who takes it out of the document closes it first. */
 export function enlargePage(page: HTMLElement): void {
   const frame = page.querySelector("iframe"), { offsetWidth, offsetHeight } = page;
   if (shown?.page === page || !frame || !offsetWidth || !page.matches(":hover") || page.closest("dialog, .image-viewer, .html-visual[popover]")) return;
@@ -45,14 +62,16 @@ export function enlargePage(page: HTMLElement): void {
   Object.assign(page.style, { width: `${width}px`, left: place(middle.x, width * scale, innerWidth), top: place(middle.y, height * scale, innerHeight) }); page.scrollTop = inPage - height / 2;
 
   const done = new AbortController(), options = { capture: true, passive: true, signal: done.signal };
-  const close = () => { closeLargePage(page); }, outside = ({ target }: Event) => { if (!(target instanceof Node && page.contains(target))) close(); };
-  for (const type of ["pointermove", "pointerdown", "wheel", "scroll", "contextmenu", "dragstart", "resize"]) window.addEventListener(type, outside, options);
+  const close = () => { closeLargePage(page); }, outside = ({ target, type }: Event) => { if (target instanceof Node && page.contains(target)) return; wheeled = type === "wheel"; close(); };
+  // Not `scroll`: the chat does that itself when a message above grows.
+  for (const type of ["pointermove", "pointerdown", "wheel", "contextmenu", "dragstart", "resize"]) window.addEventListener(type, outside, options);
   // Leaving the window sends no move, and a click in the page takes the focus out of the chat.
   window.addEventListener("pointerout", (event) => { if (event.relatedTarget === null) close(); }, options);
   window.addEventListener("blur", (event) => { if (event.target === window && !page.contains(document.activeElement)) close(); }, options);
   // Escape closes only this, never also what lies below it.
   window.addEventListener("keydown", (event) => { if (event.key !== "Escape") return; event.preventDefault(); event.stopPropagation(); close(); }, { capture: true, signal: done.signal });
-  shown = { page, close: () => { done.abort(); if (page.matches(":popover-open")) page.hidePopover(); page.removeAttribute("popover"); page.removeAttribute("style"); frame.style.minHeight = ""; } };
+  const release = holdRow(page);
+  shown = { page, close: () => { done.abort(); release(); if (page.matches(":popover-open")) page.hidePopover(); page.removeAttribute("popover"); page.removeAttribute("style"); frame.style.minHeight = ""; } };
 }
 /** A wheel closes a larger picture; on a page that scrolls it is for reading on. */
-export const wheelOnPage = (page: HTMLElement): void => { if (page.scrollHeight <= page.clientHeight) closeLargePage(page); };
+export const wheelOnPage = (page: HTMLElement): void => { if (shown?.page !== page || page.scrollHeight > page.clientHeight) return; wheeled = true; closeLargePage(page); };

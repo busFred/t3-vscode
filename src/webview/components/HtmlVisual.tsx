@@ -7,7 +7,7 @@ import { htmlVisualHeight, type HtmlVisual as HtmlVisualData, type ChatAssetSour
 import { useChatAsset } from "./ChatMedia";
 import { useVisualTheme } from "../visualTheme";
 import { useActions } from "../actions";
-import { closeLargePage, enlargePage, pageSignal, reportingPointer, wheelOnPage } from "../largePage";
+import { closeLargePage, enlargePage, holdRow, pageSignal, reportingPointer, wheelOnPage } from "../largePage";
 
 /** `ofQuestion`: a page in a question card, whose source item is the request. */
 export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { visual: HtmlVisualData; threadId: string; source: ChatAssetSource; ofQuestion?: boolean }) {
@@ -32,7 +32,8 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
       const request = event.data as { jsonrpc?: unknown; method?: unknown; id?: unknown; params?: { url?: unknown } };
       const signal = canEnlarge && request.jsonrpc === "2.0" ? pageSignal(request) : null;
       if (signal) {
-        if (signal === "rest") enlargePage(slot.current!); else if (signal === "wheel") wheelOnPage(slot.current!); else if (!closeLargePage(slot.current)) latest.current.enlarge(false);
+        const page = frame.current.parentElement!;
+        if (signal === "rest") enlargePage(page); else if (signal === "wheel") wheelOnPage(page); else if (!closeLargePage(page)) latest.current.enlarge(false);
         return;
       }
       if (request.jsonrpc !== "2.0" || request.method !== "ui/open-link" || (typeof request.id !== "string" && typeof request.id !== "number") || typeof request.params?.url !== "string" || !/^https?:\/\//i.test(request.params.url)) return;
@@ -49,8 +50,8 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
     };
     window.addEventListener("message", open); return () => window.removeEventListener("message", open);
   }, [run, threadId, shared, canEnlarge]);
-  // Its row can go while it is shown large.
-  useEffect(() => { const page = slot.current; return () => { closeLargePage(page); }; }, [asset?.url]);
+  // Its row can go while it is large. A shared page closes when its last row goes.
+  useEffect(() => { const page = shared ? null : frame.current?.parentElement; return () => { if (page) closeLargePage(page); }; }, [asset?.url, shared]);
   useEffect(() => { initialTheme.current = theme; setLoaded(false); }, [asset?.url]);
   const themeHash = `#t3-theme=${encodeURIComponent(JSON.stringify({ appearance: initialTheme.current.appearance, variables: initialTheme.current.variables }))}`;
   const src = asset ? `${reportingPointer(asset.url)}${themeHash}` : undefined; latest.current = { src, updateTheme, enlarge: (open) => enlarge(open) };
@@ -72,12 +73,13 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
   };
   useEffect(() => {
     if (!large) return;
+    const release = holdRow(wrapper.current!);
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); enlarge(false); } };
-    document.addEventListener("keydown", close, true); return () => document.removeEventListener("keydown", close, true);
+    document.addEventListener("keydown", close, true); return () => { document.removeEventListener("keydown", close, true); release(); };
   }, [large]);
   const page = <div ref={wrapper} className="html-visual" data-chat-visual="html">
     {error ? <div className="visual-failure" role="status">{error}<button type="button" className="text-button" onClick={retry}>Retry</button></div> : asset ? <>
-      <div className="html-visual-slot" style={{ height: htmlVisualHeight(visual, width) }}><div ref={slot} className="html-visual-page">{shared ? null : <iframe ref={frame} src={src} title={visual.title} className="html-visual-frame" sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerPolicy="no-referrer" onLoad={() => { setLoaded(true); updateTheme(); }} />}</div></div>
+      <div ref={slot} className="html-visual-slot" style={{ height: htmlVisualHeight(visual, width) }}>{shared ? null : <div className="html-visual-page"><iframe ref={frame} src={src} title={visual.title} className="html-visual-frame" sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerPolicy="no-referrer" onLoad={() => { setLoaded(true); updateTheme(); }} /></div>}</div>
       <div className="visual-actions"><span>{visual.title}</span>{canEnlarge ? <button type="button" className="icon-button" title={large ? "Back to the chat" : "Open large"} aria-label={large ? "Back to the chat" : "Open visualization large"} onClick={() => enlarge(!large)}>{large ? <Minimize2Icon size={13} /> : <Maximize2Icon size={13} />}</button> : null}<button type="button" className="icon-button" title="Reload visualization" aria-label="Reload visualization" onClick={retry}><RefreshCwIcon size={13} /></button><button type="button" className="icon-button" title="Open visualization in browser" aria-label="Open visualization in browser" onClick={() => { void run("openLink", { href: `${asset.url}${themeHash}`, threadId }); }}><ExternalLinkIcon size={13} /></button></div>
     </> : <div className="visual-loading" role="status">Loading {visual.title}…</div>}
   </div>;

@@ -13,7 +13,8 @@ import { answeredText, wholePlace, withAnsweredQuestions, type AnsweredPlace, ty
 import { AnsweredButton, AnsweredContext, FindActiveContext, FrozenCard, type AnsweredActions } from "./AnsweredCard";
 import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import { McpAppFrame } from "./McpAppFrame";
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from "react";
+import { keptRow, largeRow, leftByWheel, watchLargeRow } from "../largePage";
 import { ChatColumnsContext } from "../chatColumns";
 import { createRowState, RowStates, useRowState } from "../rowState";
 import { createTranscriptColumns, type TranscriptColumnsController } from "../transcriptColumns";
@@ -519,18 +520,30 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
     if (state.history.hasMore && !state.history.error && pagesAsked.current < 20) { pagesAsked.current += 1; void run("loadHistory", { threadId: id }); return; }
     setWanted(null); setNavigationNotice("The question could not be found in this chat.");
   }, [wanted, id, transcript, state.history.loading, state.history.hasMore, state.history.error, run, jump]);
-  const latest = () => {
-    navigation.current += 1;
-    onNavigate?.(); setFollowEnd(true); setNavigationNotice(null);
+  const toEnd = () => {
     const current = list.current;
-    void current?.scrollToEnd({ animated: false }).then(() => {
+    return current?.scrollToEnd({ animated: false }).then(() => {
       if (current !== list.current) return;
       // Rich rows can finish measuring after the virtual list chose its target.
       // Finish at the actual DOM bottom instead of an earlier estimated offset.
       const node: unknown = current.getScrollableNode();
       if (node instanceof HTMLElement) node.scrollTop = node.scrollHeight;
-    }).catch(() => setNavigationNotice("Could not jump to the latest message. Try again."));
+    });
   };
+  const latest = () => {
+    navigation.current += 1;
+    onNavigate?.(); setFollowEnd(true); setNavigationNotice(null);
+    toEnd()?.catch(() => setNavigationNotice("Could not jump to the latest message. Try again."));
+  };
+  // The chat stands still while a page in it is large, and then goes on at its end if it stood there.
+  const kept = useSyncExternalStore(watchLargeRow, keptRow), larger = useSyncExternalStore(watchLargeRow, largeRow);
+  const keptIndex = kept === null ? -1 : rows.findIndex((row) => row.key === kept), still = larger !== null && larger === kept && keptIndex >= 0, resume = useRef<string | null>(null);
+  const follows = !searchTarget && followEnd && (!citationTarget || citationTarget.threadId !== id);
+  useLayoutEffect(() => {
+    if (still) { const node: unknown = list.current?.getScrollableNode(); resume.current = follows && node instanceof HTMLElement && node.scrollHeight - node.scrollTop - node.clientHeight < 40 ? id ?? null : null; return; }
+    if (resume.current && resume.current === id && follows && !leftByWheel()) void toEnd()?.catch(() => {});
+    resume.current = null;
+  }, [still]);
   // Earlier pages load on their own once the reader reaches the top; the header button remains for retries.
   // Only the reader's own input arms this, so opening a conversation (scrolled to the top until it lands at the end) loads nothing.
   const reading = useRef(false), requested = useRef(false);
@@ -701,8 +714,8 @@ export function TranscriptView({ state, onViewport, citationTarget, searchTarget
     {sticky && working ? <div className="sticky-working"><AssistantHeader working status={runStatus} /></div> : null}
     <MessageNavigator key={`nav:${id}`} exchanges={exchanges} currentRow={rows.find((row) => row.key === viewedKey)?.firstIndex ?? state.transcript.length - 1} placement={placement} frame={railFrame} atEnd={atEnd} history={state.history} onJump={jump} onLatest={latest} onEarlier={() => { void run("loadHistory", { threadId: id }); }} />
     <LegendList ref={list} key={id} data={rows} keyExtractor={(row) => row.key} renderItem={renderItem} estimatedItemSize={100}
-      {...(sourceIndex >= 0 || matchIndex >= 0 ? { alwaysRender: { keys: [...new Set([sourceIndex, matchIndex].filter((index) => index >= 0).map((index) => rows[index]!.key))] } } : {})}
-      initialScrollAtEnd={!searchTarget && followEnd && (!citationTarget || citationTarget.threadId !== id)} {...(!followEnd && viewedKey ? { initialScrollIndex: { index: Math.max(0, rows.findIndex((row) => row.key === viewedKey)), viewOffset: viewedKey === anchor?.key ? anchor.offset : 0 } } : {})} maintainScrollAtEnd={!searchTarget && followEnd && (!citationTarget || citationTarget.threadId !== id) ? { animated: false } : false} maintainScrollAtEndThreshold={0.15} maintainVisibleContentPosition
+      {...(sourceIndex >= 0 || matchIndex >= 0 || keptIndex >= 0 ? { alwaysRender: { keys: [...new Set([sourceIndex, matchIndex, keptIndex].filter((index) => index >= 0).map((index) => rows[index]!.key))] } } : {})}
+      initialScrollAtEnd={follows} {...(!followEnd && viewedKey ? { initialScrollIndex: { index: Math.max(0, rows.findIndex((row) => row.key === viewedKey)), viewOffset: viewedKey === anchor?.key ? anchor.offset : 0 } } : {})} maintainScrollAtEnd={follows && !still ? { animated: false } : false} maintainScrollAtEndThreshold={0.15} maintainVisibleContentPosition
       className="transcript-list" style={{ height: "100%" }} onViewableItemsChanged={visible} viewabilityConfig={{ itemVisiblePercentThreshold: 0 }}
       onScroll={(event) => { updateSticky(); const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent; const node: unknown = list.current?.getScrollableNode(); const distance = node instanceof HTMLElement ? node.scrollHeight - node.scrollTop - node.clientHeight : contentSize.height - contentOffset.y - layoutMeasurement.height; const end = distance < 40; setAtEnd(end); if (end && !restoring.current) setFollowEnd(true); loadEarlierAtTop(); }}
       ListHeaderComponent={header}
