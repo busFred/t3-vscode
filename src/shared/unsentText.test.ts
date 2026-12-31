@@ -17,6 +17,15 @@ test("What both start with stands once, and nothing else is lost", () => {
   assert.equal(joinUnsentTexts("Half a sen", "Half a sentence.", "“Done”"), "Half a sen\n\n“Done”\n\nHalf a sentence."); assert.equal(joinUnsentTexts("One.", "One. Two.", "“Done”"), "One.\n\n“Done”\n\nTwo."); assert.equal(joinUnsentTexts("One. Two.", "One.", "“Done”"), "One. Two.\n\n“Done”");
   const code = (last: string) => `\`\`\`\na. b\n\n${last}\n\`\`\``; assert.equal(joinUnsentTexts(code("one"), code("two")), `${code("one")}\n\n${code("two")}`); assert.equal(joinUnsentTexts("| a |\n| 1 |", "| a |\n| 2 |"), "| a |\n| 1 |\n\n| a |\n| 2 |"); assert.equal(joinUnsentTexts("[Mr. A](x) one", "[Mr. A](x) two"), "[Mr. A](x) one\n\n[Mr. A](x) two");
 });
+test("The same words on two pages of a PDF stay two quotes when drafts are joined", () => {
+  const quoted = (start: string, page: number): ViewDraft => insertFileReference(start, [], { type: "file", uri: "file:report.pdf?attachment=a", path: "report.pdf", label: "report.pdf", text: "the result", pages: { start: page, end: page } }, { start: start.length, end: start.length });
+  const own = quoted("Mine ", 2), other = quoted("Theirs ", 8);
+  for (const joined of [joinDrafts(own, other), joinUnsent(own, other), joinDrafts(besideDraft(other, own), other)]) {
+    assert.equal(joined.text.trim().replace(/\s+/g, " "), 'Mine @"report.pdf (page 2)" Theirs @"report.pdf (page 8)"'); assert.deepEqual(joined.contexts.map((context) => context.type === "file" && context.pages?.start), [2, 8]);
+    const sent = formatComposerMessage(joined.text, joined.contexts); for (const page of [2, 8]) assert.equal(sent.split(`[@report.pdf (page ${page})](file:report.pdf?attachment=a)`).length, 3, "In the text and above its words");
+  }
+  const again = joinDrafts(own, quoted("Theirs ", 2)); assert.equal(again.contexts.length, 1, "The same page is the same quote");
+});
 const file = (key: string, more: Partial<DraftAttachment> = {}): DraftAttachment => ({ key, contextId: `file_${key}`, name: `${key}.txt`, mimeType: "text/plain", sizeBytes: 1, ...more }), link = (id: string, name: string) => `[${name}.txt](t3-context://v1/file/file_${id})`;
 test("A file and a picture that both have stay one, under the own name, also in the comment on a quote", () => {
   const naming = (id: string): ComposerContext => ({ type: "assistant", contextId: "quote_q", citation: { version: 1, environmentId: "e", threadId: "t", messageId: "m", text: "said", start: 0, end: 4, prefix: "", suffix: "", comment: `like ![axis](t3-context://v1/image/${id})` } as never });

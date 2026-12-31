@@ -9,7 +9,7 @@ import type { ViewDraft } from "./viewDraft.js";
 const stable = (value: unknown): string => JSON.stringify(value, (_key, entry: unknown) => entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => a < b ? -1 : 1)) : entry);
 /** All that a label stands for. */
 function meaning(context: ComposerContext): string {
-  if (context.type === "file") return stable([context.uri, context.range ?? null, context.text ?? null]);
+  if (context.type === "file") return stable([context.uri, context.range ?? null, context.pages ?? null, context.text ?? null]);
   if (context.type === "assistant") return stable(context.citation);
   if (context.type === "environment") return stable([context.record.environmentId, context.record.file.cwd, context.record.file.path]);
   return context.record.contextId;
