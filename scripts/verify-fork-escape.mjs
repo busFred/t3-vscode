@@ -14,7 +14,8 @@ export async function verifyForkEscape(page) {
   await page.setViewportSize({ width: 1000, height: 760 }); await page.evaluate(() => { window.__sideChatFixture = { record: {} }; });
   const fresh = async () => { await page.mouse.move(500, 300); await page.mouse.click(500, 300); await key('Escape'); await key('Escape'); for (const open of await page.locator('.queue-section .activity-summary[aria-expanded="false"], .background-bar .activity-summary[aria-expanded="true"], .tasks-section .activity-summary[aria-expanded="true"], .drafts-section .activity-summary[aria-expanded="true"], .chat-header [aria-label="Find in session"][aria-expanded="true"], .queue-editor .btn:first-child').all()) await open.click(); await pose(); await message.fill(''); await message.focus(); await page.waitForTimeout(40); };
   await pose(); await message.fill(''); await message.focus();
-  const stopsNow = async what => { sum = await stops(); await message.focus(); await key('Escape'); await hint.waitFor(); await key('Escape'); assert.equal(await stops(), sum + 1, what); };
+  // The turn before was stopped and says so until the new one is drawn; a press that comes earlier means nothing.
+  const stopsNow = async what => { await page.getByRole('button', { name: 'Stop generation', exact: true }).first().waitFor(); sum = await stops(); await message.focus(); await key('Escape'); await hint.waitFor(); await key('Escape'); assert.equal(await stops(), sum + 1, what); };
   // First, that it does stop: with the queue, the tasks and the formatting shown, which are parts of the page.
   let sum; await page.locator('.tasks-section .activity-summary').click(); await stopsNow('It stops the agent');
   await page.locator('.tasks-section .activity-summary').click(); await page.locator('.drafts-section .activity-summary').click(); await pose(); await stopsNow('It stops the agent with the drafts shown'); await page.locator('.drafts-section .activity-summary').click();
