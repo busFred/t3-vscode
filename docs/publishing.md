@@ -2,7 +2,7 @@
 
 Current owner policy: build local installers after implementation and review; packaging gives no permission to publish. Since December 29, 2026 every finished change is released on GitHub without asking again, with the next patch version and as a normal release, not a prerelease (see AGENTS.md). On the Marketplace publish only the exact version and channel the owner authorizes; each permission covers that version and channel only. The sections below record them.
 
-Current release checkpoint: v0.3.35 is on GitHub (December 31, 2026); on the Marketplace v0.3.34 is on the stable release channel and v0.3.31 on the prerelease channel (both December 30, 2026). Each has a tag and a GitHub release. The sections below have all earlier ones.
+Current release checkpoint: v0.3.35 is on the stable release channel (December 31, 2026) and v0.3.31 on the prerelease channel (December 30, 2026), each with a tag and a GitHub release. The sections below have all earlier ones.
 
 ## Version policy
 
@@ -452,9 +452,9 @@ The README names no version (owner request, November 3, 2026): the Marketplace l
 - Passed typecheck, 1,126 unit tests, the browser checks, `verify-views.ts` and worktrees, and live answers and requests against v0.1.18-rev.2. The native undo gate was accepted for the packaged commit without a waiver. Not tried on the final source: older and official servers, Windows, two physical machines.
 - The prerelease installer has 58 files, version 0.3.25, publisher `hungtienhuang`, `preview: true`. SHA-256 `78571e7c46f07f663924b7f11f9efef80db52a66e06c16d7ea1d43d266b9468e`.
 
-## 0.3.35 GitHub release
+## 0.3.35 release-channel publication
 
-- Released on GitHub, as a normal release, on December 31, 2026 under the owner's standing rule for finished changes. Not on the Marketplace.
+- Released on GitHub, as a normal release, on December 31, 2026 at 18:05 ET under the owner's standing rule for finished changes. The owner then chose the Marketplace's release channel for this version; `vsce publish` without `--pre-release` reported success at 18:07 ET with the same file, over IPv4 (the `NODE_OPTIONS` of 0.3.23).
 - Annotated tag `v0.3.35`; the installer was packaged from `f809d42`, and the tagged commit differs only in this file. The bundled packages are those of 0.3.34.
 - Three reviews by GPT-6.3 Astra (high): 5, 8 and 9.5 of 10, approved at `7864d6d`. After that only the version, texts and one check changed.
 - Passed typecheck, 1,280 unit tests, the seven browser parts, `verify-composer-undo.ts`, `verify-views.ts` and the native undo gate for the packaged source without a waiver. `verify-views.ts` failed between 17:00 and 18:00, when "This evening" comes before "In 1 hour" in the snooze menu; it now takes the hour by its name.
