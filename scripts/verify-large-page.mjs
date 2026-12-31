@@ -15,12 +15,19 @@ export async function verifyLargePage(page, evidence) {
   const more = async () => { for (let time = 0; time < 12; time++) { await page.evaluate(time => { const last = window.__state.transcript.at(-1), id = `more-${window.__state.transcript.length}`; window.__replace({ transcript: [...window.__state.transcript, { ...last, key: id, item: { ...last.item, id, messageId: id, ordinal: last.item.ordinal + 1, text: `Message ${time}.\n\n${'It has several lines.\n\n'.repeat(12)}` } }] }); }, time); await page.waitForTimeout(60); } };
   // From here on it must not load again.
   const take = () => page.evaluate(() => { window.__form = document.querySelector('.html-visual iframe'); window.__before = window.__pageLoads.get(window.__form) ?? 0; });
+  /** Until the list has sorted its rows, which it does half a second after rows changed their places; the one of the page is put out of its order first, as rows are that were used again. */
+  const inOrder = () => page.evaluate(async () => {
+    const list = document.querySelector('.transcript-list'), rows = list.querySelector(':scope > div:first-child [data-message-key]').closest('.transcript-list > div:first-child > div > *').parentElement, row = [...rows.children].find(one => one.querySelector('.html-visual')), at = list.scrollTop;
+    const ordered = () => { const tops = [...rows.children].filter(one => one.querySelector('[data-message-key]')).map(one => Number.parseFloat(one.style.top)).filter(top => top >= 0); return tops.every((top, index) => !index || tops[index - 1] <= top); };
+    rows.moveBefore(row, row === rows.lastElementChild ? rows.firstElementChild : null); if (ordered()) throw new Error('It is out of its order');
+    for (let round = 0; !ordered(); round++) { if (round === 20) throw new Error('The list did not sort its rows'); list.scrollTop = at + (at > 2000 ? -1 : 1) * (round % 2 ? 0 : 1500); await new Promise(done => setTimeout(done, 100)); for (let wait = 0; wait < 8 && !ordered(); wait++) await new Promise(done => setTimeout(done, 100)); }
+  });
   const open = async (columns) => {
     await page.mouse.move(2, 2); await page.setViewportSize({ width: 1400, height: 900 }); await page.evaluate(activeThreadId => window.__replace({ activeThreadId }), thread); await openColumnsChat(page);
     // The page is the last but one, as while the agent goes on below it.
     await page.evaluate(() => { const [visual] = window.__state.transcript.filter(row => row.item.type === 'dynamic_tool'), rest = window.__state.transcript.filter(row => row !== visual), last = rest.at(-1); window.__replace({ fork: { ...window.__state.fork, columns: undefined }, transcript: [...rest.slice(0, -1), visual, { ...last, item: { ...last.item, type: 'assistant_message', messageId: 'c59', streaming: false, text: 'The agent goes on.' } }] }); });
     const control = page.getByRole('button', { name: /^(Columns and line width|\d columns, .*):/ }); if (await page.locator('[data-column]').count() + 1 !== columns) { await control.click(); await page.getByRole('button', { name: columns > 1 ? 'More columns' : 'Fewer columns' }).click(); await page.keyboard.press('Escape'); }
-    await list.evaluate(node => { node.scrollTop = 1e7; }); await frame.waitFor(); await page.waitForTimeout(500); await list.evaluate(node => { node.scrollTop = 1e7; }); await page.waitForTimeout(200); assert.equal(await page.locator('[data-column]').count() + 1, columns);
+    await page.waitForFunction(() => { document.querySelector('.transcript-list').scrollTop = 1e7; return document.querySelector('.html-visual iframe'); }); await page.waitForTimeout(500); await list.evaluate(node => { node.scrollTop = 1e7; }); await page.waitForTimeout(200); assert.equal(await page.locator('[data-column]').count() + 1, columns);
     await field.fill(''); await take();
   };
   // After typing it is quiet until the pointer has left.
@@ -33,8 +40,8 @@ export async function verifyLargePage(page, evidence) {
     await write(4, 55); assert.deepEqual((await state()).open, [true], `Also when a message above it grows, ${where}`);
     await field.click(); await page.keyboard.type(' L'); await page.mouse.move(2, 2); await large.waitFor({ state: 'detached' }); await page.waitForTimeout(400); assert.ok(await fromEnd() < 5, `Then the chat goes on at its end, ${where}`); await more(); await page.waitForTimeout(300); assert.ok(await fromEnd() < 5, `It stays there, ${where}`);
     assert.deepEqual([await field.inputValue(), await state()], ['Ada L', { count: 1, same: true, loads: 0, open: [] }], `What was typed is there, also far above the end, ${where}`);
-    // Nor does it go when somebody scrolls through the chat and comes back.
-    await more(); await more(); await list.evaluate(async node => { for (const to of [0, 1e7, 3000, 0, 1e7]) { node.scrollTop = to; await new Promise(done => setTimeout(done, 250)); } });
+    // Nor does it go when somebody scrolls through the chat and comes back, and the list puts its rows in order after each scroll.
+    await more(); await more(); for (const to of [0, 1e7, 3000, 0, 1e7]) { await list.evaluate((node, to) => { node.scrollTop = to; }, to); await inOrder(); }
     assert.deepEqual([await state(), await field.inputValue()], [{ count: 1, same: true, loads: 0, open: [] }, 'Ada L'], `It is there after scrolling, ${where}`);
     // A wheel on the page closes it to read on from there: the chat does not jump to its end.
     await open(columns); await rest(); await write(20); const stood = await fromEnd(); assert.ok(stood > 400, 'The chat stood still'); await page.mouse.wheel(0, -30); await large.waitFor({ state: 'detached' }); await page.waitForTimeout(400); assert.ok(await fromEnd() > stood - 60, `It reads on there, ${where}`);

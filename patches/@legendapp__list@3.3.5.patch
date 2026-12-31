@@ -1,5 +1,5 @@
 diff --git a/react.js b/react.js
-index 914d2dafaafa001c9ab6791a0a0581659295e333..5d827bffac668a7d95db08018c65530267836511 100644
+index 914d2dafaafa001c9ab6791a0a0581659295e333..89d4b193bd0c73e36568242e0adf4af81e5d5a01 100644
 --- a/react.js
 +++ b/react.js
 @@ -1426,6 +1426,11 @@ function listenForScrollEnd(ctx, params) {
@@ -54,8 +54,8 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..5d827bffac668a7d95db08018c655302
            break;
          }
        }
-+      // T3 VSCode patch: moved this way, a page inside a row keeps running. Only while a chat shows several columns.
-+      if (container.moveBefore && container.closest("[data-several-columns]")) {
++      // T3 VSCode patch: moved this way, a page inside a row keeps running.
++      if (container.moveBefore) {
 +        // The browser scrolls to what has the focus when that is moved; a sort never scrolls.
 +        const places = [];
 +        if (element.contains(element.ownerDocument.activeElement))
@@ -79,7 +79,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..5d827bffac668a7d95db08018c655302
              scrollBy();
              if (resetPaddingRafRef.current !== void 0) {
 diff --git a/react.mjs b/react.mjs
-index 95465f2ab89ce41a10553f58af83618f7310e83c..ea9945311f8ca636331d9cde99b124e3ab54750f 100644
+index 95465f2ab89ce41a10553f58af83618f7310e83c..3a3d74a76600ce090564a5fc7ec38271b171feab 100644
 --- a/react.mjs
 +++ b/react.mjs
 @@ -1405,6 +1405,11 @@ function listenForScrollEnd(ctx, params) {
@@ -134,8 +134,8 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..ea9945311f8ca636331d9cde99b124e3
            break;
          }
        }
-+      // T3 VSCode patch: moved this way, a page inside a row keeps running. Only while a chat shows several columns.
-+      if (container.moveBefore && container.closest("[data-several-columns]")) {
++      // T3 VSCode patch: moved this way, a page inside a row keeps running.
++      if (container.moveBefore) {
 +        // The browser scrolls to what has the focus when that is moved; a sort never scrolls.
 +        const places = [];
 +        if (element.contains(element.ownerDocument.activeElement))

@@ -706,8 +706,6 @@ export function createTranscriptColumns(onScrollBack: () => void) {
       layout.columnCount * Math.max(0, (scrollNode?.clientHeight ?? 0) - SEAM_OVERLAP_PX),
     attachRoot: (element: HTMLElement | null) => {
       root = element;
-      // Only then the list's patch keeps a page running while it sorts its rows.
-      scrollNode?.toggleAttribute("data-several-columns", element !== null);
       if (element) return;
       clipSeamRow(null, 0);
       watchWheel(false);

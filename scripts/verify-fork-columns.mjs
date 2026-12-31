@@ -40,18 +40,18 @@ export async function verifyForkColumns(page, evidence) {
   await openColumnsChat(page);
   const list = page.locator('.transcript-list'), control = page.getByRole('button', { name: /^(Columns and line width|\d columns, .*):/ });
   await control.waitFor(); assert.equal(await page.locator('[data-column]').count(), 0, 'One column to begin with');
-  // With one column the list sorts its rows as the library does, without the patch.
+  // With one column and with several the list sorts its rows without taking them out, or a page would load again.
   const sorted = () => page.evaluate(async () => {
     const list = document.querySelector('.transcript-list'), calls = { moveBefore: 0, insertBefore: 0 }, own = [[Element.prototype, 'moveBefore'], [Node.prototype, 'insertBefore']].map(([proto, name]) => { const old = proto[name]; proto[name] = function (...args) { if (args[0].isConnected && this === list.firstElementChild?.querySelector('[data-message-key]')?.closest('[style*="absolute"]')?.parentElement) calls[name]++; return old.apply(this, args); }; return () => { proto[name] = old; }; });
     for (let round = 0; round < 8 && !calls.moveBefore && !calls.insertBefore; round++) {
       for (let step = 0; step < 7 + round; step++) { list.scrollTop -= round % 3 === 2 ? -211 : 173; await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); }
       await new Promise(done => setTimeout(done, 800));
     }
-    own.forEach(restore => restore()); list.scrollTop = 1e7; await new Promise(done => setTimeout(done, 300)); return { ...calls, marked: list.hasAttribute('data-several-columns') };
+    own.forEach(restore => restore()); list.scrollTop = 1e7; await new Promise(done => setTimeout(done, 300)); return calls;
   });
   // It scrolls up from the end; a check before this one can have left the chat at its start.
   await page.waitForFunction(() => { document.querySelector('.transcript-list').scrollTop = 1e7; return document.querySelector('.transcript-list [data-message-key="c59"]'); });
-  const alone = await sorted(); assert.deepEqual([alone.moveBefore, alone.marked], [0, false]); assert.ok(alone.insertBefore > 0, 'It did sort');
+  const alone = await sorted(); assert.equal(alone.insertBefore, 0); assert.ok(alone.moveBefore > 0, 'It did sort');
   await control.click(); await page.getByRole('button', { name: 'More columns' }).click(); await page.keyboard.press('Escape');
   await page.locator('[data-column="0"] [data-message-key]').first().waitFor(); await page.waitForTimeout(400);
   const check = async (where) => {
@@ -61,7 +61,7 @@ export async function verifyForkColumns(page, evidence) {
     assert.deepEqual(cutPictures, [], `${where}: no picture is cut between two columns`); return numbers;
   };
   await check('at the end');
-  const beside = await sorted(); assert.deepEqual([beside.insertBefore, beside.marked], [0, true]); assert.ok(beside.moveBefore > 0, 'It moves rows without taking them out'); await check('at the end again');
+  const beside = await sorted(); assert.equal(beside.insertBefore, 0); assert.ok(beside.moveBefore > 0, 'It moves rows without taking them out'); await check('at the end again');
   // A page moves with its row from the list into the column before it without loading again.
   const pageAt = () => page.evaluate(() => { const frames = [...document.querySelectorAll('.html-visual-slot iframe')]; const slot = frames[0]?.parentElement; if (!slot) return null; const column = slot.closest('[data-column]'), box = slot.getBoundingClientRect(), list = document.querySelector('.transcript-list').getBoundingClientRect(); return { count: frames.length, column: column ? 'before' : 'list', shown: box.bottom > list.top + 60 && box.top < list.bottom - 60, loads: window.__pageLoads.get(frames[0]) ?? 0, same: (window.__page ??= frames[0]) === frames[0] }; });
   await page.waitForTimeout(300); await page.evaluate(() => { window.__page = undefined; });
@@ -100,7 +100,7 @@ export async function verifyForkColumns(page, evidence) {
   assert.ok(await page.evaluate(() => document.querySelector('[data-column="0"] [data-message-key="c0"]').getBoundingClientRect().top - document.querySelector('.transcript-list').getBoundingClientRect().top) < 40);
   // What is opened or typed stays, and the message box is the same one when the columns go.
   await page.locator('.message-text').first().evaluate(field => { field.dataset.same = 'yes'; });
-  await page.setViewportSize({ width: 560, height: 760 }); await page.locator('[data-column]').first().waitFor({ state: 'detached' }); assert.equal(await list.evaluate(element => element.hasAttribute('data-several-columns')), false);
+  await page.setViewportSize({ width: 560, height: 760 }); await page.locator('[data-column]').first().waitFor({ state: 'detached' });
   assert.match(await page.locator('.columns-control > button').getAttribute('title'), /^2 columns, 1 fits here$/);
   await page.setViewportSize({ width: 1400, height: 760 }); await page.locator('[data-column]').first().waitFor(); await page.setViewportSize({ width: 560, height: 760 }); await page.locator('[data-column]').first().waitFor({ state: 'detached' });
   assert.equal(await page.locator('.message-text').first().getAttribute('data-same'), 'yes');
