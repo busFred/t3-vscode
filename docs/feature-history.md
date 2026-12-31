@@ -32,16 +32,16 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Queue controls and task progress](#queue-controls-and-task-progress) | Edits, reorders and sends queued follow-ups, with a Ctrl+Enter Send now shortcut; shows current tasks. | v0.0.6 | v0.3.22 |
 | [Attachment presentation](#attachment-presentation) | Draft and sent previews with local recovery after closure; numbered labels with a description and a menu; cut, delete and × take pictures along, and undo brings them back. | v0.0.1 | v0.3.27 |
 | [Clipboard paste and file picker](#clipboard-paste-and-file-picker) | Image paste uses selected words as its description; local uploads survive tab closure; in Full access a too-large picked file becomes its local path. | v0.0.8 | v0.3.24 |
-| [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | Unreleased |
+| [Streaming and progressive history](#streaming-and-progressive-history) | Streams replies as appended text, loads older history and trimmed details on demand, and keeps rows separate as rich content settles. | v0.0.1 | v0.3.35 |
 | [Markdown and media](#markdown-and-media) | Formatted text with even edges, code in the theme's colors, underline, tables with a copy menu, images, video and audio. | v0.0.1 | v0.3.32 |
 | [Collapsed activity](#collapsed-activity) | Timed thought/tool groups; settled rounds fold behind one toggle, keeping steer replies and answers visible. | v0.0.1 | v0.1.13 |
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
-| [Interactive HTML graphics](#interactive-html-graphics) | Displays T3's inline HTML visualizations and mockups, larger under the resting mouse. | v0.0.8 | Unreleased |
+| [Interactive HTML graphics](#interactive-html-graphics) | Displays T3's inline HTML visualizations and mockups, larger under the resting mouse. | v0.0.8 | v0.3.35 |
 | [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors, an expanded preview and a switch to the source. | v0.0.8 | v0.3.26 |
 | [Figures](#figures) | Draws the numbers an agent writes as a figure, also maps, spreads and panels, with a table, the source and a large view. | v0.3.29 | v0.3.30 |
 | [Update pages](#update-pages) | Pages an agent keeps about a topic of a session, as editor tabs and as rows below the session. | v0.3.29 | v0.3.29 |
 | [Two-column reading](#two-column-reading) | Optional message columns over one scroll position (fork features); an earlier version was removed in v0.1.10. | v0.0.9 | v0.3.23 |
-| [Workspaces](#workspaces) | T3 Code's workspaces as VS Code windows (fork features). | v0.3.23 | Unreleased |
+| [Workspaces](#workspaces) | T3 Code's workspaces as VS Code windows (fork features). | v0.3.23 | v0.3.35 |
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions, and LaTeX algorithms as a paper prints them. | v0.0.8 | v0.3.27 |
 | [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | v0.3.22 |
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.22 |
@@ -50,7 +50,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover, where a list picks a provider or one account. | v0.0.7 | v0.3.34 |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | v0.3.20 |
-| [Editor references](#editor-references) | Inserts file ranges, words of a PDF, also of an attached one (as their LaTeX line when the source is there, else with the page), and with fork features whole files and folders, with checkout-aware labels and preserved source URIs. | v0.0.4 | Unreleased |
+| [Editor references](#editor-references) | Inserts file ranges, words of a PDF, also of an attached one (as their LaTeX line when the source is there, else with the page), and with fork features whole files and folders, with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.3.35 |
 | [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | v0.3.28 |
 | [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | v0.3.21 |
 | [Saved turn diffs](#saved-turn-diffs) | Shows agent-only response files, counts, the current checkpoint checkout branch and files merged in from a subagent checkout. | v0.0.6 | v0.3.0 |
@@ -388,13 +388,13 @@ Task entries open independent editor tabs with the same preview/keep behavior. E
 
 ### Workspaces
 
-#### Unreleased — no tab for a single project
+#### v0.3.35 — no tab for a single project
 
 - The **Workspaces** tab is hidden whenever the window shows one project. Until now a workspace with one project that had opened the window kept it.
 - The ways that remain there: **Open Workspace…** in the Command Palette, which got **New workspace…**, and **Edit** when the open one is chosen. Deleting needs a window with several projects or none, or T3 Code.
 - Validation: `projectGroups.test.ts`; `verify-workspaces.mjs` in real VS Code.
 
-#### Unreleased — the filter means what it says
+#### v0.3.35 — the filter means what it says
 
 - **Only those complete on this computer** no longer lets the open workspace through when a project of it is missing.
 - Validation: `verify-fork-sessions.mjs`.
@@ -1979,7 +1979,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Streaming and progressive history
 
-#### Unreleased — the newest message stays in view
+#### v0.3.35 — the newest message stays in view
 
 - When many rows came at once, the chat could stop a screen or more above its newest message. The list goes to the end it estimates and, once the rows are measured, to the real one. It gave up the second step when it took the first for the reader's own scrolling: when the first was reported late, when a place came back rounded to a whole pixel, or when the taller rows came just after the report.
 - Now the place where the list itself last put the reader as the end counts as the end until they scroll. Patched in `patches/@legendapp__list@3.3.5.patch`.
@@ -2232,7 +2232,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Interactive HTML graphics
 
-#### Unreleased — a page grows under the resting mouse (fork features)
+#### v0.3.35 — a page grows under the resting mouse (fork features)
 
 - As T3 Code does it: the page itself goes to the top layer and is scaled there, up to 1144 px of its width or the window. It never loads again or lays out anew, its place in the chat stays, and it closes like a picture: Escape, moving away, a click beside it.
 - Nothing outside a frame sees the pointer in it, so the extension asks for the page with `?t3-pointer`. The server then adds a script that reports the rest and is quiet once someone clicks, types or scrolls, until the pointer has left. An older server adds none. With that script Escape also works while the page has the focus, for **Open large** too.
@@ -2837,7 +2837,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 
 ### Editor references
 
-#### Unreleased — PDFs of messages, and the page
+#### v0.3.35 — PDFs of messages, and the page
 
 - The name of an attached PDF opens it in VS Code's own PDF editor, from a private copy in the extension's own storage, whichever machine the session runs on: in a message, in its text, in an answer and in a guest's message. Where nothing shows PDFs it goes to the browser, as VS Code would only say that the file is binary. A link to a PDF on the disk opens the same way; it used to fail as a text.
 - The reference of an attached PDF is `file:name.pdf?attachment=id`, without a folder, as the agent knows it by its name; the path of the copy would mislead it, above all on another machine. The id tells two versions with one name apart, and a click opens that one; a link without it, as an agent writes it, opens the newest. The copy's own path (`attached-pdfs/id/name.pdf`) tells which attachment it is, so **Alt+K** still knows it after VS Code restored the tab. Windows writes the drive letter of a path small or large, so paths are compared with `path.relative`.

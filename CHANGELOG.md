@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.3.35
 
 ### Added
 
 - **An attached PDF opens in VS Code:** click its name in a message, in the text or in an answer. Mark words and press **Alt+K** to quote them, such as `@"notes.pdf (page 3)"`. This also works when the session runs on another computer. A new VS Code shows PDFs itself; an older one needs an extension for it, or the browser opens, as before.
-- **A page in the chat shows larger when the mouse rests on it**, like a picture. It is the same page, so what you typed stays. The chat stands still under it while the agent goes on, and catches up when you leave. While you click, type or scroll in it, it keeps its size until the mouse has left and come back. This needs **Fork Features** and the mt3 version that follows 0.1.18-rev.15; with an older one **Open large** stays the way.
+- **A page in the chat shows larger when the mouse rests on it**, like a picture. It is the same page, so what you typed stays. The chat stands still under it while the agent goes on, and catches up when you leave. While you click, type or scroll in it, it keeps its size until the mouse has left and come back. This needs **Fork Features** and an mt3 version newer than 0.1.18-rev.16; with an older one **Open large** stays the way.
 - **Alt+K** in any PDF adds the page of the marked words. Words that go over several pages get a range, such as `(pages 3-4)`. When the LaTeX source of the PDF is found, the reference gives its lines instead. When no page is found, or several places have the words, the words are added alone.
 
 ### Changed
