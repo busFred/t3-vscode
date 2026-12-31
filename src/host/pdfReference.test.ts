@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { fileReferenceLabel, formatComposerMessage, insertFileReference } from "../shared/composerContext.js";
 import { splitMessageReferences } from "../shared/messageReferences.js";
 import { parseDraftTransfer } from "../shared/viewDraft.js";
@@ -96,5 +96,8 @@ test("An attached PDF opens from a copy with its own name, once loaded, and in t
   if (process.platform !== "win32") assert.equal((await stat(file)).mode & 0o777, 0o600);
   await rm(file); await pdfs.open({ attachmentId: "a", name: "my: notes.pdf" }, "https://machine/a", port); assert.equal(loads, 2, "A copy that was cleaned away is loaded again"); assert.equal(await readFile(shown[2]!, "utf8"), "%PDF");
   await assert.rejects(pdfs.open({ attachmentId: "b", name: "b.pdf" }, "https://machine/gone", port), /b\.pdf could not be loaded/); assert.equal(attachedPdfName("/code/paper.pdf"), null);
+  // VS Code writes a drive letter small, and Windows may write it large.
+  for (const [drive, temp] of [["c", "C"], ["C", "c"], ["c", "c"]]) assert.equal(attachedPdfName(`${drive}:\\Users\\me\\Temp\\t3-vscode-pdf-Ab12\\file-Cd34\\paper.pdf`, `${temp}:\\Users\\me\\Temp`, win32), "paper.pdf");
+  assert.equal(attachedPdfName("d:\\Users\\me\\Temp\\t3-vscode-pdf-Ab12\\file-Cd34\\paper.pdf", "C:\\Users\\me\\Temp", win32), null);
   viewer = false; await pdfs.open({ attachmentId: "a", name: "a.pdf" }, "https://machine/a", port); assert.equal(shown.at(-1), "https://machine/a");
 });

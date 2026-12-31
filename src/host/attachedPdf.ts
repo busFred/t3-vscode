@@ -1,6 +1,7 @@
 import { mkdtemp, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import * as NodePath from "node:path";
+import { join } from "node:path";
 import { download } from "./machineFiles.js";
 
 const FOLDER = "t3-vscode-pdf-", MAX_BYTES = 512 * 1024 * 1024;
@@ -10,8 +11,8 @@ export function pdfFileName(name: string): string {
   return `${stem || "attachment"}.pdf`;
 }
 /** The name of an attached PDF by the file it was opened from. The path alone says it, so it also holds after VS Code restored the tab. */
-export function attachedPdfName(path: string): string | null {
-  const folder = dirname(dirname(path)); return basename(folder).startsWith(FOLDER) && dirname(folder) === tmpdir() ? basename(path) : null;
+export function attachedPdfName(path: string, temp = tmpdir(), { basename, dirname, relative }: Pick<typeof NodePath, "basename" | "dirname" | "relative"> = NodePath): string | null {
+  const folder = dirname(dirname(path)); return basename(folder).startsWith(FOLDER) && relative(temp, dirname(folder)) === "" ? basename(path) : null;
 }
 export interface AttachedPdf { readonly attachmentId: string; readonly name: string }
 export interface PdfPort {
