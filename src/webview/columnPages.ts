@@ -2,10 +2,10 @@ import { closeLargePage } from "./largePage";
 
 /**
  * An interactive page crosses the seam between two columns with its row, which is mounted in both then. The page itself
- * exists once: it moves to the copy that shows, with `moveBefore`, which keeps it running, and large if it is
+ * exists once, also when the number of columns changes: it moves to the copy that shows, with `moveBefore`, which keeps it running, and large if it is
  * (`largePage.ts`), where `append` would load it again.
  */
-interface Page { readonly element: HTMLElement; readonly url: string; readonly slots: Set<HTMLElement>; readonly loaded: Set<() => void> }
+interface Page { ready: boolean; readonly element: HTMLElement; readonly url: string; readonly slots: Set<HTMLElement>; readonly loaded: Set<() => void> }
 const pages = new Map<string, Page>();
 const keyOf = new WeakMap<HTMLElement, string>();
 type Movable = HTMLElement & { moveBefore?: (node: Node, before: Node | null) => void };
@@ -20,14 +20,15 @@ export function attachPage(key: string, slot: HTMLElement, url: string, create: 
   if (!page || page.url !== url) {
     if (page) remove(page);
     const element = document.createElement("div"); element.className = "html-visual-page"; element.append(create());
-    const next: Page = { element, url, slots: page?.slots ?? new Set(), loaded: page?.loaded ?? new Set() };
+    const next: Page = { ready: false, element, url, slots: page?.slots ?? new Set(), loaded: page?.loaded ?? new Set() };
     // The load of a frame does not bubble.
-    element.addEventListener("load", () => next.loaded.forEach((listener) => listener()), true);
+    element.addEventListener("load", () => { next.ready = true; next.loaded.forEach((listener) => listener()); }, true);
     pages.set(key, page = next);
   }
   const own = page;
   keyOf.set(slot, key); own.slots.add(slot); own.loaded.add(onLoad);
   if (!own.element.isConnected) place(own, slot);
+  if (own.ready) onLoad();
   return () => {
     own.slots.delete(slot); own.loaded.delete(onLoad);
     if (own.element.parentElement !== slot && own.element.isConnected) return;

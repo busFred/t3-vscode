@@ -17,12 +17,16 @@ let row: string | null = null, large = false, wheeled = false;
 const watchers = new Set<() => void>();
 const say = () => { for (const watcher of watchers) watcher(); };
 export const watchLargeRow = (watcher: () => void) => { watchers.add(watcher); return () => { watchers.delete(watcher); }; };
-/** The row whose page was large last. The list keeps it mounted, also afterwards, or what was typed there would go once the chat has moved on. */
+/** The row whose page was large or clicked into last. The list keeps it mounted, also afterwards, or what was typed there would go once the chat has moved on. */
 export const keptRow = (): string | null => row;
 /** The row whose page is large now: the chat stands still under it. */
 export const largeRow = (): string | null => large ? row : null;
 /** A wheel closed the last one: the reader goes on from there. */
 export const leftByWheel = (): boolean => wheeled;
+/** Somebody works in `page` at its size in the chat. */
+export function keepRow(page: Element): void {
+  const own = page.closest<HTMLElement>("[data-message-key]")?.dataset.messageKey; if (own !== undefined && own !== row && !large) { row = own; say(); }
+}
 /** Call the result when `page` is no longer large. A page outside the chat's rows, as in a question, holds nothing. */
 export function holdRow(page: Element): () => void {
   const own = page.closest<HTMLElement>("[data-message-key]")?.dataset.messageKey; if (own === undefined) return () => {};

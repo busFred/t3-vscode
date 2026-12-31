@@ -66,6 +66,14 @@ export async function verifyLargePage(page, evidence) {
   });
   assert.deepEqual([moved, await field.inputValue(), await state()], [['last large', 'first large', 'last large'], 'Bob', { count: 1, same: true, loads: 0, open: [true] }], 'It moved to the other column and back');
   await page.mouse.move(2, 2); await large.waitFor({ state: 'detached' });
+  // The window gets narrow until one column fits, and wide again, with text that is not sent and a page that was never large: first in the last column, then in the one before it.
+  for (const before of [false, true]) {
+    await page.evaluate(activeThreadId => window.__replace({ activeThreadId, transcript: [] }), thread); await openColumnsChat(page); await page.locator('[data-column] [data-message-key]').first().waitFor();
+    for (let step = 0; step < 80; step++) { const at = await top(); if (at && at[0] === before && at[1] > 60 && at[1] < 300) break; await list.evaluate((node, by) => { node.scrollTop += by; }, !at ? -400 : at[0] && !before ? -90 : !at[0] && before ? 90 : at[1] < 60 ? -60 : 60); await page.waitForTimeout(40); }
+    assert.equal((await top())?.[0], before); await page.waitForTimeout(700); await page.mouse.move(2, 2); await field.fill(''); await take(); await page.keyboard.type('Mia');
+    for (const [width, columns] of [[560, 0], [1400, 1], [560, 0], [1400, 1]]) { await page.setViewportSize({ width, height: 900 }); await page.waitForFunction(count => document.querySelectorAll('[data-column]').length === count, columns); await page.waitForTimeout(300); assert.deepEqual([await state(), await field.inputValue()], [{ count: 1, same: true, loads: 0, open: [] }, 'Mia'], `The page and its text stay at ${width} px, begun in the ${before ? 'first' : 'last'} column`); }
+  }
+  await open(2); await page.waitForTimeout(300);
   // The button that opened it keeps the focus, and the list sorts its rows half a second after a scroll: the browser scrolls to what has the focus when that is moved, and the chat must not.
   await page.locator('.html-visual:has(iframe)').getByRole('button', { name: 'Open visualization large' }).click(); await asked.waitFor(); await page.keyboard.press('Escape'); await asked.waitFor({ state: 'detached' });
   const thrown = await page.evaluate(async () => {
