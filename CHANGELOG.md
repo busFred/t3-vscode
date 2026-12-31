@@ -15,7 +15,7 @@
 ### Fixed
 
 - A page in the chat keeps what you typed in it when you scroll away and back, or when the window gets too narrow for two columns. This holds for the page you clicked into last.
-- **Alt+K** on the same words of a PDF a second time adds the words again. Before, it could add the whole PDF.
+- **Alt+K** on the same words of a PDF a second time adds the words again. Before, it could add the whole PDF. In LaTeX Workshop's viewer it still does when the clipboard already had these words; a message then says to mark one word more or less.
 - With several columns, the chat no longer jumps back to a button you clicked after you scrolled away from it.
 - A chat that stands at its newest message stays there when many messages arrive at once. Before, it could stop some way above it.
 - The filter **Only those complete on this computer** in **Workspaces** also hides the open workspace when a project of it is missing.

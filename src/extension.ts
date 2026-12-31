@@ -299,13 +299,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (pdf) {
         const chosen = provider.chosenChat();
         try {
-          const folder = vscode.workspace.getWorkspaceFolder(pdf)?.uri.fsPath, { words, byHand } = await pdfWords.read(pdf.toString());
+          const folder = vscode.workspace.getWorkspaceFolder(pdf)?.uri.fsPath, { words, byHand, unchanged } = await pdfWords.read(pdf.toString());
           const attached = attachedPdfAt(pdf.fsPath, attachedPdfs.folder), reference = attached ? attachedPdfReference(attached, words) : await pdfReference({ pdf: pdf.fsPath, words, workspaceRoot: folder, uriOf: (path) => vscode.Uri.file(path).toString() });
           const pages = reference.text && !reference.range ? await readPdfPages({ pdf: pdf.fsPath, words }) : [];
           await provider.insertReference(pages.length === 1 ? { ...reference, pages: pages[0]! } : reference, chosen);
           if (pages.length > 1) void nativeUi.showInformationMessage("These words stand on several pages, so no page was added. Mark more words to add it.");
           if (byHand) await nativeUi.showInformationMessage(`Added the words you copied: “${shownWords(words)}”`);
-          if (!words) await nativeUi.showInformationMessage("The whole PDF was added. To add words of it, mark them, press Ctrl+C and then Alt+K.");
+          if (!words) await nativeUi.showInformationMessage(`The whole PDF was added. To add words of it, mark them, press Ctrl+C and then Alt+K.${unchanged ? " If you did that, the clipboard already had the same words: mark one word more or less." : ""}`);
         } catch (cause) { await nativeUi.showErrorMessage(cause instanceof Error ? cause.message : String(cause)); }
         return;
       }

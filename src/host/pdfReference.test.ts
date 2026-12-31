@@ -49,6 +49,9 @@ test("The clipboard keeps its text, and only what was copied from the open PDF c
   marked = ""; clipboard = "copied by hand";
   assert.deepEqual(await words.read("a.pdf"), { words: "copied by hand", byHand: true }); assert.equal(await read(), "", "It counts once");
   clipboard = "from another tab"; await words.noteOpen(null); await words.noteOpen("a.pdf"); assert.equal(await read(), "");
+  // A viewer that copies only by hand: the same words copied again cannot be told from the old ones, so the person hears of it.
+  clipboard = "first"; await words.noteOpen("a.pdf", true); clipboard = "quoted"; assert.equal((await words.read("a.pdf")).byHand, true); await words.noteOpen(null); await words.noteOpen("a.pdf"); clipboard = "quoted";
+  assert.deepEqual(await words.read("a.pdf"), { words: "", byHand: false, unchanged: true }); clipboard = ""; assert.deepEqual(await words.read("a.pdf"), { words: "", byHand: false }, "Nothing copied at all");
   clipboard = "from another program"; await words.noteOpen("a.pdf", true); assert.equal(await read(), "");
   clipboard = marked = "the same words"; await words.noteOpen("a.pdf", true); assert.deepEqual(await words.read("a.pdf"), { words: "the same words", byHand: false }, "Copied before, as by the quote before it"); assert.equal(clipboard, "the same words");
 });

@@ -34,7 +34,8 @@ const COPY_LIMIT_MS = 400, LOOK_AGAIN_MS = 50;
 /**
  * The words marked in the PDF that is open. Most viewers copy them on request, and a text that was in the clipboard comes back. LaTeX
  * Workshop's viewer copies only on the person's Ctrl+C, so a text copied since the PDF came to the front counts too (`byHand`); an older
- * one never does.
+ * one never does. The same words copied again look like the older ones (`unchanged`): VS Code tells an extension the text only, not when
+ * it was copied.
  */
 export class PdfWords {
   private opened: { readonly pdf: string; readonly clipboard: string | null } | null = null;
@@ -47,7 +48,7 @@ export class PdfWords {
     const clipboard = await this.clipboard.readText();
     if (this.opened === opened) this.opened = { pdf: opened.pdf, clipboard };
   }
-  async read(pdf: string): Promise<{ readonly words: string; readonly byHand: boolean }> {
+  async read(pdf: string): Promise<{ readonly words: string; readonly byHand: boolean; readonly unchanged?: boolean }> {
     const before = await this.clipboard.readText(); let marked = "";
     try {
       // Emptied, as the same words can be in it already. Without a text there may be a picture, which this interface cannot bring back.
@@ -56,7 +57,8 @@ export class PdfWords {
       for (let waited = 0; !marked && waited < COPY_LIMIT_MS; waited += LOOK_AGAIN_MS) { await this.wait(LOOK_AGAIN_MS); marked = await this.clipboard.readText(); }
     } finally { if (before) await this.clipboard.writeText(before); }
     if (marked.trim()) return { words: marked, byHand: false };
-    const { opened } = this; if (opened?.pdf !== pdf || opened.clipboard === null || opened.clipboard === before || !before.trim()) return { words: "", byHand: false };
+    const { opened } = this; if (opened?.pdf !== pdf || opened.clipboard === null || !before.trim()) return { words: "", byHand: false };
+    if (opened.clipboard === before) return { words: "", byHand: false, unchanged: true };
     // It counts once; the next words are copied anew.
     this.opened = { pdf, clipboard: before };
     return { words: before, byHand: true };
