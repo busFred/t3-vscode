@@ -190,7 +190,6 @@ export class BridgeHandler {
   /** One private (0700, unpredictable) folder per session for images opened without a file of their own. */
   private imageFolder: Promise<string> | undefined;
   private imageCount = 0;
-  private readonly attachedPdfs = new AttachedPdfs();
   private readonly hostState: HostState;
   private readonly registry: WebviewRegistry;
   private readonly showSettings: () => PromiseLike<unknown>;
@@ -200,6 +199,7 @@ export class BridgeHandler {
     offer?: (message: string, action: string) => PromiseLike<boolean> };
   private readonly openDiff: (diff: TurnDiff, load: (file: TurnDiffFile) => Promise<ReviewDiffFileContentsResult>, path?: string) => Promise<void>;
   private readonly viewActions: {
+      attachedPdfs?: AttachedPdfs;
       chatTab?: (viewId: string, params: Record<string, unknown>) => Promise<void>;
       openSessionTab?: (threadId: string, preview: boolean, sourceViewId?: string) => PromiseLike<string | void>;
       keepTab?: (viewId: string) => PromiseLike<unknown>;
@@ -786,7 +786,7 @@ export class BridgeHandler {
   }
   private async openAttachedPdf(id: string, source: ChatAssetSource, pdf: AttachedPdf, viewId: string): Promise<void> {
     const { url } = await this.hostState.chatAsset(id, source, { kind: "attachment", attachmentId: pdf.attachmentId }, viewId), vscode = await import("vscode");
-    await this.attachedPdfs.open(pdf, url, {
+    await this.viewActions.attachedPdfs?.open(pdf, url, {
       hasViewer: () => vscode.extensions.all.some(({ packageJSON }) => ((packageJSON as { contributes?: { customEditors?: ReadonlyArray<{ selector?: ReadonlyArray<{ filenamePattern?: string }> }> } }).contributes?.customEditors ?? [])
         .some(({ selector }) => selector?.some(({ filenamePattern }) => /\bpdf\b/i.test(filenamePattern ?? "")))),
       open: (path) => vscode.commands.executeCommand("vscode.open", vscode.Uri.file(path)),

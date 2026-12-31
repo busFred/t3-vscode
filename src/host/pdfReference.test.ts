@@ -7,11 +7,11 @@ import { fileReferenceLabel, formatComposerMessage, insertFileReference } from "
 import { splitMessageReferences } from "../shared/messageReferences.js";
 import { parseDraftTransfer } from "../shared/viewDraft.js";
 import { fileURLToPath } from "node:url";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, readdir, stat, utimes } from "node:fs/promises";
 import { relabelWorktreeReferences } from "../shared/worktreeReferences.js";
 import { recallMessage } from "../shared/messageHistory.js";
 import { pagesWith, readPdfPages } from "./pdfPages.js";
-import { AttachedPdfs, attachedPdfName, pdfFileName } from "./attachedPdf.js";
+import { AttachedPdfs, attachedPdfAt, pdfFileName } from "./attachedPdf.js";
 import { PdfWords, attachedPdfReference, pdfReference } from "./pdfReference.js";
 
 const uriOf = (path: string) => `file://${path}`;
@@ -87,17 +87,30 @@ test("A quote of an attached PDF names it with its page, in the message and when
 });
 
 test("An attached PDF opens from a copy with its own name, once loaded, and in the browser where nothing shows PDFs", async (t) => {
-  let loads = 0, viewer = true; const shown: string[] = [];
-  const pdfs = new AttachedPdfs(async (url) => { loads += 1; if (url.endsWith("gone")) throw new Error("404"); return { bytes: new TextEncoder().encode("%PDF"), type: "application/pdf" }; });
-  const port = { hasViewer: () => viewer, open: async (path: string) => { shown.push(path); }, openExternal: async (url: string) => { shown.push(url); } };
-  await pdfs.open({ attachmentId: "a", name: "../my: notes.PDF" }, "https://machine/a", port); await pdfs.open({ attachmentId: "a", name: "../my: notes.PDF" }, "https://machine/a", port);
-  const file = shown[0]!; t.after(() => rm(join(file, "../.."), { recursive: true, force: true }));
-  assert.deepEqual([shown[1], loads, attachedPdfName(file), pdfFileName("../my: notes.PDF")], [file, 1, "my- notes.pdf", "my- notes.pdf"]); assert.equal(await readFile(file, "utf8"), "%PDF");
+  let loads = 0, viewer = true; const shown: string[] = [], folder = join(await mkdtemp(join(tmpdir(), "attached-")), "attached-pdfs"); t.after(() => rm(join(folder, ".."), { recursive: true, force: true }));
+  const load = async (url: string) => { loads += 1; if (url.endsWith("gone")) throw new Error("404"); return { bytes: new TextEncoder().encode("%PDF"), type: "application/pdf" }; }, pdfs = new AttachedPdfs(folder, load);
+  const port = { hasViewer: () => viewer, open: async (path: string) => { shown.push(path); }, openExternal: async (url: string) => { shown.push(url); } }, notes = { attachmentId: "a", name: "../my: notes.PDF" };
+  await Promise.all([pdfs.open(notes, "https://machine/a", port), pdfs.open(notes, "https://machine/a", port)]); await new AttachedPdfs(folder, load).open(notes, "https://machine/a", port);
+  const file = shown[0]!;
+  assert.deepEqual([shown, loads, attachedPdfAt(file, folder), pdfFileName(notes.name)], [[file, file, file], 1, { attachmentId: "a", name: "my- notes.pdf" }, "my- notes.pdf"]); assert.equal(await readFile(file, "utf8"), "%PDF");
   if (process.platform !== "win32") assert.equal((await stat(file)).mode & 0o777, 0o600);
-  await rm(file); await pdfs.open({ attachmentId: "a", name: "my: notes.pdf" }, "https://machine/a", port); assert.equal(loads, 2, "A copy that was cleaned away is loaded again"); assert.equal(await readFile(shown[2]!, "utf8"), "%PDF");
-  await assert.rejects(pdfs.open({ attachmentId: "b", name: "b.pdf" }, "https://machine/gone", port), /b\.pdf could not be loaded/); assert.equal(attachedPdfName("/code/paper.pdf"), null);
+  await rm(file); await pdfs.open(notes, "https://machine/a", port); assert.equal(loads, 2, "A copy that was cleaned away is loaded again"); assert.equal(await readFile(file, "utf8"), "%PDF");
+  await assert.rejects(pdfs.open({ attachmentId: "b", name: "b.pdf" }, "https://machine/gone", port), /b\.pdf could not be loaded/); await assert.rejects(pdfs.open({ attachmentId: "../b", name: "b.pdf" }, "https://machine/b", port), /could not be loaded/);
+  viewer = false; await pdfs.open(notes, "https://machine/a", port); assert.equal(shown.at(-1), "https://machine/a");
+  assert.equal(attachedPdfAt("/code/paper.pdf", folder), null); assert.equal(attachedPdfAt(join(folder, "a.pdf"), folder), null);
   // VS Code writes a drive letter small, and Windows may write it large.
-  for (const [drive, temp] of [["c", "C"], ["C", "c"], ["c", "c"]]) assert.equal(attachedPdfName(`${drive}:\\Users\\me\\Temp\\t3-vscode-pdf-Ab12\\file-Cd34\\paper.pdf`, `${temp}:\\Users\\me\\Temp`, win32), "paper.pdf");
-  assert.equal(attachedPdfName("d:\\Users\\me\\Temp\\t3-vscode-pdf-Ab12\\file-Cd34\\paper.pdf", "C:\\Users\\me\\Temp", win32), null);
-  viewer = false; await pdfs.open({ attachmentId: "a", name: "a.pdf" }, "https://machine/a", port); assert.equal(shown.at(-1), "https://machine/a");
+  for (const [drive, own] of [["c", "C"], ["C", "c"], ["c", "c"]]) assert.deepEqual(attachedPdfAt(`${drive}:\\Users\\me\\attached-pdfs\\a\\paper.pdf`, `${own}:\\Users\\me\\attached-pdfs`, win32), { attachmentId: "a", name: "paper.pdf" });
+  assert.equal(attachedPdfAt("d:\\paper.pdf", "C:\\Users\\me\\attached-pdfs", win32), null);
+});
+
+test("Copies of attached PDFs go after a week without use, but never one that a tab shows", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "attached-")), folder = join(home, "attached-pdfs"); t.after(() => rm(home, { recursive: true, force: true }));
+  const pdfs = new AttachedPdfs(folder, async () => ({ bytes: new TextEncoder().encode("%PDF"), type: "application/pdf" })), port = { hasViewer: () => true, open: async () => {}, openExternal: async () => {} };
+  await pdfs.clean([]);
+  for (const attachmentId of ["old", "shown", "new"]) await pdfs.open({ attachmentId, name: "a.pdf" }, "https://machine/a", port);
+  const past = new Date(Date.now() - 8 * 24 * 60 * 60_000); await mkdir(join(home, "beside")); await writeFile(join(folder, "a note.txt"), "mine");
+  for (const one of [join(folder, "old"), join(folder, "shown"), join(home, "beside"), join(folder, "a note.txt")]) await utimes(one, past, past);
+  await pdfs.clean([join(folder, "shown", "a.pdf"), "/code/paper.pdf"]);
+  assert.deepEqual((await readdir(folder)).sort(), ["a note.txt", "new", "shown"]); assert.deepEqual((await readdir(home)).sort(), ["attached-pdfs", "beside"]);
+  await pdfs.clean([]); assert.ok((await readdir(folder)).includes("shown"), "Its week begins when its tab is closed");
 });

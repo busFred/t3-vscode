@@ -26,7 +26,7 @@ import { MultiEnvironmentClient } from "./host/multiEnvironmentClient.js";
 import { EnvironmentCatalog } from "./host/environmentCatalog.js";
 import { createSharedMachineList, machinesManagedInT3Code } from "./host/sharedMachineList.js";
 import { PdfWords, attachedPdfReference, pdfReference, shownWords } from "./host/pdfReference.js";
-import { attachedPdfName } from "./host/attachedPdf.js";
+import { AttachedPdfs, attachedPdfAt } from "./host/attachedPdf.js";
 import { readPdfPages } from "./host/pdfPages.js";
 import { registerEnvironmentCommands } from "./host/environmentCommands.js";
 import { getWorkspaceContext } from "./host/workspaceContext.js";
@@ -161,7 +161,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     setIgnored: (environmentId, ignored) => catalog.setIgnored(environmentId, ignored ? "reconnecting" : null),
     signIn: (environmentId) => environmentControls.signInAgain(environmentId),
   });
+  const attachedPdfs = new AttachedPdfs(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "attached-pdfs"));
+  // By then VS Code has restored the tabs, whose copies stay.
+  const cleaning = setTimeout(() => { attachedPdfs.clean(vscode.window.tabGroups.all.flatMap(({ tabs }) => tabs.flatMap(({ input }) => input instanceof vscode.TabInputCustom || input instanceof vscode.TabInputText ? [input.uri.fsPath] : []))).catch(() => undefined); }, 60_000);
+  context.subscriptions.push({ dispose: () => clearTimeout(cleaning) });
   const bridge = new BridgeHandler(hostState, registry, showSettings, undefined, registerNativeDiff(context), {
+    attachedPdfs,
     openSessionTab: (threadId, preview, sourceViewId) => provider.openSession(threadId, preview, sourceViewId),
     keepTab: (id) => provider.keepTab(id),
     chatTab: (id, params) => provider.chatTab(id, params),
@@ -294,7 +299,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (pdf) {
         try {
           const folder = vscode.workspace.getWorkspaceFolder(pdf)?.uri.fsPath, { words, byHand } = await pdfWords.read(pdf.toString());
-          const attached = attachedPdfName(pdf.fsPath), reference = attached ? attachedPdfReference(attached, words) : await pdfReference({ pdf: pdf.fsPath, words, workspaceRoot: folder, uriOf: (path) => vscode.Uri.file(path).toString() });
+          const attached = attachedPdfAt(pdf.fsPath, attachedPdfs.folder), reference = attached ? attachedPdfReference(attached.name, words) : await pdfReference({ pdf: pdf.fsPath, words, workspaceRoot: folder, uriOf: (path) => vscode.Uri.file(path).toString() });
           const pages = reference.text && !reference.range ? await readPdfPages({ pdf: pdf.fsPath, words }) : [];
           await provider.insertReference(pages.length === 1 ? { ...reference, pages: pages[0]! } : reference);
           if (pages.length > 1) void nativeUi.showInformationMessage("These words stand on several pages, so no page was added. Mark more words to add it.");
