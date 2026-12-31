@@ -83,6 +83,14 @@ try {
   await dialog(page).getByRole("button", { name: "Open in New Window", exact: true }).click();
   await until("a second window", async () => pages().length === 2 && (await windows()).find((entry) => entry.file?.endsWith("Docs only.code-workspace")));
   assert.equal((await windows()).filter((entry) => entry.file === here.file).length >= 1, true);
+  // It has one project, so no Workspaces tab; the Command Palette still leads to every workspace, to a new one and to editing its own.
+  const single = pages().find((entry) => entry !== page), names = await inSidebar(single, ".sidebar-tabs [role=tab]");
+  assert.deepEqual((await names.allTextContents()).map((text) => text.replace(/[\s\d]+$/, "")), ["Sessions", "Worktrees", "Scheduled"]);
+  const openWorkspace = async () => { await single.keyboard.press("F1"); const palette = quick(single); await palette.input.fill(">T3 VSCode: Open Workspace"); await palette.row("Open Workspace").first().click(); await quick(single).title("Open workspace"); return quick(single); };
+  step = await openWorkspace(); await step.row("Release work").first().waitFor(); await step.row("Docs only").getByText("Open here").waitFor();
+  if (evidence) await step.widget.screenshot({ path: join(evidence, "workspace-one-project.png") });
+  await step.row("New workspace…").click(); step = quick(single); await step.title("New workspace"); await single.keyboard.press("Escape");
+  step = await openWorkspace(); await step.row("Docs only").click(); await single.getByRole("button", { name: "Edit", exact: true }).click(); step = quick(single); await step.title("Edit workspace"); await single.keyboard.press("Escape");
   console.log("PASS: workspaces in real VS Code: made in two steps, a missing project copied after OK, opened here and in a new window, followed while open with settings and hand-added folders kept, and VS Code's own menu only where it does something.");
   async function tabsOf(target, name) { await (await inSidebar(target, `.sidebar-tabs [data-tab=${name.toLowerCase()}]`)).click(); }
 } catch (error) {

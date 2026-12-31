@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- **Workspaces** is hidden in every window with a single project, also when a workspace opened it. **T3 VSCode: Open Workspace…** in the Command Palette still lists all workspaces. It can now make one with **New workspace…**, and offers **Edit** when you choose the one that is open.
+
 ### Fixed
 
 - The filter **Only those complete on this computer** in **Workspaces** also hides the open workspace when a project of it is missing.

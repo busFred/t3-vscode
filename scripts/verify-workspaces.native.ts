@@ -49,7 +49,7 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push({ dispose: () => { clearInterval(timer); void host.dispose(); } });
   const started = `${process.pid} ${vscode.workspace.workspaceFile?.fsPath ?? "empty"}\n`;
   await appendFile(join(scratch, "started"), started);
-  void vscode.commands.executeCommand("t3.webview.focus");
+  void vscode.commands.executeCommand("setContext", "t3-vscode.keepsWorkspaces", true); void vscode.commands.executeCommand("t3.webview.focus");
   const report = () => writeFile(join(scratch, `window-${process.pid}.json`), JSON.stringify({ file: vscode.workspace.workspaceFile?.fsPath ?? null, folders: vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath) ?? [] }));
   await report(); context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(report));
   await delay(0);

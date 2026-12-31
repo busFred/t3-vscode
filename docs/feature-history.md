@@ -388,6 +388,12 @@ Task entries open independent editor tabs with the same preview/keep behavior. E
 
 ### Workspaces
 
+#### Unreleased — no tab for a single project
+
+- The **Workspaces** tab is hidden whenever the window shows one project. Until now a workspace with one project that had opened the window kept it.
+- The ways that remain there: **Open Workspace…** in the Command Palette, which got **New workspace…**, and **Edit** when the open one is chosen. Deleting needs a window with several projects or none, or T3 Code.
+- Validation: `projectGroups.test.ts`; `verify-workspaces.mjs` in real VS Code.
+
 #### Unreleased — the filter means what it says
 
 - **Only those complete on this computer** no longer lets the open workspace through when a project of it is missing.

@@ -137,7 +137,7 @@ The **Tasks** tab also groups this window’s projects by machine, with fold sta
 
 ### Workspaces
 
-With **Fork Features: Enabled** on, the **Workspaces** tab lists the workspaces of T3 Code: named groups of projects that open together. It is hidden in a window with a single project. **T3 VSCode: Open Workspace…** in the Command Palette works in every window.
+With **Fork Features: Enabled** on, the **Workspaces** tab lists the workspaces of T3 Code: named groups of projects that open together. It is hidden in a window with a single project, also when a workspace opened that window. **T3 VSCode: Open Workspace…** in the Command Palette works in every window: it lists all workspaces, **New workspace…** makes one, and choosing the one that is open offers **Edit**.
 
 - Click a workspace to open it in this window or in a new one. With no folder open, **Open** is the first choice.
 - **1 project missing** means that this computer has no copy of it. VS Code asks before it opens the workspace: tick what to copy, change the folder with the button on the row, and choose **OK**. Nothing is copied without that. A copy that fails can be tried again or skipped.

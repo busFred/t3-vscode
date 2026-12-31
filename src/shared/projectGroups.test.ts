@@ -49,7 +49,8 @@ test("The tabs and the name of the first one follow the window", () => {
   assert.deepEqual(tabs(state("none")), ["Projects", "workspaces", "tasks"]);
   assert.deepEqual(tabs(state("several")), ["Projects", "workspaces", "worktrees", "tasks"]);
   assert.deepEqual(tabs(state("one")), ["Sessions", "worktrees", "tasks"]);
-  assert.deepEqual(tabs(state("one", true)), ["Sessions", "workspaces", "worktrees", "tasks"]);
+  assert.deepEqual(tabs(state("one", true)), ["Sessions", "worktrees", "tasks"], "Also when a workspace with one project opened the window");
+  assert.deepEqual(tabs(state("several", true)), ["Projects", "workspaces", "worktrees", "tasks"]);
   // A T3 Code that keeps no workspaces, against one that keeps none yet.
   assert.deepEqual([tabs({ window: "several", groups: [] }), tabs({ window: "several", groups: [], workspaces: [] })], [["Projects", "worktrees", "tasks"], ["Projects", "workspaces", "worktrees", "tasks"]]);
 });

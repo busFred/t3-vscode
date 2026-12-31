@@ -102,7 +102,7 @@ export function createWorkspaceCommands(host: Host, storage: vscode.Uri) {
     }
   };
   const open = async (id: string, how: Open): Promise<void> => {
-    if (openId() === id) { await nativeUi.showInformationMessage(`This window shows “${placesOf(id).name}”.`); return; }
+    if (openId() === id) { if (await nativeUi.showInformationMessage(`This window shows “${placesOf(id).name}”.`, "Edit") === "Edit") await edit(id); return; }
     const copied = await fillIn(placesOf(id));
     if (!copied) return;
     const places = placesOf(id), known = new Set(places.present.map(({ folder }) => folder)), folders = [...places.present, ...copied.filter(({ folder }) => !known.has(folder))];
@@ -171,8 +171,10 @@ export function createWorkspaceCommands(host: Host, storage: vscode.Uri) {
       if (await nativeUi.showInformationMessage("There are no workspaces yet. A workspace opens several projects together in one window.", "New Workspace") === "New Workspace") await edit();
       return;
     }
-    const choice = await nativeUi.showQuickPick(list.map((entry) => ({ label: entry.name, description: entry.here ? "Open here" : entry.missing.length ? `${plural(entry.missing.length, "project")} missing` : "", detail: entry.projects.join(", "), id: entry.id })), { title: "Open workspace", matchOnDetail: true });
-    if (choice) await open(choice.id, "ask");
+    // A window with one project has no Workspaces tab, so making and editing one start here too.
+    const items: Array<vscode.QuickPickItem & { readonly id?: string }> = [...list.map((entry) => ({ label: entry.name, description: entry.here ? "Open here" : entry.missing.length ? `${plural(entry.missing.length, "project")} missing` : "", detail: entry.projects.join(", "), id: entry.id })), { label: "New workspace…" }];
+    const choice = await nativeUi.showQuickPick(items, { title: "Open workspace", matchOnDetail: true });
+    if (choice) await (choice.id === undefined ? edit() : open(choice.id, "ask"));
   };
   /** The window's own file follows T3 Code while it is open; other windows see to theirs. */
   const follow = coalescedRun(async () => {
