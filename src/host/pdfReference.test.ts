@@ -12,6 +12,7 @@ import { relabelWorktreeReferences } from "../shared/worktreeReferences.js";
 import { recallMessage } from "../shared/messageHistory.js";
 import { pagesWith, readPdfPages } from "./pdfPages.js";
 import { AttachedPdfs, attachedPdfAt, pdfFileName } from "./attachedPdf.js";
+import { pdfOf } from "./pdfFixture.js";
 import { PdfWords, attachedPdfReference, pdfReference } from "./pdfReference.js";
 
 const uriOf = (path: string) => `file://${path}`;
@@ -49,6 +50,7 @@ test("The clipboard keeps its text, and only what was copied from the open PDF c
   assert.deepEqual(await words.read("a.pdf"), { words: "copied by hand", byHand: true }); assert.equal(await read(), "", "It counts once");
   clipboard = "from another tab"; await words.noteOpen(null); await words.noteOpen("a.pdf"); assert.equal(await read(), "");
   clipboard = "from another program"; await words.noteOpen("a.pdf", true); assert.equal(await read(), "");
+  clipboard = marked = "the same words"; await words.noteOpen("a.pdf", true); assert.deepEqual(await words.read("a.pdf"), { words: "the same words", byHand: false }, "Copied before, as by the quote before it"); assert.equal(clipboard, "the same words");
 });
 
 test("Words of a PDF are found on their page, over line ends, ligatures and page ends", () => {
@@ -58,13 +60,7 @@ test("Words of a PDF are found on their page, over line ends, ligatures and page
   assert.deepEqual(pagesWith(texts, "common words"), [{ start: 1, end: 1 }, { start: 3, end: 3 }]); assert.deepEqual(pagesWith(texts, "not there"), []); assert.deepEqual(pagesWith(texts, " . "), []);
 });
 
-/** A PDF of one line on each page. */
-function pdfOf(lines: ReadonlyArray<string>): string {
-  const objects = ["<</Type/Catalog/Pages 2 0 R>>", `<</Type/Pages/Kids[${lines.map((_, at) => `${4 + at * 2} 0 R`).join(" ")}]/Count ${lines.length}>>`, "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
-    ...lines.flatMap((line, at) => { const content = `BT /F 12 Tf 72 700 Td (${line}) Tj ET`; return [`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F 3 0 R>>>>/Contents ${5 + at * 2} 0 R>>`, `<</Length ${content.length}>>stream\n${content}\nendstream`]; })];
-  let text = "%PDF-1.4\n"; const places = objects.map((object, at) => { const place = text.length; text += `${at + 1} 0 obj\n${object}\nendobj\n`; return place; }), start = text.length;
-  return `${text}xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${places.map((place) => `${String(place).padStart(10, "0")} 00000 n \n`).join("")}trailer<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${start}\n%%EOF`;
-}
+
 test("A process of its own reads the pages; a broken file or one that takes too long gives none", async (t) => {
   const folder = await mkdtemp(join(tmpdir(), "pdf-pages-")); t.after(() => rm(folder, { recursive: true, force: true }));
   const pdf = join(folder, "a.pdf"), broken = join(folder, "b.pdf"); await writeFile(pdf, pdfOf(["The first page", "A second one"])); await writeFile(broken, "no PDF");

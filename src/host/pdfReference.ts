@@ -48,15 +48,14 @@ export class PdfWords {
     if (this.opened === opened) this.opened = { pdf: opened.pdf, clipboard };
   }
   async read(pdf: string): Promise<{ readonly words: string; readonly byHand: boolean }> {
-    const before = await this.clipboard.readText();
-    await this.copy();
-    let marked = await this.clipboard.readText();
-    for (let waited = 0; marked === before && waited < COPY_LIMIT_MS; waited += LOOK_AGAIN_MS) { await this.wait(LOOK_AGAIN_MS); marked = await this.clipboard.readText(); }
-    if (marked !== before) {
-      // Without a text there may have been a picture, which this interface cannot bring back.
-      if (before) await this.clipboard.writeText(before);
-      if (marked.trim()) return { words: marked, byHand: false };
-    }
+    const before = await this.clipboard.readText(); let marked = "";
+    try {
+      // Emptied, as the same words can be in it already. Without a text there may be a picture, which this interface cannot bring back.
+      if (before) await this.clipboard.writeText("");
+      await this.copy(); marked = await this.clipboard.readText();
+      for (let waited = 0; !marked && waited < COPY_LIMIT_MS; waited += LOOK_AGAIN_MS) { await this.wait(LOOK_AGAIN_MS); marked = await this.clipboard.readText(); }
+    } finally { if (before) await this.clipboard.writeText(before); }
+    if (marked.trim()) return { words: marked, byHand: false };
     const { opened } = this; if (opened?.pdf !== pdf || opened.clipboard === null || opened.clipboard === before || !before.trim()) return { words: "", byHand: false };
     // It counts once; the next words are copied anew.
     this.opened = { pdf, clipboard: before };
