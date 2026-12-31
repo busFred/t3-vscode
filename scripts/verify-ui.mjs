@@ -194,7 +194,7 @@ const server = createServer((request, response) => {
   if (/^\/highlight\/[\w.-]+\.js$/.test(request.url ?? "")) { readFile(new URL(`../dist${request.url}`, import.meta.url)).then((content) => { response.writeHead(200, { "Content-Type": "text/javascript" }); response.end(content); }, () => { response.writeHead(404); response.end(); }); return; }
   if (request.url === "/mermaid.js") { response.writeHead(200, { "Content-Type": "text/javascript" }); response.end(visualsJs); return; }
   if (request.url === "/image.svg") { response.writeHead(200, { "Content-Type": "image/svg+xml" }); response.end('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80"><rect width="240" height="80" fill="#165ba8"/><text x="20" y="48" fill="white">Inline graphic</text></svg>'); return; }
-  if (request.url === "/visual.html") {
+  if (request.url.split("?")[0] === "/visual.html") {
     response.writeHead(200, { "Content-Type": "text/html" }); response.end(`<!doctype html><html><style>html{background:var(--background);color:var(--foreground);font-family:var(--font-sans)}body{margin:0}canvas{display:block;width:100%;height:100px}</style><body><h2>Interactive graphic</h2><canvas id="chart" width="500" height="100"></canvas><button id="counter">Count: 0</button><script>
       const button=document.getElementById('counter');let count=0;button.onclick=()=>button.textContent='Count: '+(++count);
       const ctx=document.getElementById('chart').getContext('2d');ctx.fillStyle='#165ba8';ctx.fillRect(20,20,250,70);
@@ -217,7 +217,8 @@ const server = createServer((request, response) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 // `--expose-gc` lets the broadcast-mode check prove that masking holds no removed elements.
-const browser = await launchBrowser({ args: ["--js-flags=--expose-gc"] });
+// A real mouse tells the chat that it is over a page; a simulated one does so only when the page has no process of its own.
+const browser = await launchBrowser({ args: ["--js-flags=--expose-gc", "--disable-features=IsolateSandboxedIframes"] });
 const errors = [];
 try {
   if (!wanted || part === 1) {

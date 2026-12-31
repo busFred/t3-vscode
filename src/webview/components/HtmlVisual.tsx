@@ -7,6 +7,7 @@ import { htmlVisualHeight, type HtmlVisual as HtmlVisualData, type ChatAssetSour
 import { useChatAsset } from "./ChatMedia";
 import { useVisualTheme } from "../visualTheme";
 import { useActions } from "../actions";
+import { closeLargePage, enlargePage, pageSignal, reportingPointer, wheelOnPage } from "../largePage";
 
 /** `ofQuestion`: a page in a question card, whose source item is the request. */
 export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { visual: HtmlVisualData; threadId: string; source: ChatAssetSource; ofQuestion?: boolean }) {
@@ -21,6 +22,7 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
     const observer = new ResizeObserver(([entry]) => { if (entry) setWidth(entry.contentRect.width); });
     observer.observe(element); return () => observer.disconnect();
   }, []);
+  const canEnlarge = useContext(ForkFeatures), latest = useRef<{ src: string | undefined; updateTheme: () => void; enlarge: (open: boolean) => void }>({ src: undefined, updateTheme: () => {}, enlarge: () => {} });
   const updateTheme = () => (shared ? pageIn(slot.current) : frame.current)?.contentWindow?.postMessage({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: { theme: theme.appearance, styles: { variables: theme.variables } } }, "*");
   useEffect(() => { if (loaded) updateTheme(); }, [theme, loaded]);
   useEffect(() => {
@@ -28,6 +30,11 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
       if (shared) frame.current = pageIn(slot.current);
       if (!frame.current || event.source !== frame.current.contentWindow || !event.data || typeof event.data !== "object") return;
       const request = event.data as { jsonrpc?: unknown; method?: unknown; id?: unknown; params?: { url?: unknown } };
+      const signal = canEnlarge && request.jsonrpc === "2.0" ? pageSignal(request) : null;
+      if (signal) {
+        if (signal === "rest") enlargePage(slot.current!); else if (signal === "wheel") wheelOnPage(slot.current!); else if (!closeLargePage(slot.current)) latest.current.enlarge(false);
+        return;
+      }
       if (request.jsonrpc !== "2.0" || request.method !== "ui/open-link" || (typeof request.id !== "string" && typeof request.id !== "number") || typeof request.params?.url !== "string" || !/^https?:\/\//i.test(request.params.url)) return;
       // A link must follow a click in the graphic, as MCP apps already require. Without this an
       // agent's HTML opens links on render; VS Code only prompts for untrusted hosts, so a trusted
@@ -41,10 +48,12 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
       });
     };
     window.addEventListener("message", open); return () => window.removeEventListener("message", open);
-  }, [run, threadId, shared]);
+  }, [run, threadId, shared, canEnlarge]);
+  // Its row can go while it is shown large.
+  useEffect(() => { const page = slot.current; return () => { closeLargePage(page); }; }, [asset?.url]);
   useEffect(() => { initialTheme.current = theme; setLoaded(false); }, [asset?.url]);
   const themeHash = `#t3-theme=${encodeURIComponent(JSON.stringify({ appearance: initialTheme.current.appearance, variables: initialTheme.current.variables }))}`;
-  const src = asset ? `${asset.url}${themeHash}` : undefined, latest = useRef({ src, updateTheme }); latest.current = { src, updateTheme };
+  const src = asset ? `${reportingPointer(asset.url)}${themeHash}` : undefined; latest.current = { src, updateTheme, enlarge: (open) => enlarge(open) };
   useLayoutEffect(() => {
     const element = slot.current;
     if (!shared || !element || !asset) return;
@@ -55,9 +64,10 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
     }, () => { setLoaded(true); latest.current.updateTheme(); });
   }, [shared, asset?.url, threadId, visual.attachmentId, visual.title]);
   // The page fills the view from where it is: as a popover it leaves its row without being moved, so it keeps running.
-  const canEnlarge = useContext(ForkFeatures), [large, setLarge] = useState(0);
+  const [large, setLarge] = useState(0);
   const enlarge = (open: boolean) => {
     const element = wrapper.current; if (!element) return;
+    if (!open && !element.popover) return;
     if (open) { setLarge(element.offsetHeight); element.popover = "manual"; element.showPopover(); } else { element.hidePopover(); element.removeAttribute("popover"); setLarge(0); }
   };
   useEffect(() => {
@@ -67,7 +77,7 @@ export function HtmlVisual({ visual, threadId, source, ofQuestion = false }: { v
   }, [large]);
   const page = <div ref={wrapper} className="html-visual" data-chat-visual="html">
     {error ? <div className="visual-failure" role="status">{error}<button type="button" className="text-button" onClick={retry}>Retry</button></div> : asset ? <>
-      {shared ? <div ref={slot} className="html-visual-slot" style={{ height: htmlVisualHeight(visual, width) }} /> : <iframe ref={frame} src={`${asset.url}${themeHash}`} title={visual.title} className="html-visual-frame" style={{ height: htmlVisualHeight(visual, width) }} sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerPolicy="no-referrer" onLoad={() => { setLoaded(true); updateTheme(); }} />}
+      <div className="html-visual-slot" style={{ height: htmlVisualHeight(visual, width) }}><div ref={slot} className="html-visual-page">{shared ? null : <iframe ref={frame} src={src} title={visual.title} className="html-visual-frame" sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerPolicy="no-referrer" onLoad={() => { setLoaded(true); updateTheme(); }} />}</div></div>
       <div className="visual-actions"><span>{visual.title}</span>{canEnlarge ? <button type="button" className="icon-button" title={large ? "Back to the chat" : "Open large"} aria-label={large ? "Back to the chat" : "Open visualization large"} onClick={() => enlarge(!large)}>{large ? <Minimize2Icon size={13} /> : <Maximize2Icon size={13} />}</button> : null}<button type="button" className="icon-button" title="Reload visualization" aria-label="Reload visualization" onClick={retry}><RefreshCwIcon size={13} /></button><button type="button" className="icon-button" title="Open visualization in browser" aria-label="Open visualization in browser" onClick={() => { void run("openLink", { href: `${asset.url}${themeHash}`, threadId }); }}><ExternalLinkIcon size={13} /></button></div>
     </> : <div className="visual-loading" role="status">Loading {visual.title}…</div>}
   </div>;

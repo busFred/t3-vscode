@@ -36,7 +36,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Markdown and media](#markdown-and-media) | Formatted text with even edges, code in the theme's colors, underline, tables with a copy menu, images, video and audio. | v0.0.1 | v0.3.32 |
 | [Collapsed activity](#collapsed-activity) | Timed thought/tool groups; settled rounds fold behind one toggle, keeping steer replies and answers visible. | v0.0.1 | v0.1.13 |
 | [MCP Apps](#mcp-apps) | Interactive MCP tool apps in the transcript. | v0.3.7 | v0.3.7 |
-| [Interactive HTML graphics](#interactive-html-graphics) | Displays T3's inline HTML visualizations and mockups. | v0.0.8 | v0.0.8 |
+| [Interactive HTML graphics](#interactive-html-graphics) | Displays T3's inline HTML visualizations and mockups, larger under the resting mouse. | v0.0.8 | Unreleased |
 | [Mermaid diagrams](#mermaid-diagrams) | Renders diagrams with native theme colors, an expanded preview and a switch to the source. | v0.0.8 | v0.3.26 |
 | [Figures](#figures) | Draws the numbers an agent writes as a figure, also maps, spreads and panels, with a table, the source and a large view. | v0.3.29 | v0.3.30 |
 | [Update pages](#update-pages) | Pages an agent keeps about a topic of a session, as editor tabs and as rows below the session. | v0.3.29 | v0.3.29 |
@@ -2224,6 +2224,13 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Validation: typecheck clean; 711/711 unit tests; `pnpm run build`. Live against an isolated T3 Code 0.1.6 server (temporary base directory and port) with GPT-6 Luna (low): `scripts/verify-host.ts` and `scripts/verify-scheduled-live.ts` pass. Fresh-context Opus regression review against `a6dc78e`: BLOCK (restoring a worktree Git no longer lists; Stop right after Send left the run held), both fixed in `8303223` with tests; re-review APPROVE. Its two non-blocking Stop fallbacks were then applied.
 
 ### Interactive HTML graphics
+
+#### Unreleased — a page grows under the resting mouse (fork features)
+
+- As T3 Code does it: the page itself goes to the top layer and is scaled there, up to 1144 px of its width or the window. It never loads again or lays out anew, its place in the chat stays, and it closes like a picture: Escape, moving away, a click beside it.
+- Nothing outside a frame sees the pointer in it, so the extension asks for the page with `?t3-pointer`. The server then adds a script that reports the rest and is quiet once someone clicks, types or scrolls, until the pointer has left. An older server adds none. With that script Escape also works while the page has the focus, for **Open large** too.
+- Trap for checks: a simulated mouse does not make the chat's `:hover` true over a page that has a process of its own; a real one does. `verify-ui.mjs` therefore keeps such pages in the same process.
+- Validation: `verify-fork-media.mjs`, once also with T3 Code's own script; a real mouse on a private display for `:hover`.
 
 #### v0.3.23 — larger on demand (fork features)
 

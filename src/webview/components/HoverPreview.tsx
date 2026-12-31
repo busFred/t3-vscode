@@ -19,7 +19,7 @@ function previewOf(source: Element): Preview | null {
   return { source, ...(source instanceof HTMLImageElement ? { src: source.currentSrc || source.src } : { svg: svg!.outerHTML }), left: clamp(box.left + box.width / 2, width, innerWidth), top: clamp(box.top + box.height / 2, height, innerHeight), width, height };
 }
 
-/** Resting the pointer on a picture or diagram shows it larger. A page is used with the pointer, so nothing covers it. */
+/** Resting the pointer on a picture or diagram shows it larger. A page does it itself (`largePage.ts`), as it must keep running. */
 export function HoverPreview() {
   const [preview, setPreview] = useState<Preview | null>(null), shown = useRef(preview); shown.current = preview;
   useEffect(() => {

@@ -317,7 +317,7 @@ Right-click a small picture in the message box to name it here in the text, edit
 
 With **Fork Features: Enabled** on, the button at the right end of the row below the message box sets **message columns** and the width of the lines for this tab. The newest messages are in the last column, above the message box; the columns before it show what comes before, and all scroll together. Pictures, diagrams and pages stand whole in one column; a line in the other one says where they are. A column has at least 40 characters, so a narrower tab shows fewer columns, and your number comes back with the room. **Use for all chats** makes your choice the default.
 
-With **Fork Features: Enabled** on, rest the pointer on a picture or diagram to see it larger; Escape, a click or moving away closes it. **Open large** below a page fills the view with it, and the page keeps running.
+With **Fork Features: Enabled** on, rest the pointer on a picture or diagram to see it larger; Escape, a click or moving away closes it. A page does the same from the mt3 version after 0.1.18-rev.15 on: it grows where it stands and keeps what you typed, and once you click, type or scroll in it, it waits until the mouse has left and come back. **Open large** below a page fills the view with it, and the page keeps running.
 
 Conversation spacing stays compact without changing text size or line height. Assistant prose, including early answers and progress updates, remains visible; only typed thoughts and tools fold into timed groups. Each message or steer separates those groups. The active run has one Assistant header and a status-only Working header that pins while scrolling, then disappears when the run finishes.
 
