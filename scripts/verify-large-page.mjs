@@ -59,6 +59,20 @@ export async function verifyLargePage(page, evidence) {
   });
   assert.deepEqual([moved, await field.inputValue(), await state()], [['last large', 'first large', 'last large'], 'Bob', { count: 1, same: true, loads: 0, open: [true] }], 'It moved to the other column and back');
   await page.mouse.move(2, 2); await large.waitFor({ state: 'detached' });
+  // The button that opened it keeps the focus, and the list sorts its rows half a second after a scroll: the browser scrolls to what has the focus when that is moved, and the chat must not.
+  await page.locator('.html-visual:has(iframe)').getByRole('button', { name: 'Open visualization large' }).click(); await asked.waitFor(); await page.keyboard.press('Escape'); await asked.waitFor({ state: 'detached' });
+  const thrown = await page.evaluate(async () => {
+    const node = document.querySelector('.transcript-list'), row = document.activeElement.closest('.transcript-list > div:first-child > div > *'), thrown = []; let moves = 0;
+    const move = Element.prototype.moveBefore; Element.prototype.moveBefore = function (element, before) { if (element === row) moves++; return move.call(this, element, before); };
+    for (const to of [5000, 900, 9000, 900]) {
+      // Out of its order, as rows are that were used again.
+      move.call(row.parentElement, row, row === row.parentElement.lastElementChild ? row.parentElement.firstElementChild : null); node.scrollTop = to; await new Promise(done => setTimeout(done, 1000));
+      // Rows that are measured for the first time move it a little.
+      if (Math.abs(node.scrollTop - to) > 3000) thrown.push([to, Math.round(node.scrollTop)]);
+    }
+    Element.prototype.moveBefore = move; return { thrown, moved: moves > 0, focus: document.activeElement.getAttribute('aria-label') };
+  });
+  assert.deepEqual(thrown, { thrown: [], moved: true, focus: 'Open visualization large' }, 'A sort never scrolls');
   await page.unroute(visualPage); await page.evaluate(() => { document.activeElement?.blur(); document.querySelector('[data-probe]')?.remove(); }); await page.evaluate(state => window.__replace({ fork: undefined, ...state }), original); await page.setViewportSize(viewport);
   console.log('PASS: a large page keeps what was typed while the agent writes, moves with its row and leaves nothing behind, with one and two columns.');
 }

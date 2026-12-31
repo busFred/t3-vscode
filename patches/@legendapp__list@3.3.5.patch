@@ -1,5 +1,5 @@
 diff --git a/react.js b/react.js
-index 914d2dafaafa001c9ab6791a0a0581659295e333..ebe2463743dbeb8b6d6397d6864bc86935708f3f 100644
+index 914d2dafaafa001c9ab6791a0a0581659295e333..5d827bffac668a7d95db08018c65530267836511 100644
 --- a/react.js
 +++ b/react.js
 @@ -1426,6 +1426,11 @@ function listenForScrollEnd(ctx, params) {
@@ -50,19 +50,24 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..ebe2463743dbeb8b6d6397d6864bc869
    state.scrollTime = currentTime;
    const scrollDelta = Math.abs(newScroll - prevScroll);
    const isUserScrollEvent = !!(options == null ? void 0 : options.fromNativeScrollEvent) && scrollDelta > 0.1 && !adjustChanged && scrollingTo === void 0 && !state.pendingNativeMVCPAdjust;
-@@ -5689,6 +5698,11 @@ function sortDOMElements(container, indexByElement) {
+@@ -5689,6 +5698,16 @@ function sortDOMElements(container, indexByElement) {
            break;
          }
        }
 +      // T3 VSCode patch: moved this way, a page inside a row keeps running. Only while a chat shows several columns.
 +      if (container.moveBefore && container.closest("[data-several-columns]")) {
++        // The browser scrolls to what has the focus when that is moved; a sort never scrolls.
++        const places = [];
++        if (element.contains(element.ownerDocument.activeElement))
++          for (let node = container.parentElement; node; node = node.parentElement) places.push([node, node.scrollTop]);
 +        container.moveBefore(element, nextStableElement);
++        for (const [node, top] of places) if (node.scrollTop !== top) node.scrollTop = top;
 +        continue;
 +      }
        if (nextStableElement) {
          container.insertBefore(element, nextStableElement);
        } else {
-@@ -6446,8 +6460,9 @@ function ScrollAdjust() {
+@@ -6446,8 +6465,9 @@ function ScrollAdjust() {
                window.getComputedStyle(contentNode)[axis.paddingEndProp]
              );
              const temporaryPaddingEnd = `${(currentPaddingEnd || 0) + pad}px`;
@@ -74,7 +79,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..ebe2463743dbeb8b6d6397d6864bc869
              scrollBy();
              if (resetPaddingRafRef.current !== void 0) {
 diff --git a/react.mjs b/react.mjs
-index 95465f2ab89ce41a10553f58af83618f7310e83c..20bfcd47320b69e328205e5fb3dccca12c3d08fc 100644
+index 95465f2ab89ce41a10553f58af83618f7310e83c..ea9945311f8ca636331d9cde99b124e3ab54750f 100644
 --- a/react.mjs
 +++ b/react.mjs
 @@ -1405,6 +1405,11 @@ function listenForScrollEnd(ctx, params) {
@@ -125,19 +130,24 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..20bfcd47320b69e328205e5fb3dccca1
    state.scrollTime = currentTime;
    const scrollDelta = Math.abs(newScroll - prevScroll);
    const isUserScrollEvent = !!(options == null ? void 0 : options.fromNativeScrollEvent) && scrollDelta > 0.1 && !adjustChanged && scrollingTo === void 0 && !state.pendingNativeMVCPAdjust;
-@@ -5668,6 +5677,11 @@ function sortDOMElements(container, indexByElement) {
+@@ -5668,6 +5677,16 @@ function sortDOMElements(container, indexByElement) {
            break;
          }
        }
 +      // T3 VSCode patch: moved this way, a page inside a row keeps running. Only while a chat shows several columns.
 +      if (container.moveBefore && container.closest("[data-several-columns]")) {
++        // The browser scrolls to what has the focus when that is moved; a sort never scrolls.
++        const places = [];
++        if (element.contains(element.ownerDocument.activeElement))
++          for (let node = container.parentElement; node; node = node.parentElement) places.push([node, node.scrollTop]);
 +        container.moveBefore(element, nextStableElement);
++        for (const [node, top] of places) if (node.scrollTop !== top) node.scrollTop = top;
 +        continue;
 +      }
        if (nextStableElement) {
          container.insertBefore(element, nextStableElement);
        } else {
-@@ -6425,8 +6439,9 @@ function ScrollAdjust() {
+@@ -6425,8 +6444,9 @@ function ScrollAdjust() {
                window.getComputedStyle(contentNode)[axis.paddingEndProp]
              );
              const temporaryPaddingEnd = `${(currentPaddingEnd || 0) + pad}px`;

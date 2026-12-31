@@ -2239,6 +2239,7 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - While a page is large, also with **Open large**, the chat stands still under it: its row is held and the list does not follow new messages. Afterwards the chat goes on at its end if it stood there, except when a wheel closed the page. A `scroll` does not close it, as the chat scrolls by itself when a message above grows.
 - The list keeps the row of the page that was large last, or what was typed there would be gone after scrolling far away and back. A page that was never large is not kept.
 - With several columns the page moves together with its large frame (`.html-visual-page`, not only the `iframe`). `moveBefore` keeps an open popover open; `append` does not, so the page closes first.
+- Trap: the browser scrolls to a focused button when `moveBefore` moves its row, so the list's sort threw the chat back to the held row. The list patch puts the scroll position back.
 - Trap for checks: a simulated mouse does not make the chat's `:hover` true over a page that has a process of its own; a real one does. `verify-ui.mjs` therefore keeps such pages in the same process.
 - Validation: `verify-large-page.mjs`; `verify-fork-media.mjs`, once also with T3 Code's own script; a real mouse on a private display for `:hover`.
 

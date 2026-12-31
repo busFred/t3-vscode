@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- With several columns, the chat no longer jumps back to a button you clicked after you scrolled away from it.
 - A chat that stands at its newest message stays there when many messages arrive at once. Before, it could stop some way above it.
 - The filter **Only those complete on this computer** in **Workspaces** also hides the open workspace when a project of it is missing.
 
