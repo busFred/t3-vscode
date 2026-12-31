@@ -1,4 +1,4 @@
-import { formatComposerMessage, type FileReference } from "./composerContext.js";
+import { formatComposerMessage, splitPdfPages, type FileReference } from "./composerContext.js";
 
 /** One attached editor reference of a sent message, as a transcript row can show it. */
 export interface MessageReference {
@@ -70,7 +70,7 @@ function sectionAt(lines: ReadonlyArray<string>, at: number): { reference: Omit<
     const suffix = range ? `:${range.start.line}${lastSelectedLine(range) > range.start.line ? `-${lastSelectedLine(range)}` : ""}` : "";
     if (!title.endsWith(suffix)) continue;
     const label = title.slice(0, title.length - suffix.length);
-    const candidate: FileReference = { type: "file", uri, path: label, label, ...(range ? { range } : {}), ...(snapshot === undefined ? {} : { text: snapshot }) };
+    const named = range ? { label } : splitPdfPages(label), candidate: FileReference = { type: "file", uri, path: named.label, ...named, ...(range ? { range } : {}), ...(snapshot === undefined ? {} : { text: snapshot }) };
     if (formatComposerMessage("", [candidate]) !== lines.slice(at, end + 1).join("\n")) continue;
     return { end, file: candidate, reference: { label: `@${title}`, href, detail, snapshot: snapshot ?? "", ...(range ? { startLine: range.start.line } : {}), ...describe(label, snapshot) } };
   }

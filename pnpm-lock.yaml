@@ -6,6 +6,7 @@ settings:
 
 overrides:
   effect: 4.2.2
+  '@napi-rs/canvas': '-'
 
 patchedDependencies:
   '@legendapp/list@3.3.5': 08259fff6b084c41fdd9a7a021a86b960c42674ddfefa4e3ac8c2f99a81514cc
@@ -62,6 +63,9 @@ importers:
       mermaid:
         specifier: 11.17.2
         version: 11.17.2
+      pdfjs-dist:
+        specifier: 6.4.299
+        version: 6.4.299
       react:
         specifier: ^19.1.0
         version: 19.3.0
@@ -3092,6 +3096,10 @@ packages:
 
   path-data-parser@0.1.0:
     resolution: {integrity: sha512-NOnmBpt5Y2RWbuv0LMzsayp3lVylAHLPUTut412ZA3l+C4uw4ZVkQbjShYCQ8TCpUMdPapr4YjUqLYD6v68j+w==}
+
+  pdfjs-dist@6.4.299:
+    resolution: {integrity: sha512-AVl138zALtfaAPvADulE0PZThbYzCBS79nL4pOSL/6Sm/4AH5A21BD9VHt97OlCuzJuCpmeZtAtkinisF4Vb1g==}
+    engines: {node: '>=22.13.0 || >=24'}
 
   pend@1.2.0:
     resolution: {integrity: sha512-F3asv42UuXchdzt+xXqfW1OGlVBe+mxa2mqI0pg5yAHZPvFmY3Y6drSf/GQ1A86WgWEN9Kzh/WrgKa6iGcHXLg==}
@@ -6197,6 +6205,8 @@ snapshots:
       entities: 8.1.0
 
   path-data-parser@0.1.0: {}
+
+  pdfjs-dist@6.4.299: {}
 
   pend@1.2.0: {}
 

@@ -20,7 +20,7 @@ import { WorktreeCoordinator, parseWorktreeChoice, type WorktreeTransport, type 
 import { repositoryIdentity, repositoryRemoteKeys, worktreeChanges, applyWorktreeFiles, currentBranch } from "./worktreeGit.js";
 import type { WorktreeChoice, WorktreeSummary } from "../shared/worktrees.js";
 import { DEFAULT_REFRESH_INTERVAL_MINUTES, refreshIntervalMs } from "../shared/refreshSettings.js";
-import { contextIsReferenced, formatComposerMessage, messageContextWithSideChats, messageContextWithReplies, RESPONSE_OPENING_MAX_CHARS, responseRecordsForMessage, sideChatRecordsForMessage, type FileReference } from "../shared/composerContext.js";
+import { attachedFileName, contextIsReferenced, formatComposerMessage, messageContextWithSideChats, messageContextWithReplies, RESPONSE_OPENING_MAX_CHARS, responseRecordsForMessage, sideChatRecordsForMessage, type FileReference } from "../shared/composerContext.js";
 import { NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION, RESPONSE_REPLY_MINIMUM_SERVER_VERSION, noProjectMoveSupported, responseRepliesSupported } from "../shared/serverVersion.js";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
@@ -124,7 +124,8 @@ import { unseenRun } from "../shared/threadAttention.js";
 import { ThreadVisits } from "./threadVisits.js";
 import { answeredPlace, answerIdOfRow } from "../shared/answeredQuestions.js";
 import { answerMessageId, isAnswerMessageId } from "@t3tools/shared/agentText";
-import { htmlVisual, type ChatAssetReference, type ChatAssetSource } from "../shared/chatVisuals.js";
+import { pdfFileName, type AttachedPdf } from "./attachedPdf.js";
+import { htmlVisual, isPdf, type ChatAssetReference, type ChatAssetSource } from "../shared/chatVisuals.js";
 import { resolveMessageNavigation, type MessageNavigationPlacement } from "../shared/messageNavigation.js";
 import { resolveSendShortcut } from "../shared/sendShortcut.js";
 import { resolveTaskDefaultSpeed } from "../shared/scheduledTasks.js";
@@ -268,6 +269,8 @@ const encodeTurnItem = Schema.encodeSync(OrchestrationV2TurnItemJson);
 /** What a Stop is about: the agent's own turn, `everything` under it too, or one helper of it. */
 export type StopScope = { readonly everything?: boolean; readonly subagentId?: string };
 const NAMED_STOP_MS = 30_000, stopTargetKey = (id: string, { everything, subagentId }: StopScope) => JSON.stringify([id, everything === true, subagentId]);
+/** The files of a message or of an answer. */
+const attachmentsOf = (item: OrchestrationV2TurnItem) => item.type === "user_message" ? item.attachments : item.type === "user_input_request" ? Object.values(item.questionAnswer?.attachmentsByQuestionId ?? {}).flat() : [];
 function conversationDetails(projection: OrchestrationV2ThreadProjection | null) {
   return {
     ...conversationActivity(projection),
@@ -2951,6 +2954,7 @@ export class HostState {
     if (results[0]?.status === "rejected") throw new Error(this.notice);
   }
   referenceForView(reference: FileReference, viewId: string): FileReference {
+    if (attachedFileName(reference.uri) !== null) return reference;
     const root = this.remoteReferenceRoot(viewId) ?? this.referenceRoot(viewId);
     const label = root ? relative(root, reference.path).replaceAll("\\", "/") : reference.path;
     return { ...reference, label: !root || label === ".." || label.startsWith("../") || isAbsolute(label) ? reference.path : label || basename(reference.path) };
@@ -4433,6 +4437,15 @@ export class HostState {
       sendMessage: async (text) => { scope(); await this.sendMessage(text, id, viewId); },
     });
   }
+  /** The PDF of that name in this conversation, the latest first. */
+  attachedPdf(id: string, name: string): { readonly source: ChatAssetSource; readonly attachment: AttachedPdf } | undefined {
+    const rows = this.boundThread(id)?.projection?.visibleTurnItems ?? [];
+    for (const { sourceThreadId, item } of [...rows].reverse()) {
+      const attachment = attachmentsOf(item).find((file) => isPdf(file) && pdfFileName(file.name) === name);
+      if (attachment) return { source: { sourceThreadId, itemId: item.id }, attachment: { attachmentId: attachment.id, name: attachment.name } };
+    }
+    return undefined;
+  }
   async chatAsset(id: string, source: ChatAssetSource, reference: ChatAssetReference, viewId = SIDEBAR_VIEW_ID) {
     this.requireView(viewId); this.requireThread(id);
     const row = this.boundThread(id)?.projection?.visibleTurnItems.find((row) => row.sourceThreadId === source.sourceThreadId
@@ -4467,7 +4480,7 @@ export class HostState {
       if (!image) throw new Error("This image does not belong to the selected tool result.");
       resource = image;
     } else if (reference.kind === "attachment") {
-      const attachments = item.type === "user_message" ? item.attachments : item.type === "user_input_request" ? Object.values(item.questionAnswer?.attachmentsByQuestionId ?? {}).flat() : [], attachment = attachments.find((entry) => entry.id === reference.attachmentId);
+      const attachment = attachmentsOf(item).find((entry) => entry.id === reference.attachmentId);
       if (!attachment) throw new Error("This attachment does not belong to the selected message.");
       resource = { _tag: "attachment", attachmentId: attachment.id, fileName: attachment.name, mimeType: attachment.mimeType, disposition: "inline" };
     } else {

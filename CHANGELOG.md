@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- **An attached PDF opens in VS Code:** click its name in a message, in the text or in an answer. Mark words and press **Alt+K** to quote them, such as `@"notes.pdf (page 3)"`. This also works when the session runs on another computer. A new VS Code shows PDFs itself; an older one needs an extension for it, or the browser opens, as before.
+- **Alt+K** in any PDF adds the page of the marked words, when they stand in one place only.
+
 ### Changed
 
 - **Workspaces** is hidden in every window with a single project, also when a workspace opened it. **T3 VSCode: Open Workspace…** in the Command Palette still lists all workspaces. It can now make one with **New workspace…**, and offers **Edit** when you choose the one that is open.

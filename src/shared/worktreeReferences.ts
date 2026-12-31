@@ -1,8 +1,9 @@
 import { fileReferenceOccurrences } from "./references.js";
-import { fileReferenceLabel, fileReferenceToken, freeFileToken, type ComposerContext, type FileReference } from "./composerContext.js";
+import { attachedFileName, fileReferenceLabel, fileReferenceToken, freeFileToken, type ComposerContext, type FileReference } from "./composerContext.js";
 
 /** File URIs retain their actual checkout even when the conversation's draft changes checkout. */
 function absoluteReferencePath(reference: FileReference): string | null {
+  if (attachedFileName(reference.uri) !== null) return null;
   try {
     const uri = new URL(reference.uri);
     if (uri.protocol === "file:") {

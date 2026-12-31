@@ -30,7 +30,7 @@ export function parseDraftTransfer(raw: unknown, expectedKey: string, allowPendi
     const position = (raw: unknown) => isObject(raw) && Number.isInteger(raw.line) && Number(raw.line) > 0 && Number.isInteger(raw.column) && Number(raw.column) > 0;
     // A reference picked from the `@` menu covers a whole file, so it carries neither a range nor a snapshot. Words of a PDF have no range.
     const range = context.range === undefined ? undefined : isObject(context.range) && position(context.range.start) && position(context.range.end);
-    if (context.type !== "file" || ![context.uri, context.path, context.label].every((value) => typeof value === "string") || range === false || context.text !== undefined && (typeof context.text !== "string" || range === undefined && !/\.pdf$/i.test(String(context.path)))) throw new Error("Invalid file reference in draft.");
+    if (context.type !== "file" || ![context.uri, context.path, context.label].every((value) => typeof value === "string") || range === false || context.text !== undefined && (typeof context.text !== "string" || range === undefined && !/\.pdf(?: \(\d+\))?$/i.test(String(context.path))) || context.pages !== undefined && !(isObject(context.pages) && [context.pages.start, context.pages.end].every((page) => Number.isInteger(page) && Number(page) > 0))) throw new Error("Invalid file reference in draft.");
     if (context.inlineText !== undefined && (typeof context.inlineText !== "string" || !context.inlineText.startsWith("@") || context.inlineText.length < 2)) throw new Error("Invalid inline file reference.");
     return context as unknown as ComposerContext;
   });

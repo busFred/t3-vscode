@@ -851,6 +851,8 @@ body.vscode-high-contrast .session-tree-row:has(> .thread.active), body.vscode-h
 .account-plan > small { flex: none; white-space: nowrap; }
 .provider-usage-link { display: block; font-size: .6875rem; margin-bottom: 8px; }
 
+/* The name of an attached PDF, which opens it. */
+.attachments .attached-pdf { display: inline-flex; gap: 6px; align-items: center; padding: 0; } .attached-pdf:hover { text-decoration: underline; }
 .inline-attachment { display: inline-flex; align-items: center; gap: 4px; font-size: .85em; line-height: 1.5; padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--message-surface); color: var(--foreground); vertical-align: baseline; cursor: pointer; }
 .chat-image .image-preview-button { display: block; border: 0; background: transparent; padding: 0; max-width: 100%; cursor: zoom-in; }
 

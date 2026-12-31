@@ -54,6 +54,7 @@ export function htmlVisualHeight(visual: HtmlVisual, width: number): number {
   const lower = sizes[upper]![0] === width ? upper : Math.max(0, upper - 1);
   return Math.min(visual.height, Math.max(sizes[lower]![1], sizes[upper]![1]));
 }
+export const isPdf = ({ name, mimeType }: { readonly name: string; readonly mimeType: string }): boolean => mimeType === "application/pdf" || /\.pdf$/i.test(name);
 export interface ChatAssetSource { readonly sourceThreadId: string; readonly itemId: string }
 export interface ChatAsset { readonly url: string; readonly expiresAt: number }
 /** `attachmentId` picks one of a question card's pages; its source item is then the request's id. */

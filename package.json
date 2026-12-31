@@ -877,6 +877,7 @@
     "katex": "0.16.25",
     "lucide-react": "0.564.0",
     "mermaid": "11.17.2",
+    "pdfjs-dist": "6.4.299",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "10.1.0",

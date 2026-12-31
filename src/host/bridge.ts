@@ -20,6 +20,9 @@ import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { imageFileName, parseImageBytes } from "./imageFiles.js";
+import { AttachedPdfs, type AttachedPdf } from "./attachedPdf.js";
+import { attachedFileName } from "../shared/composerContext.js";
+import type { ChatAssetSource } from "../shared/chatVisuals.js";
 import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
 import { imageMimeType, isHeicImage } from "@t3tools/shared/image";
 import { searchPreferencePatch } from "../shared/sessionSearchPresentation.js";
@@ -187,6 +190,7 @@ export class BridgeHandler {
   /** One private (0700, unpredictable) folder per session for images opened without a file of their own. */
   private imageFolder: Promise<string> | undefined;
   private imageCount = 0;
+  private readonly attachedPdfs = new AttachedPdfs();
   private readonly hostState: HostState;
   private readonly registry: WebviewRegistry;
   private readonly showSettings: () => PromiseLike<unknown>;
@@ -755,7 +759,14 @@ export class BridgeHandler {
         }
         case "readUpdatePage": return { id: message.id, result: await this.hostState.readUpdatePage(viewId) };
         case "settleUpdatePage": await this.hostState.settleUpdatePage(viewId, params.isSettled === true); break;
-        case "openLink": await this.openLink(stringParam(params, "href"), typeof params.threadId === "string" ? params.threadId : this.hostState.snapshot(viewId).activeThreadId ?? undefined); break;
+        case "openLink": {
+          const href = stringParam(params, "href"), threadId = typeof params.threadId === "string" ? params.threadId : this.hostState.snapshot(viewId).activeThreadId ?? undefined;
+          const attached = attachedFileName(href); if (attached === null) { await this.openLink(href, threadId); break; }
+          const found = threadId === undefined ? undefined : this.hostState.attachedPdf(threadId, attached);
+          if (!found) throw new Error(`${attached} is not attached to a message of this session that is loaded.`);
+          await this.openAttachedPdf(threadId!, found.source, found.attachment, viewId); break;
+        }
+        case "openAttachedPdf": await this.openAttachedPdf(id(), { sourceThreadId: stringParam(params, "sourceThreadId"), itemId: stringParam(params, "itemId") }, { attachmentId: stringParam(params, "attachmentId"), name: stringParam(params, "name") }, viewId); break;
       }
       return { id: message.id, state: this.hostState.snapshot(viewId) };
     } catch (cause) { return { id: message.id, error: cause instanceof Error ? cause.message : String(cause) }; }
@@ -773,6 +784,15 @@ export class BridgeHandler {
       openDiff: this.openDiff,
     };
   }
+  private async openAttachedPdf(id: string, source: ChatAssetSource, pdf: AttachedPdf, viewId: string): Promise<void> {
+    const { url } = await this.hostState.chatAsset(id, source, { kind: "attachment", attachmentId: pdf.attachmentId }, viewId), vscode = await import("vscode");
+    await this.attachedPdfs.open(pdf, url, {
+      hasViewer: () => vscode.extensions.all.some(({ packageJSON }) => ((packageJSON as { contributes?: { customEditors?: ReadonlyArray<{ selector?: ReadonlyArray<{ filenamePattern?: string }> }> } }).contributes?.customEditors ?? [])
+        .some(({ selector }) => selector?.some(({ filenamePattern }) => /\bpdf\b/i.test(filenamePattern ?? "")))),
+      open: (path) => vscode.commands.executeCommand("vscode.open", vscode.Uri.file(path)),
+      openExternal: (href) => vscode.env.openExternal(vscode.Uri.parse(href)),
+    });
+  }
   private async openLink(href: string, threadId?: string): Promise<void> {
     const vscode = await import("vscode");
     if (/^https?:\/\//i.test(href)) { await vscode.env.openExternal(vscode.Uri.parse(href)); return; }
@@ -784,6 +804,8 @@ export class BridgeHandler {
     const stat = target.line ? undefined : await Promise.resolve(vscode.workspace.fs.stat(uri)).catch(() => undefined);
     if (stat && stat.type & vscode.FileType.Directory) { await vscode.commands.executeCommand("revealInExplorer", uri); return; }
     if (/\.vsix$/i.test(target.path)) { await vscode.commands.executeCommand("revealFileInOS", uri); return; }
+    // Not a text: the editor for it opens it.
+    if (/\.pdf$/i.test(target.path)) { await vscode.commands.executeCommand("vscode.open", uri); return; }
     const document = await vscode.workspace.openTextDocument(uri);
     const editor = await vscode.window.showTextDocument(document, { preview: true });
     if (target.line) {

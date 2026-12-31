@@ -50,7 +50,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Status bar meters](#status-bar-meters) | Shows pooled quota bars with one segment per account and the next reset on hover, where a list picks a provider or one account. | v0.0.7 | v0.3.34 |
 | [Shared refresh settings](#shared-refresh-settings) | Minute-based default and usage/worktree overrides, including fractional intervals. | v0.2.0 | v0.2.0 |
 | [Native file links](#native-file-links) | Opens chat-linked files and ranges in VS Code and reveals VSIX packages in the system file manager. | v0.0.1 | v0.3.20 |
-| [Editor references](#editor-references) | Inserts file ranges, words of a PDF (as their LaTeX line when the source is there), and with fork features whole files and folders, with checkout-aware labels and preserved source URIs. | v0.0.4 | v0.3.28 |
+| [Editor references](#editor-references) | Inserts file ranges, words of a PDF, also of an attached one (as their LaTeX line when the source is there, else with the page), and with fork features whole files and folders, with checkout-aware labels and preserved source URIs. | v0.0.4 | Unreleased |
 | [Assistant citations](#assistant-citations) | Inserts user and assistant message quotes at the prompt cursor with comments and source links. | v0.0.4 | v0.3.28 |
 | [Response forks](#response-forks) | One timestamped response footer per run, with a supported fork at its settled end. | v0.0.5 | v0.3.21 |
 | [Saved turn diffs](#saved-turn-diffs) | Shows agent-only response files, counts, the current checkpoint checkout branch and files merged in from a subagent checkout. | v0.0.6 | v0.3.0 |
@@ -2816,6 +2816,15 @@ Native Date Format and Time Format settings use dropdowns only: seven short-date
 - Map file links in remote sessions into the matching local checkout instead of resolving them on the remote machine.
 
 ### Editor references
+
+#### Unreleased — PDFs of messages, and the page
+
+- The name of an attached PDF opens it in VS Code's own PDF editor, from a private copy in the temp folder, whichever machine the session runs on: in a message, in its text, in an answer and in a guest's message. Where nothing shows PDFs it goes to the browser, as VS Code would only say that the file is binary. A link to a PDF on the disk opens the same way; it used to fail as a text.
+- The reference of an attached PDF is `file:name.pdf`, without a folder, as the agent knows it by its name; the path of the copy would mislead it, above all on another machine. A click on it finds the newest PDF of that name in the session. The copy's own path tells that it is an attachment, so **Alt+K** still knows it after VS Code restored the tab.
+- **Alt+K** names the page, for a PDF on the disk too. Viewers do not tell it, so `pdfPages.ts` searches the words in the file with pdf.js, the app's version. Words on several pages get none, and a message says so.
+- Trap: pdf.js's legacy build crashes VS Code's runtime (Electron 43.8) while it loads, and the modern one alone fails in Node 24. The legacy worker with the modern library works in both. It runs in a process of its own with a time limit, so a crash or a huge file costs only the page.
+- Different from T3 Code: for an attached PDF it does not search the LaTeX source in the workspace.
+- Validation: `pdfReference.test.ts`, `hostStateRemote.test.ts`, `verify-attached-pdf.mjs` (also native undo's steps); tried in real, hidden VS Code 1.151 from opening to the quote, with its own PDF viewer (**Alt+K** alone) and with LaTeX Workshop 9.13.4 (**Ctrl+C** first).
 
 #### v0.3.28 — words of a PDF
 

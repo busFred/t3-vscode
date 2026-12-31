@@ -3,7 +3,7 @@ import { defineConfig } from "tsdown";
 // Extension host bundle. ESM ("type": "module"); `vscode` is provided by the
 // host at runtime. Vendored @t3tools/* workspace packages are bundled in.
 export default defineConfig({
-  entry: { extension: "src/extension.ts" },
+  entry: { extension: "src/extension.ts", "extension-pdf-pages": "src/host/pdfPagesProcess.ts" },
   format: ["esm"],
   target: "node20",
   outDir: "dist",

@@ -25,7 +25,9 @@ import { recordKey, renewDpopToken, revokeRemoteSession } from "./host/environme
 import { MultiEnvironmentClient } from "./host/multiEnvironmentClient.js";
 import { EnvironmentCatalog } from "./host/environmentCatalog.js";
 import { createSharedMachineList, machinesManagedInT3Code } from "./host/sharedMachineList.js";
-import { PdfWords, pdfReference, shownWords } from "./host/pdfReference.js";
+import { PdfWords, attachedPdfReference, pdfReference, shownWords } from "./host/pdfReference.js";
+import { attachedPdfName } from "./host/attachedPdf.js";
+import { readPdfPages } from "./host/pdfPages.js";
 import { registerEnvironmentCommands } from "./host/environmentCommands.js";
 import { getWorkspaceContext } from "./host/workspaceContext.js";
 import { Events, type TableAction, type ProjectSelection, type ProjectSummary } from "./shared/bridge.js";
@@ -292,7 +294,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (pdf) {
         try {
           const folder = vscode.workspace.getWorkspaceFolder(pdf)?.uri.fsPath, { words, byHand } = await pdfWords.read(pdf.toString());
-          await provider.insertReference(await pdfReference({ pdf: pdf.fsPath, words, workspaceRoot: folder, uriOf: (path) => vscode.Uri.file(path).toString() }));
+          const attached = attachedPdfName(pdf.fsPath), reference = attached ? attachedPdfReference(attached, words) : await pdfReference({ pdf: pdf.fsPath, words, workspaceRoot: folder, uriOf: (path) => vscode.Uri.file(path).toString() });
+          const pages = reference.text && !reference.range ? await readPdfPages({ pdf: pdf.fsPath, words }) : [];
+          await provider.insertReference(pages.length === 1 ? { ...reference, pages: pages[0]! } : reference);
+          if (pages.length > 1) void nativeUi.showInformationMessage("These words stand on several pages, so no page was added. Mark more words to add it.");
           if (byHand) await nativeUi.showInformationMessage(`Added the words you copied: “${shownWords(words)}”`);
           if (!words) await nativeUi.showInformationMessage("The whole PDF was added. To add words of it, mark them, press Ctrl+C and then Alt+K.");
         } catch (cause) { await nativeUi.showErrorMessage(cause instanceof Error ? cause.message : String(cause)); }

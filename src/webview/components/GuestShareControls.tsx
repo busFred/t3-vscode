@@ -1,5 +1,5 @@
 import { ChatMedia } from "./ChatMedia";
-import type { ChatAsset } from "../../shared/chatVisuals";
+import { isPdf, type ChatAsset } from "../../shared/chatVisuals";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { GuestShareCreateResult } from "@t3tools/contracts/guestShare";
@@ -45,7 +45,7 @@ export function GuestPendingMessages({ thread }: { readonly thread: ThreadSummar
   };
   return <ol className="guest-pending-messages" aria-label={`${pending.length} guest message${pending.length === 1 ? "" : "s"} waiting`} aria-live="polite">{pending.map((message) => <li key={message.id}>
     <strong>{name}</strong><p>{message.text}</p>
-    {message.attachments?.map((attachment) => attachment.mimeType.startsWith("image/") ? <ChatMedia key={attachment.id} src={attachment.name} alt={attachment.name} threadId={thread.id} source={{ sourceThreadId: thread.id, itemId: message.id }} attachmentId={attachment.id} kind="image" /> : <button key={attachment.id} onClick={() => { void bridge.request<ChatAsset>("chatAsset", { threadId: thread.id, sourceThreadId: thread.id, itemId: message.id, reference: { kind: "attachment", attachmentId: attachment.id } }).then((asset) => run("openLink", { href: asset.url, threadId: thread.id })).catch(() => undefined); }}>{attachment.name}</button>)}
+    {message.attachments?.map((attachment) => attachment.mimeType.startsWith("image/") ? <ChatMedia key={attachment.id} src={attachment.name} alt={attachment.name} threadId={thread.id} source={{ sourceThreadId: thread.id, itemId: message.id }} attachmentId={attachment.id} kind="image" /> : <button key={attachment.id} onClick={() => { if (isPdf(attachment)) { void run("openAttachedPdf", { threadId: thread.id, sourceThreadId: thread.id, itemId: message.id, attachmentId: attachment.id, name: attachment.name }); return; } void bridge.request<ChatAsset>("chatAsset", { threadId: thread.id, sourceThreadId: thread.id, itemId: message.id, reference: { kind: "attachment", attachmentId: attachment.id } }).then((asset) => run("openLink", { href: asset.url, threadId: thread.id })).catch(() => undefined); }}>{attachment.name}</button>)}
     <div className="guest-share-buttons"><button disabled={busy.has(message.id)} aria-label={`Dismiss message from ${name}`} onClick={() => resolve(message.id, "dismiss-guest-message")}>Dismiss</button><button disabled={busy.has(message.id)} aria-label={`Send message from ${name}`} onClick={() => resolve(message.id, "send-guest-message")}>Send</button></div>
   </li>)}</ol>;
 }

@@ -51,6 +51,7 @@ import { splitMessageReferences } from "../../shared/messageReferences";
 import { MessageReferences } from "./MessageReferences";
 import { htmlVisual } from "../../shared/chatVisuals";
 import { HtmlVisual } from "./HtmlVisual";
+import { AttachedFile } from "./InlineAttachment";
 import { ChatMedia } from "./ChatMedia";
 import { SentPictures } from "./SentPictures";
 import { SubagentCard, SubagentState } from "./SubagentCard";
@@ -254,7 +255,7 @@ const TurnContent = memo(function TurnContent({ row, threadId, environmentId, as
   const attachments = (item: Extract<TranscriptItem["item"], { type: "user_message" }>) => {
     const isMedia = ({ mimeType }: typeof item.attachments[number]) => /^(image|video|audio)\//.test(mimeType);
     const show = (attachment: typeof item.attachments[number]) => isMedia(attachment) ? <div className="attachment-thumbnail" key={attachment.id} title={attachment.name}>{pictures.has(attachment.id) ? <span className="picture-number" aria-hidden="true">{pictures.get(attachment.id)!.number}</span> : null}<ChatMedia src={attachment.name} alt={attachment.name} threadId={threadId} source={assetSource} attachmentId={attachment.id} kind={attachment.mimeType.startsWith("video/") ? "video" : attachment.mimeType.startsWith("audio/") ? "audio" : "image"} /><span>{pictures.get(attachment.id)?.words || attachment.name}</span></div>
-      : <span key={attachment.id}><FileIcon size={12} />{attachment.name}</span>;
+      : <AttachedFile key={attachment.id} file={attachment} threadId={threadId} source={assetSource} />;
     // A copy of another machine's file is shown by its chip in the text.
     const copies = machineFileCopyIds(item.context?.records as Parameters<typeof machineFileCopyIds>[0]), files = copies.size ? item.attachments.filter(({ id }) => !copies.has(id)) : item.attachments;
     if (!files.length) return null;

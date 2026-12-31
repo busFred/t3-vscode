@@ -9,14 +9,18 @@ import { fileReferenceOccurrences } from "./references.js";
 import type { MachineFileRecord } from "./machineFiles.js";
 import { renderAssistantQuoteBlock } from "./assistantQuoteText.js";
 
+export interface PdfPages { readonly start: number; readonly end: number }
 export interface FileReference {
   readonly type: "file";
+  /** `file:name.pdf`, without a folder, for a PDF attached to a message: its copy here means nothing to the agent. */
   readonly uri: string;
   readonly path: string;
   readonly label: string;
   /** One-based positions; the end is exclusive, as in VS Code selections. Absent on whole-file references. */
   readonly range?: { readonly start: { readonly line: number; readonly column: number }; readonly end: { readonly line: number; readonly column: number } };
   readonly text?: string;
+  /** Of a PDF, where its words stand. */
+  readonly pages?: PdfPages;
   /** Readable draft token; absent on legacy references that were added as chips only. */
   readonly inlineText?: string;
 }
@@ -202,8 +206,17 @@ export function contextIsReferenced(text: string, context: ComposerContext): boo
   if (context.type === "file") return !context.inlineText || fileReferenceOccurrences(text, [context]).length > 0;
   return context.type !== "assistant" || !context.contextId || collectComposerContextReferences(text).some((reference) => reference.kind === "assistant-quote" && reference.contextId === context.contextId);
 }
+export const attachedFileUri = (name: string): string => `file:${encodeURIComponent(name)}`;
+/** The name of an attached file, or null for one with a place on a disk. */
+export function attachedFileName(uri: string): string | null { const name = /^file:([^/].*)$/i.exec(uri)?.[1]; try { return name ? decodeURIComponent(name) : null; } catch { return null; } }
+const PAGES = / \(pages? (\d+)(?:-(\d+))?\)$/;
+/** A label as it was sent, back in its parts. */
+export function splitPdfPages(label: string): { readonly label: string; readonly pages?: PdfPages } {
+  const match = PAGES.exec(label); return match ? { label: label.slice(0, match.index), pages: { start: +match[1]!, end: +(match[2] ?? match[1]!) } } : { label };
+}
 export function fileReferenceLabel(reference: FileReference): string {
-  if (!reference.range) return reference.label;
+  const { pages } = reference;
+  if (!reference.range) return pages ? `${reference.label} (${pages.end > pages.start ? `pages ${pages.start}-${pages.end}` : `page ${pages.start}`})` : reference.label;
   const { start, end } = reference.range;
   const lastLine = end.column === 1 && end.line > start.line ? end.line - 1 : end.line;
   return `${reference.label}:${start.line}${lastLine > start.line ? `-${lastLine}` : ""}`;
@@ -226,7 +239,7 @@ export function insertFileReference(text: string, contexts: ReadonlyArray<Compos
   const label = fileReferenceLabel(reference);
   const collision = contexts.some(item => item.type === "file" && fileReferenceLabel(item) === label && !sameRange(item));
   const { start, end } = reference.range ?? {};
-  const uniqueLabel = collision ? start && end ? `${reference.path}:${start.line}:${start.column}-${end.line}:${end.column}` : reference.path : label;
+  const uniqueLabel = collision ? start && end ? `${reference.path}:${start.line}:${start.column}-${end.line}:${end.column}` : reference.pages ? label : reference.path : label;
   const labelled = contexts.filter((item): item is FileReference => item.type === "file" && sameRange(item) && !!item.inlineText);
   const existing = labelled.find(({ text }) => text === reference.text) ?? labelled[0];
   const inlineText = existing?.inlineText ?? freeFileToken(reference, contexts.filter((item): item is FileReference => item.type === "file"), "", fileReferenceToken(uniqueLabel));

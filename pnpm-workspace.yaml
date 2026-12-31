@@ -2,6 +2,8 @@ packages:
   - vendor/*
 overrides:
   effect: 4.2.2
+  # Only pdf.js's text is read; this one draws, and is a binary for each system.
+  '@napi-rs/canvas': '-'
 allowBuilds:
   esbuild: true
   '@tailwindcss/oxide': true

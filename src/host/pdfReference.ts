@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { basename, dirname, relative } from "node:path";
 import * as NodePath from "node:path";
-import type { FileReference } from "../shared/composerContext.js";
+import { attachedFileUri, type FileReference } from "../shared/composerContext.js";
 import { findLatexSource } from "@t3tools/shared/latexSource";
 import type * as Path from "effect/Path";
 
@@ -24,6 +24,9 @@ export async function pdfReference(input: { readonly pdf: string; readonly words
   return { type: "file", uri: uriOf(source.path), path: source.path, label: label(source.path, workspaceRoot), text: lines.join("\n"),
     range: { start: { line: source.startLine, column: source.startColumn }, end: { line: source.endLine, column: source.endColumn } } };
 }
+
+/** A PDF of a message is known to the agent by its name. */
+export const attachedPdfReference = (name: string, words: string): FileReference => ({ type: "file", uri: attachedFileUri(name), path: name, label: name, ...(words.trim() ? { text: words.trim() } : {}) });
 
 export interface Clipboard { readText(): PromiseLike<string>; writeText(text: string): PromiseLike<void> }
 const COPY_LIMIT_MS = 400, LOOK_AGAIN_MS = 50;

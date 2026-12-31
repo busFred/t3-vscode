@@ -1,7 +1,7 @@
 /** Answered questions in the chat, as in T3 Code's `AnsweredCard.tsx`: a button where the answer stands, and the card as it was answered, only to read. */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDownIcon, ArrowUpIcon, CheckIcon, ChevronRightIcon, CopyIcon, FileIcon, SquareIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, CheckIcon, ChevronRightIcon, CopyIcon, SquareIcon } from "lucide-react";
 import { answeredLines, answeredSegments, answeredText, answerFiles, isQuestionAnswered, type AnsweredPlace, type QuestionItem, type QuestionSource } from "../../shared/answeredQuestions";
 import type { HostStateSnapshot, WireTurnItem } from "../../shared/bridge";
 import { useActions } from "../actions";
@@ -11,6 +11,7 @@ import { JustifiedText } from "../justifiedText/JustifiedText";
 import { useQuestionWindow } from "../questionWindow";
 import { useDateTimeFormat } from "../timeFormat";
 import { ChatMedia } from "./ChatMedia";
+import { AttachedFile } from "./InlineAttachment";
 import { CitableContent, Context } from "./QuestionCard";
 
 export interface AnsweredActions {
@@ -51,9 +52,10 @@ export function AnsweredButton({ place, actions }: { readonly place: AnsweredPla
 /** The files of an answer: pictures as such, the rest by name. */
 function AnswerFiles({ files, place, threadId }: { readonly files: ReturnType<typeof answerFiles>; readonly place: AnsweredPlace; readonly threadId: string }) {
   const source = { sourceThreadId: place.question.sourceThreadId, itemId: place.question.itemId }, own = place.message ? { ...source, itemId: place.message.id } : source;
+  const of = (id: string) => place.message?.attachments.some((file) => file.id === id) ? own : source;
   return files.length ? <div className="answered-files">{files.map((file) => file.mimeType.startsWith("image/")
-    ? <ChatMedia key={file.id} src={file.name} alt={file.name} threadId={threadId} source={place.message?.attachments.some(({ id }) => id === file.id) ? own : source} attachmentId={file.id} kind="image" />
-    : <span key={file.id} className="composer-chip" title={file.name}><FileIcon size={13} /><span>{file.name}</span></span>)}</div> : null;
+    ? <ChatMedia key={file.id} src={file.name} alt={file.name} threadId={threadId} source={of(file.id)} attachmentId={file.id} kind="image" />
+    : <AttachedFile key={file.id} file={file} threadId={threadId} source={of(file.id)} className="composer-chip" />)}</div> : null;
 }
 
 /** What a click in the queue opens, which stands beside the chat. */
