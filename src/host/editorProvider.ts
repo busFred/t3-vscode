@@ -12,6 +12,8 @@ import { parseUpdateLinkHref, updateLinkHref, type UpdateLink } from "@t3tools/s
 import { answerWords } from "../shared/heldAnswers.js";
 import { usageAccounts } from "../shared/usage.js";
 
+export interface ChosenChat { readonly id: string; readonly threadId: string | undefined }
+
 /**
  * Sidebar WebviewViewProvider + editor-tab WebviewPanel host. Same HTML, same
  * bundle, same BridgeHandler — only the container differs (architecture doc §5).
@@ -518,11 +520,22 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
     panel.reveal(panel.viewColumn, preview); this.registry.focus(id);
     return id;
   }
-  insertReference(reference: FileReference): Promise<void> {
-    return this.enqueue(() => this.insertIntoFocusedChat(reference));
+  private threadOf(id: string): string | undefined { return this.questions.get(id)?.threadId ?? this.host.viewTitle(id).activeThreadId; }
+  /** The chat that a reference goes to, for one that takes a while to look up. */
+  chosenChat(): ChosenChat { const id = this.registry.focusedViewId; return { id, threadId: this.threadOf(id) }; }
+  /** The view of it, or another that shows the same chat by now. Without an open chat the sidebar stands for a new tab. */
+  private viewOfChosen({ id, threadId }: ChosenChat): string | undefined {
+    const open = id === SIDEBAR_VIEW_ID ? this.registry.focusedViewId === id : this.panels.has(id) || id === this.chat?.id || this.tabs.some((tab) => tab.id === id);
+    if (open && this.threadOf(id) === threadId) return id;
+    return threadId === undefined ? undefined : [...this.panels.keys(), ...this.tabs.map((tab) => tab.id)].find((other) => this.isChatTab(other) && this.threadOf(other) === threadId);
   }
-  private async insertIntoFocusedChat(reference: FileReference): Promise<void> {
-    const focusedId = this.registry.focusedViewId, tab = this.questions.has(focusedId) ? this.tabs.find(({ threadId }) => threadId === this.questions.get(focusedId)!.threadId) : undefined;
+  insertReference(reference: FileReference, chosen?: ChosenChat): Promise<void> {
+    return this.enqueue(() => this.insertIntoChat(reference, chosen));
+  }
+  private async insertIntoChat(reference: FileReference, chosen?: ChosenChat): Promise<void> {
+    const focusedId = chosen ? this.viewOfChosen(chosen) : this.registry.focusedViewId;
+    if (focusedId === undefined) throw new Error("The chat that was to get this is no longer open, so nothing was added.");
+    const tab = this.questions.has(focusedId) ? this.tabs.find(({ threadId }) => threadId === this.questions.get(focusedId)!.threadId) : this.tabs.find(({ id }) => id === focusedId && id !== this.chat?.id);
     if (tab) { await this.showChat(true); await this.activateChat(tab.id); }
     // A question's own window has no message box, so its chat gets the reference.
     let id = tab ? tab.id : this.questions.has(focusedId) ? await this.createPanel(focusedId) : this.panels.has(focusedId) ? focusedId : this.useChatView || focusedId === this.chat?.id ? await this.showChat() : await this.createPanel(SIDEBAR_VIEW_ID);
