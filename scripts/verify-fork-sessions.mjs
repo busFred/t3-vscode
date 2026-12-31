@@ -187,6 +187,9 @@ async function verifyWindows(page, list, evidence) {
   assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Open', 'Open in New Window', 'Edit', 'Delete']);
   await page.getByRole('menuitem', { name: 'Edit' }).click(); assert.deepEqual(await last(page, 'workspaceAction'), { action: 'edit', id: 'one' });
   await workspaces.getByRole('button', { name: 'Only those complete on this computer' }).click(); assert.equal(await workspaces.getByRole('listitem').count(), 1);
+  // Also not the open one, when a project of it is missing.
+  await page.evaluate(() => { const { fork } = window.__several; window.__replace({ fork: { ...fork, workspaces: fork.workspaces.map(entry => entry.here ? { ...entry, missing: ['docs'] } : entry) } }); });
+  await workspaces.getByText('No workspace has all its projects on this computer.', { exact: true }).waitFor(); await page.evaluate(() => window.__replace({ fork: window.__several.fork }));
   await workspaces.getByRole('button', { name: 'Only those complete on this computer' }).click();
   // The tree of worktrees.
   await page.getByRole('tab', { name: 'Worktrees' }).click();

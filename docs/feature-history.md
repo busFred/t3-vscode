@@ -41,7 +41,7 @@ The published v0.1.16 includes selected-text image descriptions, local model man
 | [Figures](#figures) | Draws the numbers an agent writes as a figure, also maps, spreads and panels, with a table, the source and a large view. | v0.3.29 | v0.3.30 |
 | [Update pages](#update-pages) | Pages an agent keeps about a topic of a session, as editor tabs and as rows below the session. | v0.3.29 | v0.3.29 |
 | [Two-column reading](#two-column-reading) | Optional message columns over one scroll position (fork features); an earlier version was removed in v0.1.10. | v0.0.9 | v0.3.23 |
-| [Workspaces](#workspaces) | T3 Code's workspaces as VS Code windows (fork features). | v0.3.23 | v0.3.23 |
+| [Workspaces](#workspaces) | T3 Code's workspaces as VS Code windows (fork features). | v0.3.23 | Unreleased |
 | [Math rendering and copying](#math-rendering-and-copying) | Renders KaTeX with scrolling, floating previews and copy actions, and LaTeX algorithms as a paper prints them. | v0.0.8 | v0.3.27 |
 | [Models and provider instances](#models-and-provider-instances) | Server catalogs with per-instance visibility and drag ordering, optionally shared on supported fork servers. | v0.0.1 | v0.3.22 |
 | [Model search and favorites](#model-search-and-favorites) | Searches visible models and saves favorites locally or on supported fork servers. | v0.0.4 | v0.3.22 |
@@ -387,6 +387,11 @@ Task entries open independent editor tabs with the same preview/keep behavior. E
 - Match a remote project to the window by Git repository identity (upstream or origin remote) instead of workspace path, since remote paths differ from local ones. Local matching by canonical path is unchanged.
 
 ### Workspaces
+
+#### Unreleased — the filter means what it says
+
+- **Only those complete on this computer** no longer lets the open workspace through when a project of it is missing.
+- Validation: `verify-fork-sessions.mjs`.
 
 #### v0.3.23 (fork features)
 

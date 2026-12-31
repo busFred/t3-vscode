@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The filter **Only those complete on this computer** in **Workspaces** also hides the open workspace when a project of it is missing.
+
 ## 0.3.34
 
 ### Added

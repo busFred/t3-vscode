@@ -14,7 +14,7 @@ export function WorkspaceList({ workspaces }: { readonly workspaces: ReadonlyArr
   const [menu, setMenu] = useState<RowMenuRequest | null>(null), closeMenu = useCallback(() => setMenu(null), []);
   const complete = filter.has(COMPLETE), query = search.trim().toLowerCase();
   const act = (action: string, id?: string) => { void run("workspaceAction", { action, ...(id === undefined ? {} : { id }) }); };
-  const shown = workspaces?.filter((entry) => (!complete || !entry.missing.length || entry.here) && (!query || [entry.name, ...entry.projects].some((text) => text.toLowerCase().includes(query)))) ?? [];
+  const shown = workspaces?.filter((entry) => (!complete || !entry.missing.length) && (!query || [entry.name, ...entry.projects].some((text) => text.toLowerCase().includes(query)))) ?? [];
   const filterLabel = "Only those complete on this computer";
   return <aside className="projects-sidebar dedicated-sessions low-rows" aria-label="Workspaces">
     <div className="sidebar-search-row"><label className="thread-search thread-search-with-clear"><SearchIcon size={14} /><input placeholder="Search workspaces…" aria-label="Search workspaces" value={search} onChange={(event) => setSearch(event.target.value)} /><button type="button" className="icon-button thread-search-clear" aria-label="Clear workspace search" disabled={!search} style={{ visibility: search ? "visible" : "hidden" }} onClick={() => setSearch("")}><XIcon size={13} /></button></label>
