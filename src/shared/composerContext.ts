@@ -12,7 +12,7 @@ import { renderAssistantQuoteBlock } from "./assistantQuoteText.js";
 export interface PdfPages { readonly start: number; readonly end: number }
 export interface FileReference {
   readonly type: "file";
-  /** `file:name.pdf`, without a folder, for a PDF attached to a message: its copy here means nothing to the agent. */
+  /** `file:name.pdf?attachment=id`, without a folder, for a PDF attached to a message: its copy here means nothing to the agent, and two versions can have one name. */
   readonly uri: string;
   readonly path: string;
   readonly label: string;
@@ -206,9 +206,13 @@ export function contextIsReferenced(text: string, context: ComposerContext): boo
   if (context.type === "file") return !context.inlineText || fileReferenceOccurrences(text, [context]).length > 0;
   return context.type !== "assistant" || !context.contextId || collectComposerContextReferences(text).some((reference) => reference.kind === "assistant-quote" && reference.contextId === context.contextId);
 }
-export const attachedFileUri = (name: string): string => `file:${encodeURIComponent(name)}`;
-/** The name of an attached file, or null for one with a place on a disk. */
-export function attachedFileName(uri: string): string | null { const name = /^file:([^/].*)$/i.exec(uri)?.[1]; try { return name ? decodeURIComponent(name) : null; } catch { return null; } }
+export interface AttachedFile { readonly name: string; readonly attachmentId?: string }
+export const attachedFileUri = ({ name, attachmentId }: AttachedFile): string => `file:${encodeURIComponent(name)}${attachmentId ? `?attachment=${encodeURIComponent(attachmentId)}` : ""}`;
+/** The attached file, or null for one with a place on a disk. An agent can write the name alone. */
+export function attachedFile(uri: string): AttachedFile | null {
+  const [, name, attachmentId] = /^file:([^/?][^?]*)(?:\?attachment=(.+))?$/i.exec(uri) ?? [];
+  try { return name ? { name: decodeURIComponent(name), ...(attachmentId ? { attachmentId: decodeURIComponent(attachmentId) } : {}) } : null; } catch { return null; }
+}
 const PAGES = / \(pages? (\d+)(?:-(\d+))?\)$/;
 /** A label as it was sent, back in its parts. */
 export function splitPdfPages(label: string): { readonly label: string; readonly pages?: PdfPages } {
@@ -234,8 +238,10 @@ export function freeFileToken(file: FileReference, known: ReadonlyArray<FileRefe
   for (const token of longer.map(fileReferenceToken)) if (!clash(token) && !text.includes(token)) return token;
   for (let number = 2; ; number += 1) { const token = fileReferenceToken(fileReferenceLabel(numbered(file, number))); if (!clash(token) && !text.includes(token)) return token; }
 }
+/** The same lines or pages of the same file. */
+export const sameFilePlace = (a: FileReference, b: FileReference): boolean => a.uri === b.uri && JSON.stringify([a.range, a.pages]) === JSON.stringify([b.range, b.pages]);
 export function insertFileReference(text: string, contexts: ReadonlyArray<ComposerContext>, reference: FileReference, selection: TextSelection) {
-  const sameRange = (item: ComposerContext) => item.type === "file" && item.uri === reference.uri && JSON.stringify(item.range) === JSON.stringify(reference.range) && (reference.range !== undefined || (item.text ?? "") === (reference.text ?? ""));
+  const sameRange = (item: ComposerContext) => item.type === "file" && sameFilePlace(item, reference) && (reference.range !== undefined || (item.text ?? "") === (reference.text ?? ""));
   const label = fileReferenceLabel(reference);
   const collision = contexts.some(item => item.type === "file" && fileReferenceLabel(item) === label && !sameRange(item));
   const { start, end } = reference.range ?? {};

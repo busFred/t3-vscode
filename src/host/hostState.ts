@@ -20,7 +20,7 @@ import { WorktreeCoordinator, parseWorktreeChoice, type WorktreeTransport, type 
 import { repositoryIdentity, repositoryRemoteKeys, worktreeChanges, applyWorktreeFiles, currentBranch } from "./worktreeGit.js";
 import type { WorktreeChoice, WorktreeSummary } from "../shared/worktrees.js";
 import { DEFAULT_REFRESH_INTERVAL_MINUTES, refreshIntervalMs } from "../shared/refreshSettings.js";
-import { attachedFileName, contextIsReferenced, formatComposerMessage, messageContextWithSideChats, messageContextWithReplies, RESPONSE_OPENING_MAX_CHARS, responseRecordsForMessage, sideChatRecordsForMessage, type FileReference } from "../shared/composerContext.js";
+import { attachedFile, type AttachedFile, contextIsReferenced, formatComposerMessage, messageContextWithSideChats, messageContextWithReplies, RESPONSE_OPENING_MAX_CHARS, responseRecordsForMessage, sideChatRecordsForMessage, type FileReference } from "../shared/composerContext.js";
 import { NO_PROJECT_MOVE_MINIMUM_SERVER_VERSION, RESPONSE_REPLY_MINIMUM_SERVER_VERSION, noProjectMoveSupported, responseRepliesSupported } from "../shared/serverVersion.js";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
@@ -2954,7 +2954,7 @@ export class HostState {
     if (results[0]?.status === "rejected") throw new Error(this.notice);
   }
   referenceForView(reference: FileReference, viewId: string): FileReference {
-    if (attachedFileName(reference.uri) !== null) return reference;
+    if (attachedFile(reference.uri) !== null) return reference;
     const root = this.remoteReferenceRoot(viewId) ?? this.referenceRoot(viewId);
     const label = root ? relative(root, reference.path).replaceAll("\\", "/") : reference.path;
     return { ...reference, label: !root || label === ".." || label.startsWith("../") || isAbsolute(label) ? reference.path : label || basename(reference.path) };
@@ -4437,11 +4437,11 @@ export class HostState {
       sendMessage: async (text) => { scope(); await this.sendMessage(text, id, viewId); },
     });
   }
-  /** The PDF of that name in this conversation, the latest first. */
-  attachedPdf(id: string, name: string): { readonly source: ChatAssetSource; readonly attachment: AttachedPdf } | undefined {
+  /** That PDF of this conversation; by its name alone the latest. */
+  attachedPdf(id: string, { name, attachmentId }: AttachedFile): { readonly source: ChatAssetSource; readonly attachment: AttachedPdf } | undefined {
     const rows = this.boundThread(id)?.projection?.visibleTurnItems ?? [];
     for (const { sourceThreadId, item } of [...rows].reverse()) {
-      const attachment = attachmentsOf(item).find((file) => isPdf(file) && pdfFileName(file.name) === name);
+      const attachment = attachmentsOf(item).find((file) => isPdf(file) && (attachmentId ? file.id === attachmentId : pdfFileName(file.name) === name));
       if (attachment) return { source: { sourceThreadId, itemId: item.id }, attachment: { attachmentId: attachment.id, name: attachment.name } };
     }
     return undefined;

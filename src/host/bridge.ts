@@ -21,7 +21,7 @@ import { basename, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { imageFileName, parseImageBytes } from "./imageFiles.js";
 import { AttachedPdfs, type AttachedPdf } from "./attachedPdf.js";
-import { attachedFileName } from "../shared/composerContext.js";
+import { attachedFile } from "../shared/composerContext.js";
 import type { ChatAssetSource } from "../shared/chatVisuals.js";
 import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
 import { imageMimeType, isHeicImage } from "@t3tools/shared/image";
@@ -761,9 +761,9 @@ export class BridgeHandler {
         case "settleUpdatePage": await this.hostState.settleUpdatePage(viewId, params.isSettled === true); break;
         case "openLink": {
           const href = stringParam(params, "href"), threadId = typeof params.threadId === "string" ? params.threadId : this.hostState.snapshot(viewId).activeThreadId ?? undefined;
-          const attached = attachedFileName(href); if (attached === null) { await this.openLink(href, threadId); break; }
+          const attached = attachedFile(href); if (attached === null) { await this.openLink(href, threadId); break; }
           const found = threadId === undefined ? undefined : this.hostState.attachedPdf(threadId, attached);
-          if (!found) throw new Error(`${attached} is not attached to a message of this session that is loaded.`);
+          if (!found) throw new Error(`${attached.name} is not attached to a message of this session that is loaded.`);
           await this.openAttachedPdf(threadId!, found.source, found.attachment, viewId); break;
         }
         case "openAttachedPdf": await this.openAttachedPdf(id(), { sourceThreadId: stringParam(params, "sourceThreadId"), itemId: stringParam(params, "itemId") }, { attachmentId: stringParam(params, "attachmentId"), name: stringParam(params, "name") }, viewId); break;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
-import { fileReferenceLabel, formatComposerMessage, insertFileReference } from "../shared/composerContext.js";
+import { attachedFile, fileReferenceLabel, formatComposerMessage, insertFileReference, type ComposerContext, type FileReference } from "../shared/composerContext.js";
 import { splitMessageReferences } from "../shared/messageReferences.js";
 import { parseDraftTransfer } from "../shared/viewDraft.js";
 import { fileURLToPath } from "node:url";
@@ -75,15 +75,28 @@ test("A process of its own reads the pages; a broken file or one that takes too 
 });
 
 test("A quote of an attached PDF names it with its page, in the message and when that is edited again", () => {
-  const quote = { ...attachedPdfReference("my notes.pdf", " the work "), pages: { start: 3, end: 3 } };
+  const quote = { ...attachedPdfReference({ attachmentId: "a1", name: "my notes.pdf" }, " the work "), pages: { start: 3, end: 3 } };
   const first = insertFileReference("", [], quote, { start: 0, end: 0 }), second = insertFileReference(first.text, first.contexts, { ...quote, text: "comes back" }, { start: first.text.length, end: first.text.length });
   assert.equal(second.text, '@"my notes.pdf (page 3)" @"my notes.pdf (2) (page 3)" ');
   assert.equal(relabelWorktreeReferences(second.text, second.contexts, "/code/app"), null, "It has no place in a checkout");
   const sent = formatComposerMessage(second.text, second.contexts), split = splitMessageReferences(sent);
-  assert.ok(sent.startsWith("[@my notes.pdf (page 3)](file:my%20notes.pdf)")); assert.deepEqual(split.references.map(({ href, snapshot }) => [href, snapshot]), [["file:my%20notes.pdf", "the work"], ["file:my%20notes.pdf", "comes back"]]);
+  assert.ok(sent.startsWith("[@my notes.pdf (page 3)](file:my%20notes.pdf?attachment=a1)")); assert.deepEqual(split.references.map(({ href, snapshot }) => [href, snapshot]), [["file:my%20notes.pdf?attachment=a1", "the work"], ["file:my%20notes.pdf?attachment=a1", "comes back"]]);
   const again = recallMessage("m", sent); assert.equal(formatComposerMessage(again.text, again.contexts), sent);
   assert.deepEqual(parseDraftTransfer({ draftKey: "new", draft: { text: again.text, contexts: again.contexts } }, "new")?.draft.contexts, again.contexts);
   assert.equal(fileReferenceLabel({ ...quote, pages: { start: 3, end: 4 } }), "my notes.pdf (pages 3-4)");
+});
+
+test("The same words of two versions of an attached PDF stay two quotes, each with its page and its file", () => {
+  const of = (attachmentId: string, page: number) => ({ ...attachedPdfReference({ attachmentId, name: "report.pdf" }, "the result"), pages: { start: page, end: page } });
+  const quote = (all: ReadonlyArray<FileReference>) => all.reduce((draft, reference) => insertFileReference(draft.text, draft.contexts, reference, { start: draft.text.length, end: draft.text.length }), { text: "", contexts: [] as ReadonlyArray<ComposerContext> });
+  const two = quote([of("old", 2), of("new", 8)]); assert.equal(two.text, '@"report.pdf (page 2)" @"report.pdf (page 8)" ');
+  const sent = formatComposerMessage(two.text, two.contexts), named = ["[@report.pdf (page 2)](file:report.pdf?attachment=old)", "[@report.pdf (page 8)](file:report.pdf?attachment=new)"];
+  assert.equal(sent, `${named.join(" ")}\n\n${named.map((link) => `${link}\n\`\`\`\nthe result\n\`\`\``).join("\n\n")}`);
+  const again = recallMessage("m", sent); assert.equal(formatComposerMessage(again.text, again.contexts), sent);
+  assert.deepEqual(splitMessageReferences(sent).references.map(({ href }) => attachedFile(href)), [{ name: "report.pdf", attachmentId: "old" }, { name: "report.pdf", attachmentId: "new" }]);
+  // On the same page, and one file that has the words on two pages.
+  assert.equal(quote([of("old", 2), of("new", 2)]).text, '@"report.pdf (page 2)" @"report.pdf (2) (page 2)" '); assert.equal(quote([of("old", 2), of("old", 8)]).contexts.length, 2);
+  const once = quote([of("old", 2), of("old", 2)]); assert.equal(once.text, '@"report.pdf (page 2)" @"report.pdf (page 2)" '); assert.equal(once.contexts.length, 1);
 });
 
 test("An attached PDF opens from a copy with its own name, once loaded, and in the browser where nothing shows PDFs", async (t) => {

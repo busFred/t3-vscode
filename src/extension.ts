@@ -299,7 +299,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (pdf) {
         try {
           const folder = vscode.workspace.getWorkspaceFolder(pdf)?.uri.fsPath, { words, byHand } = await pdfWords.read(pdf.toString());
-          const attached = attachedPdfAt(pdf.fsPath, attachedPdfs.folder), reference = attached ? attachedPdfReference(attached.name, words) : await pdfReference({ pdf: pdf.fsPath, words, workspaceRoot: folder, uriOf: (path) => vscode.Uri.file(path).toString() });
+          const attached = attachedPdfAt(pdf.fsPath, attachedPdfs.folder), reference = attached ? attachedPdfReference(attached, words) : await pdfReference({ pdf: pdf.fsPath, words, workspaceRoot: folder, uriOf: (path) => vscode.Uri.file(path).toString() });
           const pages = reference.text && !reference.range ? await readPdfPages({ pdf: pdf.fsPath, words }) : [];
           await provider.insertReference(pages.length === 1 ? { ...reference, pages: pages[0]! } : reference);
           if (pages.length > 1) void nativeUi.showInformationMessage("These words stand on several pages, so no page was added. Mark more words to add it.");

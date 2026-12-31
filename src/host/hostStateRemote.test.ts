@@ -410,10 +410,11 @@ test("Asset URLs are requested with the conversation that displays them", async 
   assert.deepEqual(seen, ["remote-thread"]);
   // An attached PDF, also when only its name is known, as in a quote of it.
   const projection = await f.client.getThreadProjection("remote-thread"), [row] = projection.visibleTurnItems, file = { type: "file", id: "paper", name: "My paper.PDF", mimeType: "application/pdf", sizeBytes: 9 };
-  const item = { ...row!.item, id: "asked", type: "user_message", attachments: [file] } as never;
-  f.client.threadHandlers.get("remote-thread")!({ kind: "snapshot", snapshotSequence: 9, projection: { ...projection, turnItems: [item], visibleTurnItems: [{ ...row!, sourceItemId: "asked" as never, item }] } });
-  const found = f.host.attachedPdf("remote-thread", "My paper.pdf"); assert.deepEqual(found, { source: { sourceThreadId: "remote-thread", itemId: "asked" }, attachment: { attachmentId: "paper", name: "My paper.PDF" } });
-  await f.host.chatAsset("remote-thread", found!.source, { kind: "attachment", attachmentId: "paper" }); assert.deepEqual(seen, ["remote-thread", "remote-thread"]); assert.equal(f.host.attachedPdf("remote-thread", "other.pdf"), undefined);
+  const item = { ...row!.item, id: "asked", type: "user_message", attachments: [file] } as never, later = { ...row!.item, id: "again", type: "user_message", attachments: [{ ...file, id: "newer" }] } as never;
+  f.client.threadHandlers.get("remote-thread")!({ kind: "snapshot", snapshotSequence: 9, projection: { ...projection, turnItems: [item, later], visibleTurnItems: [{ ...row!, sourceItemId: "asked" as never, item }, { ...row!, sourceItemId: "again" as never, item: later }] } });
+  const found = f.host.attachedPdf("remote-thread", { name: "My paper.pdf", attachmentId: "paper" }); assert.deepEqual(found, { source: { sourceThreadId: "remote-thread", itemId: "asked" }, attachment: { attachmentId: "paper", name: "My paper.PDF" } });
+  await f.host.chatAsset("remote-thread", found!.source, { kind: "attachment", attachmentId: "paper" }); assert.deepEqual(seen, ["remote-thread", "remote-thread"]); assert.equal(f.host.attachedPdf("remote-thread", { name: "other.pdf" }), undefined);
+  assert.equal(f.host.attachedPdf("remote-thread", { name: "My paper.pdf" })?.attachment.attachmentId, "newer", "By its name alone, as an agent writes it: the latest"); assert.equal(f.host.attachedPdf("remote-thread", { name: "My paper.pdf", attachmentId: "gone" }), undefined);
 });
 
 test("Remote sessions open the web UI under their own environment id", async (t) => {
