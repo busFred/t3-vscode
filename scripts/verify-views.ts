@@ -672,11 +672,11 @@ try {
   assert.equal(await manager.getByRole("menuitemradio", { name: "Enabled", exact: true }).getAttribute("aria-checked"), "true");
   await manager.screenshot({ path: `${evidence}/thread-menu-submenu.png` });
   await manager.getByRole("menuitem", { name: "Snooze", exact: true }).hover();
-  await snoozeMenu.getByRole("menuitem").first().click();
+  await snoozeMenu.getByRole("menuitem", { name: /^In 1 hour/ }).click();
   await manager.getByRole("navigation", { name: "Active conversations" }).getByRole("button", { name: "Renamed through history", exact: true }).waitFor({ state: "detached" });
   const snoozedShelf = manager.locator(".history-shelf", { hasText: "Snoozed" });
   await snoozedShelf.locator("summary").click();
-  // The first preset is one hour; T3 Code 0.1.10 counts clock minutes, so it reads "1h" (or "59m" once a minute turns).
+  // One hour by name, as this evening comes first between 17:00 and 18:00. T3 Code 0.1.10 counts clock minutes, so it reads "1h" (or "59m" once a minute turns).
   await snoozedShelf.locator('[data-thread-id="third"] .thread-snoozed').filter({ hasText: /wakes in (1h|59m)$/ }).waitFor();
   await manager.screenshot({ path: `${evidence}/sessions-unread-snoozed.png` });
   await snoozedShelf.getByRole("button", { name: "Renamed through history", exact: true }).click({ button: "right" });
